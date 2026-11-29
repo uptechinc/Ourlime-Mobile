@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { teachingWorkflowService as attendanceService } from '@/lib/services/TeachingWorkflowService';
 import type { AttendanceLearner, AttendanceStatus, SessionAttendance } from '@/lib/types/sessionAttendance';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 const PAGE_SIZE = 20;
 
@@ -17,11 +18,11 @@ export function useSessionAttendance(sessionId: string) {
 
   useEffect(() => {
     let active = true;
-    void attendanceService.getSessionAttendance(sessionId, includeFormer).then((result) => {
+    void withCleanup(attendanceService.getSessionAttendance(sessionId, includeFormer).then((result) => {
       if (active) setData(result);
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : 'Attendance could not load.');
-    }).finally(() => {
+    }), () => {
       if (active) setLoading(false);
     });
     return () => { active = false; };

@@ -233,9 +233,9 @@ export default function EHubSellerCenterScreen() {
                   onRequestDelete={(draft, permanent) => setConfirmation({ kind: 'deleteDraft', draft, permanent })} onRestore={(draft) => void center.restoreDraft(draft)} /> : null}
                 {section === 'settings' && !isManager && workspace?.store?.status === 'active' && workspace.store.services.length > 0
                   && workspace.store.providerDeclarationVersion === EHUB_PROVIDER_DECLARATION_VERSION
-                  ? <EHubProviderAvailability key={workspace.store.id} providerId={workspace.store.id} /> : null}
+                  ? <EHubProviderAvailability key={`availability:${workspace.store.id}`} providerId={workspace.store.id} /> : null}
                 {section === 'settings' && !isManager && workspace?.store && workspace.selectedStoreId === workspace.store.id
-                  ? <EHubStoreManagersPanel key={workspace.store.id} storeId={workspace.store.id} /> : null}
+                  ? <EHubStoreManagersPanel key={`managers:${workspace.store.id}`} storeId={workspace.store.id} /> : null}
                 {section === 'settings' && !isManager ? <View style={styles.card}>
                   <Text style={styles.cardTitle}>Seller settings</Text>
                   <Text style={styles.muted}>Seller eligibility, identity verification, and business ownership remain managed by your Ourlime account.</Text>
@@ -253,7 +253,7 @@ export default function EHubSellerCenterScreen() {
                 {section === 'settings' && !isManager && workspace?.eligibility.hasBusiness ? <EHubCredentialsPanel /> : null}
                 {section === 'settings' && !isManager && workspace?.eligibility.hasBusiness && workspace.stores.length > 0 ? <EHubStorefrontTransferPanel /> : null}
                 {/* Grow (EHUB_GROW_SHOWCASES) and seller data export (EHUB_RETENTION); each renders nothing while its flag is off. */}
-                {section === 'settings' && !isManager && workspace?.store ? <EHubSellerGrowPanel key={workspace.store.id} storeId={workspace.store.id} /> : null}
+                {section === 'settings' && !isManager && workspace?.store ? <EHubSellerGrowPanel key={`grow:${workspace.store.id}`} storeId={workspace.store.id} /> : null}
                 {section === 'settings' && !isManager && workspace?.eligibility.hasBusiness ? <EHubSellerExportButton /> : null}
               </>}
             </View>

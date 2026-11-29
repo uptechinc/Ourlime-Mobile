@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app } from '@/lib/firebaseConfig';
 import type { ProjectAvailability, ProjectAvailabilityInput } from '@/lib/types/projectAvailability';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 export function useProjectAvailability(projectId: string, userId: string) {
   const [availability, setAvailability] = useState<ProjectAvailability | null>(null);
@@ -26,7 +27,7 @@ export function useProjectAvailability(projectId: string, userId: string) {
       if (input.action !== 'get') promise = fetchData();
       else if (read.current?.projectId === projectId) promise = read.current.promise;
       else {
-        promise = fetchData().finally(() => { if (read.current?.promise === promise) read.current = null; });
+        promise = withCleanup(fetchData(), () => { if (read.current?.promise === promise) read.current = null; });
         read.current = { projectId, promise };
       }
       const value = await promise;

@@ -8,6 +8,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { lifecycleImpactErrorCode, projectLifecycleImpactService } from '@/lib/services/ProjectLifecycleImpactService';
 import { CANCELLATION_NOTE_LIMIT, daysLeft } from '@/lib/services/ProjectLifecycleImpactRules';
 import type { CommunityCancellationCard, CommunityImpactCard } from '@/lib/types/projectLifecycleImpact';
+import { settleAll } from '@/lib/utils/settleAll';
 
 type Pending =
   | { kind: 'cancel'; decision: 'approve'; request: CommunityCancellationCard }
@@ -45,7 +46,8 @@ export function CommunityProjectApprovals({ communityId }: { communityId: string
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [cancelResult, cardResult] = await Promise.allSettled([
+    // settleAll, not Promise.allSettled: the runtime Promise can lack it (lib/utils/settleAll.ts).
+    const [cancelResult, cardResult] = await settleAll([
       projectLifecycleImpactService.communityCancellations(communityId),
       projectLifecycleImpactService.communityImpactCards(communityId),
     ]);

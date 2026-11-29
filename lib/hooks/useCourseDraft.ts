@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { instructorService } from '@/lib/services/InstructorService';
 import type { CourseDraftContent, CourseDraftInput, CourseDraftState } from '@/lib/types/courseDraft';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 function requestDraft(input: CourseDraftInput): Promise<CourseDraftState> {
   return instructorService.courseDraft(input);
@@ -28,14 +29,14 @@ export function useCourseDraft(owner: string | undefined, onRestore: (draft: Cou
   useEffect(() => {
     if (!owner) return;
     let current = true;
-    void requestDraft({ action: 'course_draft_get', editorId: owner }).then((state) => {
+    void withCleanup(requestDraft({ action: 'course_draft_get', editorId: owner }).then((state) => {
       if (!current) return;
       setLoaded({ owner, state });
       if (state.draft || version > 0) restore.current(state.draft);
       setNotice(state.draft ? 'Saved draft restored.' : '');
     }).catch((cause: unknown) => {
       if (current) setError(cause instanceof Error ? cause.message : 'The course draft could not load.');
-    }).finally(() => { if (current) setLoading(false); });
+    }), () => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [owner, version]);
 

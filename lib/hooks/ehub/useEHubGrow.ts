@@ -3,6 +3,7 @@ import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useEHubFeatures } from '@/lib/hooks/ehub/useEHubFeatures';
 import { eHubGrowService } from '@/lib/services/EHubGrowService';
 import type { EHubFollowedStore, EHubProviderGrow, EHubSellerGrow, EHubSellerGrowRequest, EHubShowcaseDecisionRequest, EHubShowcaseReview } from '@/lib/types/ehubGrow';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 const readError = (error: unknown, fallback: string): string => (error instanceof Error && error.message ? error.message : fallback);
 
@@ -47,13 +48,12 @@ export function useEHubProviderGrow(providerId: string): EHubProviderGrowState {
     let active = true;
     setIsLoading(true);
     setError(null);
-    void loadProviderGrow(providerId, viewerId, attempt > 0)
+    void withCleanup(loadProviderGrow(providerId, viewerId, attempt > 0)
       .then((result) => { if (active) setData(result); })
       .catch((loadError: unknown) => {
         console.error('[useEHubProviderGrow] Error:', readError(loadError, 'Unknown error'));
         if (active) setError(readError(loadError, 'Unable to load showcases.'));
-      })
-      .finally(() => { if (active) setIsLoading(false); });
+      }), () => { if (active) setIsLoading(false); });
     return () => { active = false; };
   }, [attempt, enabled, profileLoading, providerId, viewerId]);
 
@@ -89,13 +89,12 @@ export function useEHubFollowedStores(): {
     let active = true;
     setIsLoading(true);
     setError(null);
-    void eHubGrowService.listFollowedStores()
+    void withCleanup(eHubGrowService.listFollowedStores()
       .then((result) => { if (active) setStores(result); })
       .catch((loadError: unknown) => {
         console.error('[useEHubFollowedStores] Error:', readError(loadError, 'Unknown error'));
         if (active) setError(readError(loadError, 'Unable to load the storefronts you follow.'));
-      })
-      .finally(() => { if (active) setIsLoading(false); });
+      }), () => { if (active) setIsLoading(false); });
     return () => { active = false; };
   }, [attempt, enabled, profileLoading, viewerId]);
 
@@ -126,13 +125,12 @@ export function useEHubSellerGrow(storeId: string): {
     let active = true;
     setIsLoading(true);
     setError(null);
-    void eHubGrowService.getSellerGrow(storeId)
+    void withCleanup(eHubGrowService.getSellerGrow(storeId)
       .then((result) => { if (active) setData(result); })
       .catch((loadError: unknown) => {
         console.error('[useEHubSellerGrow] Error:', readError(loadError, 'Unknown error'));
         if (active) setError(readError(loadError, 'Unable to load Grow settings.'));
-      })
-      .finally(() => { if (active) setIsLoading(false); });
+      }), () => { if (active) setIsLoading(false); });
     return () => { active = false; };
   }, [attempt, enabled, storeId]);
 
@@ -170,13 +168,12 @@ export function useEHubShowcaseReview(): {
     let active = true;
     setIsLoading(true);
     setError(null);
-    void eHubGrowService.getShowcaseReview()
+    void withCleanup(eHubGrowService.getShowcaseReview()
       .then((result) => { if (active) setData(result); })
       .catch((loadError: unknown) => {
         console.error('[useEHubShowcaseReview] Error:', readError(loadError, 'Unknown error'));
         if (active) setError(readError(loadError, 'Unable to load showcase requests.'));
-      })
-      .finally(() => { if (active) setIsLoading(false); });
+      }), () => { if (active) setIsLoading(false); });
     return () => { active = false; };
   }, [attempt, enabled, profileLoading, viewerId]);
 

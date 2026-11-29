@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { draftExpiryService } from '@/lib/services/DraftExpiryService';
-import { AppState, Text, View } from "react-native";
+import { AppState, Pressable, Text, View } from "react-native";
 import { FeedPageSkeleton } from "@/components/home/FeedSkeletons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as SplashScreen from 'expo-splash-screen';
@@ -29,7 +29,7 @@ export default function FeedsScreen() {
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState(false);
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const currentUser = authService.getCurrentUser();
-  const { resource: profileResource } = useProfileResource({ kind: 'own', userId: currentUser?.uid ?? '' });
+  const { resource: profileResource, refresh: refreshProfile } = useProfileResource({ kind: 'own', userId: currentUser?.uid ?? '' });
   const userProfile = profileResource.data?.profile ?? null;
   const profileError = profileResource.error?.message ?? null;
 
@@ -77,6 +77,14 @@ export default function FeedsScreen() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
           <Text style={{ color: colors.destructiveText, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>Could not load your profile</Text>
           <Text style={{ marginTop: 8, color: colors.secondaryText, textAlign: 'center' }}>{profileError}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try loading your profile again"
+            onPress={() => void refreshProfile(true)}
+            style={{ marginTop: 20, minHeight: 44, paddingHorizontal: 24, borderRadius: 22, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text style={{ color: colors.text, fontWeight: '700' }}>Try again</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );

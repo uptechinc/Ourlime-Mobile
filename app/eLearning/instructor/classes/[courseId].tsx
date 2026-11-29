@@ -18,6 +18,7 @@ import { cohortJoinProblem, cohortSummary } from '@/lib/services/AssignmentPolic
 import { instructorService } from '@/lib/services/InstructorService';
 import { serverMessage, teachingWorkflowService } from '@/lib/services/TeachingWorkflowService';
 import { settleAll } from '@/lib/utils/settleAll';
+import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { CourseCohort, CourseSession, RosterLearner } from '@/lib/types/course';
 
@@ -48,6 +49,8 @@ export default function InstructorClassesScreen() {
   const assistedCohortIds = useMemo(() => (typeof assistedParam === 'string' && assistedParam ? assistedParam.split(',').filter(Boolean) : null), [assistedParam]);
   const isAssistant = assistedCohortIds !== null;
   const { colors } = useAppTheme();
+  // ELEARNING_RETIRE_DIRECT_ASSISTANT_ADD: the server refuses the direct add, so assistants come from Course staff invitations.
+  const { retireDirectAssistantAdd } = useLearningFeatures();
   const { width } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [cohorts, setCohorts] = useState<CourseCohort[]>([]);
@@ -266,7 +269,7 @@ export default function InstructorClassesScreen() {
                     <Text style={styles.muted}>Joining: {cohort.enrollmentOpensAt ? `from ${formatWhen(cohort.enrollmentOpensAt)}` : 'open now'}{cohort.enrollmentClosesAt ? ` until ${formatWhen(cohort.enrollmentClosesAt)}` : ''}</Text>
                   ) : null}
                   <Text style={styles.label}>Assistants</Text>
-                  {cohort.assistants.length === 0 ? <Text style={styles.muted}>None. Assistants grade and answer review requests for this class only.</Text> : cohort.assistants.map((assistant) => (
+                  {cohort.assistants.length === 0 ? <Text style={styles.muted}>{retireDirectAssistantAdd ? 'None. Invite assistants under Course staff; they grade and answer review requests for this class only.' : 'None. Assistants grade and answer review requests for this class only.'}</Text> : cohort.assistants.map((assistant) => (
                     <View key={assistant.id} style={styles.assistantRow}>
                       <Text style={[styles.body, styles.flexText]} numberOfLines={1}>{assistant.name}</Text>
                       <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${assistant.name}`} android_ripple={RIPPLE} onPress={() => setPending({ kind: 'removeAssistant', cohort, assistantId: assistant.id, name: assistant.name })} style={styles.iconButton}>
@@ -276,7 +279,7 @@ export default function InstructorClassesScreen() {
                   ))}
                   <View style={styles.actions}>
                     <ELearningButton label="Edit" variant="secondary" onPress={() => { setEditingCohort(cohort); setIsCohortFormOpen(true); }} />
-                    {cohort.status === 'active' ? <ELearningButton label="Add assistant" variant="secondary" icon={<UserPlus size={16} color={colors.text} />} onPress={() => { setAssistantCohort(cohort); setAssistantName(''); setAssistantError(null); }} /> : null}
+                    {cohort.status === 'active' && !retireDirectAssistantAdd ? <ELearningButton label="Add assistant" variant="secondary" icon={<UserPlus size={16} color={colors.text} />} onPress={() => { setAssistantCohort(cohort); setAssistantName(''); setAssistantError(null); }} /> : null}
                     <ELearningButton label="Roster" variant="secondary" onPress={() => setRosterFilter(cohort.id)} />
                     <ELearningButton label={cohort.status === 'archived' ? 'Reopen' : 'Close'} variant={cohort.status === 'archived' ? 'secondary' : 'danger'} onPress={() => setPending({ kind: 'archive', cohort })} />
                   </View>

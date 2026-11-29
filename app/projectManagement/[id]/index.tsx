@@ -542,7 +542,7 @@ function ProjectBoardContent() {
 
         <View style={styles.sectionBody}>
           {workspaceSyncNotice}
-          {section === 'overview' && canManageSettings ? <ProjectBudgetPanel key={`${currentUserId}:${projectId}`} projectId={projectId} active={project.status === 'active'} /> : null}
+          {section === 'overview' && canManageSettings ? <ProjectBudgetPanel key={`budget:${currentUserId}:${projectId}`} projectId={projectId} active={project.status === 'active'} /> : null}
           {section === 'overview' && showWorkspaceTasks ? (
             <ProjectOverviewPanel
               project={project}
@@ -581,7 +581,7 @@ function ProjectBoardContent() {
           ) : null}
           {/* Meeting records (server flag EPROJECTS_MEETINGS): the panel renders nothing while the server has them switched off. */}
           {section === 'overview' && memberAccepted ? (
-            <ProjectMeetingsPanel key={`${currentUserId}:${projectId}`} projectId={projectId} members={acceptedMembers} currentUserId={currentUserId}
+            <ProjectMeetingsPanel key={`meetings:${currentUserId}:${projectId}`} projectId={projectId} members={acceptedMembers} currentUserId={currentUserId}
               onOpenTask={(taskId) => { const task = tasks.find((entry) => entry.id === taskId && entry.archived !== true); if (task) handleOpenTask(task); return Boolean(task); }} />
           ) : null}
           {/* Contribution requests (server flag EPROJECTS_CONTRIBUTION_REQUESTS): renders nothing while it is off. */}

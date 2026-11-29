@@ -24,6 +24,7 @@ import type {
   PendingApprovalQueue,
   PendingApprovalsSnapshot,
 } from '@/lib/types/pendingApprovals';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type LoadMode = 'summary' | 'details';
 type ReadyQueue = Extract<PendingApprovalQueue, { status: 'ready' }>;
@@ -109,7 +110,7 @@ export class PendingApprovalsService {
     const entry: { userId: string; mode: LoadMode; promise: Promise<PendingApprovalsSnapshot> } = {
       userId,
       mode,
-      promise: this.loadAndStore(userId, mode).finally(() => {
+      promise: withCleanup(this.loadAndStore(userId, mode), () => {
         if (this.inFlight === entry) this.inFlight = null;
       }),
     };

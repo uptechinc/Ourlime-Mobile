@@ -718,7 +718,7 @@ export function InstructorGradingSkeleton(): ReactElement {
     <View style={[styles.instructorCourseColumn, { width: Math.min(width, 820) }]}>
       <SkeletonLine width="80%" fontSize={14} />
       <View style={[styles.chipRow, styles.clipRow]}>
-        {[124, 84, 84, 64].map((chipWidth) => <Skeleton key={chipWidth} width={chipWidth} height={36} borderRadius={18} />)}
+        {[124, 84, 84, 64].map((chipWidth, chipIndex) => <Skeleton key={chipIndex} width={chipWidth} height={36} borderRadius={18} />)}
       </View>
       {[0, 1, 2].map((rowIndex) => (
         <View key={rowIndex} style={styles.gradingGroup}>

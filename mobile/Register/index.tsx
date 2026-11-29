@@ -33,6 +33,7 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { BadgeCheck, Check, ChevronRight, PartyPopper, User } from 'lucide-react-native';
 import { GENDERS, MINIMUM_INTERESTS, REGISTRATION_INTERESTS, STUDENT_LEVELS } from './registrationOptions';
+import { withCleanup } from '@/lib/utils/withCleanup';
 // ─── Constants ────────────────────────────────────────────────────────────────
 const GREEN = '#01eb53';
 const GREEN_DARK = '#10b981';
@@ -1380,10 +1381,9 @@ export default function Register() {
                 onPress={() => {
                   setIsRetryingVerificationEmail(true);
                   setVerificationEmailError('');
-                  void authService.resendRegistrationVerificationEmail(registeredUserId)
+                  void withCleanup(authService.resendRegistrationVerificationEmail(registeredUserId)
                     .then(() => setVerificationEmailSent(true))
-                    .catch((error: unknown) => setVerificationEmailError(error instanceof Error ? error.message : 'Unable to resend the verification email.'))
-                    .finally(() => setIsRetryingVerificationEmail(false));
+                    .catch((error: unknown) => setVerificationEmailError(error instanceof Error ? error.message : 'Unable to resend the verification email.')), () => setIsRetryingVerificationEmail(false));
                 }}
                 style={[styles.primaryButton, { marginTop: 18, width: '100%' }]}
               >

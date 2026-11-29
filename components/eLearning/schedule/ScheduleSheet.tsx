@@ -23,7 +23,7 @@ export default function ScheduleSheet({ visible, title, description, onClose, fo
 
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardSafeView style={styles.backdrop}>
+      <KeyboardSafeView style={[styles.backdrop, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" activeOpacity={1} onPress={onClose} style={styles.scrim} />
         <View style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom) }]}>
           <View style={styles.header}>
@@ -46,7 +46,8 @@ export default function ScheduleSheet({ visible, title, description, onClose, fo
 const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  sheet: { maxHeight: '88%', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 18 },
+  // flexShrink: with the keyboard open the backdrop is padded by its height; shrink (and scroll) instead of sliding off the top.
+  sheet: { maxHeight: '88%', flexShrink: 1, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 18 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 20, paddingRight: 8, paddingBottom: 12 },
   headerCopy: { flex: 1, minWidth: 0, gap: 4, paddingTop: 10 },
   title: { color: colors.text, fontSize: 18, fontWeight: '800' },

@@ -118,7 +118,7 @@ export default function CourseStaffSection({ courseId, activeCohorts }: CourseSt
     <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: '700' }}>Invite an assistant</Text>
     <Text style={{ color: colors.secondaryText }}>They see the roster and grade the work of the classes you choose, once they accept. Assistants must be adults and cannot be learners here. Invitations expire after 14 days.</Text>
     {activeCohorts.length === 0 ? <Text style={{ color: colors.secondaryText }}>Add an open class first.</Text> : <>
-      <FormField label="Ourlime username" value={inviteName} onChange={setInviteName} placeholder="username" maxLength={50} autoCapitalize="none" />
+      <FormField label="Ourlime username" required value={inviteName} onChange={setInviteName} placeholder="username" maxLength={50} autoCapitalize="none" />
       <Text style={{ color: colors.text, fontWeight: '600' }}>Classes</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {activeCohorts.map((cohort) => <ELearningChip key={cohort.id} label={cohort.name} isSelected={inviteCohorts.includes(cohort.id)}
@@ -162,7 +162,7 @@ export default function CourseStaffSection({ courseId, activeCohorts }: CourseSt
       <Text style={{ color: colors.text }}>Offered to {transfer.toName}{transfer.expiresAt ? ` until ${formatDay(transfer.expiresAt)}` : ''}. Waiting for their answer.</Text>
       <ELearningButton label="Withdraw offer" variant="danger" isDisabled={busy !== null} onPress={() => setPending({ kind: 'cancel_transfer' })} />
     </> : <>
-      <FormField label="New instructor's username" value={transferName} onChange={setTransferName} placeholder="username" maxLength={50} autoCapitalize="none" />
+      <FormField label="New instructor's username" required value={transferName} onChange={setTransferName} placeholder="username" maxLength={50} autoCapitalize="none" />
       <FieldMessage hint="Offer the course to another verified instructor. Nothing changes until they accept." />
       <ToggleRow label="Stay on as an assistant" description="Keep grading and seeing the rosters of every class after the hand-over." value={keepAsAssistant} onChange={setKeepAsAssistant} />
       <ELearningButton label="Offer course" variant="secondary" isDisabled={busy !== null || !transferName.trim()} onPress={() => setPending({ kind: 'transfer' })} />

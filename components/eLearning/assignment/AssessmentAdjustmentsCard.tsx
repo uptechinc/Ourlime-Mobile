@@ -288,17 +288,17 @@ export default function AssessmentAdjustmentsCard({ courseId, lesson, assistantC
           <>
             <DateTimeField label="Closing time for this learner (optional)" mode="datetime" value={closesAt} onChange={setClosesAt} onClear={() => setClosesAt(null)} placeholder="As the class" />
             <Text style={styles.muted}>Only a later time than the class&apos;s applies.</Text>
-            <FormField label="Extra minutes (optional)" value={minutes} onChange={(value) => setMinutes(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={5} hint="Added to the class closing time when no time is chosen." />
-            <FormField label="Extra attempts (optional)" value={attempts} onChange={(value) => setAttempts(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={3} hint="Unlimited quizzes stay unlimited." />
+            <FormField label="Extra minutes" value={minutes} onChange={(value) => setMinutes(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={5} hint="Added to the class closing time when no time is chosen." />
+            <FormField label="Extra attempts" value={attempts} onChange={(value) => setAttempts(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={3} hint="Unlimited quizzes stay unlimited." />
           </>
         ) : (
           <>
             <DateTimeField label="Due date for this learner (optional)" mode="datetime" value={dueDate} onChange={setDueDate} onClear={() => setDueDate(null)} placeholder="As the class" />
             <Text style={styles.muted}>Only a later date than the class&apos;s applies; the late penalty counts from it.</Text>
-            <FormField label="Extra late days (optional)" value={lateDays} onChange={(value) => setLateDays(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={2} hint="Late work is accepted for this many days after the due date." />
+            <FormField label="Extra late days" value={lateDays} onChange={(value) => setLateDays(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={2} hint="Late work is accepted for this many days after the due date." />
           </>
         )}
-        <FormField label="Staff note (optional)" value={note} onChange={setNote} multiline maxLength={2000} hint="Course staff only; never shown to learners." />
+        <FormField label="Staff note" value={note} onChange={setNote} multiline maxLength={2000} hint="Course staff only; never shown to learners." />
         <FieldMessage error={actionError ?? undefined} />
       </ScheduleSheet>
 
@@ -317,7 +317,7 @@ export default function AssessmentAdjustmentsCard({ courseId, lesson, assistantC
         <FormField label="What you observed" required value={observation} onChange={setObservation} multiline maxLength={5000} />
         <Text style={styles.muted}>Grading is optional now: leave the score empty to grade later.</Text>
         <GradeEntryFields lesson={lesson} maximum={maximum} lateDays={0} value={entry} onChange={setEntry} />
-        <FormField label="Feedback for the learner (optional)" value={feedback} onChange={setFeedback} multiline maxLength={20000} />
+        <FormField label="Feedback for the learner" value={feedback} onChange={setFeedback} multiline maxLength={20000} />
         <FieldMessage error={actionError ?? undefined} />
       </ScheduleSheet>
 

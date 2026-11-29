@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app } from '@/lib/firebaseConfig';
 import type { ProjectBudget, ProjectBudgetInput, ProjectExpense } from '@/lib/types/projectBudget';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type ExpenseDraft = { id: string; title: string; amount: string; status: ProjectExpense['status'] };
 const EMPTY_EXPENSE: ExpenseDraft = { id: '', title: '', amount: '', status: 'planned' };
@@ -31,7 +32,7 @@ export function useProjectBudget(projectId: string) {
       if (input.action !== 'get') result = requestData();
       else if (readRequest.current?.projectId === input.projectId) result = readRequest.current.result;
       else {
-        result = requestData().finally(() => {
+        result = withCleanup(requestData(), () => {
           if (readRequest.current?.result === result) readRequest.current = null;
         });
         readRequest.current = { projectId: input.projectId, result };

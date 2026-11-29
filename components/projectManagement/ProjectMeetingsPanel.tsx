@@ -12,6 +12,7 @@ import { contentDraftService } from '@/lib/services/ContentDraftService';
 import { useProjectMeetings } from '@/lib/hooks/useProjectMeetings';
 import { PROJECT_MEETING_LIMITS as LIMITS, type ProjectMeeting, type ProjectMeetingActionItem, type ProjectMeetingFieldsInput } from '@/lib/types/projectMeetings';
 import type { TeamMember } from '@/lib/types/project';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type ProjectMeetingsPanelProps = {
   projectId: string;
@@ -123,10 +124,9 @@ export default function ProjectMeetingsPanel({ projectId, members, currentUserId
     const target = converting;
     if (!target || convertBusy) return;
     setConvertBusy(true);
-    void meetings.convert(target.meeting, target.item.id)
+    void withCleanup(meetings.convert(target.meeting, target.item.id)
       .then(() => { toast.success('Task created'); setConverting(null); })
-      .catch((error: unknown) => { console.error('[ProjectMeetingsPanel.confirmConvert] Error:', error); toast.error(error instanceof Error ? error.message : 'The task could not be created.'); setConverting(null); })
-      .finally(() => setConvertBusy(false));
+      .catch((error: unknown) => { console.error('[ProjectMeetingsPanel.confirmConvert] Error:', error); toast.error(error instanceof Error ? error.message : 'The task could not be created.'); setConverting(null); }), () => setConvertBusy(false));
   };
 
   const text = { color: colors.secondaryText, fontSize: 13, lineHeight: 19 };

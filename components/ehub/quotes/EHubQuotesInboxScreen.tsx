@@ -112,6 +112,7 @@ function EHubQuoteRequestForm({ providerId, providerName, services, styles, isBu
       }} />}
     {discoverable ? <View style={[styles.card, styles.selected]}><Text style={styles.text}>{describeDiscoverableAudience(fields.category, fields.area)}</Text></View> : null}
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }} style={styles.button} onPress={() => setConfirmed(!confirmed)}
+      accessibilityLabel={discoverable ? 'I understand who can see this request.' : `Send this request to ${recipientNames}.`}
       accessibilityHint={discoverable ? describeDiscoverableAudience(fields.category, fields.area) : undefined}>
       <Text style={styles.buttonText}>{confirmed ? '☑' : '☐'} {discoverable ? 'I understand who can see this request.' : `Send this request to ${recipientNames}.`}</Text>
     </Pressable>

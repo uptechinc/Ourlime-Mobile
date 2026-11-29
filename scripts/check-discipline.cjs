@@ -181,6 +181,17 @@ function checkSourceFile(filePath) {
       checkSafeAreaView(sourceFile, node, safeAreaAliases);
     }
 
+    // The app's runtime Promise can lack finally and allSettled ("undefined is not a function" at run time only).
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      if (method === 'finally') {
+        report(sourceFile, node.expression.name, 'promise-finally', 'Use withCleanup(promise, cleanup) from lib/utils/withCleanup.ts; the runtime Promise can lack finally.');
+      }
+      if (method === 'allSettled' && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'Promise') {
+        report(sourceFile, node.expression.name, 'promise-all-settled', 'Use settleAll from lib/utils/settleAll.ts; the runtime Promise can lack allSettled.');
+      }
+    }
+
     ts.forEachChild(node, visit);
   }
 

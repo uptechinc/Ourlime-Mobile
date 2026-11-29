@@ -12,6 +12,7 @@ import { ContributionRequestsSkeleton, contributionOfferLabel, contributionState
 import { projectContributionRequestService } from '@/lib/services/ProjectContributionRequestService';
 import { useCommunityContributionRequests } from '@/lib/hooks/useProjectContributionRequests';
 import { PROJECT_CONTRIBUTION_LIMITS as LIMITS, type ProjectContributionCommunityRequest } from '@/lib/types/projectContributionRequests';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type CommunityContributionRequestsProps = {
   communityId: string;
@@ -62,10 +63,9 @@ export default function CommunityContributionRequests({ communityId, refreshKey 
     const target = withdrawing;
     if (!target || withdrawBusy) return;
     setWithdrawBusy(true);
-    void contributions.withdraw(target)
+    void withCleanup(contributions.withdraw(target)
       .then(() => { toast.success('Offer withdrawn'); })
-      .catch((error: unknown) => { console.error('[CommunityContributionRequests.confirmWithdraw] Error:', error); toast.error(projectContributionRequestService.messageOf(error, 'Your offer could not be withdrawn.')); void contributions.reload(); })
-      .finally(() => { setWithdrawBusy(false); setWithdrawing(null); });
+      .catch((error: unknown) => { console.error('[CommunityContributionRequests.confirmWithdraw] Error:', error); toast.error(projectContributionRequestService.messageOf(error, 'Your offer could not be withdrawn.')); void contributions.reload(); }), () => { setWithdrawBusy(false); setWithdrawing(null); });
   };
 
   const text = { color: colors.secondaryText, fontSize: 13, lineHeight: 19 };

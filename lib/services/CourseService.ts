@@ -387,10 +387,15 @@ export class CourseService {
 
   public async getEnrollmentStatus(userId: string, courseId: string): Promise<Enrollment | null> {
     this.assertWebSession(userId);
-    const snapshot = await getDoc(doc(this.database, 'enrollments', userId + '_' + courseId));
+    // The enrollments rule reads resource.data, so reading a missing enrollment (an instructor, assistant or administrator
+    // who is not enrolled) is refused rather than "not found": treat that as no enrollment and fall back to the query below.
+    const snapshot = await getDoc(doc(this.database, 'enrollments', userId + '_' + courseId)).catch((error: unknown) => {
+      if (this.isPermissionDenied(error)) return null;
+      throw error;
+    });
     nativeSessionService.assertOwner(userId);
-    const data = snapshot.data();
-    if (snapshot.exists() && data) return this.enrollment(snapshot.id, data);
+    const data = snapshot?.data();
+    if (snapshot?.exists() && data) return this.enrollment(snapshot.id, data);
     // Older website enrollments have auto ids (scripts/migrateEnrollmentIds.ts on the web moves them); find those by field.
     const legacySnapshot = await getDocs(query(collection(this.database, 'enrollments'), where('userId', '==', userId), where('courseId', '==', courseId), limit(1)));
     nativeSessionService.assertOwner(userId);

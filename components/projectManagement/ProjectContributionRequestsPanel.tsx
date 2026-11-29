@@ -16,6 +16,7 @@ import {
   PROJECT_CONTRIBUTION_LIMITS as LIMITS, contributionToday,
   type ProjectContributionFieldsInput, type ProjectContributionOffer, type ProjectContributionRequest,
 } from '@/lib/types/projectContributionRequests';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type ProjectContributionRequestsPanelProps = {
   projectId: string;
@@ -90,14 +91,13 @@ function ContributionOffersList({ projectId, request, onChanged }: OffersListPro
     const target = deciding;
     if (!target || busy) return;
     setBusy(true);
-    void offers.decide(target.offer, target.decision)
+    void withCleanup(offers.decide(target.offer, target.decision)
       .then(() => { toast.success(target.decision === 'accept' ? `${target.offer.displayName} was invited to the project` : 'Offer declined'); onChanged(); })
       .catch((error: unknown) => {
         console.error('[ContributionOffersList.confirm] Error:', error);
         toast.error(projectContributionRequestService.messageOf(error, 'The offer could not be answered.'));
         if (projectContributionRequestService.isConflict(error) || projectContributionRequestService.isFeatureOff(error)) onChanged();
-      })
-      .finally(() => { setBusy(false); setDeciding(null); });
+      }), () => { setBusy(false); setDeciding(null); });
   };
 
   return (
@@ -230,10 +230,9 @@ export default function ProjectContributionRequestsPanel({ projectId }: ProjectC
     const target = closing;
     if (!target || closeBusy) return;
     setCloseBusy(true);
-    void contributions.close(target)
+    void withCleanup(contributions.close(target)
       .then(() => { toast.success('Request closed'); })
-      .catch((error: unknown) => { console.error('[ProjectContributionRequestsPanel.confirmClose] Error:', error); toast.error(projectContributionRequestService.messageOf(error, 'The request could not be closed.')); void contributions.reload(); })
-      .finally(() => { setCloseBusy(false); setClosing(null); });
+      .catch((error: unknown) => { console.error('[ProjectContributionRequestsPanel.confirmClose] Error:', error); toast.error(projectContributionRequestService.messageOf(error, 'The request could not be closed.')); void contributions.reload(); }), () => { setCloseBusy(false); setClosing(null); });
   };
 
   const text = { color: colors.secondaryText, fontSize: 13, lineHeight: 19 };

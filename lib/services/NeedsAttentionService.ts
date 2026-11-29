@@ -1,6 +1,7 @@
 import { appServerService } from '@/lib/services/AppServerService';
 import { localDayKey, needsAttentionSections, type NeedsAttentionSection } from '@/lib/helpers/needsAttentionLinks';
 import type { NeedsAttentionInput, NeedsAttentionSummary } from '@/lib/types/needsAttention';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 /** How long a summary is reused when Home's feed scrolls the section away and back, or the tab is reopened. */
 const CACHE_MS = 2 * 60 * 1000;
@@ -35,13 +36,12 @@ export class NeedsAttentionService {
     const day = localDayKey();
     const key = `${userId}:${day}`;
     if (this.inFlight?.key === key) return this.inFlight.request;
-    const request = appServerService.call<NeedsAttentionSummary>('getNeedsAttention', { today: day } satisfies NeedsAttentionInput, 20_000)
+    const request = withCleanup(appServerService.call<NeedsAttentionSummary>('getNeedsAttention', { today: day } satisfies NeedsAttentionInput, 20_000)
       .then((summary) => {
         const sections = needsAttentionSections(summary);
         this.cached = { userId, day, at: Date.now(), sections };
         return sections;
-      })
-      .finally(() => { if (this.inFlight?.key === key) this.inFlight = null; });
+      }), () => { if (this.inFlight?.key === key) this.inFlight = null; });
     this.inFlight = { key, request };
     return request;
   }

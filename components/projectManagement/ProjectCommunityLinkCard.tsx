@@ -11,6 +11,7 @@ import {
 } from '@/components/projectManagement/ProjectUiParts';
 import { projectService } from '@/lib/services/ProjectService';
 import type { CommunityLinkCandidate, ProjectRecord } from '@/lib/types/project';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type ProjectCommunityLinkCardProps = {
   project: ProjectRecord;
@@ -119,13 +120,12 @@ function CommunityPickerModal({ visible, projectId, onClose }: CommunityPickerMo
     if (!visible) return;
     let cancelled = false;
     setSelected(''); setError(''); setLoading(true);
-    projectService.communityLinkCandidates(projectId)
+    void withCleanup(projectService.communityLinkCandidates(projectId)
       .then((list) => { if (!cancelled) setCommunities(list); })
       .catch((failure: unknown) => {
         console.error('[CommunityPickerModal.load] Error:', failure instanceof Error ? failure.message : failure);
         if (!cancelled) setError(failure instanceof Error ? failure.message : 'Your Communities could not be loaded.');
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      }), () => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [visible, projectId]);
 

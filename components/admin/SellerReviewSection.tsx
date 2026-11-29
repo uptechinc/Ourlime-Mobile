@@ -18,6 +18,7 @@ import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { sellerVerificationService } from '@/lib/services/SellerVerificationService';
 import type { SellerApplication, SellerFileKind, SellerReviewDecision } from '@/lib/types/reliability';
+import { withCleanup } from '@/lib/utils/withCleanup';
 
 type QueueStatus = SellerApplication['status'];
 type DecisionStatus = SellerReviewDecision['status'];
@@ -195,7 +196,7 @@ export default function SellerReviewSection() {
   const handleRefresh = () => {
     setRefreshing(true);
     if (selected) {
-      void loadHistory(selected.ownerId, null, () => true).finally(() => setRefreshing(false));
+      void withCleanup(loadHistory(selected.ownerId, null, () => true), () => setRefreshing(false));
       return;
     }
     void refresh();
