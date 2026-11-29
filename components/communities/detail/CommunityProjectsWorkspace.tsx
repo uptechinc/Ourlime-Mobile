@@ -5,7 +5,8 @@ import { toast } from 'sonner-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import CustomModal from '@/components/ui/CustomModal';
 import { communityProjectLinkService } from '@/lib/services/CommunityProjectLinkService';
-import type { CommunityProjectCard, CommunityProjectList, ProjectStatus } from '@/lib/types/project';
+import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
+import type { CommunityProjectCard, CommunityProjectList } from '@/lib/types/project';
 
 type CommunityProjectsWorkspaceProps = {
   communityId: string;
@@ -15,7 +16,6 @@ type CommunityProjectsWorkspaceProps = {
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 const EMPTY: CommunityProjectList = { active: [], pending: [], canDecide: false };
-const STATUS_LABELS: { [status in ProjectStatus]: string } = { active: 'Active', 'on-hold': 'Paused', completed: 'Completed', archived: 'Archived' };
 
 /**
  * E-Projects this Community sponsors (website CommunityProjectsPanel): approved links only, with the project's name,
@@ -99,7 +99,7 @@ export default function CommunityProjectsWorkspace({ communityId, refreshKey }: 
           {list.pending.map((card) => (
             <View key={card.projectId} style={styles.pendingRow}>
               <Text style={styles.cardTitle}>{card.projectName}</Text>
-              <Text style={styles.muted}>Owner: {card.ownerDisplayName} · {STATUS_LABELS[card.projectStatus]}</Text>
+              <Text style={styles.muted}>Owner: {card.ownerDisplayName} · {projectLifecycleRules.label(card.projectStatus)}</Text>
               <View style={styles.actions}>
                 <Pressable onPress={() => void handleDecision(card, 'decline')} disabled={busyId === card.projectId} android_ripple={RIPPLE} accessibilityRole="button" accessibilityLabel={`Decline ${card.projectName}`} style={styles.secondaryButton}>
                   <XCircle size={16} color={colors.text} />
@@ -127,7 +127,7 @@ export default function CommunityProjectsWorkspace({ communityId, refreshKey }: 
         <View key={card.projectId} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={[styles.cardTitle, { flex: 1 }]}>{card.projectName}</Text>
-            <View style={styles.pill}><Text style={styles.pillText}>{STATUS_LABELS[card.projectStatus]}</Text></View>
+            <View style={styles.pill}><Text style={styles.pillText}>{projectLifecycleRules.label(card.projectStatus)}</Text></View>
           </View>
           <Text style={styles.muted}>Owner: {card.ownerDisplayName}</Text>
           <View style={{ gap: 4 }}>

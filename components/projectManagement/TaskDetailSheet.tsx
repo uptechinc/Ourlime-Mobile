@@ -12,10 +12,12 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import CustomModal from '@/components/ui/CustomModal';
 import DateTimeField from '@/components/ui/DateTimeField';
 import UserAvatar from '@/components/ui/UserAvatar';
-import { FileTypeIcon, openAttachment } from '@/components/projectManagement/ProjectFilesPanel';
+import { FileTypeIcon } from '@/components/projectManagement/ProjectFilesPanel';
+import { projectFileKey, useProjectFileOpener } from '@/components/projectManagement/useProjectFileOpener';
 import {
   PRIORITY_OPTIONS, STATUS_LABELS, auditLabel, formatCalendarDate, formatDuration, formatFileSize, parseCalendarString, statusColor, taskMinutes, toCalendarString,
 } from '@/components/projectManagement/projectFormat';
+import ProjectTaskWatch from '@/components/projectManagement/ProjectTaskWatch';
 import { projectService } from '@/lib/services/ProjectService';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectOperationsService } from '@/lib/services/ProjectOperationsService';
@@ -52,8 +54,10 @@ const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 /** Website TaskDetailModal: edit the task, subtasks, comments with @mentions, timer and time log, files and history. */
 export default function TaskDetailSheet({ task, project, teamMembers, milestones, tasks, currentUserId, canWrite, writeBlockedReason, activeTimer, onClose, onOpenTask }: TaskDetailSheetProps) {
   const { colors } = useAppTheme();
+  const { openingKey, openFile } = useProjectFileOpener(project.id);
   const [tab, setTab] = useState<DetailTab>('details');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dependencySearch, setDependencySearch] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [editingDescription, setEditingDescription] = useState(false);
@@ -74,7 +78,7 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
   const taskId = task?.id ?? null;
   useEffect(() => {
     setTab('details'); setMenuOpen(false); setEditingTitle(false); setEditingDescription(false); setNewSubtask(''); setNewComment('');
-    setMentionIds([]); setEditingCommentId(null); setMinutesInput(''); setConfirm(null); setOwnTime([]);
+    setMentionIds([]); setEditingCommentId(null); setMinutesInput(''); setConfirm(null); setOwnTime([]); setDependencySearch(null);
   }, [taskId]);
 
   useEffect(() => {
@@ -101,7 +105,17 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
   const isAssignedToMe = task.assignee === currentUserId || (task.assignees ?? []).includes(currentUserId);
   const timerOnThisTask = activeTimer?.taskId === task.id && activeTimer.projectId === project.id;
   const tasksById = projectInsightRules.indexById(tasks);
-  const dependencies = (task.dependencies ?? []).flatMap((dependencyId) => {
+  const dependencyIds = task.dependencies ?? [];
+  const selectedDependencyIds = new Set(dependencyIds);
+  const editableDependencies = canWrite && !task.archived;
+  const availableDependencyIds = dependencyIds.filter((id) => tasksById.has(id) && !tasksById.get(id)?.archived);
+  const unavailableCount = dependencyIds.length - availableDependencyIds.length;
+  const dependencyTerm = dependencySearch?.trim().toLowerCase() ?? '';
+  const dependencyCandidates = dependencySearch === null ? [] : tasks
+    .filter((candidate) => candidate.id !== task.id && !candidate.archived && !selectedDependencyIds.has(candidate.id)
+      && candidate.title.toLowerCase().includes(dependencyTerm))
+    .slice(0, 21);
+  const dependencies = availableDependencyIds.flatMap((dependencyId) => {
     const dependency = tasksById.get(dependencyId);
     return dependency ? [dependency] : [];
   });
@@ -131,7 +145,7 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
       setBusy(null);
     }
   };
-  const update = (key: string, updates: TaskFieldUpdate): Promise<boolean> => run(key, () => projectService.updateTask(project.id, task.id, updates));
+  const update = (key: string, updates: TaskFieldUpdate): Promise<boolean> => run(key, () => projectService.updateTask(project.id, task.id, updates, updates.dependencies === undefined ? undefined : task.version ?? 0));
 
   const handleSaveTitle = async (): Promise<void> => {
     const next = titleDraft.trim();
@@ -272,6 +286,7 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
             {tab === 'details' ? (
               <>
+                {!task.archived ? <ProjectTaskWatch key={`${currentUserId}:${project.id}:${task.id}`} projectId={project.id} taskId={task.id} /> : null}
                 <View style={{ gap: 8 }}>
                   <Text style={sectionTitle}>Priority</Text>
                   <View accessibilityRole="radiogroup" accessibilityLabel="Priority" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -331,16 +346,56 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
                     </ScrollView>
                   </View>
                 ) : null}
-                {dependencies.length > 0 ? (
+                {dependencyIds.length > 0 || editableDependencies ? (
                   <View style={{ gap: 8 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Link2 size={14} color={waitingOn.length > 0 ? colors.warningText : colors.accentText} /><Text style={sectionTitle}>{waitingOn.length > 0 ? `Waiting on ${waitingOn.length} ${waitingOn.length === 1 ? 'task' : 'tasks'}` : 'Depends on (all done)'}</Text></View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Link2 size={14} color={waitingOn.length > 0 ? colors.warningText : colors.accentText} /><Text style={sectionTitle}>Waits on{waitingOn.length > 0 ? ` · ${waitingOn.length} open` : ''}</Text></View>
+                    {dependencyIds.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>No dependencies.</Text> : null}
                     {dependencies.map((dependency) => (
-                      <TouchableOpacity key={dependency.id} onPress={() => onOpenTask(dependency)} accessibilityRole="button" accessibilityLabel={`${dependency.title}, ${STATUS_LABELS[dependency.status]}. Open`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.control }}>
-                        {dependency.status === 'done' ? <CheckSquare size={16} color={colors.accentText} /> : <Square size={16} color={colors.warningText} />}
-                        <Text numberOfLines={1} style={{ flex: 1, color: colors.text, fontSize: 14 }}>{dependency.title}</Text>
-                        <Text style={{ color: colors.mutedText, fontSize: 12 }}>{STATUS_LABELS[dependency.status]}</Text>
-                      </TouchableOpacity>
+                      <View key={dependency.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <TouchableOpacity onPress={() => onOpenTask(dependency)} accessibilityRole="button" accessibilityLabel={`${dependency.title}, ${STATUS_LABELS[dependency.status]}. Open`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.control }}>
+                          {dependency.status === 'done' ? <CheckSquare size={16} color={colors.accentText} /> : <Square size={16} color={colors.warningText} />}
+                          <Text numberOfLines={1} style={{ flex: 1, color: colors.text, fontSize: 14 }}>{dependency.title}</Text>
+                          <Text style={{ color: colors.mutedText, fontSize: 12 }}>{STATUS_LABELS[dependency.status]}</Text>
+                        </TouchableOpacity>
+                        {editableDependencies && unavailableCount === 0 ? (
+                          <TouchableOpacity disabled={busy !== null} accessibilityRole="button" accessibilityLabel={`Stop waiting on ${dependency.title}`} onPress={() => void update('dependency', { dependencies: dependencyIds.filter((id) => id !== dependency.id) })} style={{ width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+                            <X size={16} color={colors.destructiveText} />
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
                     ))}
+                    {unavailableCount > 0 ? (
+                      <>
+                        <Text style={{ color: colors.mutedText, fontSize: 13 }}>{unavailableCount === 1 ? 'One dependency is unavailable.' : `${unavailableCount} dependencies are unavailable.`}</Text>
+                        {editableDependencies ? (
+                          <TouchableOpacity disabled={busy !== null} accessibilityRole="button" onPress={() => void update('dependency', { dependencies: availableDependencyIds })} style={[chip(false), { minHeight: 44 }]}>
+                            <Text style={{ color: colors.accentText, fontWeight: '700' }}>Remove unavailable dependencies</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {editableDependencies && unavailableCount === 0 ? (
+                      <>
+                        <TouchableOpacity disabled={busy !== null} accessibilityRole="button" accessibilityState={{ expanded: dependencySearch !== null }} onPress={() => setDependencySearch(dependencySearch === null ? '' : null)} style={[chip(false), { minHeight: 44 }]}>
+                          <Text style={{ color: colors.accentText, fontWeight: '700' }}>{dependencySearch === null ? 'Add a task it waits on' : 'Close task picker'}</Text>
+                        </TouchableOpacity>
+                        {dependencySearch !== null ? (
+                          <>
+                            <TextInput accessibilityLabel="Find a dependency by title" placeholder="Find a task by title" placeholderTextColor={colors.mutedText} value={dependencySearch} onChangeText={setDependencySearch} maxLength={100} style={input} />
+                            {dependencyCandidates.slice(0, 20).map((candidate) => (
+                              <TouchableOpacity key={candidate.id} disabled={busy !== null} accessibilityRole="button" accessibilityLabel={`Add dependency ${candidate.title}`} onPress={async () => {
+                                if (await update('dependency', { dependencies: [...dependencyIds, candidate.id] })) setDependencySearch(null);
+                              }} style={[chip(false), { minHeight: 44 }]}>
+                                <Text style={{ color: colors.text, fontWeight: '600' }}>{candidate.title}</Text>
+                              </TouchableOpacity>
+                            ))}
+                            {(dependencyCandidates.length === 0 || dependencyCandidates.length > 20) ? (
+                              <Text style={{ color: colors.mutedText, fontSize: 13 }}>{dependencyCandidates.length ? 'Search by title to narrow the list.' : 'No matching tasks.'}</Text>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </>
+                    ) : null}
                     {scheduleNote ? <Text style={{ color: scheduleNote.conflict ? colors.destructiveText : colors.mutedText, fontSize: 12, lineHeight: 17 }}>{scheduleNote.text}</Text> : null}
                   </View>
                 ) : null}
@@ -503,8 +558,11 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
                 {task.attachments.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>No files attached.</Text> : task.attachments.map((attachment) => (
                   <View key={attachment.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.control }}>
                     <FileTypeIcon type={attachment.type || ''} />
-                    <TouchableOpacity style={{ flex: 1 }} onPress={() => void openAttachment(attachment.url)}>
-                      <Text numberOfLines={1} style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{attachment.name}</Text>
+                    <TouchableOpacity style={{ flex: 1, minHeight: 44, justifyContent: 'center' }} disabled={openingKey === projectFileKey({ kind: 'task', taskId: task.id, attachmentId: attachment.id })} onPress={() => void openFile({ kind: 'task', taskId: task.id, attachmentId: attachment.id })} accessibilityRole="button" accessibilityLabel={`Open ${attachment.name}`} accessibilityState={{ busy: openingKey === projectFileKey({ kind: 'task', taskId: task.id, attachmentId: attachment.id }) }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {openingKey === projectFileKey({ kind: 'task', taskId: task.id, attachmentId: attachment.id }) ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+                        <Text numberOfLines={1} style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: '700' }}>{attachment.name}</Text>
+                      </View>
                       <Text style={{ color: colors.mutedText, fontSize: 11 }}>{formatFileSize(attachment.size)} · {memberById.get(attachment.uploadedBy)?.name ?? 'Member'}</Text>
                     </TouchableOpacity>
                     {canWrite ? <TouchableOpacity accessibilityLabel={`Delete ${attachment.name}`} disabled={busy !== null} onPress={() => setConfirm({ kind: 'attachment', id: attachment.id })} style={{ padding: 6 }}><Trash2 size={16} color={colors.destructiveText} /></TouchableOpacity> : null}

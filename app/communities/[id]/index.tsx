@@ -60,6 +60,12 @@ import CommunityMembersWorkspace from '@/components/communities/detail/Community
 import CommunityEventsWorkspace from '@/components/communities/detail/CommunityEventsWorkspace';
 import CommunityPollsWorkspace from '@/components/communities/detail/CommunityPollsWorkspace';
 import CommunityProjectsWorkspace from '@/components/communities/detail/CommunityProjectsWorkspace';
+import CommunityContributionRequests from '@/components/communities/detail/CommunityContributionRequests';
+import CommunityLearningWorkspace from '@/components/communities/detail/CommunityLearningWorkspace';
+import CommunityProjectProposals from '@/components/communities/detail/CommunityProjectProposals';
+import { CommunityTaskConversionSheet } from '@/components/communities/detail/CommunityTaskConversionSheet';
+import { CommunitySourceRequests } from '@/components/communities/detail/CommunitySourceRequests';
+import { CommunityProjectApprovals } from '@/components/communities/detail/CommunityProjectApprovals';
 import CommunityDashboardSheet from '@/components/communities/detail/CommunityDashboardSheet';
 import EditCommunityModal from '@/components/communities/detail/EditCommunityModal';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
@@ -159,6 +165,12 @@ export default function CommunityDetailScreen() {
 		) ?? EMPTY_DASHBOARD;
 	const [profile, setProfile] = useState<UserProfile | null>(null);
 	const [activeTab, setActiveTab] = useState<CommunityTab>('posts');
+	const [proposalSource, setProposalSource] = useState<{ postId: string; communityId: string; authorId: string } | null>(null);
+	// authorId is the signed-in member starting the task; postAuthorId wrote the discussion (consent needed when different).
+	const [taskSource, setTaskSource] = useState<{ postId: string; communityId: string; authorId: string; postAuthorId: string } | null>(null);
+	const activeTaskSource = taskSource?.communityId === communityId && taskSource?.authorId === viewerId ? taskSource : null;
+	const initialSourcePostId = proposalSource?.communityId === communityId && proposalSource?.authorId === viewerId
+		? proposalSource?.postId : undefined;
 	const [activePostId, setActivePostId] = useState<string | null>(null);
 	const [createPostVisible, setCreatePostVisible] = useState(false);
 	const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
@@ -204,7 +216,7 @@ export default function CommunityDetailScreen() {
 
 	// tab=projects (a project link request notice) opens the Projects tab once per Community.
 	const handledTabTargetRef = useRef('');
-	const tabTarget = params.tab === 'projects' ? params.tab : undefined;
+	const tabTarget = params.tab === 'projects' || params.tab === 'learning' ? params.tab : undefined;
 	useEffect(() => {
 		if (!communityId || !tabTarget || handledTabTargetRef.current === `${communityId}:${tabTarget}`) return;
 		handledTabTargetRef.current = `${communityId}:${tabTarget}`;
@@ -691,6 +703,7 @@ export default function CommunityDetailScreen() {
 		{ value: 'events', label: 'Events' },
 		{ value: 'polls', label: 'Polls' },
 		{ value: 'projects', label: 'Projects' },
+		{ value: 'learning', label: 'Learning' },
 		{ value: 'about', label: 'About' },
 		{ value: 'members', label: 'Members' },
 	];
@@ -1123,6 +1136,25 @@ export default function CommunityDetailScreen() {
 													}
 													onPostUpdate={handlePostUpdate}
 												/>
+												{viewerId && (community.membershipState === 'owner' || community.membershipState === 'member') && post.userId === viewerId && post.visibility === 'public' ? (
+													<View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+														<TouchableOpacity accessibilityRole="button" onPress={() => {
+															setProposalSource({ postId: post.id, communityId: community.id, authorId: viewerId });
+															setActiveTab('projects');
+														}} style={{ justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 }}>
+															<Text style={{ color: colors.accentText, fontWeight: '700' }}>Propose a project</Text>
+														</TouchableOpacity>
+														<TouchableOpacity accessibilityRole="button" onPress={() => setTaskSource({ postId: post.id, communityId: community.id, authorId: viewerId, postAuthorId: viewerId })}
+															style={{ justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 }}>
+															<Text style={{ color: colors.accentText, fontWeight: '700' }}>Create a project task</Text>
+														</TouchableOpacity>
+													</View>
+												) : viewerId && (community.membershipState === 'owner' || community.membershipState === 'member') && post.userId && post.visibility === 'public' ? (
+													<TouchableOpacity accessibilityRole="button" onPress={() => setTaskSource({ postId: post.id, communityId: community.id, authorId: viewerId, postAuthorId: post.userId })}
+														style={{ alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 }}>
+														<Text style={{ color: colors.accentText, fontWeight: '700' }}>Ask to use in a project</Text>
+													</TouchableOpacity>
+												) : null}
 											</View>
 										))
 									) : (
@@ -1223,7 +1255,17 @@ export default function CommunityDetailScreen() {
 								/>
 							) : null}
 							{activeTab === 'projects' ? (
-								<CommunityProjectsWorkspace communityId={community.id} refreshKey={projectsRefreshKey} />
+								<View style={{ gap: 12 }}>
+									<CommunityProjectProposals key={`${community.id}:${viewerId}`} communityId={community.id}
+										initialSourcePostId={initialSourcePostId} onClearSource={() => setProposalSource(null)} />
+									{viewerId ? <CommunitySourceRequests key={`sources:${community.id}:${viewerId}`} communityId={community.id} userId={viewerId} /> : null}
+									{viewerId ? <CommunityProjectApprovals key={`round3:${community.id}:${viewerId}`} communityId={community.id} /> : null}
+									<CommunityProjectsWorkspace communityId={community.id} refreshKey={projectsRefreshKey} />
+									{viewerId ? <CommunityContributionRequests key={`contributions:${community.id}:${viewerId}`} communityId={community.id} refreshKey={projectsRefreshKey} /> : null}
+								</View>
+							) : null}
+							{activeTab === 'learning' ? (
+								<CommunityLearningWorkspace key={`${community.id}:${viewerId}`} communityId={community.id} />
 							) : null}
 							{activeTab === 'about' ? (
 								<CommunityAboutWorkspace
@@ -1418,6 +1460,9 @@ ${deepLinkService.getEventShareUrl(sharedEvent.id)}`}
 					}}
 				/>
 			) : null}
+			{activeTaskSource ? <CommunityTaskConversionSheet key={`${activeTaskSource.authorId}:${activeTaskSource.communityId}:${activeTaskSource.postId}`}
+				communityId={activeTaskSource.communityId} postId={activeTaskSource.postId} userId={activeTaskSource.authorId} onClose={() => setTaskSource(null)}
+				mode={activeTaskSource.postAuthorId === activeTaskSource.authorId ? 'direct' : 'request'} /> : null}
 		</SafeAreaView>
 	);
 }

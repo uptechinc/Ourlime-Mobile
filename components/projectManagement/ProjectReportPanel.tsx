@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { BarChart3, Download, RefreshCw } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
 import { ProjectButton, ProjectProgressBar, ProjectSection } from '@/components/projectManagement/ProjectUiParts';
 import { ProjectListRow, formatWhen, projectListStyle } from '@/components/projectManagement/ProjectFormParts';
@@ -10,6 +11,7 @@ import { formatCalendarDate, formatDuration } from '@/components/projectManageme
 import { projectOperationsService } from '@/lib/services/ProjectOperationsService';
 import { projectExportService } from '@/lib/services/ProjectExportService';
 import type { ProjectReport } from '@/lib/types/project';
+import { PROJECT_REPORT_MESSAGES, projectReportFailureMessage } from '@/lib/utils/projectReportAccess';
 
 type ProjectReportPanelProps = {
   projectId: string;
@@ -25,37 +27,62 @@ const STATUS_WORDS: { [status: string]: string } = {
  * The project report (website report page): progress, milestones, deliverables, risks and issues, change requests,
  * decisions and time totals, all worked out by the server from a bounded read. Share it as a CSV. No money in this
  * phase. Time follows the time log's privacy: owners and admins see team totals, everyone else their own.
+ * In staff preview the report is read only (functions/src/ProjectReportService.ts): no CSV sharing, and preview
+ * refusals (ended, not offered, not a member) are explained instead of a generic failure.
  */
 export default function ProjectReportPanel({ projectId, nameOf }: ProjectReportPanelProps) {
   const { colors } = useAppTheme();
+  const { getDecision } = usePageAccess();
+  const isPreview = getDecision('/projectManagement').isDeveloperPreview;
+  const previewRef = useRef(isPreview);
+  useLayoutEffect(() => { previewRef.current = isPreview; }, [isPreview]);
   const [report, setReport] = useState<ProjectReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const requestGeneration = useRef(0);
+  const panelActive = useRef(false);
+  const exportPending = useRef(false);
 
   const load = useCallback(async () => {
+    const generation = ++requestGeneration.current;
+    const isCurrent = () => panelActive.current && generation === requestGeneration.current;
+    setReport(null);
     setLoading(true);
     setError('');
     try {
-      setReport(await projectOperationsService.report(projectId));
+      const next = await projectOperationsService.report(projectId);
+      if (isCurrent()) setReport(next);
     } catch (failure: unknown) {
+      if (!isCurrent()) return;
       console.error('[ProjectReportPanel.load] Error:', failure);
-      setError(failure instanceof Error ? failure.message : 'The report could not be made. Try again.');
+      setError(projectReportFailureMessage(failure, isPreview));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [projectId]);
-  useEffect(() => { void load(); }, [load]);
+  }, [isPreview, projectId]);
+  useLayoutEffect(() => {
+    panelActive.current = true;
+    void load();
+    return () => {
+      panelActive.current = false;
+      requestGeneration.current += 1;
+    };
+  }, [load]);
 
   const handleExport = async (): Promise<void> => {
-    if (!report || exporting) return;
+    if (!report || isPreview || exportPending.current || !panelActive.current) return;
+    exportPending.current = true;
+    const generation = requestGeneration.current;
+    const canShare = () => panelActive.current && !previewRef.current && generation === requestGeneration.current;
     setExporting(true);
     try {
-      await projectExportService.exportReportToCsv(report, nameOf);
+      await projectExportService.exportReportToCsv(report, nameOf, canShare);
     } catch (failure: unknown) {
-      toast.error(failure instanceof Error ? failure.message : 'The CSV could not be shared.');
+      if (canShare()) toast.error(failure instanceof Error ? failure.message : 'The CSV could not be shared.');
     } finally {
-      setExporting(false);
+      exportPending.current = false;
+      if (panelActive.current) setExporting(false);
     }
   };
 
@@ -67,14 +94,15 @@ export default function ProjectReportPanel({ projectId, nameOf }: ProjectReportP
         title="Project report"
         description={report ? `Made ${formatWhen(report.generatedAt)}. Figures come from the server, not this phone.` : 'Progress, milestones, deliverables, risks and time, from the server.'}
         action={<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <ProjectButton label="Share CSV" icon={<Download size={18} color="#ffffff" />} onPress={() => void handleExport()} isBusy={exporting} isDisabled={!report} />
-          <ProjectButton variant="secondary" label="Refresh" icon={<RefreshCw size={16} color={colors.text} />} onPress={() => void load()} isDisabled={loading} />
+          {isPreview ? null : <ProjectButton label="Share CSV" icon={<Download size={18} color="#ffffff" />} onPress={() => void handleExport()} isBusy={exporting} busyLabel="Preparing CSV" isDisabled={!report || loading} accessibilityHint="Shares this report as a spreadsheet file" />}
+          <ProjectButton variant="secondary" label="Refresh" icon={<RefreshCw size={16} color={colors.text} />} onPress={() => void load()} isDisabled={loading || exporting} />
         </View>}
       />
-      {loading ? <ActivityIndicator color={colors.accent} /> : null}
+      {loading ? <ActivityIndicator color={colors.accent} accessibilityRole="progressbar" accessibilityLabel="Making the report" /> : null}
+      {isPreview && report ? <Text style={muted}>{PROJECT_REPORT_MESSAGES.previewExports}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontSize: 13 }}>{error}</Text> : null}
       {report ? <>
-        {report.truncated.length ? <Text style={muted}>This report reads at most a set number of records; it shows only the first {report.truncated.join(', ')}.</Text> : null}
+        {report.truncated.length ? <Text style={muted}>This report includes only the first records for {report.truncated.join(', ')}. Counts based on these records are partial.</Text> : null}
         <ProjectSection title={`Progress · ${report.project.progress}%`}>
           <ProjectProgressBar value={report.project.progress} accessibilityLabel="Project progress" />
           <Text style={muted}>{report.tasks.total} tasks: {report.tasks.todo} to do, {report.tasks.inProgress} in progress, {report.tasks.done} done.</Text>

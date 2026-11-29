@@ -1,6 +1,6 @@
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 
-export type ProjectStatus = 'active' | 'completed' | 'on-hold' | 'archived';
+export type ProjectStatus = 'active' | 'completed' | 'on-hold' | 'archived' | 'cancelled';
 export type ProjectPlanTier = 'free' | 'premium';
 /** Website useProjectDetails ProjectLoadError. */
 export type ProjectLoadError = 'not-found' | 'permission-denied' | 'network-error' | 'unknown';
@@ -39,7 +39,10 @@ export type FileAttachment = {
   name: string;
   size: number;
   type: string;
+  /** '' on attachments added since signed file links; open files with projectService.openProjectFile. */
   url: string;
+  /** Storage path (projects/{p}/tasks/{t}/...); absent on older attachments. */
+  storagePath?: string;
   uploadedBy: string;
   uploadedAt: string;
 };
@@ -63,6 +66,8 @@ export type TaskAuditLogEntry = {
   userId: string;
   timestamp: string;
 };
+
+export type ArchivedTaskSummary = { id: string; title: string; description: string; version: number };
 
 export type Task = {
   id: string;
@@ -195,6 +200,8 @@ export type ProjectRecord = {
   role: ProjectRole;
   membershipStatus: ProjectMembershipStatus;
   invitedByName?: string;
+  /** Epoch milliseconds when the viewer's pending invitation expires (ProjectInviteExpiryRules); absent when it never does. */
+  inviteExpiresAtMs?: number;
   totalTasks: number;
   completedTasks: number;
   teamMembers: number;
@@ -280,11 +287,15 @@ export type ProjectActivityType =
   | 'register.created' | 'register.updated' | 'register.status_changed' | 'register.deleted'
   | 'stakeholder.invited' | 'stakeholder.joined' | 'stakeholder.declined' | 'stakeholder.left' | 'stakeholder.removed' | 'stakeholder.role_changed'
   | 'milestone.shared' | 'question.asked' | 'question.answered'
+  | 'automation.settings_changed' | 'automation.reminder_sent' | 'automation.task_completed'
+  | 'meeting.created' | 'meeting.updated' | 'meeting.deleted' | 'meeting.action_converted'
+    | 'contribution.request_created' | 'contribution.request_updated' | 'contribution.request_closed' | 'contribution.offer_accepted' | 'contribution.offer_declined'
+  | 'project.cancellation_requested' | 'project.cancellation_withdrawn' | 'project.cancellation_approved' | 'project.cancellation_declined' | 'project.cancellation_expired' | 'project.impact_published' | 'project.impact_unpublished' | 'community.impact_share_requested' | 'community.impact_shared' | 'community.impact_share_declined' | 'community.impact_share_ended'
   | 'unknown';
 
 export type ProjectActivitySubjectKind =
   | 'project' | 'member' | 'email_invite' | 'milestone' | 'community' | 'deliverable' | 'risk' | 'issue' | 'decision' | 'change_request'
-  | 'stakeholder' | 'question' | 'outcome' | 'unknown';
+  | 'stakeholder' | 'question' | 'outcome' | 'task' | 'meeting' | 'contribution_request' | 'unknown';
 
 /** One decoded activity event. Names are never stored; screens resolve actorId and subjectId from the loaded team. */
 export type ProjectActivityEvent = {
@@ -361,13 +372,29 @@ export type PickedTaskFile = { uri: string; name: string; size: number; mimeType
 
 export type ProjectModuleFlags = { timeline: boolean; time: boolean; deliverables: boolean; registers: boolean; stakeholders: boolean };
 
+/** Server-run automations (EPROJECTS_AUTOMATIONS, website functions/src/ProjectAutomationService.ts). */
+export type ProjectAutomationRuleId = 'due_reminders' | 'auto_complete';
+export type ProjectAutomationView = {
+  rules: { [rule in ProjectAutomationRuleId]: boolean };
+  /** On, but the person who switched it on is no longer an owner or admin: it does not run until a manager saves it again. */
+  paused: { [rule in ProjectAutomationRuleId]: boolean };
+  revision: number;
+  updatedAt: string | null;
+  hourlyQuota: number;
+  projectActive: boolean;
+};
+
 /** Server-derived dependency state on a task (website functions/src/ProjectScheduleRules.ts). */
 export type TaskScheduleState = { waitingOn: string[]; predecessorDue: { [taskId: string]: string }; earliestStart: string | null; conflict: boolean };
 
 export type DeliverableStatus = 'draft' | 'submitted' | 'accepted' | 'changes_requested';
-export type DeliverableEvidence = { id: string; kind: 'link' | 'file'; url: string; name: string; size?: number; type?: string; addedBy: string; addedAt: string };
+/** A file's `url` is '' since signed file links (only `storagePath` is stored); older records keep their url. */
+export type DeliverableEvidence = { id: string; kind: 'link' | 'file'; url: string; storagePath?: string; name: string; size?: number; type?: string; addedBy: string; addedAt: string };
 export type RecordHistoryEntry = { at: string; actorId: string; action: string; changed: string[]; from: string; to: string; note: string; revision: number | null };
 export type DeliverableReview = { decision: 'accepted' | 'changes_requested'; note: string; decidedBy: string; decidedRole: 'manager' | 'stakeholder'; decidedAt: string; revision: number; selfApproved: boolean };
+/** One recorded decision with the version and evidence it covered (functions/src/ProjectDeliverableService.ts). `url` is absent for very long links. */
+export type ReviewedEvidence = { id: string; kind: 'link' | 'file'; name: string; url?: string };
+export type DeliverableReviewRecord = DeliverableReview & { criteriaCount: number; evidence: ReviewedEvidence[] };
 /** projects/{p}/deliverables/{id}. */
 export type ProjectDeliverable = {
   id: string;
@@ -383,6 +410,8 @@ export type ProjectDeliverable = {
   sharedWithStakeholders: boolean;
   revision: number;
   review: DeliverableReview | null;
+  /** Recorded decisions, oldest first (older deliverables have none; their `review` still stands). */
+  reviews: DeliverableReviewRecord[];
   history: RecordHistoryEntry[];
   createdBy: string;
 };
@@ -451,7 +480,11 @@ export type PortalDeliverable = {
   id: string; title: string; description: string; milestoneId: string; dueDate: string; status: string; revision: number;
   acceptanceCriteria: string[]; evidence: { id: string; kind: string; url: string; name: string }[];
   canReview: boolean; review: { decision: string; note: string; decidedRole: string; decidedAt: string; revision: number } | null;
+  /** The viewer is a client or reviewer named to approve it; other clients and reviewers only view it. */
+  youReview: boolean;
+  reviews: PortalReviewRecord[];
 };
+export type PortalReviewRecord = { revision: number; decision: string; note: string; decidedRole: string; decidedAt: string; criteriaCount: number; evidence: { id: string; kind: string; name: string; url?: string }[] };
 export type PortalQuestion = { id: string; body: string; askedByRole: string; mine: boolean; status: string; answer: string; answeredByRole: string; createdAt: string; answeredAt: string; deliverableId: string };
 /** The stakeholder_portal answer: only what was shared with clients and reviewers. */
 export type StakeholderPortal = {
@@ -470,7 +503,12 @@ export type ProjectOutcome = ProjectOutcomeInput & {
   acceptedCount: number;
   recordedBy: string;
   recordedAt: Date | null;
+  /** Named contributors and each one's own answer (functions/src/ProjectOutcomeService.ts). Older outcomes have none. */
+  credits: { [uid: string]: OutcomeCredit };
+  creditRevision: number;
 };
+export type OutcomeCreditStatus = 'pending' | 'consented' | 'declined';
+export type OutcomeCredit = { status: OutcomeCreditStatus; requestedBy: string; requestedAt: string; respondedAt: string };
 
 export type ReportTaskRow = { id: string; title: string; status: string; assignees: string[]; dueDate: string; milestoneId: string; estimateHours: number; waiting: boolean; conflict: boolean; overdue: boolean };
 /** The server's bounded project report (project_report); every total comes from the server. */

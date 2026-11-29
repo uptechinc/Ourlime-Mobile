@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useEHubProduct } from '@/lib/hooks/useEHub';
+import { getEHubProductConditionLabel } from '@/lib/types/ehubSeller';
 import { getEHubTermsRoute } from '@/lib/services/EHubService';
 import { getEHubCurrentPrice, normalizeEHubSalePrice } from '@/lib/services/EHubCommerceService';
 import { useEHubCommerce } from '@/lib/hooks/useEHubCommerce';
@@ -18,7 +19,8 @@ import SellerCouriersPanel from '@/components/market/couriers/SellerCouriersPane
 import ProductGallery from '@/components/ehub/productDetail/ProductGallery';
 import EHubProductReviewsSection from '@/components/ehub/ratings/EHubProductReviewsSection';
 import { RatingStars } from '@/components/reviews/RatingStars';
-import type { EHubProductRatingAggregate } from '@/lib/types/ratings';
+import { ratingDisplayFor, type EHubProductRatingAggregate, type RatingPublicDisplay } from '@/lib/types/ratings';
+import { useRatingDisplayPolicy } from '@/components/ehub/ratings/EHubRatingWithheld';
 import { PRODUCT_TOP_BAR_HEIGHT, ProductBottomBar, ProductTopBar } from '@/components/ehub/productDetail/ProductDetailBars';
 import {
   PRODUCT_DETAIL_GUTTER, ProductDetailSection, ProductExpandableText, ProductInfoRow, ProductOptionPicker, ProductQuantityStepper,
@@ -45,8 +47,9 @@ export default function EHubProductDetailScreen() {
   const scrollRef = useRef<ScrollView | null>(null);
   const reviewsOffset = useRef(0);
   // The reviews section's latest aggregate, so the rating line follows a new or deleted review.
-  const [liveRating, setLiveRating] = useState<{ rating: number | null; count: number } | null>(null);
-  const handleAggregateChange = useCallback((aggregate: EHubProductRatingAggregate) => setLiveRating({ rating: aggregate.ratingCount > 0 ? aggregate.rating : null, count: aggregate.ratingCount }), []);
+  const [liveRating, setLiveRating] = useState<{ rating: number | null; count: number; display?: RatingPublicDisplay } | null>(null);
+  const handleAggregateChange = useCallback((aggregate: EHubProductRatingAggregate) => setLiveRating({ rating: aggregate.ratingCount > 0 ? aggregate.rating : null, count: aggregate.ratingCount, display: aggregate.display }), []);
+  const ratingDisplayPolicy = useRatingDisplayPolicy();
   useEffect(() => { setLiveRating(null); }, [productId]);
   const resource = useEHubProduct(productId);
   const detail = resource.data;
@@ -140,13 +143,18 @@ export default function EHubProductDetailScreen() {
   const stock = describeProductStock(product.inventory);
   const stockColor = stock.tone === 'positive' ? colors.accentText : stock.tone === 'low' ? colors.warningText : colors.destructiveText;
   const stockDotColor = stock.tone === 'positive' ? colors.accent : stock.tone === 'low' ? '#f59e0b' : colors.destructive;
-  const hasSellerRating = store.rating !== null && store.reviewCount > 0;
+  // While EHUB_RATING_CATEGORY_CONTROLS is on the server marks a withheld average (ratingDisplay) and sends rating null.
+  const hasSellerRating = store.reviewCount > 0 && (store.rating !== null || Boolean(store.ratingDisplay?.withheld));
   const catalogRatingCount = product.ratingCount ?? 0;
   const catalogRating = catalogRatingCount > 0 ? product.rating ?? null : null;
   const productRatingCount = liveRating?.count ?? catalogRatingCount;
   const productRating = liveRating ? liveRating.rating : catalogRating;
+  // EHUB_RATING_CATEGORY_CONTROLS: below the minimum, or in a paused category, no average is shown.
+  const productRatingDisplay = ratingDisplayFor({ average: productRating, count: productRatingCount, display: liveRating ? liveRating.display : product.ratingDisplay }, ratingDisplayPolicy, 'review');
+  const sellerRatingDisplay = ratingDisplayFor({ average: store.rating, count: store.reviewCount, display: store.ratingDisplay }, ratingDisplayPolicy);
   const specs: ProductSpec[] = [
     { label: 'Category', value: product.category },
+    ...(product.condition ? [{ label: 'Condition', value: getEHubProductConditionLabel(product.condition) ?? 'Not specified' }] : []),
     ...(product.brand ? [{ label: 'Brand', value: product.brand }] : []),
     ...(product.variants.length ? [{ label: 'Variants', value: product.variants.join(', ') }] : []),
     ...(product.sku ? [{ label: 'SKU', value: product.sku }] : []),
@@ -166,13 +174,18 @@ export default function EHubProductDetailScreen() {
       {store.isVerified ? <BadgeCheck size={15} color={colors.accentText} /> : null}
     </Pressable>
     <Text accessibilityRole="header" style={styles.title}>{product.title}</Text>
-    {productRating !== null ? <Pressable accessibilityRole="link" accessibilityLabel={`Rated ${productRating.toFixed(1)} out of 5 from ${productRatingCount} ${productRatingCount === 1 ? 'review' : 'reviews'}. See reviews`} onPress={scrollToReviews} style={styles.ratingRow}>
+    {productRatingCount > 0 && (productRatingDisplay.state === 'insufficient' || productRatingDisplay.state === 'paused') ? <Pressable accessibilityRole="link" accessibilityLabel={`${productRatingDisplay.accessibilityLabel}. See reviews`} onPress={scrollToReviews} style={styles.ratingRow}>
+      <Text style={styles.ratingCount}>{productRatingDisplay.label}</Text>
+    </Pressable> : productRating !== null ? <Pressable accessibilityRole="link" accessibilityLabel={`Rated ${productRating.toFixed(1)} out of 5 from ${productRatingCount} ${productRatingCount === 1 ? 'review' : 'reviews'}. See reviews`} onPress={scrollToReviews} style={styles.ratingRow}>
       <RatingStars value={productRating} size={14} />
       <Text style={styles.ratingValue}>{productRating.toFixed(1)}</Text>
       <Text style={styles.sellerRatingCount}>·</Text>
       <Text style={styles.ratingCount}>{productRatingCount} {productRatingCount === 1 ? 'review' : 'reviews'}</Text>
     </Pressable> : null}
-    {hasSellerRating ? <Pressable accessibilityRole="link" accessibilityLabel={`Seller rating ${store.rating?.toFixed(1)} out of 5 from ${store.reviewCount} ${store.reviewCount === 1 ? 'rating' : 'ratings'}. View store`} onPress={handleViewStore} style={styles.ratingRow}>
+    {hasSellerRating && (sellerRatingDisplay.state === 'insufficient' || sellerRatingDisplay.state === 'paused') ? <Pressable accessibilityRole="link" accessibilityLabel={`Seller rating: ${sellerRatingDisplay.accessibilityLabel}. View store`} onPress={handleViewStore} style={styles.ratingRow}>
+      <Text style={styles.sellerRatingLabel}>Seller rating</Text>
+      <Text style={styles.sellerRatingCount}>{sellerRatingDisplay.label}</Text>
+    </Pressable> : hasSellerRating ? <Pressable accessibilityRole="link" accessibilityLabel={`Seller rating ${store.rating?.toFixed(1)} out of 5 from ${store.reviewCount} ${store.reviewCount === 1 ? 'rating' : 'ratings'}. View store`} onPress={handleViewStore} style={styles.ratingRow}>
       <Text style={styles.sellerRatingLabel}>Seller rating</Text>
       <Star size={13} color="#f59e0b" fill="#f59e0b" />
       <Text style={styles.ratingValue}>{store.rating?.toFixed(1)}</Text>
@@ -206,7 +219,7 @@ export default function EHubProductDetailScreen() {
       body={product.pickupAvailable ? 'Arrange a time with the seller after your order request.' : 'This item is not offered for pickup.'} />
     {product.warrantyInformation ? <ProductInfoRow icon={<ShieldCheck size={18} color={colors.accentText} />} title="Warranty" body={product.warrantyInformation} /> : null}
     <ProductInfoRow icon={<RotateCcw size={18} color={store.returnPolicy ? colors.accentText : colors.mutedText} />} isMuted={!store.returnPolicy}
-      title={store.returnPolicy ? 'Returns accepted by this seller' : 'No return policy listed'} body={store.returnPolicy ? 'See Policies and returns below.' : null} />
+      title={store.returnPolicy ? 'Seller return policy' : 'No return policy listed'} body={store.returnPolicy ? 'See Policies and returns below.' : null} />
     {product.deliveryAvailable ? <SellerCouriersPanel sellerId={product.storeId} /> : null}
     <View style={styles.requestNote}>
       <Info size={16} color={colors.warningText} />

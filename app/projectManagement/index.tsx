@@ -1,5 +1,5 @@
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Archive, ArchiveRestore, ArrowDownUp, Check, FolderKanban, Mail, Pencil, Plus, Search, Trash2, X } from 'lucide-react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -11,9 +11,12 @@ import ProjectFormSheet, { type ProjectFormValues } from '@/components/projectMa
 import ProjectCreateSheet, { type ProjectCreateValues } from '@/components/projectManagement/ProjectCreateSheet';
 import ProjectLifecycleSheet from '@/components/projectManagement/ProjectLifecycleSheet';
 import ProjectActionSheet from '@/components/projectManagement/ProjectActionSheet';
+import ProjectTaskSearch from '@/components/projectManagement/ProjectTaskSearch';
+import MySharedHoursSheet from '@/components/projectManagement/MySharedHoursSheet';
 import ProjectCard, { ROLE_LABELS } from '@/components/projectManagement/ProjectCard';
 import SessionRetryBanner from '@/components/projectManagement/SessionRetryBanner';
 import ProjectReviewAccessSection from '@/components/projectManagement/ProjectReviewAccessSection';
+import { NeedsAttention } from '@/components/ui/NeedsAttention';
 import { ProjectManagementSkeleton } from '@/components/projectManagement/ProjectSkeletons';
 import {
   PROJECT_GUTTER, PROJECT_RIPPLE, ProjectButton, ProjectChip, ProjectEmptyState, ProjectScreenHeader, ProjectSheetRow,
@@ -23,11 +26,13 @@ import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useProjectsResource } from '@/lib/hooks/useProjectsResource';
 import { useProjectPulses } from '@/lib/hooks/useProjectPulses';
 import { projectService } from '@/lib/services/ProjectService';
+import { projectInviteExpiryRules } from '@/lib/services/ProjectInviteExpiryRules';
+import { summarizeProjectPortfolio } from '@/lib/helpers/projectPortfolioSummary';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectTemplateService } from '@/lib/services/ProjectTemplateService';
 import type { ProjectOutcomeInput, ProjectRecord, ProjectRole, ProjectStatus } from '@/lib/types/project';
 
-type StatusFilter = 'open' | 'completed' | 'archived' | 'all';
+type StatusFilter = 'open' | 'completed' | 'archived' | 'cancelled' | 'all';
 type RoleFilter = ProjectRole | 'all';
 type SortKey = 'activity' | 'name' | 'progress' | 'created';
 type SortChoice = `${SortKey}-${'asc' | 'desc'}`;
@@ -37,6 +42,7 @@ const STATUS_FILTERS: { value: StatusFilter; label: string; matches: (status: Pr
   { value: 'open', label: 'Open', matches: (status) => status === 'active' || status === 'on-hold' },
   { value: 'completed', label: 'Completed', matches: (status) => status === 'completed' },
   { value: 'archived', label: 'Archived', matches: (status) => status === 'archived' },
+  { value: 'cancelled', label: 'Cancelled', matches: (status) => status === 'cancelled' },
   { value: 'all', label: 'All', matches: () => true },
 ];
 const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
@@ -54,6 +60,8 @@ const isSortChoice = (value: string | undefined): value is SortChoice => SORTS.s
 /** Cached records can come back from disk with dates as strings; always read them as Date. */
 const toTime = (value: Date | string | undefined): number => (value ? new Date(value).getTime() || 0 : 0);
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+/** The viewer's pending invitation expiry; accepted and owned projects never expire. */
+const pendingInviteExpiry = (project: ProjectRecord): number | undefined => (project.membershipStatus === 'pending' ? project.inviteExpiresAtMs : undefined);
 
 export default function ProjectManagementScreen() {
   const router = useRouter();
@@ -78,11 +86,21 @@ export default function ProjectManagementScreen() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [sortChoice, setSortChoice] = useState<SortChoice>(DEFAULT_SORT);
   const [sortOpen, setSortOpen] = useState(false);
+  const [portfolioExpanded, setPortfolioExpanded] = useState(false);
   const [sortBy, sortDir] = sortChoice.split('-') as [SortKey, 'asc' | 'desc'];
   const sessionReady = Boolean(activeUserId);
   const mutationReady = Boolean(activeUserId && nativeSession.status === 'ready' && nativeSession.uid === activeUserId);
   const { resource: projectResource, refresh: refreshProjects } = useProjectsResource(activeUserId ?? '', mutationReady);
-  const projects = useMemo(() => projectResource.data ?? [], [projectResource.data]);
+  // An invitation that expires while the directory is open disappears at its expiry, without a refetch: one timer for
+  // the earliest pending expiry, re-armed whenever the list or the clock changes, and cleared on unmount.
+  const [expiryClock, setExpiryClock] = useState(0);
+  const projects = useMemo(() => projectInviteExpiryRules.visible(projectResource.data ?? [], pendingInviteExpiry, expiryClock), [projectResource.data, expiryClock]);
+  useEffect(() => {
+    const delay = projectInviteExpiryRules.timerDelayMs(projects.map(pendingInviteExpiry), Date.now());
+    if (delay === null) return;
+    const timer = setTimeout(() => setExpiryClock(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [projects, expiryClock]);
   const loading = projectResource.data === null && (projectResource.status === 'idle' || projectResource.status === 'hydrating');
   const hasBlockingError = Boolean(projectResource.error && !projectResource.data);
   const createCapability = projectService.getMutationCapability('create_project', null, { signedIn: Boolean(activeUserId), sessionReady: mutationReady, pageCanMutate: canMutate });
@@ -114,11 +132,27 @@ export default function ProjectManagementScreen() {
     return sorted.sort((first, second) => (first.id === projectId ? -1 : second.id === projectId ? 1 : 0));
   }, [acceptedProjects, projectId, roleFilter, searchTerm, sortBy, sortDir, statusFilter]);
 
+  const portfolio = useMemo(() => summarizeProjectPortfolio(acceptedProjects), [acceptedProjects]);
   const openCount = statusCounts.open;
-  const overdueTotal = [...pulses.values()].reduce((sum, pulse) => sum + pulse.overdueTasks, 0);
-  const mineTotal = [...pulses.values()].reduce((sum, pulse) => sum + pulse.myOpenTasks, 0);
+  const { overdueTotal, mineTotal, capped } = useMemo(() => {
+    let overdueTotal = 0;
+    let mineTotal = 0;
+    let capped = false;
+    for (const pulse of pulses.values()) {
+      overdueTotal += pulse.overdueTasks;
+      mineTotal += pulse.myOpenTasks;
+      capped ||= pulse.taskScanCapped;
+    }
+    return { overdueTotal, mineTotal, capped };
+  }, [pulses]);
+  const partial = pulses.size < openCount || capped;
   const summary = acceptedProjects.length === 0 ? 'Plan work with others: tasks, milestones and the team in one place.'
-    : [plural(openCount, 'open project', 'open projects'), mineTotal > 0 ? plural(mineTotal, 'task for you', 'tasks for you') : '', overdueTotal > 0 ? `${overdueTotal} overdue` : ''].filter(Boolean).join(' · ');
+    : [
+      plural(openCount, 'open project', 'open projects'),
+      mineTotal > 0 ? partial ? `${mineTotal}+ tasks for you` : plural(mineTotal, 'task for you', 'tasks for you') : '',
+      overdueTotal > 0 ? `${overdueTotal}${partial ? '+' : ''} overdue` : '',
+      partial && pulses.size > 0 ? 'Partial task counts' : '',
+    ].filter(Boolean).join(' · ');
 
   // Bumped on pull-to-refresh so the review invitations and access are read again.
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
@@ -219,7 +253,7 @@ export default function ProjectManagementScreen() {
   const statusLabel = (STATUS_FILTERS.find((filter) => filter.value === statusFilter)?.label ?? 'Open').toLowerCase();
 
   return (
-    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the screen header applies the top inset */ edges={['left', 'right']} style={styles.safeArea}>
       <ProjectScreenHeader title="E-Projects" onBack={() => router.back()} />
       <SessionRetryBanner />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={projectResource.status === 'refreshing'} onRefresh={() => void handleRefresh()} tintColor="#10b981" />}>
@@ -247,6 +281,15 @@ export default function ProjectManagementScreen() {
 
         {showList && activeUserId ? <ProjectReviewAccessSection refreshKey={reviewRefreshKey} canRespond={canMutate && mutationReady} /> : null}
 
+        {showList ? <NeedsAttention items={acceptedProjects.flatMap((project) => {
+          const pulse = pulses.get(project.id);
+          const count = pulse?.overdueTasks ?? 0;
+          return count > 0 && (project.status === 'active' || project.status === 'on-hold') ? [{
+            id: project.id, title: project.name, count, detail: `${pulse?.taskScanCapped ? 'At least ' : ''}${plural(count, 'overdue task', 'overdue tasks')}`,
+            href: { pathname: '/projectManagement/[id]' as const, params: { id: project.id } },
+          }] : [];
+        }).sort((first, second) => second.count - first.count)} /> : null}
+
         {showList && invitations.length > 0 ? (
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Invitations ({invitations.length})</Text>
@@ -273,8 +316,21 @@ export default function ProjectManagementScreen() {
           </View>
         ) : null}
 
+        {showList && acceptedProjects.length > 0 ? <ProjectTaskSearch key={JSON.stringify([activeUserId, ...acceptedProjects.map((project) => project.id)])} projectIds={acceptedProjects.map((project) => project.id)} /> : null}
+        {showList && acceptedProjects.length > 0 ? <MySharedHoursSheet key={activeUserId} /> : null}
         {showList && acceptedProjects.length > 0 ? (
           <View style={styles.section}>
+            <View style={styles.stateCard}>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: portfolioExpanded }} onPress={() => setPortfolioExpanded(!portfolioExpanded)}
+                style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={styles.stateTitle}>Project portfolio</Text>
+              </Pressable>
+              {portfolioExpanded ? <>
+                <Text style={styles.hint}>{portfolio.active} active · {portfolio.paused} paused</Text>
+                <Text style={styles.hint}>{portfolio.completed} completed · {portfolio.archived} archived · {portfolio.cancelled} cancelled</Text>
+                <Text style={styles.hint}>{portfolio.openTasks} open tasks · {portfolio.finishedTasks} finished tasks in current projects</Text>
+              </> : null}
+            </View>
             <View style={styles.searchBox}>
               <Search size={18} color={colors.mutedText} />
               <TextInput value={searchTerm} onChangeText={setSearchTerm} placeholder="Search projects" placeholderTextColor={colors.mutedText} accessibilityLabel="Search projects" returnKeyType="search" style={styles.searchInput} />
@@ -300,7 +356,7 @@ export default function ProjectManagementScreen() {
               <ProjectEmptyState
                 icon={<Search size={32} color={colors.mutedText} />}
                 title={searchTerm.trim() ? 'No projects match your search' : `No ${statusLabel} projects`}
-                hint={statusFilter === 'open' ? 'Completed and archived projects are under their own filters.' : 'Try another filter.'}
+                hint={statusFilter === 'open' ? 'Change the filter to see past projects.' : 'Try another filter.'}
                 secondaryLabel={hasFilters ? 'Show all projects' : undefined}
                 onSecondary={hasFilters ? () => { setSearchTerm(''); setStatusFilter('all'); setRoleFilter('all'); } : undefined}
               />
@@ -336,7 +392,7 @@ export default function ProjectManagementScreen() {
         {menuProject ? <>
           <ProjectSheetRow label="Edit details" detail="Name, purpose, colour, target date and tags" icon={<Pencil size={18} color={colors.icon} />} onPress={() => { const project = menuProject; setMenuProject(null); if (ensureCanChange()) setEditTarget(project); }} />
           <ProjectSheetRow
-            label={menuProject.status === 'archived' ? 'Restore project…' : 'Change status…'}
+            label={menuProject.status === 'archived' ? 'Restore project…' : menuProject.status === 'cancelled' ? 'Reopen project…' : 'Change status…'}
             detail="Pause, complete, archive or restore, with a note for the team"
             icon={menuProject.status === 'archived' ? <ArchiveRestore size={18} color={colors.icon} /> : <Archive size={18} color={colors.icon} />}
             onPress={() => { const project = menuProject; setMenuProject(null); if (ensureCanChange()) setStatusTarget(project); }}
@@ -352,7 +408,7 @@ export default function ProjectManagementScreen() {
         visible={statusTarget !== null}
         projectName={statusTarget?.name ?? ''}
         status={statusTarget?.status ?? 'active'}
-        initialTarget={statusTarget?.status === 'archived' ? 'active' : null}
+        initialTarget={statusTarget?.status === 'archived' || statusTarget?.status === 'cancelled' ? 'active' : null}
         onClose={() => setStatusTarget(null)}
         onConfirm={async (toStatus, reason, outcome) => { if (statusTarget) await handleTransition(statusTarget, toStatus, reason, outcome); }}
         onStale={() => { setStatusTarget(null); toast.error('This project changed since the list loaded. The list was refreshed.'); void refreshProjects(); }}

@@ -8,6 +8,8 @@ import GradeEntryFields, { gradeEntryFrom, readGradeEntry, type GradeEntry } fro
 import ReviewResponseSheet from '@/components/eLearning/instructor/ReviewResponseSheet';
 import AssignmentSettingsSheet from '@/components/eLearning/instructor/AssignmentSettingsSheet';
 import SubmissionHistoryList from '@/components/eLearning/assignment/SubmissionHistoryList';
+import AssessmentAdjustmentsCard from '@/components/eLearning/assignment/AssessmentAdjustmentsCard';
+import CertificateReviewsCard from '@/components/eLearning/instructor/CertificateReviewsCard';
 import { describeLatePolicy, NO_LATE_PENALTY } from '@/lib/services/AssignmentPolicy';
 import { serverMessage, teachingWorkflowService } from '@/lib/services/TeachingWorkflowService';
 import type { GradeAppeal, SubmissionHistory } from '@/lib/types/course';
@@ -79,6 +81,7 @@ export default function InstructorGradingScreen() {
   const [answeringReview, setAnsweringReview] = useState<GradeAppeal | null>(null);
   const [settingsLesson, setSettingsLesson] = useState<InstructorLesson | null>(null);
   const [histories, setHistories] = useState<Map<string, SubmissionHistory | 'loading' | 'error'>>(new Map());
+  const [fileErrorId, setFileErrorId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [formNotice, setFormNotice] = useState<string | null>(null);
   const [publishedNotice, setPublishedNotice] = useState<string | null>(null);
@@ -157,6 +160,8 @@ export default function InstructorGradingScreen() {
 
   const orderedAssessments = useMemo(() => [...assessments].sort((left, right) => (left.type === right.type ? left.order - right.order : left.type === 'quiz' ? -1 : 1)), [assessments]);
   const selectedItem = itemFilter === ALL_ITEMS ? undefined : lessonsById.get(itemFilter);
+  const adjustCandidate = selectedItem ?? (orderedAssessments.length === 1 ? orderedAssessments[0] : undefined);
+  const adjustTarget = adjustCandidate && (adjustCandidate.type === 'assignment' || adjustCandidate.type === 'quiz') ? adjustCandidate : undefined;
 
   const handleOpen = (submission: InstructorSubmission) => {
     setOpenId(openId === submission.id ? null : submission.id);
@@ -251,11 +256,15 @@ export default function InstructorGradingScreen() {
             <Text style={styles.label}>Student's work</Text>
             {submission.textResponse ? <Text selectable style={styles.response}>{submission.textResponse}</Text> : <Text style={styles.muted}>No written response.</Text>}
             {submission.files.map((file, index) => (
-              <Pressable key={file.url} accessibilityRole="link" accessibilityLabel={`Open ${file.name}`} onPress={() => void openCourseFile({ kind: 'submission_file', submissionId: submission.id, index }, file.url)} android_ripple={RIPPLE} style={styles.fileRow}>
+              <Pressable key={file.url} accessibilityRole="link" accessibilityLabel={`Open ${file.name}`} onPress={() => {
+                void openCourseFile({ kind: 'submission_file', submissionId: submission.id, index }, file.url)
+                  .then((opened) => setFileErrorId(opened ? null : submission.id));
+              }} android_ripple={RIPPLE} style={styles.fileRow}>
                 <FileText size={18} color={colors.accentText} />
                 <Text style={styles.fileName} numberOfLines={2}>{file.name}</Text>
               </Pressable>
             ))}
+            {fileErrorId === submission.id ? <FieldMessage error="This file could not be opened." /> : null}
             {isAppealOpen ? (
               // While a review request is open the grade is answered there (the server refuses a plain regrade).
               <View style={styles.appealBox}>
@@ -293,7 +302,7 @@ export default function InstructorGradingScreen() {
               <Text style={[styles.label, styles.flexText]}>Versions and grade history</Text>
               <Text style={styles.link}>{history !== undefined ? 'Hide' : 'Show'}</Text>
             </Pressable>
-            {history === 'loading' ? <ActivityIndicator color={colors.accent} /> : history === 'error' ? <Text style={styles.muted}>The history could not load.</Text> : history ? <SubmissionHistoryList history={history} currentVersion={submission.version} /> : null}
+            {history === 'loading' ? <ActivityIndicator color={colors.accent} /> : history === 'error' ? <Text style={styles.muted}>The history could not load.</Text> : history ? <SubmissionHistoryList history={history} currentVersion={submission.version} onOpenError={() => setFileErrorId(submission.id)} /> : null}
           </View>
         ) : null}
       </View>
@@ -371,6 +380,9 @@ export default function InstructorGradingScreen() {
                 </View>
               ) : null}
 
+              {/* Certificates flagged after a quiz score correction: the course owner's and administrators' only. */}
+              {!isAssistant ? <CertificateReviewsCard key={`certificates_${id}`} courseId={id} /> : null}
+
               {selectedItem?.type === 'assignment' && !isAssistant ? (
                 <Pressable accessibilityRole="button" accessibilityHint="Due date, late policy, resubmissions and rubric" onPress={() => setSettingsLesson(selectedItem)} android_ripple={RIPPLE} style={styles.settingsButton}>
                   <Settings2 size={18} color={colors.text} />
@@ -380,6 +392,11 @@ export default function InstructorGradingScreen() {
                   </View>
                 </Pressable>
               ) : null}
+
+              {/* Accommodations, observed (practical/oral) outcomes and answer-key corrections for the chosen quiz or assignment. */}
+              {adjustTarget ? (
+                <AssessmentAdjustmentsCard key={adjustTarget.id} courseId={id} lesson={adjustTarget} assistantCohortIds={assistantCohortIds} onRecorded={() => void load()} />
+              ) : orderedAssessments.length > 1 ? <Text style={styles.muted}>Choose a quiz or assignment below for accommodations{isAssistant ? '' : ', answer-key corrections'} and practical or oral outcomes.</Text> : null}
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
                 {FILTERS.map((option) => <ELearningChip key={option.value} label={`${option.label} (${counts[option.value]})`} isSelected={activeFilter === option.value} onPress={() => { setFilter(option.value); setOpenId(null); }} />)}

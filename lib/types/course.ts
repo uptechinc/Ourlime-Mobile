@@ -36,6 +36,10 @@ export type Course = {
   language?: string;
   /** The instructor requires learners to join a class (cohort) when they enroll. */
   cohortRequired?: boolean;
+  /** The current published version (missing on courses published before versions: version 1). */
+  version?: number;
+  /** The public note of the latest correction (empty for a first publication or a republication). */
+  versionChangeNote?: string;
   createdAt?: { seconds?: number; toDate?: () => Date } | string | Date;
   updatedAt?: { seconds?: number; toDate?: () => Date } | string | Date;
 };
@@ -52,12 +56,15 @@ export type CourseLesson = {
   content?: string;
   /** The instructor's formatted text when it was written as HTML; RichBlogContent parses it into native blocks (no WebView). */
   contentHtml?: string;
+  transcript?: string;
+  captionsUrl?: string;
   /** The lesson's video or file: contentUrl, attachedFile, or a URL stored in content. */
   mediaUrl?: string;
   /** Quiz questions without the answer key (the server keeps it and marks every attempt). */
   quizQuestions?: CourseQuizQuestion[];
   /** Attempts a learner may make at this quiz; undefined means unlimited. */
   maxAttempts?: number;
+  submissionWindow?: import('@/lib/utils/quizSubmissionWindow').QuizSubmissionWindow;
   duration?: number; // in minutes
   order: number;
   isRequired?: boolean;
@@ -65,11 +72,19 @@ export type CourseLesson = {
   isFree?: boolean;
   /** Assignment/quiz due date (ISO string). */
   dueDate?: string;
+  submissionsOpenAt?: string;
+  /** Timed release (ISO): the lesson opens for learners at this time (its module may open later). Missing means open. */
+  availableFrom?: string;
+  /**
+   * True while the body (text, file, transcript, captions, attachments, quiz questions) is held back on the server until
+   * the opening: CourseService.getLessonBody loads it (manageLearning lesson_body). Missing means the body is here.
+   */
+  bodyGated?: boolean;
   /** Points for graded lessons (quizzes/assignments). */
   points?: number;
   allowLateSubmission?: boolean;
   /** Reference files an instructor attached to an assignment. */
-  attachments?: AssignmentFile[];
+  attachments?: CourseAssignmentAttachment[];
   /** Assignment rubric (criteria and levels); learners see it before they hand in. Points follow its total. */
   rubric?: AssignmentRubric;
   /** How late work loses points (none when the lesson defines no penalty). Enforced by the server when grading. */
@@ -252,6 +267,10 @@ export type CourseResource = {
   description?: string;
   order: number;
   isRequired?: boolean;
+  /** The link is held on the server until the resource's lesson opens (flag resourceReleaseHold); `url` is empty then. */
+  releaseHeld?: boolean;
+  /** ISO time the resource's lesson opens. */
+  heldUntil?: string;
 };
 
 export type CourseModule = {
@@ -261,6 +280,8 @@ export type CourseModule = {
   description?: string;
   order: number;
   isPublished?: boolean;
+  /** Timed release (ISO): every lesson in the module opens for learners at this time. Missing means open. */
+  availableFrom?: string;
   lessons?: CourseLesson[];
   resources?: CourseResource[];
 };
@@ -282,6 +303,8 @@ export type Enrollment = {
   quizSummary?: { [lessonId: string]: QuizAttemptSummary };
   /** The class (cohort) the learner is in; empty for self-paced study. */
   cohortId?: string;
+  /** The published course version the learner enrolled on; missing on enrollments from before versions (version 1). */
+  courseVersion?: number;
   course?: Course;
 };
 
@@ -303,6 +326,8 @@ export type CxcSubject = {
 };
 
 export type AssignmentFile = { name: string; url: string; size: number };
+/** The stored position can differ from the displayed list after invalid entries are filtered out. */
+export type CourseAssignmentAttachment = AssignmentFile & { sourceIndex?: number };
 /**
  * The learner's current hand-in. Grade fields (score, rawScore, latePenalty, rubricScores, feedback, gradedAt) are set
  * only once the grade is published (status 'graded'); a draft grade never reaches the learner.
@@ -332,6 +357,7 @@ export type CourseReview = { id: string; userId: string; reviewerName: string; r
 /** Which course file a short-lived signed link is asked for (manageLearning media_link). */
 export type CourseMediaRequest =
   | { kind: 'lesson'; lessonId: string }
+  | { kind: 'lesson_captions'; lessonId: string }
   | { kind: 'resource'; resourceId: string }
   | { kind: 'lesson_attachment'; lessonId: string; index: number }
   /** `version`: a file of an earlier hand-in version, not the current one. */
@@ -417,7 +443,8 @@ export type CourseSuggestion = { courseId: string; title: string; image: string;
 export type CertificateStatus = 'valid' | 'revoked';
 /** name: the display-safe name (a minor's is "First L."); short: "First L."; hidden: no name on the public check. */
 export type CertificateNameDisplay = 'name' | 'short' | 'hidden';
-export type CertificateMissingReason = 'not_completed' | 'quiz_not_attempted' | 'assignment_not_submitted';
+/** capstone_not_verified: the course asks for a verified capstone project (flag capstones on); the server lists it as lessonId 'capstone'. */
+export type CertificateMissingReason = 'not_completed' | 'quiz_not_attempted' | 'assignment_not_submitted' | 'capstone_not_verified';
 export type CertificateEligibility = {
   eligible: boolean;
   requiredCount: number;
@@ -446,6 +473,32 @@ export type Certificate = PublicCertificate & {
   nameDisplay: CertificateNameDisplay;
   showOnProfile: boolean;
   isMinor: boolean;
+  /** The instructor is reviewing it after a quiz score correction (its owner sees this; never on the public check). */
+  underReview: boolean;
 };
 /** A certificate its learner chose to show on their profile (profileCertificates/{code}). */
 export type ProfileCertificate = { code: string; courseTitle: string; instructorName: string; completedAt: string | null };
+
+// ── Published course versions (manageLearning course_versions / publish_course_correction) ──
+
+export type CourseVersionReason = 'published' | 'republished' | 'correction';
+export type CourseVersionSummary = {
+  version: number;
+  reason: CourseVersionReason;
+  changeNote: string;
+  /** ISO date-time, or null when unknown. */
+  publishedAt: string | null;
+  lessonCount: number;
+  requiredLessonCount: number;
+};
+export type CourseVersionHistory = {
+  courseId: string;
+  currentVersion: number;
+  versionPublishedAt: string | null;
+  versionChangeNote: string;
+  /** The version the signed-in learner enrolled on (null for staff). */
+  enrolledVersion: number | null;
+  hasEarlierHistory: boolean;
+  versions: CourseVersionSummary[];
+};
+export type ContentReleaseTarget = 'module' | 'lesson';

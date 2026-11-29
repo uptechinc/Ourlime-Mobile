@@ -5,6 +5,8 @@ import { app, auth, db, storage } from '@/lib/firebaseConfig';
 import { settleAll } from '@/lib/utils/settleAll';
 import { nativeSessionService } from './NativeSessionService';
 import { decodeAppliedPenalty, decodeLatePenalty, decodeResubmission, decodeRubric, decodeRubricScores } from './AssignmentPolicy';
+import { canOfferCourseTextPreview, type CourseTextPreviewInput, type CourseTextPreviewState } from '@/lib/types/courseTextPreview';
+import type { QuizQuestionBank, QuizQuestionBankInput } from '@/lib/types/quizQuestionBank';
 import type { AssignmentFile } from '@/lib/types/course';
 import type {
   CourseReviewOutline,
@@ -61,9 +63,13 @@ export type {
 
 export type CourseLevel = 'beginner' | 'intermediate' | 'advanced';
 export type StagedCourseFile = { path: string; name: string; type: 'video' | 'pdf' | 'document' | 'image'; size: number };
-/** Lesson types the course editor sends; files ride on a text or video lesson, as on the website's curriculum step. */
-export type NewCourseLesson = { title: string; type: 'video' | 'text'; content: string; duration: number; file: StagedCourseFile | null };
+import type { CourseDraftInput, CourseDraftLesson, CourseDraftState } from '@/lib/types/courseDraft';
+
+/** Lesson fields accepted by the shared server authoring workflow. */
+export type NewCourseLesson = { title: string; type: CourseDraftLesson['type']; content: string; description?: string; isRequired?: boolean; isPreview?: true; transcript?: string; duration: number; file: StagedCourseFile | null };
 export type NewCourse = {
+  draftRevision?: number;
+  draftOwnerId?: string;
   course: {
     title: string; shortDescription: string; description: string; category: string; subcategory: string; level: CourseLevel; price: number;
     tags: string[]; prerequisites: string[]; learningObjectives: string[];
@@ -75,15 +81,20 @@ export type NewCourse = {
 type ServerApplication = Omit<InstructorApplication, 'courseAvailability'> & { courseAvailability: 'public' | 'private' | 'both' };
 
 type ManageLearningRequest =
+  | { action: 'lesson_body'; courseId: string; lessonId: string }
+  | QuizQuestionBankInput
+  | CourseTextPreviewInput
+  | CourseDraftInput
+  | { action: 'correct_lesson_transcript'; courseId: string; lessonId: string; transcript: string; expectedTranscript: string }
   | ({ action: 'publish_course' } & NewCourse)
   | { action: 'register_instructor'; profile: ServerApplication }
   | { action: 'update_course'; courseId: string; updates: { status: InstructorSettableStatus } }
   | { action: 'resubmit_course'; courseId: string }
   | { action: 'delete_course'; courseId: string }
   | { action: 'restore_course'; courseId: string }
-  | { action: 'create_assessment'; kind: 'quiz'; courseId: string; title: string; description: string; questions: NewQuiz['questions']; maxAttempts?: number }
+  | { action: 'create_assessment'; kind: 'quiz'; courseId: string; title: string; description: string; questions: NewQuiz['questions']; maxAttempts?: number; feedbackPolicy?: NewQuiz['feedbackPolicy']; submissionWindow?: NewQuiz['submissionWindow'] }
   | ({
-    action: 'create_assessment'; kind: 'assignment'; courseId: string; title: string; description: string; instructions: string; dueDate: string;
+    action: 'create_assessment'; kind: 'assignment'; courseId: string; title: string; description: string; instructions: string; dueDate: string; submissionsOpenAt?: string; assessmentMode?: NewAssignment['assessmentMode'];
     points: number; allowLateSubmission: boolean; attachments: AssignmentFile[];
   } & Pick<NewAssignment, 'latePenalty' | 'resubmission' | 'rubric'>)
   | { action: 'grade_submission'; submissionId: string; score: number; feedback: string; draft: boolean }
@@ -251,6 +262,18 @@ export class InstructorService {
   }
 
   /** Creates the course with its modules and lessons; verified instructors publish straight away, others go to review. */
+  public async correctTranscript(courseId: string, lessonId: string, expectedTranscript: string, transcript: string): Promise<{ transcript: string }> {
+    return this.call({ action: 'correct_lesson_transcript', courseId, lessonId, expectedTranscript, transcript }, 15_000);
+  }
+
+  public setTextPreview(input: CourseTextPreviewInput): Promise<CourseTextPreviewState> {
+    return this.call<CourseTextPreviewState>(input, 15_000);
+  }
+
+  public async courseDraft(input: CourseDraftInput): Promise<CourseDraftState> {
+    return this.call<CourseDraftState>(input, 15_000);
+  }
+
   public async createCourse(course: NewCourse): Promise<{ courseId: string; status: 'published' | 'pending_review' }> {
     return this.call<{ courseId: string; status: 'published' | 'pending_review' }>({ action: 'publish_course', ...course });
   }
@@ -291,6 +314,10 @@ export class InstructorService {
     return { name: file.name, url, size: file.size ?? 0 };
   }
 
+  public questionBank(request: QuizQuestionBankInput): Promise<QuizQuestionBank> {
+    return this.call<QuizQuestionBank>(request);
+  }
+
   public async createQuiz(quiz: NewQuiz): Promise<string> {
     const result = await this.call<{ lessonId: string }>({
       action: 'create_assessment', kind: 'quiz', courseId: quiz.courseId, title: quiz.title.trim(), description: quiz.description.trim(),
@@ -302,6 +329,8 @@ export class InstructorService {
       })),
       // The server keeps the answer key apart from the lesson learners read, and enforces the attempt limit.
       ...(quiz.maxAttempts ? { maxAttempts: quiz.maxAttempts } : {}),
+      ...(quiz.feedbackPolicy ? { feedbackPolicy: quiz.feedbackPolicy } : {}),
+      ...(quiz.submissionWindow ? { submissionWindow: quiz.submissionWindow } : {}),
     });
     return result.lessonId;
   }
@@ -309,7 +338,9 @@ export class InstructorService {
   public async createAssignment(assignment: NewAssignment): Promise<string> {
     const result = await this.call<{ lessonId: string }>({
       action: 'create_assessment', kind: 'assignment', courseId: assignment.courseId, title: assignment.title.trim(), description: assignment.description.trim(),
-      instructions: assignment.instructions.trim(), dueDate: assignment.dueDate.toISOString(), points: Math.max(0, Math.floor(assignment.points)),
+      instructions: assignment.instructions.trim(), dueDate: assignment.dueDate.toISOString(),
+      ...(assignment.submissionsOpenAt ? { submissionsOpenAt: assignment.submissionsOpenAt.toISOString() } : {}),
+      ...(assignment.assessmentMode && assignment.assessmentMode !== 'submission' ? { assessmentMode: assignment.assessmentMode } : {}), points: Math.max(0, Math.floor(assignment.points)),
       allowLateSubmission: assignment.allowLateSubmission, attachments: assignment.attachments,
       // The server enforces the late policy, resubmissions and rubric; with a rubric the points follow its total.
       latePenalty: assignment.latePenalty, resubmission: assignment.resubmission, rubric: assignment.rubric,
@@ -421,11 +452,16 @@ export class InstructorService {
     const drop = result.biggestDropOff;
     return {
       courseId, generatedAt: this.text(result.generatedAt) || new Date().toISOString(),
-      enrollments: count(result.enrollments), learners: count(result.learners),
+      // null only while small-group suppression hides a too-small course's totals.
+      enrollments: result.enrollments === null ? null : count(result.enrollments), learners: result.learners === null ? null : count(result.learners),
       completed: nullableCount(result.completed), completionPercent: nullableCount(result.completionPercent),
       submissionsWaiting: count(result.submissionsWaiting), lessons,
       biggestDropOff: drop && this.text(drop.lessonId) ? { lessonId: this.text(drop.lessonId), title: this.text(drop.title) || 'Lesson', dropOff: count(drop.dropOff) } : null,
       withheld: result.withheld === true, minimumGroup: count(result.minimumGroup) || 5, partial: result.partial === true,
+      ...(result.smallGroup && typeof result.smallGroup === 'object' ? { smallGroup: {
+        suppressed: result.smallGroup.suppressed === true, minimum: count(result.smallGroup.minimum) || 5,
+        label: this.text(result.smallGroup.label) || `Fewer than ${count(result.smallGroup.minimum) || 5} learners`,
+      } } : {}),
     };
   }
 
@@ -478,17 +514,36 @@ export class InstructorService {
 
   private async getLessons(courseId: string): Promise<InstructorLesson[]> {
     const snapshot = await getDocs(query(collection(db, 'courseLessons'), where('courseId', '==', courseId), limit(400)));
+    const bodies = await this.gatedBodies(courseId, snapshot.docs.filter((lesson) => lesson.data().bodyGated === true).map((lesson) => lesson.id));
     return snapshot.docs.flatMap((lesson): InstructorLesson[] => {
-      const data = lesson.data();
+      // A timed lesson that has not opened keeps its body (transcript, text, questions) on the server; staff read it there.
+      const data = { ...lesson.data(), ...(bodies.get(lesson.id) ?? {}) };
       const type = LESSON_TYPES.find((candidate) => candidate === data.type);
       if (!type) return [];
       return [{
         id: lesson.id, moduleId: this.text(data.moduleId), title: this.text(data.title) || 'Lesson', type, order: this.number(data.order),
         duration: this.number(data.duration), points: typeof data.points === 'number' && data.points >= 0 ? data.points : undefined,
-        dueDate: this.isoDate(data.dueDate), questionCount: Array.isArray(data.quizQuestions) ? data.quizQuestions.length : 0,
+        dueDate: this.isoDate(data.dueDate), submissionsOpenAt: this.isoDate(data.submissionsOpenAt), questionCount: Array.isArray(data.quizQuestions) ? data.quizQuestions.length : 0,
+        ...(type === 'video' ? { transcript: this.text(data.transcript) } : {}),
+        ...(type === 'text' ? { isPreview: data.isPreview === true || data.isFree === true, canOfferPreview: canOfferCourseTextPreview(data),
+          previewRevision: typeof data.previewRevision === 'number' && Number.isSafeInteger(data.previewRevision) && data.previewRevision >= 0 ? data.previewRevision : 0 } : {}),
         ...(type === 'assignment' ? this.assignmentPolicies(data) : {}),
       }];
     });
+  }
+
+  /** Bodies of held-back timed lessons (manageLearning lesson_body), at most 40; a failed read leaves that lesson as stored. */
+  private async gatedBodies(courseId: string, lessonIds: string[]): Promise<Map<string, DocumentData>> {
+    const entries = await Promise.all(lessonIds.slice(0, 40).map(async (lessonId): Promise<[string, DocumentData] | null> => {
+      try {
+        const response = await this.call<{ body?: unknown }>({ action: 'lesson_body', courseId, lessonId });
+        return response.body && typeof response.body === 'object' ? [lessonId, response.body as DocumentData] : null;
+      } catch (error: unknown) {
+        console.error('[InstructorService.gatedBodies] Error:', error instanceof Error ? error.message : 'Lesson body unavailable');
+        return null;
+      }
+    }));
+    return new Map(entries.filter((entry): entry is [string, DocumentData] => entry !== null));
   }
 
   private assignmentPolicies(data: DocumentData): Pick<InstructorLesson, 'allowLateSubmission' | 'rubric' | 'latePenalty' | 'resubmission'> {
@@ -513,10 +568,10 @@ export class InstructorService {
     return getDownloadURL(reference);
   }
 
-  private async call<Result = unknown>(request: ManageLearningRequest): Promise<Result> {
+  private async call<Result = unknown>(request: ManageLearningRequest, timeout?: number): Promise<Result> {
     const userId = this.requireUserId();
     await nativeSessionService.ensure(userId);
-    const result = await httpsCallable<ManageLearningRequest, Result>(getFunctions(app), 'manageLearning')(request);
+    const result = await httpsCallable<ManageLearningRequest, Result>(getFunctions(app), 'manageLearning', timeout === undefined ? undefined : { timeout })(request);
     nativeSessionService.assertOwner(userId);
     return result.data;
   }

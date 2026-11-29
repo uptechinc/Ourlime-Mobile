@@ -1,10 +1,12 @@
 import type { ProjectActivityEvent } from '@/lib/types/project';
 
-const STATUS_LABELS: { [status: string]: string } = { active: 'active', 'on-hold': 'paused', completed: 'completed', archived: 'archived' };
+const STATUS_LABELS: { [status: string]: string } = { active: 'active', 'on-hold': 'paused', completed: 'completed', archived: 'archived', cancelled: 'cancelled' };
 const statusLabel = (value: string): string => STATUS_LABELS[value] ?? (value ? value.replace(/[-_]+/g, ' ') : 'another status');
 const roleLabel = (value: string): string => value || 'member';
 const quoted = (title: string): string => (title ? `"${title}"` : 'a milestone');
 const community = (title: string): string => title || 'a Community';
+const AUTOMATION_NAMES: { [rule: string]: string } = { due_reminders: 'due-date reminders', auto_complete: 'finishing tasks when the checklist is done' };
+const automationName = (rule: string): string => AUTOMATION_NAMES[rule] ?? 'an automation';
 
 /**
  * One readable line per activity event (same wording as the website's ProjectActivityPanel). Events store account
@@ -72,6 +74,30 @@ export function describeProjectActivity(event: ProjectActivityEvent, nameOf: (us
     case 'milestone.shared': return event.shared === false ? `${actor} stopped sharing ${quoted(event.title)}` : `${actor} shared the milestone ${quoted(event.title)} with clients and reviewers`;
     case 'question.asked': return event.byRole === 'stakeholder' ? 'A client asked a question' : `${actor} asked the clients a question`;
     case 'question.answered': return event.byRole === 'stakeholder' ? 'A client or reviewer answered a question' : `${actor} answered a client's question`;
+    // Automations: reminders and completions are by the system, so no person is named.
+    case 'automation.settings_changed': return [event.enabled.length ? `${actor} switched on ${event.enabled.map(automationName).join(', ')}` : '', event.disabled.length ? `${event.enabled.length ? 'and' : actor} switched off ${event.disabled.map(automationName).join(', ')}` : ''].filter(Boolean).join(' ') || `${actor} changed the automations`;
+    case 'automation.reminder_sent': return `Automation reminded the people on ${titled(event.title, 'a task')} that it is due soon`;
+    case 'automation.task_completed': return `Automation moved ${titled(event.title, 'a task')} to Done after its checklist was finished`;
+    case 'meeting.created': return `${actor} recorded the meeting ${titled(event.title, 'notes')}`;
+    case 'meeting.updated': return `${actor} updated the meeting ${titled(event.title, 'notes')}`;
+    case 'meeting.deleted': return `${actor} deleted the meeting ${titled(event.title, 'notes')}`;
+    case 'project.cancellation_requested': return `${actor} asked the linked Community to approve cancelling the project`;
+    case 'project.cancellation_withdrawn': return `${actor} withdrew the request to cancel the project`;
+    case 'project.cancellation_approved': return 'The linked Community approved cancelling the project';
+    case 'project.cancellation_declined': return 'The linked Community declined to cancel the project';
+    case 'project.cancellation_expired': return 'The request to cancel the project lapsed';
+    case 'project.impact_published': return `${actor} published the project's impact summary`;
+    case 'project.impact_unpublished': return "The project's impact summary was taken down";
+    case 'community.impact_share_requested': return `${actor} offered the impact summary to the linked Community`;
+    case 'community.impact_shared': return 'The impact summary now shows in the linked Community';
+    case 'community.impact_share_declined': return 'The linked Community declined the impact summary';
+    case 'community.impact_share_ended': return 'The impact summary was removed from the linked Community';
+    case 'meeting.action_converted': return `${actor} turned an action item from ${titled(event.title, 'a meeting')} into a task`;
+    case 'contribution.request_created': return `${actor} asked the linked Community for help: ${titled(event.title, 'a contribution request')}`;
+    case 'contribution.request_updated': return `${actor} edited the contribution request ${titled(event.title, 'for help')}`;
+    case 'contribution.request_closed': return `${actor} closed the contribution request ${titled(event.title, 'for help')}`;
+    case 'contribution.offer_accepted': return `${actor} accepted an offer to help with ${titled(event.title, 'a contribution request')} and sent an invitation`;
+    case 'contribution.offer_declined': return `${actor} declined an offer to help with ${titled(event.title, 'a contribution request')}`;
     default: return `${actor} updated the project`;
   }
 }

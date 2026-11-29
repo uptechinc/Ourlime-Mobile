@@ -14,6 +14,7 @@ type SessionRowProps = {
   /** Staff actions (edit and cancel); learners get only Join. */
   onEdit?: () => void;
   onCancel?: () => void;
+  onAttendance?: () => void;
   onOpenError?: () => void;
 };
 
@@ -21,7 +22,7 @@ type SessionRowProps = {
  * One scheduled session: what it is, when (in the device's time zone), which class, whether it is recorded and why, and
  * a Join button that opens the external meeting link. Cancelled sessions say so and lose their link.
  */
-export default function SessionRow({ session, onEdit, onCancel, onOpenError }: SessionRowProps) {
+export default function SessionRow({ session, onEdit, onCancel, onAttendance, onOpenError }: SessionRowProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isCancelled = session.status === 'cancelled';
@@ -42,13 +43,14 @@ export default function SessionRow({ session, onEdit, onCancel, onOpenError }: S
         <Text style={styles.meta}>{when}{session.cohortName ? ` · ${session.cohortName}` : ' · Whole course'}</Text>
         {session.description ? <Text style={styles.description}>{session.description}</Text> : null}
         {session.recording === 'recorded' && session.recordingNote ? <Text style={styles.meta}>Recording: {session.recordingNote}</Text> : null}
-        {canJoin || onEdit || onCancel ? (
+        {canJoin || onEdit || onCancel || onAttendance ? (
           <View style={styles.actions}>
             {canJoin ? (
               <Pressable accessibilityRole="link" accessibilityLabel={`Join ${session.title}`} accessibilityHint="Opens the meeting link outside Ourlime" android_ripple={{ color: 'rgba(255,255,255,0.2)' }} onPress={() => void openExternalLink(session.joinUrl).then((opened) => { if (!opened) onOpenError?.(); })} style={styles.join}>
                 <Text style={styles.joinText}>Join</Text>
               </Pressable>
             ) : null}
+            {onAttendance ? <Pressable accessibilityRole="button" accessibilityLabel={`Attendance for ${session.title}`} android_ripple={RIPPLE} onPress={onAttendance} style={styles.secondary}><Text style={styles.secondaryText}>Attendance</Text></Pressable> : null}
             {onEdit && !isCancelled ? <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${session.title}`} android_ripple={RIPPLE} onPress={onEdit} style={styles.secondary}><Text style={styles.secondaryText}>Edit</Text></Pressable> : null}
             {onCancel && !isCancelled ? <Pressable accessibilityRole="button" accessibilityLabel={`Cancel ${session.title}`} android_ripple={RIPPLE} onPress={onCancel} style={styles.secondary}><Text style={[styles.secondaryText, { color: colors.destructiveText }]}>Cancel session</Text></Pressable> : null}
           </View>

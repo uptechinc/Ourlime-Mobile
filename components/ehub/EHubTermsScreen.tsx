@@ -8,13 +8,15 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useEHubLayout } from '@/components/ehub/EHubParts';
 import { EHubScrollView, useEHubSectionScroll } from '@/components/ehub/EHubScrollView';
 import { isEHubTermsSection, type EHubTermsSection } from '@/lib/services/EHubService';
+import { EHUB_PROVIDER_DECLARATION_VERSION, EHUB_SELLER_AGREEMENT_VERSION } from '@/lib/types/ehubSeller';
 
-type TermsSectionContent = { id: EHubTermsSection; title: string; points?: string[]; body?: string };
+type TermsSectionContent = { id: EHubTermsSection; title: string; version?: string; points?: string[]; body?: string };
 
 // Same sections and wording as the website's /ehub/terms.
 const SECTIONS: TermsSectionContent[] = [
   {
-    id: 'seller', title: 'EHub Seller Agreement', points: [
+    id: 'seller', title: 'EHub Seller Agreement',
+    version: `Version ${EHUB_SELLER_AGREEMENT_VERSION}. Storefront owners accept the current version when they publish their storefront.`, points: [
       'You own or are authorized to sell every catalog product.',
       'Product descriptions, prices, inventory, availability, fulfillment details, and store policies must be accurate.',
       'Products must be legal and authentic; unsafe, prohibited, counterfeit, or restricted products are forbidden.',
@@ -24,7 +26,8 @@ const SECTIONS: TermsSectionContent[] = [
     ],
   },
   {
-    id: 'provider', title: 'Provider Declaration', points: [
+    id: 'provider', title: 'Provider Declaration',
+    version: `Version ${EHUB_PROVIDER_DECLARATION_VERSION}. Accepted by the storefront owner before services are listed.`, points: [
       'You are authorized and qualified to offer the services described.',
       'Service scope, availability, areas served, pricing statements, and credentials must be accurate.',
       'Enquiries and order requests are not quotes, bookings, contracts, purchases, or payment commitments.',
@@ -78,9 +81,10 @@ export default function EHubTermsScreen() {
         <View onLayout={onContainerLayout} style={[styles.article, { width: layout.contentWidth - layout.gutter * 2 }]}>
           <Text style={styles.eyebrow}>EHub terms & safety</Text>
           <Text style={styles.title}>Seller, provider, catalog, and buyer guidance</Text>
-          <Text style={styles.intro}>EHub currently supports discovery, storefront catalogs, enquiries, and order requests (a request to the seller that names the items and a delivery choice; nothing is paid or reserved). It does not provide live payments, escrow, booking protection, formal service contracts, platform-managed refunds, or courier guarantees.</Text>
+          <Text style={styles.intro}>EHub currently supports discovery, storefront catalogs, enquiries, directed service quotes, and order requests. A product order request sends the items and delivery choice to the seller. Accepting a service quote records the selected revision. Payment and scheduling are arranged directly with the provider. It does not provide live payments, escrow, booking protection, formal service contracts, platform-managed refunds, or courier guarantees.</Text>
           {SECTIONS.map((item) => <View key={item.id} onLayout={onSectionLayout(item.id)} style={[styles.section, section === item.id && styles.sectionActive]}>
             <Text style={styles.sectionTitle}>{item.title}</Text>
+            {item.version ? <Text style={styles.version}>{item.version}</Text> : null}
             {item.points ? item.points.map((point) => <View key={point} style={styles.point}><Text style={styles.bullet}>•</Text><Text style={styles.pointText}>{point}</Text></View>) : null}
             {item.body ? <Text style={styles.pointText}>{item.body}</Text> : null}
           </View>)}
@@ -104,6 +108,7 @@ const createStyles = (colors: AppThemeColors, gutter: number) => StyleSheet.crea
   section: { marginTop: 18, padding: 4, gap: 8, borderRadius: 16 },
   sectionActive: { padding: 12, backgroundColor: colors.successSurface },
   sectionTitle: { color: colors.text, fontSize: 19, fontWeight: '900' },
+  version: { color: colors.mutedText, fontSize: 12, fontWeight: '700', lineHeight: 17 },
   point: { flexDirection: 'row', gap: 8, paddingRight: 4 },
   bullet: { color: colors.mutedText, fontSize: 14, lineHeight: 21 },
   pointText: { flex: 1, color: colors.secondaryText, fontSize: 14, lineHeight: 21 },

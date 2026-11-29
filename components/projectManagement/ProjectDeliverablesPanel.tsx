@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Switch, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { CheckCircle2, ChevronDown, ChevronUp, FileText, Link2, Package, Paperclip, Plus, Trash2 } from 'lucide-react-native';
 import { toast } from 'sonner-native';
@@ -12,6 +12,9 @@ import { formatCalendarDate } from '@/components/projectManagement/projectFormat
 import {
   DELIVERABLE_CRITERIA_LIMIT, DELIVERABLE_CRITERION_LENGTH, DELIVERABLE_DESCRIPTION_LIMIT, DELIVERABLE_NOTE_LIMIT, DELIVERABLE_TITLE_LIMIT, projectOperationsService,
 } from '@/lib/services/ProjectOperationsService';
+import { evidenceAddedSince, reviewedVersionLabel } from '@/lib/services/ProjectImpactRules';
+import { opensThroughServer } from '@/lib/services/ProjectFileLinkRules';
+import { projectFileKey, useProjectFileOpener } from '@/components/projectManagement/useProjectFileOpener';
 import type { DeliverableFieldsInput, DeliverableStatus, Milestone, ProjectDeliverable, ProjectStakeholder, TeamMember } from '@/lib/types/project';
 
 type ProjectDeliverablesPanelProps = {
@@ -57,6 +60,7 @@ const emptyForm = (): FormState => ({ title: '', description: '', milestoneId: '
 export default function ProjectDeliverablesPanel(props: ProjectDeliverablesPanelProps) {
   const { projectId, deliverables, milestones, members, stakeholders, stakeholderNames, currentUserId, canWrite, canManage, stakeholdersEnabled, isLoading, loadError, onReload } = props;
   const { colors } = useAppTheme();
+  const { openingKey, openFile } = useProjectFileOpener(projectId);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ProjectDeliverable | 'new' | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -222,19 +226,52 @@ export default function ProjectDeliverablesPanel(props: ProjectDeliverablesPanel
                       {deliverable.acceptanceCriteria.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>None yet. Add at least one before submitting.</Text>
                         : deliverable.acceptanceCriteria.map((criterion) => <View key={criterion} style={{ flexDirection: 'row', gap: 6 }}><CheckCircle2 size={14} color={colors.mutedText} style={{ marginTop: 2 }} /><Text style={{ flex: 1, color: colors.secondaryText, fontSize: 13 }}>{criterion}</Text></View>)}
                       <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>Evidence</Text>
-                      {deliverable.evidence.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>No evidence yet.</Text> : deliverable.evidence.map((evidence) => (
+                      {deliverable.evidence.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>No evidence yet.</Text> : deliverable.evidence.map((evidence) => {
+                        const target = { kind: 'evidence' as const, deliverableId: deliverable.id, evidenceId: evidence.id };
+                        const opening = openingKey === projectFileKey(target);
+                        return (
                         <View key={evidence.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Pressable onPress={() => void Linking.openURL(evidence.url)} android_ripple={PROJECT_RIPPLE} accessibilityRole="link" accessibilityLabel={`Open ${evidence.name}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, overflow: 'hidden' }}>
-                            {evidence.kind === 'file' ? <FileText size={16} color={colors.accent} /> : <Link2 size={16} color={colors.accent} />}
+                          <Pressable onPress={() => void (opensThroughServer(evidence) ? openFile(target) : Linking.openURL(evidence.url))} disabled={opening} android_ripple={PROJECT_RIPPLE} accessibilityRole={opensThroughServer(evidence) ? 'button' : 'link'} accessibilityLabel={`Open ${evidence.name}`} accessibilityState={{ busy: opening }} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, overflow: 'hidden' }}>
+                            {opening ? <ActivityIndicator size="small" color={colors.accent} /> : evidence.kind === 'file' ? <FileText size={16} color={colors.accent} /> : <Link2 size={16} color={colors.accent} />}
                             <Text numberOfLines={1} style={{ flex: 1, color: colors.accent, fontSize: 13, fontWeight: '700' }}>{evidence.name}</Text>
                           </Pressable>
                           {editable ? <ProjectIconButton size={44} accessibilityLabel={`Remove ${evidence.name}`} onPress={() => void run(deliverable.id, () => projectOperationsService.removeEvidence(projectId, deliverable.id, evidence.id), 'Evidence removed')}><Trash2 size={16} color={colors.destructive} /></ProjectIconButton> : null}
                         </View>
-                      ))}
+                        );
+                      })}
                       {deliverable.review ? (
                         <Text style={{ color: colors.secondaryText, fontSize: 12 }}>
                           {deliverable.review.decision === 'accepted' ? 'Accepted' : 'Changes requested'} by {deliverable.review.decidedRole === 'stakeholder' ? `${nameOf(deliverable.review.decidedBy)} (client or reviewer)` : nameOf(deliverable.review.decidedBy)} on version {deliverable.review.revision}, {formatWhen(deliverable.review.decidedAt)}{deliverable.review.note ? `: "${deliverable.review.note}"` : ''}
                         </Text>
+                      ) : null}
+                      {deliverable.reviews.length > 0 ? (
+                        <View style={{ gap: 6 }}>
+                          <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>Review record</Text>
+                          <Text style={{ color: colors.mutedText, fontSize: 12 }}>Each decision keeps the version and evidence it covered. Evidence files stay stored even after they are removed from a later version.</Text>
+                          {[...deliverable.reviews].reverse().map((record) => {
+                            const later = record.revision === deliverable.revision ? evidenceAddedSince(record, deliverable.evidence.map((item) => item.id)) : [];
+                            return (
+                              <View key={`${record.revision}_${record.decidedAt}`} style={{ gap: 2, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 10 }}>
+                                <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{record.decision === 'accepted' ? 'Accepted' : 'Changes requested'} · {reviewedVersionLabel(record)}</Text>
+                                <Text style={{ color: colors.mutedText, fontSize: 12 }}>By {record.decidedRole === 'stakeholder' ? `${nameOf(record.decidedBy)} (client or reviewer)` : nameOf(record.decidedBy)}{record.decidedAt ? `, ${formatWhen(record.decidedAt)}` : ''}{record.selfApproved ? ' · approved their own work' : ''}</Text>
+                                {record.note ? <Text style={{ color: colors.secondaryText, fontSize: 12 }}>&quot;{record.note}&quot;</Text> : null}
+                                {record.evidence.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>No evidence was attached to this version.</Text> : record.evidence.map((item) => {
+                                  const url = item.url;
+                                  const target = { kind: 'evidence' as const, deliverableId: deliverable.id, evidenceId: item.id, revision: record.revision };
+                                  const viaServer = opensThroughServer(item);
+                                  const opening = openingKey === projectFileKey(target);
+                                  return viaServer || url ? (
+                                    <Pressable key={item.id} onPress={() => void (viaServer ? openFile(target) : Linking.openURL(url ?? ''))} disabled={opening} android_ripple={PROJECT_RIPPLE} accessibilityRole={viaServer ? 'button' : 'link'} accessibilityLabel={`Open reviewed evidence ${item.name}`} accessibilityState={{ busy: opening }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, overflow: 'hidden' }}>
+                                      {opening ? <ActivityIndicator size="small" color={colors.accent} /> : item.kind === 'file' ? <FileText size={14} color={colors.accent} /> : <Link2 size={14} color={colors.accent} />}
+                                      <Text numberOfLines={1} style={{ flex: 1, color: colors.accent, fontSize: 12, fontWeight: '700' }}>{item.name}</Text>
+                                    </Pressable>
+                                  ) : <Text key={item.id} numberOfLines={1} style={{ color: colors.secondaryText, fontSize: 12 }}>{item.name}</Text>;
+                                })}
+                                {later.length > 0 ? <Text style={{ color: colors.warningText, fontSize: 12 }}>{later.length} piece{later.length === 1 ? '' : 's'} of evidence added after this decision.</Text> : null}
+                              </View>
+                            );
+                          })}
+                        </View>
                       ) : null}
                       {deliverable.sharedWithStakeholders ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>Clients and reviewers can see this.{deliverable.reviewerIds.length ? ` Named reviewers: ${deliverable.reviewerIds.map(nameOf).join(', ')}.` : ''}</Text> : null}
 

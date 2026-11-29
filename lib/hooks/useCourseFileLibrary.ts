@@ -76,5 +76,5 @@ export function useCourseFileLibrary() {
 
   const find = useCallback((fileId: string | null | undefined): CourseLibraryFile | undefined => (fileId ? filesRef.current.find((file) => file.id === fileId) : undefined), []);
 
-  return { files, error, addMedia, addDocuments, remove, find };
+  return { files, error, addMedia, addDocuments, remove, find, restore: setFiles };
 }

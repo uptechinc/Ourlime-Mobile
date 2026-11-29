@@ -7,6 +7,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import CustomModal from '@/components/ui/CustomModal';
 import { ProjectButton } from '@/components/projectManagement/ProjectUiParts';
 import ProjectModulesSection from '@/components/projectManagement/ProjectModulesSection';
+import ProjectAutomationsPanel from '@/components/projectManagement/ProjectAutomationsPanel';
 import type { ProjectRecord } from '@/lib/types/project';
 
 type ProjectSettingsExtrasProps = {
@@ -48,6 +49,9 @@ export default function ProjectSettingsExtras({ project, onDelete, onModulesChan
       ) : null}
 
       <ProjectModulesSection projectId={project.id} modules={project.modules} canManage={canManage} onChanged={onModulesChanged} />
+
+      {/* Server-run automations; hidden while EPROJECTS_AUTOMATIONS is off. */}
+      <ProjectAutomationsPanel projectId={project.id} />
 
       {isOwner ? (
         <View style={[card, { borderColor: colors.destructiveText }]}>

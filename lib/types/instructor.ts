@@ -16,6 +16,7 @@ export type AssignmentPolicyDraft = {
 /** update_assignment_settings: every field optional; rubric null removes it. */
 export type AssignmentSettingsUpdate = {
   dueDate?: string;
+  submissionsOpenAt?: string | null;
   allowLateSubmission?: boolean;
   latePenalty?: LatePenaltyPolicy;
   resubmission?: { allowed: boolean; maxResubmissions: number; until: string | null };
@@ -86,7 +87,12 @@ export type InstructorLesson = {
   duration: number;
   points?: number;
   dueDate?: string;
+  submissionsOpenAt?: string;
   questionCount: number;
+  transcript?: string;
+  isPreview?: boolean;
+  canOfferPreview?: boolean;
+  previewRevision?: number;
   /** Assignment policies (absent on quizzes and other lessons). */
   allowLateSubmission?: boolean;
   rubric?: AssignmentRubric;
@@ -144,7 +150,7 @@ export type QuizQuestionInput = {
 };
 
 /** maxAttempts: attempts each learner may make; null means unlimited (the default). */
-export type NewQuiz = { courseId: string; title: string; description: string; questions: QuizQuestionInput[]; maxAttempts: number | null };
+export type NewQuiz = { courseId: string; title: string; description: string; questions: QuizQuestionInput[]; maxAttempts: number | null; feedbackPolicy?: 'immediate' | 'score_only'; submissionWindow?: import('@/lib/utils/quizSubmissionWindow').QuizSubmissionWindow };
 
 /** A draft grade the instructor saved; it stays on the server until they publish it. */
 /** score is after the late penalty; rawScore before it (what the grader entered). */
@@ -161,8 +167,9 @@ export type CourseLessonInsight = { lessonId: string; title: string; type: strin
 export type CourseInsights = {
   courseId: string;
   generatedAt: string;
-  enrollments: number;
-  learners: number;
+  /** null only while small-group suppression (Round 3 flag smallGroupSuppression) hides a too-small course's totals. */
+  enrollments: number | null;
+  learners: number | null;
   completed: number | null;
   completionPercent: number | null;
   submissionsWaiting: number;
@@ -171,6 +178,8 @@ export type CourseInsights = {
   withheld: boolean;
   minimumGroup: number;
   partial: boolean;
+  /** Present only while small-group suppression is on; `label` replaces every suppressed count. */
+  smallGroup?: { suppressed: boolean; minimum: number; label: string };
 };
 
 export type NewAssignment = {
@@ -179,6 +188,9 @@ export type NewAssignment = {
   description: string;
   instructions: string;
   dueDate: Date;
+  submissionsOpenAt?: Date;
+  /** Optional; the server treats a missing mode as handed-in work. */
+  assessmentMode?: 'submission' | 'practical' | 'oral';
   points: number;
   allowLateSubmission: boolean;
   attachments: AssignmentFile[];

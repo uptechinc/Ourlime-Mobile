@@ -306,6 +306,13 @@ export class NotificationDestinationRegistry {
 			);
 		}
 		if (type === 'project_update') {
+			const path = data.path || data.actionUrl || '';
+			const taskLink = path.match(/^\/projectManagement\/([A-Za-z0-9_-]+)\?tab=tasks&task=([A-Za-z0-9_-]+)$/);
+			if (taskLink) return this.navigate({ pathname: '/projectManagement/[id]', params: { id: taskLink[1], task: taskLink[2] } }, fallbackRoute, data);
+			const proposalCommunityId = path.match(/^\/communities\/([A-Za-z0-9_-]+)\?tab=projects$/)?.[1];
+			if (proposalCommunityId) {
+				return this.navigate({ pathname: '/communities/[id]', params: { id: proposalCommunityId, tab: 'projects' } }, fallbackRoute, data);
+			}
 			return this.navigate(
 				data.projectId
 					? { pathname: '/projectManagement', params: { projectId: data.projectId } }
@@ -356,6 +363,11 @@ export class NotificationDestinationRegistry {
 				fallbackRoute,
 				data
 			);
+		}
+		const quotePath = data.path || data.actionUrl || '';
+		if (type === 'support_ticket' && quotePath.startsWith('/profile/ehub/enquiries?tab=quotes&')) {
+			const destination = deepLinkService.resolve(quotePath);
+			if (destination.kind === 'internal') return this.navigate(destination.route as Href, fallbackRoute, data);
 		}
 		if (data.destinationKind === 'notifications')
 			return this.navigate(fallbackRoute, fallbackRoute, data);

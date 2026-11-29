@@ -4,14 +4,15 @@ import { AlertTriangle, CalendarDays, Flag, FolderKanban, MoreHorizontal, Users 
 import { projectColorHex } from '@/components/projectManagement/projectColors';
 import { PROJECT_RIPPLE, ProjectIconButton, ProjectPill, ProjectProgressBar, projectStatusTone } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
-import { projectInsightRules, type ProjectPulse } from '@/lib/services/ProjectInsightRules';
+import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
+import type { ProjectDirectoryPulse } from '@/lib/services/ProjectPulseService';
 import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
 import type { ProjectRecord, ProjectRole } from '@/lib/types/project';
 
 type ProjectCardProps = {
   project: ProjectRecord;
   /** Overdue count and next milestone; undefined while loading or for closed projects. */
-  pulse?: ProjectPulse;
+  pulse?: ProjectDirectoryPulse;
   isFocused?: boolean;
   isOpening?: boolean;
   isDisabled?: boolean;
@@ -49,7 +50,17 @@ export default function ProjectCard({ project, pulse, isFocused = false, isOpeni
   const milestoneDue = nextMilestone ? projectInsightRules.dueLabel(nextMilestone.dueDate, today) : null;
   const projectDue = project.status === 'active' || project.status === 'on-hold' ? projectInsightRules.dueLabel(project.dueDate, today) : null;
   const overdue = pulse?.overdueTasks ?? 0;
-  const accessibilityLabel = [project.name, statusLabel, roleLine, tasksLine, overdue > 0 ? `${overdue} overdue` : '', nextMilestone ? `Next milestone ${nextMilestone.name}` : ''].filter(Boolean).join('. ');
+  const mine = pulse?.myOpenTasks ?? 0;
+  const qualifier = pulse?.taskScanCapped ? 'At least ' : '';
+  const milestoneLabel = pulse?.milestoneScanCapped ? 'Milestone preview' : 'Next milestone';
+  const accessibilityLabel = [
+    project.name, statusLabel, roleLine, tasksLine,
+    overdue > 0 ? `${qualifier}${overdue} overdue` : '',
+    mine > 0 ? `${qualifier}${mine} for you` : '',
+    pulse?.taskScanCapped ? 'Task counts are partial' : '',
+    nextMilestone ? `${milestoneLabel} ${nextMilestone.name}` : '',
+    pulse?.milestoneScanCapped ? 'Milestone preview is partial' : '',
+  ].filter(Boolean).join('. ');
 
   return (
     <View style={[styles.card, isFocused && styles.focused, isOpening && { opacity: 0.7 }]}>
@@ -66,9 +77,10 @@ export default function ProjectCard({ project, pulse, isFocused = false, isOpeni
         </View>
         <View style={styles.pills}>
           <ProjectPill label={statusLabel} tone={projectStatusTone(project.status)} />
-          {overdue > 0 ? <ProjectPill label={`${overdue} overdue`} tone="danger" icon={<AlertTriangle size={12} color={colors.destructiveText} />} /> : null}
-          {pulse && pulse.myOpenTasks > 0 ? <ProjectPill label={`${pulse.myOpenTasks} for you`} tone="info" /> : null}
+          {overdue > 0 ? <ProjectPill label={`${overdue}${pulse?.taskScanCapped ? '+' : ''} overdue`} tone="danger" icon={<AlertTriangle size={12} color={colors.destructiveText} />} /> : null}
+          {mine > 0 ? <ProjectPill label={`${mine}${pulse?.taskScanCapped ? '+' : ''} for you`} tone="info" /> : null}
         </View>
+        {pulse?.taskScanCapped ? <Text style={styles.meta}>Task counts are partial.</Text> : null}
         {project.description ? <Text numberOfLines={2} style={styles.description}>{project.description}</Text> : null}
         <View style={{ gap: 6 }}>
           <View style={styles.progressRow}>
@@ -81,7 +93,7 @@ export default function ProjectCard({ project, pulse, isFocused = false, isOpeni
           {nextMilestone ? (
             <View style={styles.metaItem}>
               <Flag size={14} color={colors.mutedText} />
-              <Text numberOfLines={1} style={[styles.meta, styles.metaShrink]}>{nextMilestone.name}{milestoneDue ? ` · ${milestoneDue.label}` : ''}</Text>
+              <Text numberOfLines={1} style={[styles.meta, styles.metaShrink]}>{pulse?.milestoneScanCapped ? 'Milestone preview · ' : ''}{nextMilestone.name}{milestoneDue ? ` · ${milestoneDue.label}` : ''}</Text>
             </View>
           ) : projectDue ? (
             <View style={styles.metaItem}>
@@ -92,6 +104,7 @@ export default function ProjectCard({ project, pulse, isFocused = false, isOpeni
           <View style={styles.metaItem}><Users size={14} color={colors.mutedText} /><Text style={styles.meta}>{plural(project.teamMembers, 'member', 'members')}</Text></View>
           {lastActivity(project.updatedAt) ? <Text numberOfLines={1} style={styles.meta}>{lastActivity(project.updatedAt)}</Text> : null}
         </View>
+        {pulse?.milestoneScanCapped && !nextMilestone ? <Text style={styles.meta}>Milestone preview is partial.</Text> : null}
       </Pressable>
       {onMenu ? (
         <View style={styles.menu}>

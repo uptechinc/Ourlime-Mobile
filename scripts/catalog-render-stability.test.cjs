@@ -53,15 +53,16 @@ test('marketplace empty catalog snapshot remains stable across store notificatio
 });
 
 test('blog empty catalog snapshot remains stable across store notifications', async () => {
-  const store = externalStoreHook({ ownerId: 'other', resource: { data: null, status: 'idle', source: 'memory', updatedAt: null, isStale: true, error: null } });
-  const service = { hydrate: async () => {}, refresh: async () => {}, loadMore: async () => {}, cancel: () => {} };
+  const store = externalStoreHook({ ownerId: 'other', queryKey: '', resource: { data: null, status: 'idle', source: 'memory', updatedAt: null, isStale: true, error: null } });
+  const service = { queryKey: (query) => JSON.stringify(query), load: async () => {}, loadMore: async () => {}, cancel: () => {} };
+  const query = { search: '', category: 'All', tags: [], type: 'all', sort: 'newest' };
   const { useBlogCatalog } = loadHook('lib/hooks/useBlogCatalog.ts', {
     react: React,
     '@/lib/services/BlogCatalogResourceService': { blogCatalogResourceService: service },
     '@/lib/store/useBlogCatalogStore': { useBlogCatalogStore: store.useStore },
   });
   let renders = 0;
-  function Probe() { useBlogCatalog(null); renders += 1; return null; }
+  function Probe() { useBlogCatalog('viewer', query); renders += 1; return null; }
   let renderer;
   await act(async () => { renderer = create(React.createElement(Probe)); });
   await act(async () => { store.notify(); store.notify(); });

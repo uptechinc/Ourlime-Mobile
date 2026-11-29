@@ -7,6 +7,9 @@ import { CERTIFICATE_LABEL, formatCertificateDate, NAME_DISPLAY_OPTIONS } from '
 import { serverMessage } from '@/lib/services/TeachingWorkflowService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { Certificate, CertificateNameDisplay } from '@/lib/types/course';
+import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
+import { learningCollaborationService } from '@/lib/services/LearningCollaborationService';
+import type { CertificateOrganization } from '@/lib/types/learningCollaboration';
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 
@@ -25,6 +28,20 @@ export default function MyCertificatesSection({ reloadKey }: MyCertificatesSecti
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+  // Round 3 organizations (flag off by default): filter by the organization a course was offered under.
+  const features = useLearningFeatures();
+  const [organizations, setOrganizations] = useState<CertificateOrganization[]>([]);
+  const [organizationFilter, setOrganizationFilter] = useState('');
+  useEffect(() => {
+    if (!features.organizations) return;
+    let active = true;
+    learningCollaborationService.myCertificateOrganizations()
+      .then((loaded) => { if (active) setOrganizations(loaded); })
+      .catch((loadError: unknown) => console.error('[MyCertificatesSection.organizations] Error:', loadError instanceof Error ? loadError.message : 'Unknown error'));
+    return () => { active = false; };
+  }, [features.organizations, reloadKey]);
+  const organizationOf = useMemo(() => new Map(organizations.map((entry) => [entry.certificateId, entry])), [organizations]);
+  const organizationOptions = useMemo(() => [...new Map(organizations.map((entry) => [entry.organizationId, entry.organizationName])).entries()], [organizations]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -61,7 +78,21 @@ export default function MyCertificatesSection({ reloadKey }: MyCertificatesSecti
       {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
       {!isLoading && certificates.length === 0 && !error ? <Text style={styles.empty}>No certificates yet. Finish a course and Ourlime issues one after checking your work.</Text> : null}
-      {certificates.map((certificate) => {
+      {features.organizations ? (
+        <Pressable accessibilityRole="link" android_ripple={RIPPLE} onPress={() => router.push('/eLearning/organizations' as Href)} style={styles.chip}>
+          <Text style={styles.chipText}>Your organizations</Text>
+        </Pressable>
+      ) : null}
+      {organizationOptions.length > 0 ? (
+        <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Filter by organization">
+          {[['', 'All'] as [string, string], ...organizationOptions, ['none', 'No organization'] as [string, string]].map(([value, label]) => (
+            <Pressable key={value || 'all'} accessibilityRole="radio" accessibilityState={{ selected: organizationFilter === value }} android_ripple={RIPPLE} onPress={() => setOrganizationFilter(value)} style={[styles.chip, organizationFilter === value ? styles.chipSelected : null]}>
+              <Text style={[styles.chipText, organizationFilter === value ? styles.chipTextSelected : null]}>{label || value}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {certificates.filter((certificate) => organizationFilter === '' || (organizationFilter === 'none' ? !organizationOf.has(certificate.id) : organizationOf.get(certificate.id)?.organizationId === organizationFilter)).map((certificate) => {
         const isSaving = savingId === certificate.id;
         const options = certificate.isMinor ? NAME_DISPLAY_OPTIONS.filter((option) => option.value !== 'name') : NAME_DISPLAY_OPTIONS;
         return (
@@ -71,10 +102,14 @@ export default function MyCertificatesSection({ reloadKey }: MyCertificatesSecti
               <View style={styles.flexText}>
                 <Text style={styles.title} numberOfLines={2}>{certificate.courseTitle}</Text>
                 <Text style={styles.muted}>{[`Issued ${formatCertificateDate(certificate.issuedAt)}`, certificate.status === 'revoked' ? 'Revoked' : null].filter(Boolean).join(' · ')}</Text>
+                {organizationOf.get(certificate.id) ? <Text style={styles.small}>Offered under {organizationOf.get(certificate.id)?.organizationName}</Text> : null}
                 <Text style={styles.small}>{CERTIFICATE_LABEL}</Text>
               </View>
             </Pressable>
             {certificate.status === 'revoked' && certificate.statusReason ? <Text style={styles.revoked}>{certificate.statusReason}</Text> : null}
+            {certificate.status !== 'revoked' && certificate.underReview ? (
+              <Text style={styles.underReview} accessibilityRole="text">Under review by your instructor. A quiz score in this course was corrected. Your certificate stays valid while they review it.</Text>
+            ) : null}
 
             <Text style={styles.label}>Name on the public check</Text>
             <View style={styles.chips}>
@@ -134,6 +169,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   title: { color: colors.text, fontSize: 15, fontWeight: '700' },
   label: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 4 },
   revoked: { color: colors.destructiveText, fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 12, backgroundColor: colors.destructiveSurface },
+  underReview: { color: colors.warningText, fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 12, backgroundColor: colors.warningSurface },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   chipSelected: { borderColor: colors.accent, backgroundColor: colors.successSurface },

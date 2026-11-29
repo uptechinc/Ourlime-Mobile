@@ -10,7 +10,13 @@ import { CourseRating, ELearningButton, ELearningEmptyState, ELearningHeader, EL
 import LessonTypeIcon from '@/components/eLearning/course/LessonTypeIcon';
 import { pluralize } from '@/components/eLearning/course/workspaceHelpers';
 import { courseStagePresentation } from '@/components/eLearning/instructor/courseStatus';
+import { CourseTextPreviewControl } from '@/components/eLearning/instructor/CourseTextPreviewControl';
+import CourseTranscriptEditor from '@/components/eLearning/instructor/CourseTranscriptEditor';
 import CourseInsightsCard from '@/components/eLearning/instructor/CourseInsightsCard';
+import InstructorRecordToolsCard from '@/components/eLearning/instructor/InstructorRecordToolsCard';
+import CourseVersionsCard from '@/components/eLearning/course/CourseVersionsCard';
+import ContentReleaseCard from '@/components/eLearning/course/ContentReleaseCard';
+import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { settleAll } from '@/lib/utils/settleAll';
@@ -55,6 +61,8 @@ export default function InstructorCourseScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [transcriptLesson, setTranscriptLesson] = useState<InstructorLesson | null>(null);
+  const [transcriptNotice, setTranscriptNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [insights, setInsights] = useState<CourseInsights | null>(null);
@@ -271,6 +279,16 @@ export default function InstructorCourseScreen() {
             </Pressable>
 
             <CourseInsightsCard insights={insights} isLoading={isInsightsLoading} hasError={hasInsightsError} onRetry={() => void loadInsights()} />
+            <InstructorRecordToolsCard key={`records:${activeUserId}:${course.id}`} courseId={course.id} />
+            <LearningFeatureLink feature="capstones" href={`/eLearning/courses/${encodeURIComponent(course.id)}/capstone` as Href} label="Capstone criterion and reviews" />
+
+            {/* Published versions with corrections, and when modules and lessons open for learners. */}
+            {course.status === 'published' || course.status === 'archived' ? (
+              <>
+                <CourseVersionsCard key={`versions:${activeUserId}:${course.id}`} courseId={course.id} courseTitle={course.title} canCorrect />
+                <ContentReleaseCard key={`release:${activeUserId}:${course.id}`} courseId={course.id} />
+              </>
+            ) : null}
 
             {course.status === 'published' ? (
               <Pressable accessibilityRole="link" onPress={() => router.push(`/eLearning/courses/${encodeURIComponent(course.id)}` as Href)} android_ripple={RIPPLE} style={styles.linkButton}>
@@ -303,6 +321,7 @@ export default function InstructorCourseScreen() {
             ) : null}
 
             <Text accessibilityRole="header" style={styles.sectionTitle}>Curriculum</Text>
+            {transcriptNotice ? <Text accessibilityLiveRegion="polite" style={styles.mutedBody}>{transcriptNotice}</Text> : null}
             {curriculum.kind === 'unavailable' ? (
               <View style={styles.lockedCard}>
                 <Lock size={18} color={colors.mutedText} />
@@ -324,6 +343,13 @@ export default function InstructorCourseScreen() {
                     <View style={styles.flexText}>
                       <Text style={styles.lessonTitle} numberOfLines={2}>{lesson.title}</Text>
                       <Text style={styles.muted}>{lessonLabel(lesson)}</Text>
+                      {lesson.type === 'video' && course?.status !== 'deleted' ? <ELearningButton label="Edit transcript" variant="secondary"
+                        accessibilityLabel={`Edit transcript for ${lesson.title}`} onPress={() => { setTranscriptNotice(''); setTranscriptLesson(lesson); }} /> : null}
+                      {lesson.type === 'assignment' && course?.status !== 'deleted' ? <LearningFeatureLink feature="groupAssignmentProjects"
+                        href={`/eLearning/courses/${encodeURIComponent(id)}/group/${encodeURIComponent(lesson.id)}?manage=1` as Href} label="Groups" /> : null}
+                      {lesson.type === 'text' && course?.status !== 'deleted' && (lesson.canOfferPreview || lesson.isPreview) ? <CourseTextPreviewControl
+                        key={`${activeUserId}:${lesson.id}:${lesson.previewRevision ?? 0}`} courseId={id} lessonId={lesson.id} title={lesson.title}
+                        canEnable={lesson.canOfferPreview === true} preview={{ selected: lesson.isPreview === true, revision: lesson.previewRevision ?? 0 }} /> : null}
                     </View>
                   </View>
                 ))}
@@ -332,6 +358,8 @@ export default function InstructorCourseScreen() {
           </View>
         </ScrollView>
       )}
+      {transcriptLesson ? <CourseTranscriptEditor key={`${activeUserId}:${transcriptLesson.id}`} courseId={id} lesson={transcriptLesson} onClose={() => setTranscriptLesson(null)}
+        onSaved={() => { setTranscriptLesson(null); setTranscriptNotice('Transcript saved.'); void load(); }} /> : null}
       <CustomModal
         visible={confirmUnpublish}
         type="warning"

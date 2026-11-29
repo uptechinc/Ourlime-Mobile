@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { eHubService } from '@/lib/services/EHubService';
 import type {
-  EHubCatalogProduct, EHubEnquiry, EHubEnquiryMode, EHubManageableEnquiryStatus, EHubProductDetail,
-  EHubOrderRequestOptions, EHubProvider, EHubProviderDetail, EHubProviderFilters,
+  EHubCatalogPage, EHubEnquiry, EHubEnquiryMode, EHubManageableEnquiryStatus, EHubProductDetail,
+  EHubOrderRequestOptions, EHubProvider, EHubProviderDetail, EHubProviderFilters, EHubProviderPage,
 } from '@/lib/types/ehubDiscovery';
 
 export type EHubResource<TData> = {
@@ -47,27 +47,127 @@ function useEHubResource<TData>(load: ((force: boolean) => Promise<TData>) | nul
   }, [fallbackError, load]);
 
   useEffect(() => {
-    if (delayMs <= 0) { void run(false); return; }
-    const timer = setTimeout(() => void run(false), delayMs);
-    return () => clearTimeout(timer);
-  }, [delayMs, run]);
-
-  useEffect(() => () => { requestRef.current += 1; }, []);
+    setError(null);
+    setIsRefreshing(false);
+    setIsLoading(load !== null);
+    const timer = delayMs > 0 ? setTimeout(() => void run(false), delayMs) : undefined;
+    if (timer === undefined) void run(false);
+    return () => {
+      clearTimeout(timer);
+      requestRef.current += 1;
+    };
+  }, [delayMs, load, run]);
 
   const refresh = useCallback(() => run(true), [run]);
   return { data, isLoading, isRefreshing, error, refresh };
 }
 
-export function useEHubCatalog(): EHubResource<EHubCatalogProduct[]> {
-  const load = useCallback((force: boolean) => eHubService.getCatalog(force), []);
-  return useEHubResource(load, 'E-Hub catalog products are temporarily unavailable.');
+export function useEHubCatalog(filterQuery: string | null = '') {
+  const load = useCallback(async (force: boolean) => ({
+    filterQuery,
+    page: await eHubService.getCatalog(force, null, filterQuery ?? ''),
+  }), [filterQuery]);
+  const first = useEHubResource(filterQuery === null ? null : load, 'E-Hub catalog products are temporarily unavailable.', filterQuery ? 250 : 0);
+  const firstPage = filterQuery !== null && first.data?.filterQuery === filterQuery ? first.data.page : null;
+  const [continuation, setContinuation] = useState<{ firstPage: EHubCatalogPage; page: EHubCatalogPage } | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const pendingPage = useRef<object | null>(null);
+  const page = continuation && continuation.firstPage === firstPage ? continuation.page : firstPage;
+
+  useEffect(() => {
+    setPageError(null);
+    setIsLoadingMore(false);
+    return () => { pendingPage.current = null; };
+  }, [filterQuery]);
+  const refresh = async () => {
+    pendingPage.current = null;
+    setIsLoadingMore(false);
+    setPageError(null);
+    await first.refresh();
+  };
+  const loadMore = async () => {
+    if (!firstPage || filterQuery === null || !page?.nextCursor || first.isRefreshing || pendingPage.current) return;
+    const request = {};
+    pendingPage.current = request;
+    setIsLoadingMore(true);
+    setPageError(null);
+    try {
+      const next = await eHubService.getCatalog(false, page.nextCursor, filterQuery);
+      if (pendingPage.current !== request) return;
+      const known = new Set(page.products.map(({ id }) => id));
+      setContinuation({ firstPage, page: { ...next, products: [...page.products, ...next.products.filter(({ id }) => !known.has(id))] } });
+    } catch (error: unknown) {
+      if (pendingPage.current === request) setPageError(readError(error, 'Unable to load more products. Please try again.'));
+    } finally {
+      if (pendingPage.current === request) {
+        pendingPage.current = null;
+        setIsLoadingMore(false);
+      }
+    }
+  };
+
+  return { ...first, data: page?.products ?? null, categoryNames: firstPage?.categoryNames, isLoading: first.isLoading || (!firstPage && !first.error),
+    hasMore: Boolean(page?.nextCursor), limited: Boolean(page?.limited), isLoadingMore, pageError, loadMore, refresh };
 }
 
 /** Typing in the search box waits 250 ms before asking the server, like the website's discovery page. */
 export function useEHubProviders(filters: EHubProviderFilters = {}): EHubResource<EHubProvider[]> {
-  const { search, category, location, kind } = filters;
-  const load = useCallback((force: boolean) => eHubService.getProviders({ search, category, location, kind }, force), [category, kind, location, search]);
+  const { search, category, location, kind, minimumRating, weekday, appointmentDate, appointmentTime } = filters;
+  const load = useCallback((force: boolean) => eHubService.getProviders({ search, category, location, kind, minimumRating, weekday, appointmentDate, appointmentTime }, force),
+    [appointmentDate, appointmentTime, category, kind, location, minimumRating, search, weekday]);
   return useEHubResource(load, 'Storefronts and professionals are temporarily unavailable.', search ? 250 : 0);
+}
+
+export function useEHubProviderDirectory(filters: EHubProviderFilters) {
+  const { search, category, location, serviceCategory, area, kind, minimumRating, weekday, appointmentDate, appointmentTime } = filters;
+  const activeFilters = useMemo(() => ({ search, category, location, serviceCategory, area, kind, minimumRating, weekday, appointmentDate, appointmentTime }),
+    [search, category, location, serviceCategory, area, kind, minimumRating, weekday, appointmentDate, appointmentTime]);
+  const load = useCallback(async () => ({ filters: activeFilters, page: await eHubService.getProviderPage(activeFilters) }), [activeFilters]);
+  const first = useEHubResource(load, 'Storefronts and professionals are temporarily unavailable.', search ? 250 : 0);
+  const firstPage = first.data?.filters === activeFilters ? first.data.page : null;
+  const [continuation, setContinuation] = useState<{ firstPage: EHubProviderPage; page: EHubProviderPage } | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const pending = useRef<object | null>(null);
+  const page = continuation && continuation.firstPage === firstPage ? continuation.page : firstPage;
+
+  useEffect(() => {
+    setPageError(null);
+    setIsLoadingMore(false);
+    return () => { pending.current = null; };
+  }, [activeFilters]);
+
+  const refresh = async () => {
+    pending.current = null;
+    setIsLoadingMore(false);
+    setPageError(null);
+    await first.refresh();
+  };
+  const loadMore = async () => {
+    if (!firstPage || !page?.nextCursor || first.isRefreshing || pending.current) return;
+    const request = {};
+    pending.current = request;
+    setIsLoadingMore(true);
+    setPageError(null);
+    try {
+      const next = await eHubService.getProviderPage(activeFilters, page.nextCursor);
+      if (pending.current !== request) return;
+      const byId = new Map(page.providers.map((provider) => [provider.id, provider]));
+      next.providers.forEach((provider) => byId.set(provider.id, provider));
+      setContinuation({ firstPage, page: { ...next, providers: [...byId.values()] } });
+    } catch (error: unknown) {
+      if (pending.current === request) setPageError(readError(error, 'Unable to load more providers. Please try again.'));
+    } finally {
+      if (pending.current === request) {
+        pending.current = null;
+        setIsLoadingMore(false);
+      }
+    }
+  };
+  // The sponsored row (EHUB_SPONSORED_DISCLOSURES) comes only with the first page and never mixes into the organic list.
+  return { ...first, data: page?.providers ?? null, sponsored: firstPage?.sponsored ?? [], isLoading: first.isLoading || (!firstPage && !first.error),
+    hasMore: Boolean(page?.nextCursor), limited: Boolean(page?.limited), isLoadingMore, pageError, loadMore, refresh };
 }
 
 export function useEHubProduct(productId: string | undefined): EHubResource<EHubProductDetail | null> {

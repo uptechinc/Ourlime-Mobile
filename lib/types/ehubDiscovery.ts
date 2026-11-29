@@ -1,6 +1,8 @@
 // Mirrors the website's eHub types (lib/types/ehubDiscovery.ts and the public parts of lib/types/ehubSeller.ts),
 // as returned by the ehubApi function.
-import type { RatingDistribution } from '@/lib/types/ratings';
+import type { RatingDistribution, RatingPublicDisplay } from '@/lib/types/ratings';
+import type { EHubProductCondition } from '@/lib/types/ehubSeller';
+import type { EHubAvailableDay } from '@/lib/types/ehubQuotes';
 
 export type EHubProviderKind = 'business' | 'professional';
 
@@ -20,22 +22,40 @@ export type EHubProvider = {
   isVerified: boolean;
   rating: number | null;
   reviewCount: number;
+  /** Only while EHUB_RATING_CATEGORY_CONTROLS is on; when withheld, rating is null and the count stays (see ratingDisplayFor). */
+  ratingDisplay?: RatingPublicDisplay;
   businessHours: string | null;
   status: 'active';
   offersProducts: boolean;
   offersServices: boolean;
+  /** Only on a sponsored-row entry or a provider profile while EHUB_SPONSORED_DISCLOSURES is on and an administrator's marker is active. */
+  sponsorship?: EHubSponsorshipDisclosure;
 };
 
+/** What a visitor sees about a sponsored placement: the fixed label and the reason it is shown. */
+export type EHubSponsorshipDisclosure = { label: 'Sponsored'; disclosure: string };
+
+/** An approved seller-entered category name (EHUB_SELLER_CATEGORY_DISCOVERY); pending and rejected names are never public. */
+export type EHubPublicSellerCategory = { key: string; label: string };
+
 export type EHubProviderProduct = { id: string; title: string; imageUrl: string | null; price: number };
+
+export type EHubProviderPage = { providers: EHubProvider[]; nextCursor: string | null; limited: boolean; sponsored?: EHubProvider[] };
 
 export type EHubProviderDetail = EHubProvider & {
   websiteUrl: string | null;
   sellerPolicies: string | null;
   returnPolicy: string | null;
   products: EHubProviderProduct[];
+  appointmentHours?: EHubAvailableDay[];
+  /** Only while organisational credentials are on: the business whose public credential checks the profile shows. */
+  businessId?: string;
 };
 
-export type EHubProviderFilters = { search?: string; category?: string; location?: string; kind?: EHubProviderKind };
+export type EHubCatalogPage = { products: EHubCatalogProduct[]; nextCursor: string | null; limited: boolean; categoryNames?: string[] };
+
+/** serviceCategory (taxonomy ID) and area (area key) are sent only while EHUB_PROVIDER_PROJECTIONS is on. */
+export type EHubProviderFilters = { search?: string; category?: string; location?: string; serviceCategory?: string; area?: string; kind?: EHubProviderKind; minimumRating?: number; weekday?: number; appointmentDate?: string; appointmentTime?: string };
 
 /** 'order' is an order request from the E-Hub cart (see EHubOrderRequest), sent through /api/ehub/order-requests. */
 export type EHubEnquiryType = 'service' | 'availability' | 'product' | 'general' | 'order';
@@ -134,6 +154,7 @@ export type EHubEnquiryInput = { providerId: string; type: EHubPlainEnquiryType;
 
 export type EHubCatalogProduct = {
   id: string;
+  condition?: EHubProductCondition | null;
   storeId: string;
   storeName: string;
   title: string;
@@ -161,6 +182,8 @@ export type EHubCatalogProduct = {
   ratingCount?: number;
   /** Star counts keyed '1' to '5'. */
   ratingDistribution?: RatingDistribution;
+  /** Only while EHUB_RATING_CATEGORY_CONTROLS is on. When withheld, rating is null and the distribution zeroed; the count stays. */
+  ratingDisplay?: RatingPublicDisplay;
 };
 
 export type EHubPublicStoreSummary = {
@@ -175,6 +198,8 @@ export type EHubPublicStoreSummary = {
   isVerified: boolean;
   rating: number | null;
   reviewCount: number;
+  /** Only while EHUB_RATING_CATEGORY_CONTROLS is on; when withheld, rating is null and the count stays. */
+  ratingDisplay?: RatingPublicDisplay;
   sellerPolicies: string;
   returnPolicy: string;
 };

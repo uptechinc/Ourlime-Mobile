@@ -351,7 +351,9 @@ export class CommunityService {
         canRequestAccess: isOwner ? false : (permissionSource.canRequestAccess !== undefined ? readBoolean(permissionSource.canRequestAccess) : Boolean(viewerId && isPrivate && !isMember && finalMembershipState !== 'pending' && !isBanned)),
         canCancelRequest: isOwner ? false : (permissionSource.canCancelRequest !== undefined ? readBoolean(permissionSource.canCancelRequest) : finalMembershipState === 'pending'),
         canLeave: isOwner ? false : (permissionSource.canLeave !== undefined ? readBoolean(permissionSource.canLeave) : (isMember && !isOwner)),
-        canPost: isOwner ? true : (permissionSource.canPost !== undefined ? readBoolean(permissionSource.canPost) : (hasAccess && (postingPermission === 'everyone' || isMember))),
+        // Fallback mirrors canPostInCommunity in firestore.rules: 'admins' needs an admin or moderator member, 'owner' the owner.
+        canPost: isOwner ? true : (permissionSource.canPost !== undefined ? readBoolean(permissionSource.canPost) : (hasAccess && (postingPermission === 'everyone'
+          || (isMember && (postingPermission === 'members' || (postingPermission === 'admins' && (finalViewerRole === 'admin' || finalViewerRole === 'moderator'))))))),
         canHostEvent: isOwner ? true : (permissionSource.canHostEvent !== undefined ? readBoolean(permissionSource.canHostEvent) : (hasAccess && (postingPermission === 'everyone' || isMember))),
         canCreatePoll: isOwner ? true : (permissionSource.canCreatePoll !== undefined ? readBoolean(permissionSource.canCreatePoll) : (hasAccess && (postingPermission === 'everyone' || isMember))),
         canInvite: isOwner ? true : (permissionSource.canInvite !== undefined ? readBoolean(permissionSource.canInvite) : (hasAccess && isMember)),

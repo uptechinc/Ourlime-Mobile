@@ -57,11 +57,13 @@ test('pending friendship cancellation deletes only direct Firebase pending docum
   const start = relationships.indexOf('public async cancelPendingFriendRequest');
   const end = relationships.indexOf('/**', start);
   const method = relationships.slice(start, end);
-  assert.match(method, /status === 'pending'/);
+  assert.match(method, /documents\.filter\(\(document\) => this\.readDocumentFriendshipStatus\(document\.data\(\)\) === 'pending'\)/);
   assert.match(method, /Promise\.all\(pendingDocuments\.map\(\(document\) => deleteDoc\(document\.ref\)\)\)/);
-  assert.match(method, /status === 'accepted'/);
-  assert.match(method, /deleteRelationshipNotifications\(currentUserId, targetUserId, \['friend_request'\]\)/);
+  assert.match(method, /this\.readDocumentFriendshipStatus\(document\.data\(\)\) === 'accepted'/);
+  // Stale notices in the other member's inbox are cleared by the server since commit c8a28e4 (rules deny that write).
+  assert.match(method, /deleteRelationshipNotifications\(targetUserId, \['friend_request'\]\)/);
   assert.doesNotMatch(method, /apiService/);
+  assert.match(relationships, /const status = readString\(value\.friendshipStatus\) \|\| readString\(value\.status\);\s*return status === 'accepted' \? 'accepted' : status === 'pending' \? 'pending' : 'none';/);
 });
 
 test('post options hydrate and reconcile live relationship state', () => {
@@ -70,9 +72,13 @@ test('post options hydrate and reconcile live relationship state', () => {
   assert.match(options, /relationshipService\.checkFollowStatus\(currentUserId, post\.userId\)/);
   assert.match(options, /relationshipService\.checkFriendshipStatus\(currentUserId, post\.userId\)/);
   assert.match(options, /reconcileRelationshipStatus\(nextFollowing/);
-  assert.match(relationships, /deleteRelationshipNotifications\(followerId, followeeId, \['follow'\]\)/);
-  assert.match(relationships, /userNotifications/);
-  assert.match(relationships, /users\/\$\{targetUserId\}\/notifications/);
+  // Since commit c8a28e4 the rules deny writes to another member's inbox, so the server's
+  // clearSocialNotifications callable removes the stale follow / friend-request notices.
+  const notificationHelpers = read('lib/helpers/notificationHelpers.ts');
+  assert.match(relationships, /deleteRelationshipNotifications\(followeeId, \['follow'\]\)/);
+  assert.match(relationships, /private async deleteRelationshipNotifications\(targetUserId: string, types: \('follow' \| 'friend_request'\)\[\]\): Promise<void> \{\s*await notificationHelpers\.clearSocialNotifications\(targetUserId, types\);/);
+  assert.match(notificationHelpers, /appServerService\.call<\{ removed: number \}>\('clearSocialNotifications', \{ targetUserId, types \}\)/);
+  assert.doesNotMatch(relationships, /users\/\$\{targetUserId\}\/notifications/);
   const profile = read('app/profile/[username].tsx');
   assert.match(profile, /friendshipStatus === 'pending'[\s\S]*cancelPendingFriendRequest\(currentUserId \?\? '', profile\.uid\)/);
 });
@@ -135,5 +141,10 @@ test('E-Project cards use typed route parameters and guard repeated navigation',
   assert.match(projects, /if \(openingProjectId\) return;/);
   assert.match(projects, /pathname: '\/projectManagement\/\[id\]'/);
   assert.match(projects, /params: \{ id: selectedProjectId \}/);
-  assert.match(projects, /accessibilityLabel=\{`Open \$\{project\.name\} project board`\}/);
+  // The card moved into ProjectCard (commit b69575c); its label now leads with the project name and the hint says it opens it.
+  assert.match(projects, /isDisabled=\{openingProjectId !== null\}/);
+  assert.match(projects, /onOpen=\{handleOpenProject\}/);
+  const card = read('components/projectManagement/ProjectCard.tsx');
+  assert.match(card, /const accessibilityLabel = \[\s*project\.name,/);
+  assert.match(card, /accessibilityLabel=\{accessibilityLabel\} accessibilityHint="Opens the project" disabled=\{isDisabled\} onPress=\{\(\) => onOpen\(project\.id\)\}/);
 });

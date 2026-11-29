@@ -6,6 +6,8 @@ import CachedImage from '@/components/ui/CachedImage';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { EHubProductCard } from '@/components/ehub/EHubParts';
 import type { EHubCatalogProduct, EHubPublicStoreSummary } from '@/lib/types/ehubDiscovery';
+import { ratingDisplayFor } from '@/lib/types/ratings';
+import { useRatingDisplayPolicy } from '@/components/ehub/ratings/EHubRatingWithheld';
 
 /** Spacing and shape shared by the product page pieces (8pt grid, 16 gutters, 12–16 radii, hairline borders). */
 export const PRODUCT_DETAIL_GUTTER = 16;
@@ -132,7 +134,11 @@ type SellerCardProps = { store: EHubPublicStoreSummary; onViewStore: () => void;
 export function ProductSellerCard({ store, onViewStore, onMessage }: SellerCardProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const hasRating = store.rating !== null && store.reviewCount > 0;
+  // EHUB_RATING_CATEGORY_CONTROLS: below the minimum, or in a paused category, the seller's average is not shown. The
+  // server then sends rating null with a ratingDisplay marker, and the count stays.
+  const hasRating = store.reviewCount > 0 && (store.rating !== null || Boolean(store.ratingDisplay?.withheld));
+  const ratingDisplay = ratingDisplayFor({ average: store.rating, count: store.reviewCount, display: store.ratingDisplay }, useRatingDisplayPolicy());
+  const isWithheld = ratingDisplay.state === 'insufficient' || ratingDisplay.state === 'paused';
   return <View style={styles.sellerCard}>
     <Pressable accessibilityRole="link" accessibilityLabel={`${store.storeName}${store.isVerified ? ', verified seller' : ''}. View store`} onPress={onViewStore} style={styles.sellerTop}>
       <View style={styles.sellerLogo}>{store.logoUrl ? <CachedImage uri={store.logoUrl} style={styles.fill} /> : <Building2 size={24} color={colors.mutedText} />}</View>
@@ -143,7 +149,8 @@ export function ProductSellerCard({ store, onViewStore, onMessage }: SellerCardP
         </View>
         {store.isVerified ? <Text style={styles.verifiedText}>Verified seller identity</Text> : null}
         <View style={styles.sellerMetaRow}>
-          {hasRating ? <View style={styles.metaItem}><Star size={13} color="#f59e0b" fill="#f59e0b" /><Text accessibilityLabel={`Seller rating ${store.rating?.toFixed(1)} out of 5 from ${store.reviewCount} ratings`} style={styles.metaText}>Seller rating {store.rating?.toFixed(1)} · {store.reviewCount} {store.reviewCount === 1 ? 'rating' : 'ratings'}</Text></View> : null}
+          {hasRating && isWithheld ? <View style={styles.metaItem}><Star size={13} color={colors.mutedText} /><Text accessibilityLabel={`Seller rating: ${ratingDisplay.accessibilityLabel}`} style={styles.metaText}>Seller rating: {ratingDisplay.label}</Text></View> : null}
+          {hasRating && !isWithheld ? <View style={styles.metaItem}><Star size={13} color="#f59e0b" fill="#f59e0b" /><Text accessibilityLabel={`Seller rating ${store.rating?.toFixed(1)} out of 5 from ${store.reviewCount} ratings`} style={styles.metaText}>Seller rating {store.rating?.toFixed(1)} · {store.reviewCount} {store.reviewCount === 1 ? 'rating' : 'ratings'}</Text></View> : null}
           {store.location ? <View style={[styles.metaItem, styles.flexShrink]}><MapPin size={13} color={colors.mutedText} /><Text numberOfLines={1} style={styles.metaText}>{store.location}</Text></View> : null}
         </View>
       </View>

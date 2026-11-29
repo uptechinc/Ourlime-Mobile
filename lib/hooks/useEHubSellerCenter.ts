@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_EHUB_PRODUCT, EMPTY_EHUB_STORE, eHubSellerService } from '@/lib/services/EHubSellerService';
 import { EHUB_NEW_STORE_ID } from '@/lib/types/ehubSeller';
 import type {
-  EHubDraft, EHubDraftType, EHubImageScope, EHubProductDraftPayload, EHubPublicationState, EHubSellerProduct,
+  EHubDraft, EHubDraftType, EHubImageScope, EHubManagedStore, EHubProductDraftPayload, EHubPublicationState, EHubSellerProduct,
   EHubSellerWorkspace, EHubStoreDraftPayload,
 } from '@/lib/types/ehubSeller';
 import { withCleanup } from '@/lib/utils/withCleanup';
@@ -53,7 +53,11 @@ export function useEHubSellerCenter(ownerId: string | null) {
     if (storeId !== undefined) selectedStoreId.current = storeId;
     const data = await eHubSellerService.getWorkspace(selectedStoreId.current);
     // Before the server knew about several storefronts it sent neither field; treat that as the one storefront.
-    const workspaceData: EHubSellerWorkspace = { ...data, stores: data.stores ?? [], selectedStoreId: data.selectedStoreId ?? data.store?.id ?? null };
+    // Before storefront managers existed it sent no role or managed storefronts; that is the owner's own Seller Center.
+    const workspaceData: EHubSellerWorkspace = {
+      ...data, stores: data.stores ?? [], selectedStoreId: data.selectedStoreId ?? data.store?.id ?? null,
+      role: data.role ?? 'owner', permissions: data.permissions ?? [], managedStores: data.managedStores ?? [],
+    };
     selectedStoreId.current = workspaceData.selectedStoreId;
     setWorkspace(workspaceData);
     setLoadError(null);
@@ -213,6 +217,18 @@ export function useEHubSellerCenter(ownerId: string | null) {
     await loadWorkspace(storeId, true);
   }, 'Unable to open that storefront.');
 
+  /** Leaves a storefront managed for someone else and shows the member's own first storefront (or its setup). */
+  const openOwnSellerCenter = (): Promise<boolean> => runAction(async () => {
+    await Promise.all((['storefront', 'product'] as const).map((type) => finishDraft(type)));
+    await loadWorkspace(null, true);
+  }, 'Unable to open your Seller Center.');
+
+  /** After accepting, declining or leaving: the updated list, and back to the member's own storefronts if they left the one open. */
+  const updateManagedStores = (managedStores: EHubManagedStore[], leftStoreId: string | null): void => {
+    setWorkspace((current) => current ? { ...current, managedStores } : current);
+    if (leftStoreId && leftStoreId === selectedStoreId.current) void openOwnSellerCenter();
+  };
+
   const saveProduct = (publicationState: EHubPublicationState): Promise<boolean> => runAction(async () => {
     await eHubSellerService.saveProduct({ ...productForm, storeId: selectedStoreId.current ?? undefined, publicationState });
     await finishDraft('product');
@@ -270,7 +286,7 @@ export function useEHubSellerCenter(ownerId: string | null) {
   return {
     workspace, isLoading, isRefreshing, loadError, refresh,
     storeForm, productForm, saveStatus, lastSavedAt, isWorking, isUploading, notice, setNotice,
-    updateStoreForm, updateProductForm, uploadImage, publishStore, selectStore, saveProduct, setProductState, deleteProduct,
+    updateStoreForm, updateProductForm, uploadImage, publishStore, selectStore, openOwnSellerCenter, updateManagedStores, saveProduct, setProductState, deleteProduct,
     startNewProduct, editProduct, resumeDraft, deleteDraft, restoreDraft,
   };
 }

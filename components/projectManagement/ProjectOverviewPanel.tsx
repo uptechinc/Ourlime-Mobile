@@ -10,6 +10,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { TASK_STATUS_ORDER, projectInsightRules, type ProjectNextActionId, type TaskQuickFilter } from '@/lib/services/ProjectInsightRules';
 import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
 import type { Milestone, ProjectRecord, Task, TeamMember } from '@/lib/types/project';
+import LearningContextChip from '@/components/projectManagement/LearningContextChip';
 
 export type ProjectSectionId = 'overview' | 'tasks' | 'milestones' | 'team';
 
@@ -96,6 +97,7 @@ export default function ProjectOverviewPanel({ project, tasks, milestones, accep
           {projectDue ? <View style={styles.inline}><CalendarDays size={14} color={colors.mutedText} /><Text style={styles.fact}>Target: <Text style={styles.factStrong}>{projectInsightRules.shortDate(project.dueDate, today)}</Text></Text></View> : null}
         </View>
         {canManage && !project.description ? <ProjectButton label="Add a purpose" variant="secondary" isCompact onPress={onEditDetails} /> : null}
+        <LearningContextChip projectId={project.id} />
       </ProjectSection>
 
       <ProjectSection title="Progress" icon={<ListTodo size={18} color={colors.accentText} />} action={<ProjectPill label={projectLifecycleRules.label(project.status)} tone={projectStatusTone(project.status)} />}>

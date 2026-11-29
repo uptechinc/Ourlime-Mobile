@@ -16,6 +16,8 @@ function load(relativePath, dependencies) {
     if (name in dependencies) return dependencies[name];
     if (name === 'firebase/firestore') return {};
     if (name === '@/lib/firebaseConfig') return { auth: { currentUser: null }, db: {} };
+    // Pure promise helper (replaces .finally(), which the app's Promise runtime can lack): use the real one.
+    if (name === '@/lib/utils/withCleanup') return load('lib/utils/withCleanup.ts', {});
     throw new Error(`Unexpected dependency ${name}`);
   }, module, module.exports);
   return module.exports;
@@ -67,8 +69,13 @@ test('catalog cache decoders reject malformed products and preserve stable curso
   const page = decoder.catalogPage({ products: [product], cursor: { search: 'ti', category: 'Home', title: 'title', id: 'product' } });
   assert.equal(page.products[0].variants[0].currency, 'CAD'); assert.equal(page.cursor.id, 'product');
   assert.throws(() => decoder.catalogPage({ products: [{ ...product, variants: [{ ...product.variants[0], stock: -1 }] }], cursor: null }), /revision or quantity/);
-  const blog = decoder.blogPage({ items: [{ id: 'blog', title: 'Blog', excerpt: '', coverImage: '', author: { id: 'owner', name: 'Owner', avatar: '' }, category: 'News', categories: [], tags: [], readTime: 2, createdAt: '2026-01-01T00:00:00.000Z', likes: 1, comments: 2, engagement: { likes: 1, comments: 2 } }], cursor: { createdAtMillis: 1, id: 'blog' } });
-  assert.equal(blog.items[0].id, 'blog'); assert.equal(blog.cursor.id, 'blog');
+  // Blog lists page by number (page/total from the blogs API), not by a Firestore cursor.
+  const blogItem = { id: 'blog', title: 'Blog', excerpt: '', coverImage: '', author: { id: 'owner', name: 'Owner', avatar: '' }, category: 'News', categories: [], tags: [], readTime: 2, createdAt: '2026-01-01T00:00:00.000Z', likes: 1, comments: 2, engagement: { likes: 1, comments: 2 } };
+  const blog = decoder.blogPage({ items: [blogItem, { ...blogItem, id: 42 }], page: 2, total: 7, popularTags: ['news'] });
+  assert.deepEqual(blog.items.map((item) => item.id), ['blog']); assert.equal(blog.page, 2); assert.equal(blog.total, 7); assert.deepEqual(blog.popularTags, ['news']);
+  const firstPage = decoder.blogPage({ items: [blogItem], page: 0, total: -1 });
+  assert.equal(firstPage.page, 1); assert.equal(firstPage.total, 0);
+  assert.throws(() => decoder.blogPage({ items: [], popularTags: [3] }));
   database.close();
 });
 test('drafts preserve every task field and recover simultaneous edit versions', async () => {
@@ -113,7 +120,7 @@ test('cart keeps variants separate, retains tombstones and does not show success
   database.close();
 });
 test('checkout accepts international addresses without universal postal codes and rejects invalid contacts', () => {
-  const { marketplaceService } = load('lib/services/MarketplaceService.ts', { './NativeSessionService': {}, './ReliabilityDecoderService': {}, '@/lib/constants/countries': load('lib/constants/countries.ts', {}), '@/lib/firebaseConfig': { db: {} }, 'firebase/firestore': {} });
+  const { marketplaceService } = load('lib/services/MarketplaceService.ts', { './NativeSessionService': {}, './ReliabilityDecoderService': {}, './SharedDocumentReader': {}, './FirestoreBatchReadService': {}, './PrivateProfileService': {}, '@/lib/constants/countries': load('lib/constants/countries.ts', {}), '@/lib/firebaseConfig': { db: {} }, 'firebase/firestore': {} });
   const contact = { name: 'Sample Person', email: 'person@example.test', phone: '+18685551234', country: 'TT', address: '1 Test Street', city: 'Port of Spain', postalCode: '' };
   marketplaceService.validateContact(contact);
   assert.throws(() => marketplaceService.validateContact({ ...contact, country: 'CA' }), /postal code/);
@@ -155,17 +162,24 @@ test('an authorized editor finishes its local draft flush after logout without g
 
 
 test('project creation persists one destination before network access and retains it after lost acknowledgement', async () => {
-  const harness = storageHarness(); const requests = []; const auth = { currentUser: { uid: 'one' } }; let sequence = 0; let loseResponse = true;
+  const harness = storageHarness(); const requests = []; const readBacks = []; const auth = { currentUser: { uid: 'one' } }; let sequence = 0; let loseResponse = true;
   const dependencies = {
     './DurableWorkService': { durableWorkService: harness.work }, './ReliabilityDecoderService': { reliabilityDecoder: harness.decoder },
     '@/lib/firebaseConfig': { auth }, './NativeSessionService': { nativeSessionService: { ensure: async () => {}, assertOwner: (uid) => { if (uid !== auth.currentUser?.uid) throw new Error('Account changed'); } } },
     './NativeTaskService': {}, './ContentDraftService': { contentDraftService: { newId: async () => `project_${++sequence}` } }, './PageAccessService': { pageAccessService: { assertMutation() {} } },
-    '@react-native-async-storage/async-storage': {}, 'firebase/firestore': {}, '@/lib/services/AccountLifecycleVisibilityService': {},
+    '@react-native-async-storage/async-storage': {}, '@/lib/services/AccountLifecycleVisibilityService': {},
+    // After a failed acknowledgement the service reads the project back before giving up; here it was never created.
+    'firebase/firestore': { doc: (_database, ...segments) => ({ path: segments.join('/') }), getDoc: async (reference) => { readBacks.push(reference.path); return { exists: () => false }; } },
+    'firebase/storage': {}, './ProjectWorkspacePageService': { projectWorkspacePageService: {} },
+    ...Object.fromEntries(['ProjectFileLinkRules', 'ProjectTimerRules', 'ProjectModuleRules', 'ProjectScheduleRules', 'ProjectInviteExpiryRules']
+      .filter((name) => fs.existsSync(path.join(__dirname, '..', `lib/services/${name}.ts`)))
+      .map((name) => [`./${name}`, load(`lib/services/${name}.ts`, {})])),
     '@react-native-firebase/functions': { getFunctions: () => ({}), httpsCallable: () => async (request) => { requests.push(request); if (loseResponse) throw new Error('Lost acknowledgement'); return { data: {} }; } },
   };
   let service = load('lib/services/ProjectService.ts', dependencies).projectService;
   const input = { name: 'Reliable project', description: 'Keep this' };
   await assert.rejects(service.createProject(input), /Lost acknowledgement/);
+  assert.deepEqual(readBacks, ['projects/project_1']);
   assert.equal(harness.database.prepare('SELECT count(*) AS count FROM durable_work').get().count, 1);
   service = load('lib/services/ProjectService.ts', dependencies).projectService; loseResponse = false;
   const [first, second] = await Promise.all([service.createProject(input), service.createProject(input)]);

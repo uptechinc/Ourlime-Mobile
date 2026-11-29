@@ -7,6 +7,8 @@ import { AlertCircle, BookOpen, ClipboardCheck, ClipboardList, Clock, Eye, EyeOf
 import CustomModal from '@/components/ui/CustomModal';
 import { InstructorDashboardSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseRating, ELearningButton, ELearningEmptyState, ELearningHeader, ELearningHeaderButton, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
+import TeachingInvitationsSection from '@/components/eLearning/instructor/classes/TeachingInvitationsSection';
+import { NeedsAttention } from '@/components/ui/NeedsAttention';
 import { pluralize } from '@/components/eLearning/course/workspaceHelpers';
 import { courseStage, courseStagePresentation } from '@/components/eLearning/instructor/courseStatus';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
@@ -161,6 +163,9 @@ export default function InstructorDashboardScreen() {
               </View>
             ) : null}
 
+            {/* Invitations to assist a class or take over a course reach any member, instructor or not. */}
+            <TeachingInvitationsSection hideWhenEmpty />
+
             {status === 'none' ? (
               <View style={styles.hero}>
                 <View style={styles.heroIcon}><GraduationCap size={28} color={colors.accentText} /></View>
@@ -205,6 +210,10 @@ export default function InstructorDashboardScreen() {
                     <Text style={[styles.errorText, styles.flexText]}>{needsAttention === 1 ? 'One course was' : `${needsAttention} courses were`} declined. The administrator's note is on the course below.</Text>
                   </View>
                 ) : null}
+                {/* Coursework awaiting feedback (plan: Needs attention), from the waiting counts above. */}
+                <NeedsAttention items={courses.filter((course) => (waitingCounts.get(course.id) ?? 0) > 0)
+                  .sort((first, second) => (waitingCounts.get(second.id) ?? 0) - (waitingCounts.get(first.id) ?? 0))
+                  .map((course) => ({ id: course.id, title: course.title, detail: `${pluralize(waitingCounts.get(course.id) ?? 0, 'submission', 'submissions')} awaiting feedback`, href: `/eLearning/instructor/grading/${courseQuery(course)}` as Href }))} />
 
                 <View style={styles.coursesHeader}>
                   <Text accessibilityRole="header" style={[styles.sectionTitle, styles.flexText]}>My courses</Text>

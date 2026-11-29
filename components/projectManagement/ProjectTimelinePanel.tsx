@@ -3,13 +3,15 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { AlertTriangle, ChevronLeft, ChevronRight, Flag, Layers, Package } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
-import { PROJECT_RIPPLE, ProjectPill } from '@/components/projectManagement/ProjectUiParts';
+import ProjectAgendaPanel from '@/components/projectManagement/ProjectAgendaPanel';
+import { PROJECT_RIPPLE, ProjectPill, ProjectSegmented } from '@/components/projectManagement/ProjectUiParts';
 import { STATUS_LABELS, formatCalendarDate, parseCalendarString, toCalendarString } from '@/components/projectManagement/projectFormat';
 import { projectScheduleRules, type ScheduleReason, type TaskPlan } from '@/lib/services/ProjectScheduleRules';
 import type { Milestone, Priority, ProjectDeliverable, Task } from '@/lib/types/project';
 
 type ProjectTimelinePanelProps = {
   tasks: Task[];
+  matchingTasks?: Task[];
   milestones: Milestone[];
   /** Deliverable due dates, shown when the deliverables module is on. */
   deliverables?: ProjectDeliverable[];
@@ -35,12 +37,28 @@ export function scheduleReasonText(reason: ScheduleReason, titleOf: (taskId: str
   return 'On the critical chain: if this slips, the latest finish moves too.';
 }
 
+export default function ProjectTimelinePanel({ tasks, matchingTasks, milestones, deliverables = [], onSelectTask }: ProjectTimelinePanelProps) {
+  const [view, setView] = useState<'timeline' | 'agenda'>('timeline');
+  return (
+    <View style={{ gap: 12 }}>
+      <ProjectSegmented accessibilityLabel="Project schedule view" value={view} onChange={setView} options={[
+        { value: 'timeline', label: 'Timeline' }, { value: 'agenda', label: 'Weekly agenda' },
+      ]} />
+      {view === 'agenda'
+        ? <ProjectAgendaPanel tasks={matchingTasks ?? tasks} milestones={milestones} deliverables={deliverables} onSelectTask={onSelectTask} />
+        : <ProjectTimelineChart tasks={tasks} matchingTasks={matchingTasks} milestones={milestones} deliverables={deliverables} onSelectTask={onSelectTask} />}
+    </View>
+  );
+}
+
+type ProjectTimelineChartProps = ProjectTimelinePanelProps;
+
 /**
  * Tasks, milestones and deliverable due dates over six weeks, scrolled sideways, built from the same task data as the
  * list (website ProjectTimelineView). Dates are what people planned, not a forecast: undated tasks are listed apart,
  * and each row says why a task waits, conflicts or sits on the critical chain.
  */
-export default function ProjectTimelinePanel({ tasks, milestones, deliverables = [], onSelectTask }: ProjectTimelinePanelProps) {
+function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables = [], onSelectTask }: ProjectTimelineChartProps) {
   const { colors } = useAppTheme();
   const [offsetDays, setOffsetDays] = useState(0);
   const today = toCalendarString(new Date());
@@ -65,8 +83,9 @@ export default function ProjectTimelinePanel({ tasks, milestones, deliverables =
   const todayIndex = dayIndex(today) ?? -1;
   const gridWidth = DAYS_TO_SHOW * DAY_WIDTH;
 
-  const placed = tasks.filter((task) => plan.tasks[task.id]?.start).sort((first, second) => (plan.tasks[first.id].start ?? '').localeCompare(plan.tasks[second.id].start ?? ''));
-  const undated = tasks.filter((task) => plan.tasks[task.id] && !plan.tasks[task.id].start);
+  const visibleTasks = matchingTasks ?? tasks;
+  const placed = visibleTasks.filter((task) => plan.tasks[task.id]?.start).sort((first, second) => (plan.tasks[first.id].start ?? '').localeCompare(plan.tasks[second.id].start ?? ''));
+  const undated = visibleTasks.filter((task) => plan.tasks[task.id] && !plan.tasks[task.id].start);
   const markers = [
     ...milestones.filter((milestone) => milestone.dueDate).map((milestone) => ({ id: `m_${milestone.id}`, label: milestone.name, date: milestone.dueDate, kind: 'milestone' as const, done: milestone.completed })),
     ...deliverables.filter((deliverable) => deliverable.dueDate).map((deliverable) => ({ id: `d_${deliverable.id}`, label: deliverable.title, date: deliverable.dueDate, kind: 'deliverable' as const, done: deliverable.status === 'accepted' })),
@@ -101,7 +120,7 @@ export default function ProjectTimelinePanel({ tasks, milestones, deliverables =
       </View>
 
       {placed.length === 0 && markers.length === 0 ? (
-        <Text style={{ color: colors.mutedText, fontSize: 13 }}>No task has dates yet. Add a start or due date to a task to place it here.</Text>
+        <Text style={{ color: colors.mutedText, fontSize: 13 }}>{matchingTasks ? 'No matching task has dates.' : 'No task has dates yet. Add a start or due date to a task to place it here.'}</Text>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator accessibilityLabel="Timeline grid, scroll sideways">
           <View style={{ width: gridWidth, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>

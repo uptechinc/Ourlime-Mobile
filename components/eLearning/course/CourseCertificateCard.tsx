@@ -66,6 +66,9 @@ export default function CourseCertificateCard({ courseId, enrollment }: CourseCe
           ) : (
             <View style={styles.row}><ShieldCheck size={16} color={colors.successText} /><Text style={styles.issued}>Issued {formatCertificateDate(certificate.issuedAt)}</Text></View>
           )}
+          {certificate.status !== 'revoked' && certificate.underReview ? (
+            <Text style={styles.underReview}>Under review by your instructor. A quiz score in this course was corrected. Your certificate stays valid while they review it.</Text>
+          ) : null}
           <Text style={styles.body}>{certificate.criteria}</Text>
           <Text style={styles.muted}>Code {certificate.code}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Open your certificate" android_ripple={RIPPLE} onPress={() => openCertificate(certificate.code)} style={styles.primary}>
@@ -80,7 +83,15 @@ export default function CourseCertificateCard({ courseId, enrollment }: CourseCe
           {eligibility.missing.slice(0, MISSING_SHOWN).map((item) => (
             <View key={item.lessonId} style={styles.missingRow}>
               <Text style={[styles.body, styles.flexText]} numberOfLines={2}>{item.title}</Text>
-              <Text style={styles.muted}>{missingReasonLabel(item.reason)}</Text>
+              {/* Round 3 capstones (flag on): the course asks for a capstone project the instructor verifies. */}
+              {item.reason === 'capstone_not_verified' ? (
+                <Pressable accessibilityRole="link" accessibilityLabel="Have your capstone project verified by the instructor" android_ripple={RIPPLE}
+                  onPress={() => router.push(`/eLearning/courses/${encodeURIComponent(courseId)}/capstone` as Href)} style={styles.linkButton}>
+                  <Text style={styles.linkText}>Have your capstone project verified by the instructor</Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.muted}>{missingReasonLabel(item.reason)}</Text>
+              )}
             </View>
           ))}
           {eligibility.missing.length > MISSING_SHOWN ? <Text style={styles.muted}>and {eligibility.missing.length - MISSING_SHOWN} more</Text> : null}
@@ -108,8 +119,11 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   title: { color: colors.text, fontSize: 16, fontWeight: '800' },
   body: { color: colors.text, fontSize: 14, lineHeight: 20 },
   muted: { color: colors.mutedText, fontSize: 13, lineHeight: 18 },
+  linkButton: { flexShrink: 1, maxWidth: '55%', minHeight: 44, justifyContent: 'center' },
+  linkText: { color: colors.accentText, fontSize: 13, fontWeight: '700', lineHeight: 18, textAlign: 'right' },
   issued: { color: colors.successText, fontSize: 14, fontWeight: '700' },
   revoked: { color: colors.destructiveText, fontSize: 14, lineHeight: 20, fontWeight: '600', padding: 10, borderRadius: 12, backgroundColor: colors.destructiveSurface },
+  underReview: { color: colors.warningText, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 12, backgroundColor: colors.warningSurface },
   missingRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.control },
   error: { color: colors.destructiveText, fontSize: 13, lineHeight: 18 },
   primary: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#047857', overflow: 'hidden', marginTop: 4 },

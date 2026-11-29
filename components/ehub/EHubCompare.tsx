@@ -10,13 +10,15 @@ import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useEHubCommerce } from '@/lib/hooks/useEHubCommerce';
 import { getEHubCurrentPrice, normalizeEHubSalePrice } from '@/lib/services/EHubCommerceService';
-import { EHUB_ACTION_GREEN, formatEHubPrice, getEHubStockStatus } from '@/components/ehub/EHubParts';
+import { EHUB_ACTION_GREEN, formatEHubPrice, getEHubStockStatus, getEHubWithheldRating } from '@/components/ehub/EHubParts';
 import type { EHubCatalogProduct } from '@/lib/types/ehubDiscovery';
+import type { RatingPublicDisplay } from '@/lib/types/ratings';
 
 /** How many products can be compared at once (two columns fit a phone side by side). */
 export const EHUB_COMPARE_LIMIT = 2;
 
-export type EHubStoreRating = { rating: number | null; reviewCount: number };
+/** ratingDisplay is only sent while EHUB_RATING_CATEGORY_CONTROLS is on (see getEHubWithheldRating). */
+export type EHubStoreRating = { rating: number | null; reviewCount: number; ratingDisplay?: RatingPublicDisplay };
 
 type CompareBarProps = {
   products: EHubCatalogProduct[];
@@ -108,6 +110,8 @@ export function EHubCompareTable({ products, getStoreRating, onOpenProduct, onAd
     { label: 'Pickup', render: (product) => renderYesNo(product.pickupAvailable) },
     { label: 'Store rating', render: (product) => {
       const storeRating = getStoreRating?.(product) ?? null;
+      const withheld = storeRating ? getEHubWithheldRating(storeRating.reviewCount, storeRating.ratingDisplay) : null;
+      if (withheld) return <Text accessibilityLabel={withheld.accessibilityLabel} style={[styles.value, styles.valueMuted]}>{withheld.label}</Text>;
       if (!storeRating || storeRating.rating === null) return <Text style={[styles.value, styles.valueMuted]}>No ratings yet</Text>;
       return <View style={styles.yesNo}><Star size={13} color="#f59e0b" fill="#f59e0b" /><Text style={[styles.value, styles.strong]}>{storeRating.rating.toFixed(1)}</Text><Text style={[styles.value, styles.valueMuted]}>({storeRating.reviewCount})</Text></View>;
     } },

@@ -4,7 +4,7 @@ import { nativeSessionService } from './NativeSessionService';
 import { reliabilityDecoder } from './ReliabilityDecoderService';
 import type { CommunityLinkResultStatus, CommunityProjectCard, CommunityProjectList, ProjectStatus } from '@/lib/types/project';
 
-const PROJECT_STATUSES: readonly ProjectStatus[] = ['active', 'on-hold', 'completed', 'archived'];
+const PROJECT_STATUSES: readonly ProjectStatus[] = ['active', 'on-hold', 'completed', 'archived', 'cancelled'];
 
 /**
  * The Community side of eProjects Community links (website ProjectCommunityLinkService, mutateProjectMembership

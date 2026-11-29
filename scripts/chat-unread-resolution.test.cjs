@@ -44,5 +44,6 @@ test('Chat list and layout tab badge guard hasUnread against user own sent messa
   assert.match(chatList, /item\?\.lastMessageSenderId !== currentUserId && \(item\?\.unreadCount \?\? 0\) > 0/);
 
   const tabLayout = read('app/(tabs)/_layout.tsx');
-  assert.match(tabLayout, /if \(currentUserId && item\.lastMessageSenderId === currentUserId\) return sum;/);
+  // The badge counts unread chats (commit 61649b8); a chat whose last message is the user's own never counts.
+  assert.match(tabLayout, /const unreadChatCount = \(conversations \?\? \[\]\)\.filter\(\(item\) =>[\s\S]*?&& !\(currentUserId && item\.lastMessageSenderId === currentUserId\)[\s\S]*?\)\.length;/);
 });

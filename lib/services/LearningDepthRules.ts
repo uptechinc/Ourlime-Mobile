@@ -5,6 +5,8 @@ import type {
   CertificateMissingReason,
   CertificateNameDisplay,
   CourseSuggestion,
+  CourseVersionHistory,
+  CourseVersionSummary,
   LearnerCourseState,
   LearningPath,
   PrerequisiteLink,
@@ -128,12 +130,14 @@ export function decodeCertificate(id: string, value: unknown): Certificate | nul
   return {
     ...decodePublicCertificate(code, source), id: text(source.id) || id, statusReason: text(source.statusReason),
     nameDisplay: isMinor && display === 'name' ? 'short' : display, showOnProfile: source.showOnProfile === true, isMinor,
+    // The server view says underReview; the stored record has the staff flag. Older records have neither (false).
+    underReview: source.underReview === true || (source.reviewStatus === 'pending' && typeof source.reviewOpenCount === 'number' && source.reviewOpenCount > 0),
   };
 }
 
 export function decodeEligibility(value: unknown): CertificateEligibility {
   const source = object(value) ?? {};
-  const reasons: readonly CertificateMissingReason[] = ['not_completed', 'quiz_not_attempted', 'assignment_not_submitted'];
+  const reasons: readonly CertificateMissingReason[] = ['not_completed', 'quiz_not_attempted', 'assignment_not_submitted', 'capstone_not_verified'];
   return {
     eligible: source.eligible === true, requiredCount: number(source.requiredCount), completedCount: number(source.completedCount),
     missing: list(source.missing).flatMap((entry) => {
@@ -150,6 +154,7 @@ export function decodeProfileCertificate(code: string, value: unknown): ProfileC
 }
 
 export function missingReasonLabel(reason: CertificateMissingReason): string {
+  if (reason === 'capstone_not_verified') return 'Have your capstone project verified by the instructor';
   if (reason === 'quiz_not_attempted') return 'Submit an attempt';
   if (reason === 'assignment_not_submitted') return 'Hand it in';
   return 'Complete this lesson';
@@ -171,4 +176,71 @@ export function formatCertificateDate(value: string | null): string {
   if (!value) return '';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+// ── Published course versions and timed release ──
+
+export const CHANGE_NOTE_MAX = 500;
+
+const versionNumber = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : 1);
+const isoOrNull = (value: unknown): string | null => (typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null);
+
+/** The course_versions response. Unknown reasons read as 'published'; staff get no enrolled version. */
+export function decodeVersionHistory(data: Source): CourseVersionHistory {
+  const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+  const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
+  const versions: CourseVersionSummary[] = Array.isArray(data.versions)
+    ? data.versions.flatMap((entry: unknown) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const item = entry as Source;
+      const reason = item.reason === 'correction' || item.reason === 'republished' ? item.reason : 'published';
+      return [{ version: versionNumber(item.version), reason, changeNote: text(item.changeNote), publishedAt: isoOrNull(item.publishedAt), lessonCount: count(item.lessonCount), requiredLessonCount: count(item.requiredLessonCount) }];
+    })
+    : [];
+  return {
+    courseId: text(data.courseId), currentVersion: versionNumber(data.currentVersion), versionPublishedAt: isoOrNull(data.versionPublishedAt),
+    versionChangeNote: text(data.versionChangeNote), enrolledVersion: typeof data.enrolledVersion === 'number' ? versionNumber(data.enrolledVersion) : null,
+    hasEarlierHistory: data.hasEarlierHistory === true, versions,
+  };
+}
+
+export function versionReasonLabel(reason: CourseVersionSummary['reason']): string {
+  if (reason === 'correction') return 'Correction';
+  if (reason === 'republished') return 'Published again';
+  return 'First published';
+}
+
+/** "Updated 3 Dec 2026: <note>", or '' when the current version has no correction note. */
+export function versionUpdateText(history: Pick<CourseVersionHistory, 'versionChangeNote' | 'versionPublishedAt'>, locale?: string): string {
+  if (!history.versionChangeNote) return '';
+  const date = history.versionPublishedAt ? ` ${new Date(history.versionPublishedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
+  return `Updated${date}: ${history.versionChangeNote}`;
+}
+
+/** Timed release (the server's CourseReleaseRules): the later of the lesson's and its module's ISO time, or null (open). */
+export function lessonOpensAt(lesson: { availableFrom?: string }, courseModule?: { availableFrom?: string }): Date | null {
+  const times = [lesson.availableFrom, courseModule?.availableFrom].map((value) => (value ? Date.parse(value) : Number.NaN)).filter((time) => Number.isFinite(time));
+  return times.length ? new Date(Math.max(...times)) : null;
+}
+
+export function isLessonReleased(lesson: { availableFrom?: string }, courseModule: { availableFrom?: string } | undefined, nowMs: number): boolean {
+  const opensAt = lessonOpensAt(lesson, courseModule);
+  return opensAt === null || nowMs >= opensAt.getTime();
+}
+
+export function formatOpensAt(opensAt: Date, locale?: string): string {
+  return `Opens ${opensAt.toLocaleString(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** A short countdown ("in 2 days 3 h", "in 4 h 10 min", "in 5 min"), or '' once open. */
+export function opensInText(opensAt: Date, nowMs: number): string {
+  const remaining = opensAt.getTime() - nowMs;
+  if (remaining <= 0) return '';
+  const minutes = Math.ceil(remaining / 60_000);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const rest = minutes % 60;
+  if (days > 0) return `in ${days} ${days === 1 ? 'day' : 'days'}${hours ? ` ${hours} h` : ''}`;
+  if (hours > 0) return `in ${hours} h${rest ? ` ${rest} min` : ''}`;
+  return `in ${rest} min`;
 }

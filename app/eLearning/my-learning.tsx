@@ -20,6 +20,11 @@ import { useAppData } from '@/lib/contexts/AppDataContext';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
 import type { Enrollment, MyLearningSort, MyLearningStatus } from '@/lib/types/course';
 import MyCertificatesSection from '@/components/eLearning/course/MyCertificatesSection';
+import { NeedsAttention } from '@/components/ui/NeedsAttention';
+import { LessonStudyLibrary } from '@/components/eLearning/study/LessonStudyLibrary';
+import LearnerExport from '@/components/eLearning/LearnerExport';
+import LearnerRecordsCard from '@/components/eLearning/learner/LearnerRecordsCard';
+import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
 
 const STATUS_FILTERS: MyLearningStatus[] = ['All', 'In progress', 'Not started', 'Completed'];
 const SORTS: { value: MyLearningSort; label: string }[] = [{ value: 'recent', label: 'Recent' }, { value: 'progress', label: 'Progress' }];
@@ -138,6 +143,14 @@ export default function MyLearningScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setCertificateReloadKey((key) => key + 1); void loadEnrollments(); }} tintColor={colors.accent} />}
       >
+        {activeUserId && nativeSession.status === 'ready' && nativeSession.uid === activeUserId ? <View key={activeUserId} style={{ gap: 12 }}>
+          <LessonStudyLibrary />
+          <LearnerExport />
+          {/* Round 3 (flag organizations, off by default). */}
+          <LearningFeatureLink feature="organizations" href={'/eLearning/organizations' as Href} label="Organizations" />
+          {/* Round 3 (server flags, off by default): record correction requests and the offline-files explanation. */}
+          <LearnerRecordsCard courses={enrollments.map((enrollment) => ({ id: enrollment.courseId, title: enrollment.course?.title ?? 'Course' }))} />
+        </View> : null}
         {loading ? (
           <MyLearningListSkeleton />
         ) : loadError ? (
@@ -185,6 +198,13 @@ export default function MyLearningScreen() {
 
             <Text style={styles.summary}>{inProgressCount} in progress · {completedCount} completed</Text>
 
+            <NeedsAttention items={enrollments
+              .filter((enrollment) => enrollment.courseId !== continueEnrollment?.courseId && enrollment.course && progressStatus(enrollment) === 'In progress')
+              .sort((first, second) => lastActivity(second) - lastActivity(first))
+              .map((enrollment) => ({
+                id: enrollment.courseId, title: enrollment.course?.title ?? 'Course', detail: 'Continue this course',
+                href: { pathname: '/eLearning/courses/[courseId]', params: { courseId: enrollment.courseId } },
+              }))} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {STATUS_FILTERS.map((option) => <ELearningChip key={option} label={option} isSelected={status === option} onPress={() => setStatus(option)} />)}
             </ScrollView>

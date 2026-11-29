@@ -1,3 +1,4 @@
+import { readQuizSubmissionWindow } from '@/lib/utils/quizSubmissionWindow';
 import {
   collection,
   doc,
@@ -10,6 +11,7 @@ import {
   where,
   type DocumentData,
   type QueryDocumentSnapshot,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, auth, db, storage } from '@/lib/firebaseConfig';
@@ -17,7 +19,8 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { firestoreBatchReadService } from './FirestoreBatchReadService';
 import { nativeSessionService } from './NativeSessionService';
 import { learnerPublicName } from './LearnerNameRules';
-import { readPrerequisiteLinks } from './LearningDepthRules';
+import { decodeVersionHistory, readPrerequisiteLinks } from './LearningDepthRules';
+import { isAdministratorRecord, isStaffPreviewClaims, LEARNER_VIEW, lessonStaffView, readAssistantCohortIds, type LessonBodyAction, type LessonStaffView } from './LessonStaffViewRules';
 import {
   decodeAppliedPenalty,
   decodeCohort,
@@ -29,7 +32,7 @@ import {
   decodeSessions,
   decodeSubmissionHistory,
 } from './AssignmentPolicy';
-import type { AssignmentFile, AssignmentSubmission, Course, CourseAnnouncement, CourseCohort, CourseCompletion, CourseNextStep, CourseReview, CourseCategory, CourseModule, CourseLesson, CourseQuizQuestion, CourseQuizQuestionType, CourseResource, CourseSession, CourseWorkspace, Enrollment, GradeAppeal, GradeRow, Gradebook, InstructorProfile, CxcSubject, LearningStats, QuizAttemptRecord, QuizAttemptResult, QuizAttemptSummary, QuizQuestionResult, SubmissionHistory } from '@/lib/types/course';
+import type { AssignmentFile, AssignmentSubmission, ContentReleaseTarget, Course, CourseVersionHistory, CourseAnnouncement, CourseAssignmentAttachment, CourseCohort, CourseCompletion, CourseNextStep, CourseReview, CourseCategory, CourseModule, CourseLesson, CourseQuizQuestion, CourseQuizQuestionType, CourseResource, CourseSession, CourseWorkspace, Enrollment, GradeAppeal, GradeRow, Gradebook, InstructorProfile, CxcSubject, LearningStats, QuizAttemptRecord, QuizAttemptResult, QuizAttemptSummary, QuizQuestionResult, SubmissionHistory } from '@/lib/types/course';
 
 type Data = DocumentData;
 type QueryDocument = QueryDocumentSnapshot<Data>;
@@ -52,6 +55,7 @@ export class CourseService {
   private static instance: CourseService;
   private constructor() {}
   private get database() { return db; }
+  private readonly staffViews = new Map<string, Promise<LessonStaffView>>();
   public static getInstance(): CourseService { return this.instance ??= new CourseService(); }
 
   public async getOverview(userId: string): Promise<LearningOverview> {
@@ -130,10 +134,20 @@ export class CourseService {
     this.requireUserId();
     // Unpublished modules stay hidden from learners, like the website's getCourseModules (isPublished == true).
     const q = query(collection(this.database, 'courseModules'), where('courseId', '==', courseId), where('isPublished', '==', true), limit(100));
-    const [snapshot, resources] = await Promise.all([
-      getDocs(q),
-      access === 'enrolled' ? this.optional('resources', this.getCourseResources(courseId), [] as CourseResource[]) : Promise.resolve([] as CourseResource[]),
-    ]);
+    let snapshot: QuerySnapshot<Data>;
+    let resources: CourseResource[];
+    try {
+      [snapshot, resources] = await Promise.all([
+        getDocs(q),
+        access === 'enrolled' ? this.optional('resources', this.getCourseResources(courseId), [] as CourseResource[]) : Promise.resolve([] as CourseResource[]),
+      ]);
+    } catch (error: unknown) {
+      // The outline of a course that is not published is refused by the rules; its staff get it from the server.
+      const outline = access === 'enrolled' && this.isPermissionDenied(error) ? await this.getStaffCurriculum(courseId) : null;
+      if (outline) return outline;
+      throw error;
+    }
+    let lessonsRefused = false;
     const sortedDocs = [...snapshot.docs].sort((a, b) => this.integer(a.data().order) - this.integer(b.data().order));
     const values: (CourseModule | null)[] = await Promise.all(sortedDocs.map(async (moduleDocument): Promise<CourseModule | null> => {
       let lessonDocuments: QueryDocument[] = [];
@@ -145,6 +159,7 @@ export class CourseService {
           // The rules grant full lessons through enrollments/{uid}_{courseId}; an older auto-id enrollment is refused, so
           // show the preview lessons rather than failing the whole course page.
           console.warn('[CourseService.getCourseCurriculum] Enrolled lessons refused, showing previews:', error instanceof Error ? error.message : 'Unknown error');
+          lessonsRefused = true;
           lessonDocuments = await this.getPreviewLessonDocuments(courseId, moduleDocument.id);
         }
       } else {
@@ -152,14 +167,56 @@ export class CourseService {
       }
       const decodedLessons = lessonDocuments.map((item) => this.lesson(item.id, item.data()))
         .filter((item): item is CourseLesson => item !== null && item.isPublished !== false);
-      const data = moduleDocument.data();
-      return this.text(data.courseId) && this.text(data.title) ? {
-        id: moduleDocument.id, courseId: this.text(data.courseId), title: this.text(data.title), description: this.optionalText(data.description),
-        order: this.integer(data.order), isPublished: data.isPublished !== false, lessons: decodedLessons,
-        resources: resources.filter((resource) => resource.moduleId === moduleDocument.id),
-      } satisfies CourseModule : null;
+      return this.courseModule(moduleDocument.id, moduleDocument.data(), decodedLessons, resources);
     }));
+    if (lessonsRefused) {
+      // A platform administrator (or assistant) who is not enrolled is refused the full lesson list by the rules, which
+      // have no administrator clause: the server builds the outline for the course's staff.
+      const outline = await this.getStaffCurriculum(courseId);
+      if (outline) return outline;
+    }
     return values.filter((item): item is CourseModule => item !== null);
+  }
+
+  /**
+   * The full outline from manageLearning course_outline (modules, lessons with held-back bodies, resources) for the
+   * course's staff who are not in a staff preview session; the server rechecks the role. Null for everyone else and when
+   * the server refuses or fails, so the caller keeps what the rules allow. Unpublished modules and lessons stay hidden.
+   */
+  public async getStaffCurriculum(courseId: string): Promise<CourseModule[] | null> {
+    if (!auth.currentUser) return null;
+    try {
+      const view = await this.getLessonStaffView(courseId, '');
+      if (!view.staff || view.staffPreview) return null;
+      const outline = await this.manage<{ modules?: unknown; lessons?: unknown; resources?: unknown }>({ action: 'course_outline', courseId });
+      const list = (value: unknown): Data[] => (Array.isArray(value) ? value.map((entry) => this.object(entry)).filter((entry): entry is Data => entry !== null) : []);
+      const byOrder = (left: Data, right: Data): number => this.integer(left.order) - this.integer(right.order);
+      const lessons = list(outline.lessons).sort(byOrder).map((item) => this.lesson(this.text(item.id), item))
+        .filter((item): item is CourseLesson => item !== null && item.id !== '' && item.courseId === courseId && item.isPublished !== false);
+      const resources = list(outline.resources).map((item) => this.resource(this.text(item.id), item))
+        .filter((item): item is CourseResource => item !== null && item.id !== '')
+        .sort((left, right) => left.order - right.order);
+      return list(outline.modules).filter((item) => item.isPublished !== false && this.text(item.id) !== '').sort(byOrder)
+        .map((item) => this.courseModule(this.text(item.id), item, lessons.filter((lesson) => lesson.moduleId === this.text(item.id)), resources))
+        .filter((item): item is CourseModule => item !== null);
+    } catch (error: unknown) {
+      console.error('[CourseService.getStaffCurriculum] Error:', error instanceof Error ? error.message : 'Unknown error');
+      return null;
+    }
+  }
+
+  private courseModule(id: string, data: Data, lessons: CourseLesson[], resources: CourseResource[]): CourseModule | null {
+    return this.text(data.courseId) && this.text(data.title) ? {
+      id, courseId: this.text(data.courseId), title: this.text(data.title), description: this.optionalText(data.description),
+      order: this.integer(data.order), isPublished: data.isPublished !== false, lessons,
+      ...(this.timestamp(data.availableFrom) ? { availableFrom: this.timestamp(data.availableFrom) } : {}),
+      resources: resources.filter((resource) => resource.moduleId === id),
+    } satisfies CourseModule : null;
+  }
+
+  private isPermissionDenied(error: unknown): boolean {
+    const code = this.object(error)?.code;
+    return code === 'permission-denied' || code === 'firestore/permission-denied';
   }
 
   /** A course's module resources (courseResources; readable once enrolled). One query by courseId so the rules can check it. */
@@ -178,7 +235,9 @@ export class CourseService {
     if (!course) return null;
     const enrolled = isActiveEnrollment(enrollment);
     const [modules, submissions] = await Promise.all([
-      this.getCourseCurriculum(courseId, enrolled ? 'enrolled' : 'preview'),
+      // Course staff who are not enrolled (platform administrators, assistants) get the full outline from the server.
+      enrolled ? this.getCourseCurriculum(courseId, 'enrolled')
+        : this.getStaffCurriculum(courseId).then((outline) => outline ?? this.getCourseCurriculum(courseId, 'preview')),
       enrolled ? this.optional('submissions', this.getMySubmissions(userId, courseId), new Map<string, AssignmentSubmission>()) : Promise.resolve(new Map<string, AssignmentSubmission>()),
     ]);
     nativeSessionService.assertOwner(userId);
@@ -390,6 +449,88 @@ export class CourseService {
     await this.manage({ action: 'withdraw_grade_review', appealId });
   }
 
+  /** The course's version history (newest first, at most 20) for an enrolled learner or the course's staff. */
+  public async getCourseVersions(courseId: string): Promise<CourseVersionHistory> {
+    return decodeVersionHistory(await this.manage<{ [field: string]: unknown }>({ action: 'course_versions', courseId }));
+  }
+
+  /** The instructor publishes a correction: a new version with a public change note (up to 500 characters). */
+  public async publishCourseCorrection(courseId: string, changeNote: string): Promise<number> {
+    return (await this.manage<{ version: number }>({ action: 'publish_course_correction', courseId, changeNote })).version;
+  }
+
+  /** Sets (ISO date-time) or clears (null) when a module or lesson opens for learners. */
+  public async setContentRelease(courseId: string, target: ContentReleaseTarget, targetId: string, availableFrom: string | null): Promise<string | null> {
+    return (await this.manage<{ availableFrom: string | null }>({ action: 'set_content_release', courseId, target, targetId, availableFrom })).availableFrom;
+  }
+
+  /**
+   * The body of a timed lesson held back until its opening (lesson.bodyGated): text, file link, transcript, captions,
+   * attachments and quiz questions, from manageLearning lesson_body. The server returns it to the course's staff, and to
+   * enrolled learners once the lesson has opened (it then also puts it back on the lesson). Decoded like a lesson, so quiz
+   * questions never carry an answer key. `lesson_body_preview` is the read-only read for course staff, and the only one a
+   * staff preview session may make; it never moves a body back.
+   */
+  public async getLessonBody(lesson: CourseLesson, action: LessonBodyAction = 'lesson_body'): Promise<CourseLesson> {
+    const response = await this.manage<{ body?: unknown }>({ action, courseId: lesson.courseId, lessonId: lesson.id });
+    const body = this.object(response.body) ?? {};
+    const decoded = this.lesson(lesson.id, { ...body, courseId: lesson.courseId, moduleId: lesson.moduleId, title: lesson.title, type: lesson.type });
+    const merged: CourseLesson = { ...lesson };
+    delete merged.bodyGated;
+    if (!decoded) return merged;
+    const fields = ['content', 'contentHtml', 'transcript', 'captionsUrl', 'mediaUrl', 'quizQuestions', 'attachments'] as const;
+    for (const field of fields) {
+      const value = decoded[field];
+      const present = Array.isArray(value) ? value.length > 0 : value !== undefined;
+      if (present) Object.assign(merged, { [field]: value });
+    }
+    return merged;
+  }
+
+  /**
+   * The reader's role in one course for timed lessons and held resources (display only; the server decides): owner,
+   * administrator, assistant of any class, or learner, and whether this is a staff preview session. Cached per account
+   * and course while the app runs.
+   */
+  public async getLessonStaffView(courseId: string, instructorId: string): Promise<LessonStaffView> {
+    const user = auth.currentUser;
+    if (!user || !courseId) return LEARNER_VIEW;
+    const key = JSON.stringify([user.uid, courseId, instructorId]);
+    const cached = this.staffViews.get(key);
+    if (cached) return cached;
+    const readOptional = async (path: string): Promise<Data | undefined> => {
+      try {
+        return (await getDoc(doc(this.database, path))).data();
+      } catch {
+        // A record the rules do not show this reader (no assistant record, for example) means "not staff" here.
+        return undefined;
+      }
+    };
+    const loading = (async () => {
+      const [profile, staff, token] = await Promise.all([
+        readOptional(`users/${user.uid}`), readOptional(`courseStaff/${courseId}_${user.uid}`), user.getIdTokenResult().catch(() => null),
+      ]);
+      return lessonStaffView({
+        userId: user.uid, instructorId, admin: isAdministratorRecord(profile), assistantCohortIds: readAssistantCohortIds(staff, user.uid),
+        staffPreview: isStaffPreviewClaims(token?.claims),
+      });
+    })();
+    this.staffViews.set(key, loading);
+    loading.catch((error: unknown) => {
+      this.staffViews.delete(key);
+      console.error('[CourseService.getLessonStaffView] Error:', error instanceof Error ? error.message : 'Unknown error');
+    });
+    return loading;
+  }
+
+  /** A held resource's link, signed by media_link from its private record (staff before the opening, anyone after). */
+  public async getHeldResourceLink(resourceId: string): Promise<string> {
+    const link = await this.manage<{ url?: unknown }>({ action: 'media_link', kind: 'resource', resourceId });
+    const url = typeof link.url === 'string' ? link.url : '';
+    if (!url) throw new Error('An authorized media link is unavailable.');
+    return url;
+  }
+
   private async manage<Result = unknown>(request: { action: string } & { [field: string]: unknown }): Promise<Result> {
     const userId = this.requireUserId();
     await nativeSessionService.ensure(userId);
@@ -493,10 +634,15 @@ export class CourseService {
     };
   }
 
-  private files(value: unknown): AssignmentFile[] {
-    return Array.isArray(value) ? value.flatMap((file: unknown): AssignmentFile[] => {
+  private files(value: unknown, includeSourceIndex = false): CourseAssignmentAttachment[] {
+    return Array.isArray(value) ? value.flatMap((file: unknown, sourceIndex): CourseAssignmentAttachment[] => {
       const entry = this.object(file);
-      return entry && this.text(entry.url) ? [{ name: this.text(entry.name) || 'Attachment', url: this.text(entry.url), size: this.integer(entry.size) }] : [];
+      return entry && this.text(entry.url) ? [{
+        name: this.text(entry.name) || 'Attachment',
+        url: this.text(entry.url),
+        size: this.integer(entry.size),
+        ...(includeSourceIndex ? { sourceIndex } : {}),
+      }] : [];
     }) : [];
   }
 
@@ -676,6 +822,8 @@ export class CourseService {
       enrolledStudents: this.integer(data.enrolledStudents), status, isPublic: data.isPublic !== false, tags: this.textList(data.tags),
       prerequisites: this.textList(data.prerequisites), prerequisiteCourses: readPrerequisiteLinks(data.prerequisiteCourses), learningObjectives: this.textList(data.learningObjectives), featured: data.featured === true,
       difficulty: this.integer(data.difficulty), language: this.optionalText(data.language), cohortRequired: data.cohortRequired === true,
+      ...(typeof data.version === 'number' && Number.isInteger(data.version) && data.version >= 1 ? { version: data.version } : {}),
+      ...(this.text(data.versionChangeNote) ? { versionChangeNote: this.text(data.versionChangeNote) } : {}),
       createdAt: this.timestamp(data.createdAt), updatedAt: this.timestamp(data.updatedAt) };
   }
   private enrollment(id: string, data: Data): Enrollment | null {
@@ -686,7 +834,8 @@ export class CourseService {
       // Both names hold completed lesson ids (website: completedModules); merge them like the website and the server do.
       completedLessons: [...new Set([...this.textList(data.completedLessons), ...this.textList(data.completedModules)])], certificateIssued: data.certificateIssued === true,
       certificateUrl: this.optionalText(data.certificateUrl), certificateCode: this.optionalText(data.certificateCode), quizSummary: this.quizSummaries(data.quizSummary),
-      ...(this.text(data.cohortId) ? { cohortId: this.text(data.cohortId) } : {}) };
+      ...(this.text(data.cohortId) ? { cohortId: this.text(data.cohortId) } : {}),
+      ...(typeof data.courseVersion === 'number' && Number.isInteger(data.courseVersion) && data.courseVersion >= 1 ? { courseVersion: data.courseVersion } : {}) };
   }
   private quizSummaries(value: unknown): { [lessonId: string]: QuizAttemptSummary } {
     const summaries: { [lessonId: string]: QuizAttemptSummary } = {};
@@ -710,12 +859,17 @@ export class CourseService {
       type, content: contentIsUrl ? undefined : this.plainText(content),
       // Formatted text keeps its HTML for RichBlogContent, which rebuilds it from a closed set of native blocks.
       ...(!contentIsUrl && /<[a-z][^>]*>/i.test(content) ? { contentHtml: content.slice(0, 200000) } : {}),
+      transcript: this.optionalText(data.transcript),
+      captionsUrl: this.optionalText(data.captionsUrl),
       mediaUrl, quizQuestions: this.quizQuestions(data.quizQuestions),
+      ...(data.submissionWindow !== undefined ? { submissionWindow: readQuizSubmissionWindow(data.submissionWindow) } : {}),
       ...(typeof data.maxAttempts === 'number' && Number.isInteger(data.maxAttempts) && data.maxAttempts > 0 ? { maxAttempts: data.maxAttempts } : {}),
       duration: this.integer(data.duration), order: this.integer(data.order),
       isRequired: data.isRequired === true, isPublished: data.isPublished !== false, isFree: data.isFree === true || data.isPreview === true,
-      dueDate: this.timestamp(data.dueDate), points: typeof data.points === 'number' && Number.isFinite(data.points) ? Math.max(0, data.points) : undefined,
-      allowLateSubmission: data.allowLateSubmission === true, attachments: this.files(data.attachments), ...this.assignmentPolicies(data) };
+      ...(this.timestamp(data.availableFrom) ? { availableFrom: this.timestamp(data.availableFrom) } : {}),
+      ...(data.bodyGated === true ? { bodyGated: true } : {}),
+      dueDate: this.timestamp(data.dueDate), submissionsOpenAt: this.timestamp(data.submissionsOpenAt), points: typeof data.points === 'number' && Number.isFinite(data.points) ? Math.max(0, data.points) : undefined,
+      allowLateSubmission: data.allowLateSubmission === true, attachments: this.files(data.attachments, true), ...this.assignmentPolicies(data) };
   }
   /** An assignment's rubric, late penalty and resubmission policy (left out when the lesson has none). */
   private assignmentPolicies(data: Data): Pick<CourseLesson, 'rubric' | 'latePenalty' | 'resubmission'> {
@@ -745,11 +899,14 @@ export class CourseService {
     return optionCount > 0 ? 'multiple_choice' : 'short_answer';
   }
   private resource(id: string, data: Data): CourseResource | null {
-    if (!this.text(data.moduleId) || !/^https?:\/\//i.test(this.text(data.url))) return null;
+    // A resource whose link is held until its lesson opens (resourceReleaseHold) has no url: it is listed as "Opens <time>".
+    const held = data.releaseHeld === true;
+    if (!this.text(data.moduleId) || (!held && !/^https?:\/\//i.test(this.text(data.url)))) return null;
     const type = data.type === 'link' || data.type === 'video' || data.type === 'document' ? data.type : 'file';
-    return { id, moduleId: this.text(data.moduleId), title: this.text(data.title) || 'Resource', type, url: this.text(data.url),
+    const heldUntil = held ? this.timestamp(data.heldUntil) : undefined;
+    return { id, moduleId: this.text(data.moduleId), title: this.text(data.title) || 'Resource', type, url: held ? '' : this.text(data.url),
       size: this.integer(data.size) || undefined, format: this.optionalText(data.format), description: this.optionalText(data.description),
-      order: this.integer(data.order), isRequired: data.isRequired === true };
+      order: this.integer(data.order), isRequired: data.isRequired === true, ...(held ? { releaseHeld: true, ...(heldUntil ? { heldUntil } : {}) } : {}) };
   }
   private plainText(html: string): string | undefined {
     const text = html

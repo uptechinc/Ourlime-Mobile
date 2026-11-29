@@ -1,29 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { projectPulseService } from '@/lib/services/ProjectPulseService';
-import type { ProjectPulse } from '@/lib/services/ProjectInsightRules';
+import { projectPulseService, type ProjectDirectoryPulse } from '@/lib/services/ProjectPulseService';
+import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import type { ProjectRecord } from '@/lib/types/project';
 
 /** Overdue counts and next milestones for the projects-list cards; reloads when the list changes. */
 export function useProjectPulses(projects: readonly ProjectRecord[], viewerId: string) {
-  const [pulses, setPulses] = useState<Map<string, ProjectPulse>>(new Map());
+  const [pulses, setPulses] = useState<{ viewerId: string; values: Map<string, ProjectDirectoryPulse> } | null>(null);
   const generation = useRef(0);
   const projectsRef = useRef(projects);
   projectsRef.current = projects;
   // Only the projects that get a pulse, and their last change, decide when to read again.
-  const listKey = useMemo(() => projectPulseService.eligible(projects)
-    .map((project) => `${project.id}:${new Date(project.updatedAt).getTime() || 0}`).join('|'), [projects]);
+  const today = projectInsightRules.today();
+  const targets = useMemo(() => projectPulseService.eligible(projects), [projects]);
+  const listKey = JSON.stringify([today, targets.map(({ id, updatedAt }) => [id, updatedAt])]);
 
   const load = useCallback(async (force: boolean): Promise<void> => {
     if (!viewerId) return;
     const current = ++generation.current;
     const next = await projectPulseService.load(projectsRef.current, viewerId, force);
-    if (current === generation.current) setPulses(next);
+    if (current === generation.current) setPulses({ viewerId, values: next });
   }, [viewerId]);
 
   useEffect(() => {
-    if (!listKey) { setPulses(new Map()); return; }
-    void load(false);
-  }, [listKey, load]);
+    if (targets.length > 0 && viewerId) void load(false);
+    else setPulses(null);
+    return () => { generation.current += 1; };
+  }, [listKey, load, targets.length, viewerId]);
 
-  return { pulses, reload: useCallback(() => load(true), [load]) };
+  const visiblePulses = useMemo(() => {
+    const visible = new Map<string, ProjectDirectoryPulse>();
+    if (pulses?.viewerId === viewerId) {
+      for (const { id } of targets) {
+        const pulse = pulses.values.get(id);
+        if (pulse) visible.set(id, pulse);
+      }
+    }
+    return visible;
+  }, [pulses, targets, viewerId]);
+  return { pulses: visiblePulses, reload: useCallback(() => load(true), [load]) };
 }

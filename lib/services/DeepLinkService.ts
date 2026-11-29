@@ -213,8 +213,8 @@ export class DeepLinkService {
       return this.screen('/profile/ehub/seller', '/ehub/seller');
     }
     if (first === 'profile' && segments[1]?.toLowerCase() === 'ehub' && segments[2]?.toLowerCase() === 'enquiries') {
-      const mode = this.pickQuery(url, ['mode']);
-      return { kind: 'screen', webPath: `/profile/ehub/enquiries${mode}`, appRoute: `/ehub/enquiries${mode}` };
+      const query = this.pickQuery(url, ['mode', 'tab', 'quote', 'provider']);
+      return this.screen(`/profile/ehub/enquiries${query}`, `/ehub/enquiries${query}`);
     }
     // The website's adoption enquiries page (/profile/pets/adoption) is /market/pets/enquiries in the app.
     if (first === 'profile' && segments[1]?.toLowerCase() === 'pets' && segments[2]?.toLowerCase() === 'adoption') {
@@ -269,9 +269,12 @@ export class DeepLinkService {
       // App-only E-Hub screens; on the website these live under /profile (business account under /profile too).
       if (section === 'seller') return this.screen('/profile/ehub/seller', '/ehub/seller');
       if (section === 'enquiries') {
-        // Keeps the Sent / Received tab (?mode=sent).
-        const query = this.pickQuery(url, ['mode']);
+        const query = this.pickQuery(url, ['mode', 'tab', 'quote', 'provider']);
         return this.screen(`/profile/ehub/enquiries${query}`, `/ehub/enquiries${query}`);
+      }
+      // Grow (EHUB_GROW_SHOWCASES): showcase review for Community admins and the member's followed storefronts.
+      if (section === 'showcases' && (segments[2] === 'review' || segments[2] === 'following')) {
+        return this.screen(`/ehub/showcases/${segments[2]}`, `/ehub/showcases/${segments[2]}`);
       }
       if (section === 'business-account') return this.screen('/profile/business-account', '/ehub/business-account');
       if (section === 'terms') {

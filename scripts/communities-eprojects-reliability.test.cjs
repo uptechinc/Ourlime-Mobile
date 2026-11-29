@@ -22,21 +22,41 @@ test('community creation stays actionable and reports the first invalid field', 
 });
 
 test('community creation and membership have direct Firebase paths and duplicate guards', () => {
+  // CommunityService delegates the Firestore work to CommunityDataService.
   const service = readMobile('lib/services/CommunityService.ts');
-  assert.match(service, /writeBatch\(db\)/);
-  assert.match(service, /alreadyActive/);
-  assert.match(service, /runTransaction\(db/);
-  assert.match(service, /getCanonicalMemberCount/);
-  assert.match(service, /new Set\(membershipSnapshot\.docs/);
-  assert.match(service, /reconcileDirectoryCounts/);
-  assert.match(service, /communityIdBatch\.map\(\(communityId\) => getDoc\(doc\(db, 'communityVariantMembershipAndLikeCount', communityId\)\)\)/);
-  assert.match(service, /repairBatch\.commit\(\)/);
+  const data = readMobile('lib/services/CommunityDataService.ts');
+  assert.match(service, /private readonly data = communityDataService;/);
+  assert.match(service, /this\.data\.updateMembership\(communityId, action\)/);
+  const create = data.slice(data.indexOf('public async createCommunity'), data.indexOf('public async updateCommunity'));
+  // Duplicate URL or name is refused before anything is written.
+  assert.match(create, /if \(!slugMatch\.empty\) throw new Error/);
+  assert.match(create, /if \(!titleMatch\.empty\) throw new Error/);
+  // The community, the owner's canonical membership and the count document are written in one batch.
+  assert.match(create, /const batch = writeBatch\(db\);/);
+  assert.match(create, /batch\.set\(doc\(db, 'communityVariantMembership', `\$\{communityRef\.id\}_\$\{viewerId\}`\)/);
+  assert.match(create, /batch\.set\(doc\(db, 'communityVariantMembershipAndLikeCount', communityRef\.id\), \{[^}]*membershipCount: 1/);
+  assert.match(create, /await batch\.commit\(\);/);
+  const membership = data.slice(data.indexOf('public async updateMembership'), data.indexOf('public async fetchJoinRequests'));
+  // An active member asking to join a private community is already joined, not re-requested.
+  assert.match(membership, /if \(!activeMembership\.empty\) return 'joined';/);
+  // Joining runs in a transaction on the canonical membership and only counts a member who was not already active.
+  assert.match(membership, /await runTransaction\(db, async \(transaction\) => \{\s*const current = await transaction\.get\(canonicalRef\);\s*if \(current\.exists\(\) && current\.data\(\)\.isMember === true\) return;[\s\S]*?membershipCount: increment\(1\)/);
+  const directory = data.slice(data.indexOf('private async buildDirectoryCards'), data.indexOf('public async getCommunityDetail'));
+  // Count documents load in one batched read, not one getDoc per community.
+  assert.match(directory, /firestoreBatchReadService\.getDocumentsByIds\('communityVariantMembershipAndLikeCount', communityIds\)/);
+  // Member counts come from unique active members; a missing or 0 stored count falls back to that canonical count.
+  assert.match(directory, /const activeMemberIds = \[\.\.\.new Set\(activeMemberships\.map\(\(membership\) => readString\(membership\.userId\)\)\.filter\(Boolean\)\)\];/);
+  assert.match(directory, /const memberCount = storedMemberCount === null \|\| \(storedMemberCount === 0 && derivedMemberCount > 0\) \? derivedMemberCount : storedMemberCount;/);
+  // A missing post count is re-counted from the posts themselves.
+  assert.match(directory, /getCountFromServer\(query\(collection\(db, 'communityVariantDetails'\), where\('communityVariantId', '==', communityId\)\)\)/);
 });
 
-test('featured community is excluded from the browse collection', () => {
+test('featured community also stays in the browse collection, like the website grid', () => {
+  // Changed on purpose in e83a8b1: excluding it hid it under Joined or Mine and broke the "x of y" count.
   const screen = readMobile('components/communities/CommunitiesScreen.tsx');
-  assert.match(screen, /visibleCommunities/);
-  assert.match(screen, /community\.id !== cachedHeroCommunity\?\.id/);
+  assert.match(screen, /const visibleCommunities = useMemo\(\(\) => resource\.data\?\.items \?\? \[\], \[resource\.data\?\.items\]\);/);
+  assert.doesNotMatch(screen, /community\.id !== cachedHeroCommunity\?\.id/);
+  assert.match(screen, /cachedHeroCommunity \? \(/);
   assert.match(screen, /data=\{[\s\S]*?visibleCommunities/);
 });
 
@@ -74,11 +94,24 @@ test('project controls explain denied actions and task publication has direct fa
   const drafts = readMobile('lib/services/ContentDraftService.ts');
   assert.match(service, /getMutationCapability\(/);
   for (const reason of ['secure session', 'read-only', 'owners and admins', 'Viewers']) assert.match(service, new RegExp(reason));
-  assert.match(board, /handleCapabilityAction/);
-  assert.match(board, /Subtask title required/);
-  assert.match(board, /Comment required/);
-  assert.match(drafts, /publishTaskDirect/);
-  assert.match(drafts, /transaction\.set\(taskReference/);
+  // Since e83a8b1 each board handler explains its own denied capability (handleCapabilityAction was removed).
+  assert.match(board, /if \(!writeCapability\.allowed\) \{ setFeedback\(\{ title: 'New task unavailable', message: writeCapability\.reason/);
+  assert.match(board, /if \(!writeCapability\.allowed\) \{ setFeedback\(\{ title: 'Task update unavailable', message: writeCapability\.reason/);
+  assert.match(board, /if \(!inviteCapability\.allowed\) \{ setFeedback\(\{ title: 'Invitations unavailable', message: inviteCapability\.reason/);
+  assert.match(board, /writeBlockedReason=\{writeCapability\.allowed \? '' : writeCapability\.reason\}/);
+  // Subtasks and comments moved to the task sheet: a denied write shows the reason, and an empty entry cannot be sent.
+  const sheet = readMobile('components/projectManagement/TaskDetailSheet.tsx');
+  assert.match(sheet, /if \(!canWrite\) \{ toast\.error\(writeBlockedReason\); return false; \}/);
+  assert.match(sheet, /const title = newSubtask\.trim\(\);\s*if \(!title\) return;/);
+  assert.match(sheet, /disabled=\{busy !== null \|\| !newSubtask\.trim\(\)\}/);
+  assert.match(sheet, /const content = newComment\.trim\(\);\s*if \(!content\) return;/);
+  assert.match(sheet, /disabled=\{busy !== null \|\| !newComment\.trim\(\)\}/);
+  // The direct task fallback was removed on purpose in 0214adf (the rules deny direct task writes): tasks publish
+  // only through the publishContentDraft callable, and an unconfirmed publication keeps the draft.
+  assert.doesNotMatch(drafts, /publishTaskDirect/);
+  assert.doesNotMatch(drafts, /transaction\.set\(taskReference/);
+  assert.match(drafts, /httpsCallable\(getFunctions\(\), 'publishContentDraft'\)\(\{ draftId: draft\.id, operationId: stored\.value\.operationId, revision: stored\.value\.revision/);
+  assert.match(drafts, /if \(!receipt\) throw new Error\('Publication was not confirmed\. Your draft was retained\.'\);/);
 });
 
 test('project directory keeps cached content visible while refreshing', () => {

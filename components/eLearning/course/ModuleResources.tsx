@@ -7,12 +7,14 @@ import { formatFileSize, openCourseFile } from './workspaceHelpers';
 
 type ModuleResourcesProps = {
   resources: CourseResource[];
+  showHeading?: boolean;
+  moduleTitles?: ReadonlyMap<string, string>;
   /** Called when a link cannot be opened on this device. */
   onOpenError?: () => void;
 };
 
 /** A module's resources (courseResources) as tappable links, like the "Resources" strip on the website's modules page. */
-export default function ModuleResources({ resources, onOpenError }: ModuleResourcesProps) {
+export default function ModuleResources({ resources, showHeading = true, moduleTitles, onOpenError }: ModuleResourcesProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   if (resources.length === 0) return null;
@@ -24,14 +26,14 @@ export default function ModuleResources({ resources, onOpenError }: ModuleResour
 
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.label}>Resources</Text>
+      {showHeading ? <Text style={styles.label}>Resources</Text> : null}
       {resources.map((resource) => (
         <Pressable key={resource.id} accessibilityRole="link" accessibilityLabel={`Open ${resource.title}`} onPress={() => void handleOpen(resource)} android_ripple={{ color: colors.control }} style={styles.row}>
           <FileText size={16} color={colors.accentText} />
           <View style={styles.copy}>
             <Text style={styles.title} numberOfLines={2}>{resource.title}</Text>
-            {resource.format || resource.size ? (
-              <Text style={styles.meta}>{[resource.format?.toUpperCase(), resource.size ? formatFileSize(resource.size) : undefined].filter(Boolean).join(' · ')}</Text>
+            {moduleTitles?.get(resource.id) || resource.format || resource.size ? (
+              <Text style={styles.meta}>{[moduleTitles?.get(resource.id), resource.format?.toUpperCase(), resource.size ? formatFileSize(resource.size) : undefined].filter(Boolean).join(' · ')}</Text>
             ) : null}
           </View>
           <ExternalLink size={15} color={colors.mutedText} />

@@ -28,7 +28,7 @@ import {
 import { auth, db } from '@/lib/firebaseConfig';
 import { sharedDocumentReader } from './SharedDocumentReader';
 import { notificationHelpers } from '@/lib/helpers/notificationHelpers';
-import { appServerService } from './AppServerService';
+import { AppServerError, appServerService } from './AppServerService';
 import { firestoreBatchReadService } from './FirestoreBatchReadService';
 import type {
   CommunityCardModel,
@@ -584,11 +584,32 @@ export class CommunityDataService {
   }
 
   /**
-   * Web POST /api/communities/delete + CommunityDeletionService cascade. The web also lets community admins delete,
-   * but the Firestore rules only allow the owner or a site administrator to delete the community document.
+   * Deletes the community through the server's `deleteCommunity` callable (owner, site administrator or current
+   * community admin, like the website's /api/communities/delete). The server runs the cascade with the Admin SDK:
+   * the comment and reply read rules follow their post, so the client cascade's `in` queries can exceed the rules'
+   * read limit. The client cascade below stays only as a fallback while the callable is not deployed.
    */
   public async deleteCommunity(communityId: string): Promise<number> {
     this.invalidateDirectory();
+    try {
+      const result = await appServerService.call<{ deletedDocumentCount?: number }>('deleteCommunity', { communityId }, 60_000);
+      return typeof result.deletedDocumentCount === 'number' ? result.deletedDocumentCount : 0;
+    } catch (error: unknown) {
+      if (!this.isMissingDeletionCallable(error)) throw error;
+      console.warn('[deleteCommunity] Error: server deletion unavailable, using the client cascade.');
+    }
+    return this.deleteCommunityOnClient(communityId);
+  }
+
+  /** A callable that is not deployed answers not-found without the server's { reason: 'community' } detail. */
+  private isMissingDeletionCallable(error: unknown): boolean {
+    if (!(error instanceof AppServerError) || error.code !== 'not-found') return false;
+    const details = error.details && typeof error.details === 'object' ? error.details as { reason?: unknown } : null;
+    return details?.reason !== 'community';
+  }
+
+  /** Older cascade: the owner or a site administrator deletes everything with client queries. */
+  private async deleteCommunityOnClient(communityId: string): Promise<number> {
     const access = await this.requireAccess(communityId);
     if (!access.viewerId || (!access.isOwner && !access.isSiteAdmin)) throw new Error('Only the community owner or an Ourlime administrator can delete this community.');
     const id = access.communityId;

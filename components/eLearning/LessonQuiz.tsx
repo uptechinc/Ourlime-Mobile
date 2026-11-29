@@ -1,8 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CheckCircle2, Circle, HelpCircle, History, Lock, MinusCircle, XCircle } from 'lucide-react-native';
+import { useQuizSubmissionWindow } from '@/lib/hooks/useQuizSubmissionWindow';
+import type { QuizSubmissionWindow } from '@/lib/utils/quizSubmissionWindow';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { ELEARNING_ACTION_GREEN, ProgressBar, formatWhen } from '@/components/eLearning/ELearningParts';
+import { adjustedDateLines, assessmentAccommodationService, correctionNotice } from '@/lib/services/AssessmentAccommodationService';
+import type { LearnerAccommodation, LearnerQuizCorrection } from '@/lib/types/assessmentAccommodations';
 import type { CourseQuizQuestion, QuizAttemptRecord, QuizAttemptResult, QuizAttemptSummary, QuizQuestionResult } from '@/lib/types/course';
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -12,6 +16,7 @@ type LessonQuizProps = {
   isCompleted: boolean;
   /** Attempts the quiz allows; null means unlimited. */
   maxAttempts: number | null;
+  submissionWindow?: QuizSubmissionWindow;
   /** The learner's record from their enrollment (attempts used, best score). */
   summary: QuizAttemptSummary | null;
   /** The learner's past attempts, newest first. */
@@ -27,6 +32,8 @@ type LessonQuizProps = {
   /** The score screen's primary action (e.g. "Next lesson"). */
   onContinue?: () => void;
   continueLabel?: string;
+  /** When set, the learner's own adjusted closing time and attempts (accommodation) and any score corrections load. */
+  lessonId?: string;
 };
 
 const isShortAnswer = (question: CourseQuizQuestion): boolean => question.type === 'short_answer' || question.options.length === 0;
@@ -44,7 +51,7 @@ function errorCode(error: unknown): string {
  * server marks every attempt with its own answer key: this screen never scores. After submitting it shows the server's
  * score, the best score (the one that counts), attempts used and left, and the per-question feedback the quiz releases.
  */
-export default function LessonQuiz({ questions, isCompleted, maxAttempts, summary, history, onSubmit, allowanceText, onContinue, continueLabel = 'Continue' }: LessonQuizProps) {
+export default function LessonQuiz({ questions, isCompleted, maxAttempts: classMaxAttempts, submissionWindow, summary, history, onSubmit, allowanceText, onContinue, continueLabel = 'Continue', lessonId }: LessonQuizProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -56,6 +63,35 @@ export default function LessonQuiz({ questions, isCompleted, maxAttempts, summar
   const [hint, setHint] = useState<string | null>(null);
   // One id per attempt, kept until the server records it: retrying after a lost connection never records it twice.
   const operationIdRef = useRef<string | null>(null);
+  const [accommodation, setAccommodation] = useState<LearnerAccommodation | null>(null);
+  const [corrections, setCorrections] = useState<LearnerQuizCorrection[]>([]);
+  const [adjustmentsError, setAdjustmentsError] = useState(false);
+  useEffect(() => {
+    if (!lessonId) return;
+    let cancelled = false;
+    setAdjustmentsError(false);
+    Promise.all([assessmentAccommodationService.getMyAdjustments(lessonId), assessmentAccommodationService.getMyQuizCorrections(lessonId)])
+      .then(([adjustments, loaded]) => {
+        if (cancelled) return;
+        setAccommodation(adjustments.accommodation);
+        setCorrections(loaded);
+      })
+      .catch((adjustmentError: unknown) => {
+        console.error('[LessonQuiz.loadAdjustments] Error:', adjustmentError instanceof Error ? adjustmentError.message : 'Unknown error');
+        if (!cancelled) setAdjustmentsError(true);
+      });
+    return () => { cancelled = true; };
+  }, [lessonId, result]);
+  // The server applies the accommodation; the screen only mirrors it so the learner is not told the quiz is closed.
+  const accommodatedCloses = accommodation?.quizClosesAt ?? null;
+  // useQuizSubmissionWindow depends only on the window's numeric bounds, so a new object each render is harmless.
+  const extendedCloses = accommodatedCloses ? Date.parse(accommodatedCloses) : NaN;
+  const effectiveWindow = submissionWindow && submissionWindow.closesAt !== null && Number.isFinite(extendedCloses) && extendedCloses > submissionWindow.closesAt
+    ? { ...submissionWindow, closesAt: extendedCloses } : submissionWindow;
+  const maxAttempts = accommodation && accommodation.maxAttempts !== null ? accommodation.maxAttempts : classMaxAttempts;
+  const adjustedLines = adjustedDateLines(accommodation);
+  const submission = useQuizSubmissionWindow(effectiveWindow);
+  const submissionsBlocked = submission.status !== 'open' && operationIdRef.current === null;
 
   if (questions.length === 0) {
     return (
@@ -85,6 +121,7 @@ export default function LessonQuiz({ questions, isCompleted, maxAttempts, summar
   };
 
   const handleSubmit = async () => {
+    if (submissionsBlocked || isSubmitting) return;
     // Every question must be answered (as before); jump to the first gap instead of leaving a dead Submit button.
     const firstUnanswered = questions.findIndex((_question, index) => !isAnswered(index));
     if (firstUnanswered >= 0) {
@@ -126,19 +163,40 @@ export default function LessonQuiz({ questions, isCompleted, maxAttempts, summar
     setHint(null);
   };
 
-  const historyList = history.length > 0 ? (
-    <View style={[styles.card, styles.historyCard]}>
-      <View style={styles.historyHeader}>
-        <History size={16} color={colors.mutedText} />
-        <Text accessibilityRole="header" style={styles.sectionTitle}>Your attempts</Text>
-      </View>
-      {history.map((attempt) => (
-        <View key={attempt.id} accessible accessibilityLabel={`Attempt ${attempt.attemptNumber}, ${scoreText(attempt.percent)}`} style={styles.historyRow}>
-          <Text style={styles.historyLabel} numberOfLines={1}>Attempt {attempt.attemptNumber}{attempt.submittedAt ? <Text style={styles.muted}> · {formatWhen(attempt.submittedAt)}</Text> : null}</Text>
-          <Text style={styles.historyScore}>{scoreText(attempt.percent)}</Text>
-        </View>
-      ))}
+  const adjustmentsCard = adjustedLines.length > 0 || adjustmentsError ? (
+    <View style={styles.card} accessibilityRole="summary">
+      {adjustedLines.length > 0 ? <Text accessibilityRole="header" style={styles.sectionTitle}>Your adjusted dates</Text> : null}
+      {adjustedLines.map((line) => <Text key={line} style={styles.muted}>{line}</Text>)}
+      {adjustmentsError ? <Text style={styles.muted}>Any adjusted dates for you could not load; the class dates are shown.</Text> : null}
     </View>
+  ) : null;
+
+  const correctionsCard = corrections.length > 0 ? (
+    <View style={styles.card} accessibilityRole="summary">
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Score corrected</Text>
+      <Text style={styles.muted}>Your instructor corrected this quiz's answer key and marked your attempts again. Your original scores are kept.</Text>
+      {corrections.map((correction) => <Text key={correction.attemptId} style={styles.muted}>{correctionNotice(correction)}</Text>)}
+    </View>
+  ) : null;
+
+  const historyList = history.length > 0 || corrections.length > 0 ? (
+    <>
+      {correctionsCard}
+      {history.length > 0 ? (
+        <View style={[styles.card, styles.historyCard]}>
+          <View style={styles.historyHeader}>
+            <History size={16} color={colors.mutedText} />
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Your attempts</Text>
+          </View>
+          {history.map((attempt) => (
+            <View key={attempt.id} accessible accessibilityLabel={`Attempt ${attempt.attemptNumber}, ${scoreText(attempt.percent)}`} style={styles.historyRow}>
+              <Text style={styles.historyLabel} numberOfLines={1}>Attempt {attempt.attemptNumber}{attempt.submittedAt ? <Text style={styles.muted}> · {formatWhen(attempt.submittedAt)}</Text> : null}</Text>
+              <Text style={styles.historyScore}>{scoreText(attempt.percent)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </>
   ) : null;
 
   const continueButton = onContinue ? (
@@ -184,10 +242,10 @@ export default function LessonQuiz({ questions, isCompleted, maxAttempts, summar
         ) : null}
 
         <View style={styles.actions}>
-          {remaining === 0 ? (
-            <View accessible accessibilityLabel="No attempts left" style={[styles.lockedNote, styles.flex]}>
+          {remaining === 0 || submission.status !== 'open' ? (
+            <View style={[styles.lockedNote, styles.flex]}>
               <Lock size={16} color={colors.mutedText} />
-              <Text numberOfLines={1} style={styles.lockedText}>No attempts left</Text>
+              <Text style={styles.lockedText}>{remaining === 0 ? 'No attempts left' : submission.message}</Text>
             </View>
           ) : (
             <Pressable accessibilityRole="button" onPress={handleRetake} android_ripple={RIPPLE} style={[styles.secondaryButton, styles.flex]}>
@@ -222,7 +280,9 @@ export default function LessonQuiz({ questions, isCompleted, maxAttempts, summar
 
   return (
     <View style={styles.wrapper}>
-      {isCompleted ? <Text style={styles.muted}>You already completed this quiz. You can take it again; your best score counts.</Text> : null}
+      {isCompleted ? <Text style={styles.muted}>You already completed this quiz. Your best score counts.</Text> : null}
+      {submission.message ? <Text accessibilityLiveRegion="polite" style={styles.attemptLine}>{submission.message}</Text> : null}
+      {adjustmentsCard}
       <Text style={styles.attemptLine}>
         Attempt {attemptsUsed + 1} · {allowanceText(attemptsUsed, maxAttempts)}{bestPercent !== null ? ` · Best ${scoreText(bestPercent)}` : ''}
       </Text>
@@ -291,11 +351,11 @@ export default function LessonQuiz({ questions, isCompleted, maxAttempts, summar
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ busy: isSubmitting }}
-          disabled={isSubmitting}
+          accessibilityState={{ busy: isSubmitting, disabled: isSubmitting || (isLastQuestion && submissionsBlocked) }}
+          disabled={isSubmitting || (isLastQuestion && submissionsBlocked)}
           onPress={() => (isLastQuestion ? void handleSubmit() : setQuestionIndex((index) => Math.min(questions.length - 1, index + 1)))}
           android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
-          style={[styles.primaryButton, styles.flex, isSubmitting && styles.disabled]}
+          style={[styles.primaryButton, styles.flex, (isSubmitting || (isLastQuestion && submissionsBlocked)) && styles.disabled]}
         >
           <Text numberOfLines={1} style={styles.primaryButtonText}>{isSubmitting ? 'Submitting…' : isLastQuestion ? (error ? 'Submit again' : 'Submit') : 'Next'}</Text>
         </Pressable>

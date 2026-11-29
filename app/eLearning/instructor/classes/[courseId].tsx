@@ -9,6 +9,9 @@ import { ELearningButton, ELearningChip, ELearningEmptyState, ELearningHeader, E
 import { ChoiceChips, FieldMessage, FormField, ToggleRow } from '@/components/eLearning/instructor/InstructorForm';
 import CohortFormSheet from '@/components/eLearning/instructor/classes/CohortFormSheet';
 import SessionFormSheet from '@/components/eLearning/instructor/classes/SessionFormSheet';
+import SessionAttendanceSheet from '@/components/eLearning/instructor/classes/SessionAttendanceSheet';
+import CourseStaffSection from '@/components/eLearning/instructor/classes/CourseStaffSection';
+import { hasSessionAttendance } from '@/lib/types/sessionAttendance';
 import SessionRow from '@/components/eLearning/course/SessionRow';
 import { formatWhen } from '@/components/eLearning/ELearningParts';
 import { cohortJoinProblem, cohortSummary } from '@/lib/services/AssignmentPolicy';
@@ -59,6 +62,7 @@ export default function InstructorClassesScreen() {
   const [editingCohort, setEditingCohort] = useState<CourseCohort | null>(null);
   const [isCohortFormOpen, setIsCohortFormOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<CourseSession | null>(null);
+  const [attendanceSession, setAttendanceSession] = useState<CourseSession | null>(null);
   const [isSessionFormOpen, setIsSessionFormOpen] = useState(false);
   const [assistantCohort, setAssistantCohort] = useState<CourseCohort | null>(null);
   const [assistantName, setAssistantName] = useState('');
@@ -304,6 +308,9 @@ export default function InstructorClassesScreen() {
               ))}
               {rosterTruncated ? <Text style={styles.muted}>Showing the first 300 learners.</Text> : null}
             </View>
+
+            {/* ── Invited assistants, Community linking and hand-over ── */}
+            {id ? <CourseStaffSection courseId={id} activeCohorts={activeCohorts} /> : null}
             </> : null}
 
             {/* ── Sessions ── */}
@@ -320,6 +327,7 @@ export default function InstructorClassesScreen() {
                 <SessionRow
                   key={session.id}
                   session={session}
+                  onAttendance={hasSessionAttendance(session) && canManageSession(session) ? () => setAttendanceSession(session) : undefined}
                   onEdit={canManageSession(session) ? () => { setEditingSession(session); setIsSessionFormOpen(true); } : undefined}
                   onCancel={canManageSession(session) ? () => setPending({ kind: 'cancelSession', session }) : undefined}
                 />
@@ -330,6 +338,7 @@ export default function InstructorClassesScreen() {
       )}
 
       <CohortFormSheet visible={isCohortFormOpen} courseId={id} cohort={editingCohort} onClose={() => setIsCohortFormOpen(false)} onSaved={(saved) => { replaceCohort(saved); setNotice(`${saved.name} saved.`); }} />
+      {attendanceSession ? <SessionAttendanceSheet key={attendanceSession.id} session={attendanceSession} onClose={() => setAttendanceSession(null)} /> : null}
       <SessionFormSheet visible={isSessionFormOpen} courseId={id} cohorts={schedulableCohorts} allowWholeCourse={!isAssistant} session={editingSession} onClose={() => setIsSessionFormOpen(false)} onSaved={() => { setNotice('Session saved. Its learners are notified.'); void load(); }} />
 
       <ScheduleSheet

@@ -9,6 +9,19 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useEHubCommerce } from '@/lib/hooks/useEHubCommerce';
 import { getEHubCurrentPrice, normalizeEHubSalePrice } from '@/lib/services/EHubCommerceService';
 import type { EHubCatalogProduct, EHubProvider } from '@/lib/types/ehubDiscovery';
+import { ratingDisplayFor, ratingSampleNote, type RatingDisplay, type RatingPublicDisplay } from '@/lib/types/ratings';
+
+/**
+ * What a card shows instead of a withheld average. Only while EHUB_RATING_CATEGORY_CONTROLS is on does the server send
+ * `ratingDisplay`; then below the minimum this is "Not enough ratings yet (N)", and for a paused category with earlier
+ * ratings "Ratings paused". No marker (flag off, or an older server) or an average that is shown: null, so the card
+ * renders as before.
+ */
+export function getEHubWithheldRating(count: number | undefined, display: RatingPublicDisplay | undefined, unit: 'rating' | 'review' = 'rating'): RatingDisplay | null {
+  if (!display?.withheld) return null;
+  const result = ratingDisplayFor({ average: null, count, display }, null, unit);
+  return result.state === 'insufficient' || (result.state === 'paused' && result.count > 0) ? result : null;
+}
 
 /**
  * Fill for primary E-Hub buttons. Brand #10b981 under white text is only ~2.5:1, so filled buttons use the darker
@@ -132,7 +145,9 @@ export function EHubProductCard({ product, width, onOpen, isCompact = false, isC
   };
   const productRatingCount = product.ratingCount ?? 0;
   const productRating = productRatingCount > 0 ? product.rating ?? null : null;
-  const ratingLabel = productRating !== null ? `, rated ${productRating.toFixed(1)} out of 5 from ${productRatingCount} ${productRatingCount === 1 ? 'review' : 'reviews'}` : '';
+  const withheldRating = getEHubWithheldRating(productRatingCount, product.ratingDisplay, 'review');
+  const ratingLabel = productRating !== null ? `, rated ${productRating.toFixed(1)} out of 5 from ${productRatingCount} ${productRatingCount === 1 ? 'review' : 'reviews'}`
+    : withheldRating ? `, ${withheldRating.label}` : '';
   const priceLabel = isOnSale ? `${formatEHubPrice(currentPrice)}, was ${formatEHubPrice(product.price)}` : formatEHubPrice(currentPrice);
   const cartLabel = !isAvailable ? `${product.title} is out of stock` : isInCart ? `${product.title} is in your cart. Open cart` : `Add ${product.title} to cart`;
   return <View style={[styles.productCard, { width }]}>
@@ -148,6 +163,7 @@ export function EHubProductCard({ product, width, onOpen, isCompact = false, isC
           {isOnSale ? <Text numberOfLines={1} style={styles.oldPrice}>{formatEHubPrice(product.price)}</Text> : null}
         </View>
         {productRating !== null ? <View style={styles.row}><Star size={12} color="#f59e0b" fill="#f59e0b" /><Text style={styles.ratingText}>{productRating.toFixed(1)}</Text><Text numberOfLines={1} style={styles.meta}>· {productRatingCount} {productRatingCount === 1 ? 'review' : 'reviews'}</Text></View> : null}
+        {productRating === null && withheldRating ? <Text numberOfLines={1} style={styles.meta}>{withheldRating.label}</Text> : null}
         <Text numberOfLines={1} style={styles.storeName}>{product.storeName}</Text>
         {stock.tone === 'in' ? null : <Text numberOfLines={1} style={[styles.stockText, { color: stockColor }]}>{stock.label}</Text>}
       </View>
@@ -192,7 +208,8 @@ export function EHubProviderCard({ provider, width, onOpen, actionLabel = 'View 
   const place = provider.nationwide ? 'Nationwide' : provider.location || provider.serviceAreas[0] || '';
   const coverHeight = Math.round(Math.min(width, 520) * 0.5);
   // "Services and products" is not repeated here: the cover badge already says "Shop + services".
-  const hasMeta = Boolean(provider.businessHours) || (showRating && provider.rating !== null && provider.reviewCount > 0);
+  const withheldRating = getEHubWithheldRating(provider.reviewCount, provider.ratingDisplay);
+  const hasMeta = Boolean(provider.businessHours) || (showRating && provider.rating !== null && provider.reviewCount > 0) || (showRating && withheldRating !== null);
   return <Pressable accessibilityRole="button" accessibilityLabel={`View ${provider.name}, ${label.toLowerCase()}${place ? `, ${place}` : ''}`} onPress={() => onOpen(provider.id)} style={[styles.providerCard, { width }]} android_ripple={{ color: colors.control }}>
     <View style={[styles.cover, { height: coverHeight }]}>
       {provider.coverUrl ? <CachedImage uri={provider.coverUrl} style={styles.fill} /> : <>
@@ -222,7 +239,8 @@ export function EHubProviderCard({ provider, width, onOpen, actionLabel = 'View 
         {allTags.length > tags.length ? <View style={styles.tagMore}><Text style={styles.tagMoreText}>+{allTags.length - tags.length}</Text></View> : null}
       </View> : null}
       {hasMeta ? <View style={styles.metaRow}>
-        {showRating && provider.rating !== null && provider.reviewCount > 0 ? <View style={styles.row}><Star size={13} color="#f59e0b" fill="#f59e0b" /><Text style={styles.ratingText}>{provider.rating.toFixed(1)}</Text><Text numberOfLines={1} style={styles.meta}>· {provider.reviewCount} {provider.reviewCount === 1 ? 'rating' : 'ratings'}</Text></View> : null}
+        {showRating && provider.rating !== null && provider.reviewCount > 0 ? <View style={styles.row}><Star size={13} color="#f59e0b" fill="#f59e0b" /><Text style={styles.ratingText}>{provider.rating.toFixed(1)}</Text><Text numberOfLines={1} style={styles.meta}>· {provider.reviewCount} {provider.reviewCount === 1 ? 'rating' : 'ratings'}</Text>{ratingSampleNote(provider.reviewCount) ? <Text numberOfLines={1} style={styles.meta} accessibilityLabel={ratingSampleNote(provider.reviewCount) ?? undefined}>· few ratings</Text> : null}</View> : null}
+        {showRating && withheldRating ? <View style={styles.row} accessible accessibilityLabel={withheldRating.accessibilityLabel}><Star size={13} color={colors.mutedText} /><Text numberOfLines={1} style={styles.meta}>{withheldRating.label}</Text></View> : null}
         {provider.businessHours ? <View style={styles.row}><Clock size={13} color={colors.mutedText} /><Text numberOfLines={1} style={styles.meta}>{provider.businessHours}</Text></View> : null}
       </View> : null}
       <View style={styles.providerAction}><Text numberOfLines={1} style={styles.providerActionText}>{actionLabel}</Text><ArrowRight size={15} color={colors.successText} /></View>

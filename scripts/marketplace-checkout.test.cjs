@@ -17,6 +17,9 @@ function loadService() {
       if (specifier === '@/lib/constants/countries') return { ALL_COUNTRIES: [{ code: 'CA' }, { code: 'TT' }, { code: 'AE' }] };
       if (specifier === './NativeSessionService') return { nativeSessionService: {} };
       if (specifier === './ReliabilityDecoderService') return { reliabilityDecoder: {} };
+      if (specifier === './SharedDocumentReader') return { sharedDocumentReader: {} };
+      if (specifier === './FirestoreBatchReadService') return { firestoreBatchReadService: {} };
+      if (specifier === './PrivateProfileService') return { privateProfileService: {} };
       if (specifier === '@/lib/firebaseConfig') return { db: {} };
       if (specifier === 'firebase/firestore') return {};
       throw new Error(`Unexpected dependency: ${specifier}`);

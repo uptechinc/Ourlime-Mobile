@@ -31,6 +31,7 @@ export function projectStatusTone(status: ProjectStatus): ProjectTone {
   if (status === 'active') return 'success';
   if (status === 'on-hold') return 'warning';
   if (status === 'completed') return 'info';
+  if (status === 'cancelled') return 'danger';
   return 'neutral';
 }
 

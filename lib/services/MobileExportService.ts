@@ -8,6 +8,8 @@ export type MobileExportColumn = {
   format?: (value: unknown, row: Record<string, unknown>) => string;
 };
 
+type PrivateCsvShare = { directoryId: string; canShare: () => boolean };
+
 export class MobileExportService {
   private static instance: MobileExportService;
 
@@ -45,8 +47,10 @@ export class MobileExportService {
   public async exportToCsv(
     filename: string,
     columns: MobileExportColumn[],
-    data: Record<string, unknown>[]
+    data: Record<string, unknown>[],
+    privateShare?: PrivateCsvShare,
   ): Promise<void> {
+    if (privateShare && !privateShare.canShare()) return;
     const headers = columns.map((c) => `"${c.header.replace(/"/g, '""')}"`).join(',');
     const rows = data.map((row) =>
       columns
@@ -59,18 +63,26 @@ export class MobileExportService {
 
     const csvContent = '\uFEFF' + [headers, ...rows].join('\r\n');
     const safeName = filename.replace(/\.csv$/i, '');
-    const fileUri = `${FileSystem.cacheDirectory || ''}${safeName}.csv`;
+    const cache = FileSystem.cacheDirectory;
+    if (privateShare && !cache) throw new Error('Temporary report storage is unavailable on this device.');
+    const directory = privateShare ? `${cache}report-${privateShare.directoryId}/` : null;
+    const fileUri = `${directory ?? cache ?? ''}${safeName}.csv`;
 
-    await FileSystem.writeAsStringAsync(fileUri, csvContent, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
-
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(fileUri, {
-        mimeType: 'text/csv',
-        dialogTitle: `Export ${safeName}.csv`,
-        UTI: 'public.comma-separated-values-text',
-      });
+    if (directory) await FileSystem.makeDirectoryAsync(directory);
+    try {
+      if (privateShare && !privateShare.canShare()) return;
+      await FileSystem.writeAsStringAsync(fileUri, csvContent, { encoding: FileSystem.EncodingType.UTF8 });
+      const sharingAvailable = await Sharing.isAvailableAsync();
+      if (privateShare?.canShare() && !sharingAvailable) throw new Error('Report sharing is unavailable on this device.');
+      if (sharingAvailable && (!privateShare || privateShare.canShare())) {
+        await Sharing.shareAsync(fileUri, {
+          mimeType: 'text/csv',
+          dialogTitle: `Export ${safeName}.csv`,
+          UTI: 'public.comma-separated-values-text',
+        });
+      }
+    } finally {
+      if (directory) await FileSystem.deleteAsync(directory, { idempotent: true });
     }
   }
 

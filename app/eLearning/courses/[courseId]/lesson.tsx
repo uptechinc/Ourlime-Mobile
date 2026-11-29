@@ -2,7 +2,6 @@ import RichBlogContent from '@/components/blog/RichBlogContent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import CustomModal from '@/components/ui/CustomModal';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
@@ -22,30 +21,32 @@ import {
   Eye,
   FileText,
   ListOrdered,
+  Lock,
   PlayCircle,
 } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
+import { LessonStudyPanel } from '@/components/eLearning/study/LessonStudyPanel';
 import { LessonContentSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
-import { courseMediaLinkService } from '@/lib/services/CourseMediaLinkService';
+import { courseMediaLinkService, isExternalVideoPage, isInlineCourseVideo } from '@/lib/services/CourseMediaLinkService';
 import CustomVideoPlayer from '@/components/media/CustomVideoPlayer';
+import { parseVideoTranscript } from '@/lib/services/videoTranscript';
 import LessonQuiz from '@/components/eLearning/LessonQuiz';
 import LessonAssignment from '@/components/eLearning/LessonAssignment';
+import { useLessonBody } from '@/lib/hooks/useLessonBody';
+import { useLessonStaffView } from '@/lib/hooks/useLessonStaffView';
+import { earlyLessonMode, fileOpenErrorMessage, heldBodyAction, LEARNER_VIEW, mediaLinkAction, staffEarlyBanner, staffPreviewEarlyBanner } from '@/lib/services/LessonStaffViewRules';
 import LessonOutlineSheet from '@/components/eLearning/LessonOutlineSheet';
 import AssignmentDetails from '@/components/eLearning/course/AssignmentDetails';
-import { courseHref, lessonTypeLabel } from '@/components/eLearning/course/workspaceHelpers';
+import AssignmentProjectButton from '@/components/eLearning/course/AssignmentProjectButton';
+import { courseHref, lessonTypeLabel, openCourseFile } from '@/components/eLearning/course/workspaceHelpers';
 import { ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, ProgressBar, formatMinutes, roundProgress } from '@/components/eLearning/ELearningParts';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import { useCountdownTicker } from '@/lib/hooks/useCountdownTicker';
+import { formatOpensAt, lessonOpensAt, opensInText } from '@/lib/services/LearningDepthRules';
 import type { Course, CourseModule, CourseLesson, Enrollment, QuizAttemptRecord, QuizAttemptResult } from '@/lib/types/course';
 
-// Some lessons are typed "video" but hold a PDF or Word file; only real video files go to the player.
-const VIDEO_FILE = /\.(mp4|m4v|mov|webm|m3u8|3gp|mkv)$/i;
-const isVideoFile = (url: string | undefined): boolean => {
-  if (!url) return false;
-  const path = decodeURIComponent(url.split('?')[0] ?? '');
-  return VIDEO_FILE.test(path) || !/\.[a-z0-9]{2,5}$/i.test(path);
-};
 
 export default function LessonScreen() {
   const router = useRouter();
@@ -54,9 +55,11 @@ export default function LessonScreen() {
   const id = typeof courseId === 'string' ? courseId : '';
   const requestedLessonId = typeof lessonId === 'string' && lessonId ? lessonId : null;
   const { colors } = useAppTheme();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   const { activeUserId } = useAppData();
+  const [transcriptLessonId, setTranscriptLessonId] = useState<string | null>(null);
 
   const [course, setCourse] = useState<Course | null>(null);
   const [curriculum, setCurriculum] = useState<CourseModule[]>([]);
@@ -93,7 +96,7 @@ export default function LessonScreen() {
     return list;
   }, [curriculum]);
 
-  const currentLesson = allLessons[currentLessonIndex] ?? null;
+  const outlineLesson = allLessons[currentLessonIndex] ?? null;
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -106,14 +109,18 @@ export default function LessonScreen() {
         activeUserId ? courseService.getEnrollmentStatus(activeUserId, id) : null,
       ]);
       const isEnrolled = isActiveEnrollment(enrollData);
-      const modulesData = courseData ? await courseService.getCourseCurriculum(id, isEnrolled ? 'enrolled' : 'preview') : [];
+      // Course staff who are not enrolled (assistants, administrators, the instructor) read the lessons the rules show them.
+      const staffView = courseData && activeUserId && !isEnrolled
+        ? await courseService.getLessonStaffView(id, courseData.instructor.id).catch(() => LEARNER_VIEW) : LEARNER_VIEW;
+      const staffReader = staffView.staff && !staffView.staffPreview;
+      const modulesData = courseData ? await courseService.getCourseCurriculum(id, isEnrolled || staffReader ? 'enrolled' : 'preview') : [];
       if (loadGeneration !== loadGenerationRef.current) return;
       const lessons = courseService.flattenLessons(modulesData);
       const requestedIndex = requestedLessonId ? lessons.findIndex((lesson) => lesson.id === requestedLessonId) : -1;
       setCourse(courseData);
       setEnrollment(isEnrolled ? enrollData : null);
       setIsPreviewMode(!isEnrolled);
-      if (!isEnrolled && (lessons.length === 0 || (requestedLessonId && requestedIndex < 0))) {
+      if (!isEnrolled && !staffReader && (lessons.length === 0 || (requestedLessonId && requestedIndex < 0))) {
         setCurriculum([]);
         setLoadError(enrollData ? `Your enrollment is ${enrollData.status}. Lessons open again once it is active.` : 'Enroll in this course before opening its lessons.');
         return;
@@ -142,24 +149,60 @@ export default function LessonScreen() {
   }, [loadData]);
 
   const isCompleted = Boolean(
-    currentLesson && enrollment?.completedLessons?.includes(currentLesson.id)
+    outlineLesson && enrollment?.completedLessons?.includes(outlineLesson.id)
   );
 
-  useEffect(() => { setIsAssignmentSubmitted(false); }, [currentLesson?.id]);
+  useEffect(() => { setIsAssignmentSubmitted(false); }, [outlineLesson?.id]);
+
+  // Timed release: before its opening time a learner sees when the lesson opens (with a countdown) instead of its content.
+  // The server refuses completion, quiz attempts, hand-ins and file links until then; the instructor is not held back.
+  const currentModule = outlineLesson ? curriculum.find((entry) => entry.id === outlineLesson.moduleId) : undefined;
+  const opensAt = outlineLesson ? lessonOpensAt(outlineLesson, currentModule) : null;
+  const opensAtMs = opensAt?.getTime() ?? 0;
+  const [mountedAt] = useState(() => Date.now());
+  const nowMs = useCountdownTicker(opensAtMs > mountedAt);
+  // Course staff (instructor, administrators, assistants of any class) read it before the opening, read only with a
+  // banner; a staff preview session reads it through the read-only lesson_body_preview (files and videos stay closed
+  // there, since media_link is refused in preview).
+  const staffAccess = useLessonStaffView(activeUserId, id ?? '', course ? course.instructor.id : undefined);
+  const unopened = Boolean(opensAt && opensAtMs > nowMs && !isCompleted);
+  const earlyMode = !unopened ? 'open' : staffAccess.loading ? 'pending' : earlyLessonMode(staffAccess.view, false);
+  const previewEarly = earlyMode === 'preview_blocked';
+  const staffEarly = earlyMode === 'staff_early' || previewEarly;
+  const isLocked = earlyMode !== 'open' && !staffEarly;
+  const isStaffReader = staffAccess.view.staff && !staffAccess.view.staffPreview;
+  // A timed lesson's body (text, file, transcript, quiz questions, attachments) stays on the server until it opens
+  // (bodyGated): it is loaded once the lesson is open here.
+  const bodyAction = heldBodyAction(staffAccess.view, !unopened) ?? 'lesson_body';
+  const heldBack = useLessonBody(outlineLesson, Boolean(outlineLesson) && !isLocked, bodyAction);
+  const currentLesson = heldBack.lesson;
+  const transcript = useMemo(() => parseVideoTranscript(currentLesson?.transcript ?? ''), [currentLesson?.transcript]);
 
   // Course files play from a short-lived signed link the server issues after checking access (external links as they are).
   const mediaLessonId = currentLesson?.id ?? '';
   const storedMediaUrl = currentLesson?.mediaUrl ?? '';
-  const [resolvedMedia, setResolvedMedia] = useState<{ source: string; url: string } | null>(null);
+  const [resolvedMedia, setResolvedMedia] = useState<{ attempt: string; url: string } | null>(null);
+  const [mediaRetry, setMediaRetry] = useState<{ source: string; number: number } | null>(null);
+  const [failedMediaAttempt, setFailedMediaAttempt] = useState('');
+  const mediaSource = JSON.stringify([activeUserId, mediaLessonId, storedMediaUrl]);
+  const retryNumber = mediaRetry?.source === mediaSource ? mediaRetry.number : 0;
+  const mediaAttempt = JSON.stringify([mediaSource, retryNumber]);
+  // Video, files and captions sign through media_link_preview in a staff preview session (read only, staff only).
+  const mediaAction = mediaLinkAction(staffAccess.view);
+  const playsInline = !isLocked && currentLesson?.type === 'video' && isInlineCourseVideo(storedMediaUrl);
   useEffect(() => {
-    if (!mediaLessonId || !storedMediaUrl) return;
-    let isCancelled = false;
-    void courseMediaLinkService.openableUrl({ kind: 'lesson', lessonId: mediaLessonId }, storedMediaUrl).then((url) => {
-      if (!isCancelled) setResolvedMedia({ source: `${mediaLessonId}:${storedMediaUrl}`, url });
+    if (!mediaLessonId || !playsInline) return;
+    let cancelled = false;
+    void courseMediaLinkService.openableUrl({ kind: 'lesson', lessonId: mediaLessonId }, storedMediaUrl, retryNumber > 0, mediaAction).then((url) => {
+      if (!cancelled) setResolvedMedia({ attempt: mediaAttempt, url });
+    }).catch(() => {
+      if (!cancelled) setFailedMediaAttempt(mediaAttempt);
     });
-    return () => { isCancelled = true; };
-  }, [mediaLessonId, storedMediaUrl]);
-  const playableUrl = resolvedMedia?.source === `${mediaLessonId}:${storedMediaUrl}` ? resolvedMedia.url : '';
+    return () => { cancelled = true; };
+  }, [mediaAction, mediaAttempt, mediaLessonId, playsInline, retryNumber, storedMediaUrl]);
+  const playableUrl = resolvedMedia?.attempt === mediaAttempt ? resolvedMedia.url : '';
+  const mediaFailed = failedMediaAttempt === mediaAttempt;
+  const handleRetryMedia = () => setMediaRetry({ source: mediaSource, number: retryNumber + 1 });
 
   const enrollmentId = enrollment?.id ?? null;
   // The learner's past attempts at the open quiz (extra: the quiz works without them).
@@ -239,13 +282,11 @@ export default function LessonScreen() {
     }
   };
 
-  const handleOpenMaterial = async () => {
-    if (!currentLesson?.mediaUrl) return;
-    const url = await courseMediaLinkService.openableUrl({ kind: 'lesson', lessonId: currentLesson.id }, currentLesson.mediaUrl);
-    void Linking.openURL(url).catch((error: unknown) => {
-      console.error('[LessonScreen.handleOpenMaterial] Error:', error instanceof Error ? error.message : 'Unknown error');
-      setDialogState({ visible: true, type: 'error', title: 'Could not open', message: 'This lesson material could not be opened on this device.' });
-    });
+  const handleOpenMaterial = async (kind: 'lesson' | 'lesson_captions' = 'lesson') => {
+    const url = kind === 'lesson_captions' ? currentLesson?.captionsUrl : currentLesson?.mediaUrl;
+    if (!currentLesson || !url) return;
+    const opened = await openCourseFile({ kind, lessonId: currentLesson.id }, url, mediaAction);
+    if (!opened) setDialogState({ visible: true, type: 'error', title: 'Could not open', message: fileOpenErrorMessage(staffAccess.view) });
   };
 
   const handleNext = () => {
@@ -278,8 +319,8 @@ export default function LessonScreen() {
   // everything else is marked done by hand.
   const isQuizWithQuestions = currentLesson?.type === 'quiz' && (currentLesson.quizQuestions?.length ?? 0) > 0;
   const isAssignment = currentLesson?.type === 'assignment';
-  const canMarkComplete = Boolean(currentLesson) && !isPreviewMode && !isQuizWithQuestions && !isAssignment && !isCompleted;
-  const isVideoLesson = currentLesson?.type === 'video' && (isVideoFile(currentLesson.mediaUrl) || !currentLesson.mediaUrl);
+  const canMarkComplete = Boolean(currentLesson) && !isLocked && !staffEarly && heldBack.status === 'ready' && !isPreviewMode && !isQuizWithQuestions && !isAssignment && !isCompleted;
+  const isVideoLesson = !isLocked && currentLesson?.type === 'video' && (playsInline || !currentLesson.mediaUrl);
   const courseProgress = enrollment ? roundProgress(enrollment.progress) : allLessons.length ? Math.round(((currentLessonIndex + 1) / allLessons.length) * 100) : 0;
   const playerHeight = Math.min(520, Math.round(width * 9 / 16));
   const primaryLabel = canMarkComplete ? (savingCompletion ? 'Saving…' : 'Mark complete') : hasNext ? 'Next lesson' : 'Back to course';
@@ -326,10 +367,17 @@ export default function LessonScreen() {
             {/* Content first: only video lessons get the full-width player area; reading, quiz and file lessons start with their text. */}
             {isVideoLesson ? (
               <View style={[styles.playerBox, { height: playerHeight }]}>
-                {isVideoFile(currentLesson.mediaUrl) && playableUrl ? (
-                  // key: a new lesson gets a fresh player instead of keeping the previous video's position.
-                  <CustomVideoPlayer key={currentLesson.id} url={playableUrl} autoPlay={false} showSpeed />
-                ) : isVideoFile(currentLesson.mediaUrl) ? (
+                {mediaFailed ? (
+                  <View style={styles.videoPlaceholder}>
+                    <Text accessibilityLiveRegion="polite" style={styles.videoPlaceholderText}>The video could not load.</Text>
+                    <Pressable accessibilityRole="button" onPress={handleRetryMedia} style={styles.retryButton}>
+                      <Text style={styles.retryButtonText}>Reload video</Text>
+                    </Pressable>
+                  </View>
+                ) : playsInline && playableUrl ? (
+                  <CustomVideoPlayer key={mediaAttempt} url={playableUrl} autoPlay={false} showSpeed onRetry={handleRetryMedia}
+                    captions={transcript.kind === 'captions' ? transcript.cues : undefined} />
+                ) : playsInline ? (
                   <View accessible accessibilityLabel="Loading the video" style={styles.videoPlaceholder}>
                     <ActivityIndicator color={colors.accent} />
                   </View>
@@ -355,7 +403,44 @@ export default function LessonScreen() {
                 </View>
               </View>
 
-              {isPreviewMode ? (
+              {staffEarly && opensAt ? (
+                <View accessible accessibilityRole="text" style={styles.staffBanner}>
+                  <Lock size={16} color={colors.warningText} />
+                  <Text style={styles.staffBannerText}>{previewEarly ? staffPreviewEarlyBanner(opensAt) : staffEarlyBanner(opensAt)}</Text>
+                </View>
+              ) : null}
+
+              {earlyMode === 'pending' ? (
+                <View accessible accessibilityLiveRegion="polite" accessibilityLabel="Loading the lesson" style={styles.contentCard}>
+                  <Text style={styles.contentText}>Loading the lesson…</Text>
+                </View>
+              ) : isLocked && opensAt ? (
+                <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`This lesson isn't open yet. ${formatOpensAt(opensAt)}${opensInText(opensAt, nowMs) ? `, ${opensInText(opensAt, nowMs)}` : ''}.`} style={styles.lockedCard}>
+                  <Lock size={36} color={colors.warningText} />
+                  <Text style={styles.lockedTitle}>This lesson isn&apos;t open yet</Text>
+                  <Text style={styles.lockedText}>{formatOpensAt(opensAt)}{opensInText(opensAt, nowMs) ? `, ${opensInText(opensAt, nowMs)}` : ''}.</Text>
+                  <Text style={styles.lockedHint}>Your instructor releases it on a schedule. It unlocks here on its own.</Text>
+                </View>
+              ) : heldBack.status === 'loading' ? (
+                <View accessible accessibilityLiveRegion="polite" accessibilityLabel="Loading the lesson" style={styles.contentCard}>
+                  <Text style={styles.contentText}>Loading the lesson…</Text>
+                </View>
+              ) : heldBack.status === 'error' ? (
+                <View accessibilityLiveRegion="polite" style={[styles.contentCard, { gap: 12 }]}>
+                  <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>This lesson could not load</Text>
+                  <Text style={styles.contentText}>{heldBack.error}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Try loading the lesson again" onPress={heldBack.retry} android_ripple={{ color: colors.control }} style={styles.materialButton}>
+                    <Text style={styles.materialButtonText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : (
+              <>
+              {isPreviewMode && isStaffReader && !staffEarly ? (
+                <View style={styles.previewBanner}>
+                  <Eye size={16} color={colors.accentText} />
+                  <Text style={styles.previewText}>Staff view: progress is not recorded.</Text>
+                </View>
+              ) : isPreviewMode && !isStaffReader ? (
                 <View style={styles.previewBanner}>
                   <Eye size={16} color={colors.accentText} />
                   <Text style={styles.previewText}>Preview lesson. Enroll in this course to save progress and unlock every lesson.</Text>
@@ -363,16 +448,30 @@ export default function LessonScreen() {
               ) : null}
 
 
-              {currentLesson.type === 'quiz' && isPreviewMode ? (
+              {currentLesson.type === 'quiz' && (staffEarly || (isPreviewMode && isStaffReader)) ? (
+                <View style={[styles.contentCard, { gap: 10 }]}>
+                  {(currentLesson.quizQuestions ?? []).length === 0 ? <Text style={styles.contentText}>No questions yet.</Text> : null}
+                  {(currentLesson.quizQuestions ?? []).map((question, questionIndex) => (
+                    <View key={question.id || String(questionIndex)} style={{ gap: 4 }}>
+                      <Text style={[styles.contentText, { fontWeight: '700' }]}>{questionIndex + 1}. {question.title}</Text>
+                      {question.options.length > 0
+                        ? question.options.map((option, optionIndex) => <Text key={optionIndex} style={styles.contentText}>{'•'} {option}</Text>)
+                        : <Text style={styles.lockedHint}>Short answer</Text>}
+                    </View>
+                  ))}
+                </View>
+              ) : currentLesson.type === 'quiz' && isPreviewMode ? (
                 <View style={styles.contentCard}>
                   <Text style={styles.contentText}>Enroll in this course to take this quiz.</Text>
                 </View>
               ) : currentLesson.type === 'quiz' ? (
                 <LessonQuiz
                   key={currentLesson.id}
+                  lessonId={currentLesson.id}
                   questions={currentLesson.quizQuestions ?? []}
                   isCompleted={isCompleted}
                   maxAttempts={currentLesson.maxAttempts ?? null}
+                  submissionWindow={currentLesson.submissionWindow}
                   summary={enrollment?.quizSummary?.[currentLesson.id] ?? null}
                   history={quizHistory?.lessonId === currentLesson.id ? quizHistory.attempts : []}
                   allowanceText={(used, max) => courseService.attemptAllowanceText(used, max)}
@@ -399,16 +498,41 @@ export default function LessonScreen() {
                 <AssignmentDetails
                   lesson={currentLesson}
                   isSubmitted={isAssignmentSubmitted || isCompleted}
-                  onOpenError={() => setDialogState({ visible: true, type: 'error', title: 'Could not open', message: 'This file could not be opened on this device.' })}
+                  fileAction={mediaAction}
+                  onOpenError={() => setDialogState({ visible: true, type: 'error', title: 'Could not open', message: fileOpenErrorMessage(staffAccess.view) })}
                 />
               ) : null}
 
-              {currentLesson.mediaUrl && currentLesson.type !== 'quiz' && !(currentLesson.type === 'video' && isVideoFile(currentLesson.mediaUrl)) ? (
+              {currentLesson.mediaUrl && currentLesson.type !== 'quiz' && !playsInline ? (
                 <Pressable accessibilityRole="link" onPress={() => void handleOpenMaterial()} android_ripple={{ color: colors.control }} style={styles.materialButton}>
                   <FileText size={18} color={colors.accentText} />
-                  <Text numberOfLines={1} style={styles.materialButtonText}>Open lesson material</Text>
+                  <Text numberOfLines={1} style={styles.materialButtonText}>{currentLesson.type === 'video' && isExternalVideoPage(storedMediaUrl) ? 'Open video provider' : 'Open lesson material'}</Text>
                   <ChevronRight size={18} color={colors.mutedText} />
                 </Pressable>
+              ) : null}
+
+              {currentLesson.transcript ? <View style={{ gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: transcriptLessonId === currentLesson.id }}
+                  onPress={() => setTranscriptLessonId(transcriptLessonId === currentLesson.id ? null : currentLesson.id)}
+                  style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Text style={{ color: colors.accentText, fontWeight: '700' }}>{transcriptLessonId === currentLesson.id ? 'Hide transcript' : 'Show transcript'}</Text>
+                </Pressable>
+                {transcriptLessonId === currentLesson.id ? <Text selectable style={{ color: colors.text, lineHeight: 22 }}>{transcript.text}</Text> : null}
+              </View> : null}
+
+              {currentLesson.type === 'video' && currentLesson.captionsUrl ? (
+                <Pressable accessibilityRole="link" onPress={() => void handleOpenMaterial('lesson_captions')} android_ripple={{ color: colors.control }} style={styles.materialButton}>
+                  <FileText size={18} color={colors.accentText} />
+                  <Text style={styles.materialButtonText}>Download captions</Text>
+                  <ChevronRight size={18} color={colors.mutedText} />
+                </Pressable>
+              ) : null}
+
+              {!isPreviewMode && activeUserId && enrollment?.userId === activeUserId ? (
+                <>
+                  <LessonStudyPanel key={`${activeUserId}:${id}:${currentLesson.id}`} courseId={id} lessonId={currentLesson.id} />
+                  {currentLesson.type === 'assignment' && course?.status === 'published' ? <AssignmentProjectButton key={`${activeUserId}:${currentLesson.id}`} courseId={id} lessonId={currentLesson.id} /> : null}
+                </>
               ) : null}
 
               {currentLesson.type === 'assignment' && enrollment && activeUserId ? (
@@ -421,6 +545,8 @@ export default function LessonScreen() {
                   onSubmissionChange={(submission) => setIsAssignmentSubmitted(Boolean(submission))}
                 />
               ) : null}
+              </>
+              )}
             </View>
           </ScrollView>
         </KeyboardSafeView>
@@ -428,7 +554,7 @@ export default function LessonScreen() {
 
       {/* Sticky bottom bar inside the safe area: Previous · Mark complete (or Next) · Next. */}
       {currentLesson && !loading ? (
-        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: bottomInset }]}>
           {hasNext && allLessons[currentLessonIndex + 1] ? (
             <Text numberOfLines={1} style={styles.upNext}>Next: {allLessons[currentLessonIndex + 1].title}</Text>
           ) : null}
@@ -461,7 +587,7 @@ export default function LessonScreen() {
               </Pressable>
             ) : null}
           </View>
-        </SafeAreaView>
+        </View>
       ) : null}
 
       <LessonOutlineSheet
@@ -514,6 +640,12 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   lessonMeta: { color: colors.mutedText, fontSize: 13, fontWeight: '600' },
   doneTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.successSurface },
   doneTagText: { color: colors.successText, fontSize: 12, fontWeight: '700' },
+  staffBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.warningBorder, backgroundColor: colors.warningSurface },
+  staffBannerText: { flex: 1, color: colors.warningText, fontSize: 13, fontWeight: '700' },
+  lockedCard: { alignItems: 'center', gap: 8, padding: 20, borderRadius: 16, borderWidth: 1, borderColor: colors.warningBorder, backgroundColor: colors.warningSurface },
+  lockedTitle: { color: colors.warningText, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  lockedText: { color: colors.warningText, fontSize: 14, textAlign: 'center' },
+  lockedHint: { color: colors.warningText, fontSize: 12, textAlign: 'center' },
   previewBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 12, backgroundColor: colors.control },
   previewText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 19, fontWeight: '600' },
   materialButton: { minHeight: 52, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },

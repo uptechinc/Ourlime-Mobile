@@ -15,8 +15,15 @@ import { EHubChip, EHubEmptyState, EHubNotice, formatEHubPrice, useEHubLayout } 
 import { EHubScrollView } from '@/components/ehub/EHubScrollView';
 import { EHubProviderProfileSkeleton } from '@/components/ehub/EHubSkeletons';
 import ServiceRatingsSection from '@/components/ehub/ratings/ServiceRatingsSection';
+import EHubCoarseAvailability from '@/components/ehub/quotes/EHubCoarseAvailability';
 import type { EHubPlainEnquiryType, EHubProviderDetail } from '@/lib/types/ehubDiscovery';
-import type { ServiceRatingAggregate } from '@/lib/types/ratings';
+import { ratingDisplayFor, type RatingPublicDisplay, type ServiceRatingAggregate } from '@/lib/types/ratings';
+import { useRatingDisplayPolicy } from '@/components/ehub/ratings/EHubRatingWithheld';
+import EHubSponsoredLabel from '@/components/ehub/EHubSponsoredLabel';
+import EHubFollowButton from '@/components/ehub/grow/EHubFollowButton';
+import EHubShowcaseList from '@/components/ehub/grow/EHubShowcaseList';
+import { EHubCredentialBadgesForBusiness } from '@/components/ehub/credentials/EHubCredentialBadges';
+import { formatProviderHours } from '@/lib/utils/eHubAppointmentDisplay';
 
 type Notice = { tone: 'success' | 'error'; text: string };
 
@@ -67,8 +74,9 @@ export default function EHubProviderProfileScreen() {
   const layoutOffsets = useRef({ body: 0, columns: 0, form: 0, ratings: 0 });
   const restoredDraftKey = useRef<string | null>(null);
   // The ratings section's latest aggregate, so the header line follows a new or deleted rating.
-  const [liveRating, setLiveRating] = useState<{ rating: number | null; count: number } | null>(null);
-  const handleAggregateChange = useCallback((aggregate: ServiceRatingAggregate) => setLiveRating({ rating: aggregate.total > 0 ? aggregate.overall : null, count: aggregate.total }), []);
+  const [liveRating, setLiveRating] = useState<{ rating: number | null; count: number; display?: RatingPublicDisplay } | null>(null);
+  const handleAggregateChange = useCallback((aggregate: ServiceRatingAggregate) => setLiveRating({ rating: aggregate.total > 0 ? aggregate.overall : null, count: aggregate.total, display: aggregate.display }), []);
+  const ratingDisplayPolicy = useRatingDisplayPolicy();
   useEffect(() => { setLiveRating(null); }, [providerId]);
 
   const requestedProduct = findRequestedProductTitle(provider, requestedProductName);
@@ -170,7 +178,9 @@ export default function EHubProviderProfileScreen() {
     </View></View>;
   }
 
-  const headerRating = liveRating ?? { rating: provider.rating, count: provider.reviewCount };
+  // Minimum-count and paused-category policy (EHUB_RATING_CATEGORY_CONTROLS); off, any average shows with the small-sample note.
+  const headerRating = ratingDisplayFor(liveRating ? { average: liveRating.rating, count: liveRating.count, display: liveRating.display }
+    : { average: provider.rating, count: provider.reviewCount, display: provider.ratingDisplay }, ratingDisplayPolicy);
   const tags = [...provider.categories, ...provider.services];
   const place = provider.nationwide ? 'Serves nationwide' : provider.location || provider.serviceAreas.join(', ') || 'Location not provided';
   const productWidth = layout.isTablet && !layout.isWide ? layout.columnWidth(2) - 18 : layout.isWide ? Math.floor((layout.innerWidth - 400 - 36) / 2) - 2 : layout.innerWidth - 36;
@@ -240,28 +250,44 @@ export default function EHubProviderProfileScreen() {
                 <View style={styles.logo}>{provider.logoUrl ? <CachedImage uri={provider.logoUrl} style={styles.fill} accessibilityLabel={`${provider.name} logo`} /> : provider.kind === 'professional' ? <UserRound size={38} color={colors.mutedText} /> : <Building2 size={38} color={colors.mutedText} />}</View>
                 <View style={styles.nameRow}>
                   <Text style={styles.name}>{provider.name}</Text>
+                  {provider.sponsorship ? <EHubSponsoredLabel sponsorship={provider.sponsorship} /> : null}
                   {provider.isVerified ? <View style={styles.verifiedBadge}><BadgeCheck size={15} color={colors.successText} /><Text style={styles.verifiedText}>Identity verified</Text></View> : null}
                 </View>
                 <Text style={styles.description}>{provider.description || 'This provider has not added a description yet.'}</Text>
                 <View style={styles.metaList}>
                   <View style={styles.row}><MapPin size={15} color={colors.mutedText} /><Text style={styles.meta}>{place}</Text></View>
                   {provider.businessHours ? <View style={styles.row}><Clock size={15} color={colors.mutedText} /><Text style={styles.meta}>{provider.businessHours}</Text></View> : null}
-                  {headerRating.rating !== null && headerRating.count > 0 ? <Pressable accessibilityRole="link" accessibilityLabel={`Rated ${headerRating.rating.toFixed(1)} out of 5 from ${headerRating.count} ${headerRating.count === 1 ? 'rating' : 'ratings'}. See ratings`} onPress={scrollToRatings} style={[styles.row, styles.linkRow]}><Star size={15} color="#f59e0b" fill="#f59e0b" /><Text style={styles.ratingValue}>{headerRating.rating.toFixed(1)}</Text><Text style={styles.meta}>·</Text><Text style={styles.ratingLink}>{headerRating.count} {headerRating.count === 1 ? 'rating' : 'ratings'}</Text></Pressable> : null}
+                  {headerRating.state === 'average' && headerRating.average !== null ? <Pressable accessibilityRole="link" accessibilityLabel={`${headerRating.accessibilityLabel}. ${headerRating.note ?? ''} See ratings`} onPress={scrollToRatings} style={[styles.row, styles.linkRow]}><Star size={15} color="#f59e0b" fill="#f59e0b" /><Text style={styles.ratingValue}>{headerRating.average.toFixed(1)}</Text><Text style={styles.meta}>·</Text><Text style={styles.ratingLink}>{headerRating.count} {headerRating.count === 1 ? 'rating' : 'ratings'}</Text></Pressable>
+                    : headerRating.state !== 'none' ? <Pressable accessibilityRole="link" accessibilityLabel={`${headerRating.accessibilityLabel}. See ratings`} onPress={scrollToRatings} style={[styles.row, styles.linkRow]}><Text style={styles.ratingLink}>{headerRating.label}</Text></Pressable> : null}
+                  {headerRating.note ? <Text style={styles.meta} importantForAccessibility="no" accessibilityElementsHidden>{headerRating.note}</Text> : null}
                   {provider.websiteUrl ? <Pressable accessibilityRole="link" accessibilityLabel={`Open website ${provider.websiteUrl}`} onPress={() => void Linking.openURL(/^https?:\/\//i.test(provider.websiteUrl ?? '') ? provider.websiteUrl ?? '' : `https://${provider.websiteUrl}`)} style={[styles.row, styles.linkRow]}><Globe size={15} color={colors.accentText} /><Text numberOfLines={1} style={styles.link}>{provider.websiteUrl}</Text></Pressable> : null}
                 </View>
+                {provider.appointmentHours?.length ? <View style={styles.metaList}>
+                  <Text accessibilityRole="header" style={styles.meta}>Typical appointment hours</Text>
+                  <Text style={styles.meta}>Trinidad and Tobago time. Confirm availability when booking.</Text>
+                  {formatProviderHours(provider.appointmentHours).map((window) => <Text key={window} style={styles.meta}>{window}</Text>)}
+                </View> : null}
                 {tags.length ? <View style={styles.tags}>{tags.map((tag) => <View key={tag} style={styles.tag}><Text style={styles.tagText}>{tag}</Text></View>)}</View> : null}
+                {provider.offersServices && !isOwnProvider ? <Pressable accessibilityRole="link"
+                  onPress={() => router.push(`/ehub/enquiries?tab=quotes&mode=sent&provider=${encodeURIComponent(provider.id)}` as Href)} style={styles.profileAction}>
+                  <Text style={styles.profileActionText}>Request a quote</Text>
+                </Pressable> : null}
                 {isOwnProvider ? null : <Pressable accessibilityRole="button" accessibilityLabel={`Send ${provider.name} an enquiry`} onPress={scrollToForm} style={styles.profileAction}>
                   <MessageCircle size={18} color="#ffffff" /><Text numberOfLines={1} style={styles.profileActionText}>Send an enquiry</Text>
                 </Pressable>}
               </View>
             </View>
-            <View onLayout={(event) => { layoutOffsets.current.columns = event.nativeEvent.layout.y; }} style={[styles.columns, layout.isWide && styles.columnsWide]}>
-              {/* Phones open on the catalog ("View store"); a product or service enquiry link opens on the form. */}
-              {layout.isWide || !(requestedProduct || requestedService) ? <>{catalog}{enquiryForm}</> : <>{enquiryForm}{catalog}</>}
-            </View>
+            {provider.offersServices ? <EHubCoarseAvailability providerId={provider.id} /> : null}
+            {isOwnProvider ? null : <EHubFollowButton providerId={provider.id} />}
+            {provider.businessId ? <EHubCredentialBadgesForBusiness businessId={provider.businessId} /> : null}
+            <EHubShowcaseList providerId={provider.id} />
             <View onLayout={(event) => { layoutOffsets.current.ratings = event.nativeEvent.layout.y; }}>
               <ServiceRatingsSection providerId={provider.id} providerName={provider.name} services={provider.services} viewerId={profile?.uid ?? null} isOwnProvider={isOwnProvider}
                 fallback={{ rating: provider.rating, reviewCount: provider.reviewCount }} onSignIn={handleSignIn} onContactProvider={scrollToForm} onAggregateChange={handleAggregateChange} />
+            </View>
+            <View onLayout={(event) => { layoutOffsets.current.columns = event.nativeEvent.layout.y; }} style={[styles.columns, layout.isWide && styles.columnsWide]}>
+              {/* Phones open on the catalog ("View store"); a product or service enquiry link opens on the form. */}
+              {layout.isWide || !(requestedProduct || requestedService) ? <>{catalog}{enquiryForm}</> : <>{enquiryForm}{catalog}</>}
             </View>
           </View>
         </EHubScrollView>
@@ -285,12 +311,12 @@ const createStyles = (colors: AppThemeColors, gutter: number) => StyleSheet.crea
   profileAction: { marginTop: 4, minHeight: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, backgroundColor: '#047857' },
   profileActionText: { flexShrink: 1, color: '#ffffff', fontSize: 15, fontWeight: '800' },
   linkRow: { minHeight: 44 },
+  ratingValue: { color: colors.text, fontSize: 13, fontWeight: '900' },
+  ratingLink: { color: colors.accentText, fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
   logo: { width: 88, height: 88, marginTop: -44, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 20, borderWidth: 4, borderColor: colors.surface, backgroundColor: colors.control },
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   name: { flexShrink: 1, color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '900' },
   verifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.successSurface },
-  ratingValue: { color: colors.text, fontSize: 13, fontWeight: '900' },
-  ratingLink: { color: colors.accentText, fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
   verifiedText: { color: colors.successText, fontSize: 12, fontWeight: '800' },
   description: { color: colors.secondaryText, fontSize: 14, lineHeight: 21 },
   metaList: { gap: 7 },

@@ -12,6 +12,7 @@ import { useEHubCatalog, useEHubProviders } from '@/lib/hooks/useEHub';
 import { useEHubCommerce } from '@/lib/hooks/useEHubCommerce';
 import { getEHubTermsRoute } from '@/lib/services/EHubService';
 import { getEHubCurrentPrice } from '@/lib/services/EHubCommerceService';
+import { EHUB_CATALOG_FULFILMENT_OPTIONS, EHUB_CATALOG_PRICE_OPTIONS, getEHubCatalogFilterQuery, matchesEHubCatalogFilters, type EHubCatalogBudget, type EHubCatalogFulfilment } from '@/lib/utils/ehubCatalogFilters';
 import { EHubChip, EHubEmptyState, EHubLinkButton, EHubNotice, EHubProductCard, EHubProviderCard, EHubRecruitPanel, EHubSectionHeading, useEHubLayout } from '@/components/ehub/EHubParts';
 import EHubSectionNav from '@/components/ehub/EHubSectionNav';
 import { EHubCartSheet, EHubHeaderActions } from '@/components/ehub/EHubCommerceParts';
@@ -77,7 +78,7 @@ export default function EHubScreen() {
   const { colors } = useAppTheme();
   const layout = useEHubLayout();
   const styles = useMemo(() => createStyles(colors, layout.gutter, layout.isTablet), [colors, layout.gutter, layout.isTablet]);
-  const catalog = useEHubCatalog();
+  const unfilteredCatalog = useEHubCatalog();
   const providers = useEHubProviders();
   const { favorites } = useEHubCommerce();
   const { scrollRef, scrollToSection, onContainerLayout, onSectionLayout } = useEHubSectionScroll<HomeSection>();
@@ -86,8 +87,14 @@ export default function EHubScreen() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sort, setSort] = useState<ProductSort>('catalog');
+  const [fulfilment, setFulfilment] = useState<EHubCatalogFulfilment>('any');
+  const [budget, setBudget] = useState<EHubCatalogBudget>('any');
+  const filterQuery = getEHubCatalogFilterQuery({ search, category: selectedCategory === 'All' ? undefined : selectedCategory, fulfilment, budget });
+  const filteredCatalog = useEHubCatalog(filterQuery || null);
+  const catalog = filterQuery ? filteredCatalog : unfilteredCatalog;
   const insets = useSafeAreaInsets();
-  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [comparedProducts, setComparedProducts] = useState<EHubCatalogProduct[]>([]);
+  const compareIds = comparedProducts.map(({ id }) => id);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [openQuestion, setOpenQuestion] = useState<string | null>(null);
@@ -99,36 +106,38 @@ export default function EHubScreen() {
   const products = useMemo(() => catalog.data ?? [], [catalog.data]);
   const providerList = useMemo(() => providers.data ?? [], [providers.data]);
   // Only real catalog categories, like the website (no placeholder categories).
-  const categories = useMemo(() => [...new Set(products.map((product) => product.category).filter(Boolean))].sort(), [products]);
-  const displayedCategories = categories.slice(0, 6);
-  const categoryCounts = useMemo(() => products.reduce<{ [category: string]: number }>((counts, product) => {
+  const knownProducts = useMemo(() => [...new Map([...(unfilteredCatalog.data ?? []), ...products].map((product) => [product.id, product])).values()], [products, unfilteredCatalog.data]);
+  const observedCategories = useMemo(() => [...new Set(knownProducts.map((product) => product.category).filter((category) => category && category !== 'All'))].sort(), [knownProducts]);
+  const categories = useMemo(() => [...new Set([...(unfilteredCatalog.categoryNames ?? []), ...observedCategories,
+    ...(selectedCategory === 'All' ? [] : [selectedCategory])])].sort(), [observedCategories, selectedCategory, unfilteredCatalog.categoryNames]);
+  const displayedCategories = observedCategories.slice(0, 6);
+  const categoryCounts = useMemo(() => knownProducts.reduce<{ [category: string]: number }>((counts, product) => {
     if (product.category) counts[product.category] = (counts[product.category] ?? 0) + 1;
     return counts;
-  }, {}), [products]);
+  }, {}), [knownProducts]);
   const normalizedSearch = search.trim().toLowerCase();
   const visibleProducts = useMemo(() => products
     .filter((product) => selectedCategory === 'All' || product.category === selectedCategory)
     .filter((product) => !normalizedSearch || [product.title, product.category, product.storeName, product.description].some((value) => value.toLowerCase().includes(normalizedSearch)))
     .map((product, index) => ({ product, index, price: getEHubCurrentPrice(product.price, product.salePrice) }))
+    .filter(({ product, price }) => matchesEHubCatalogFilters(product, price, fulfilment, budget))
     .sort((left, right) => {
       if (sort === 'price-low') return left.price - right.price;
       if (sort === 'price-high') return right.price - left.price;
       if (sort === 'name') return left.product.title.localeCompare(right.product.title);
       return left.index - right.index;
     })
-    .map(({ product }) => product), [normalizedSearch, products, selectedCategory, sort]);
+    .map(({ product }) => product), [budget, fulfilment, normalizedSearch, products, selectedCategory, sort]);
   const matchingProviders = useMemo(() => !normalizedSearch ? [] : providerList.filter((provider) => [provider.name, provider.description, provider.location, ...provider.categories, ...provider.services].some((value) => value.toLowerCase().includes(normalizedSearch))).slice(0, 5), [normalizedSearch, providerList]);
   // Anyone offering services is a professional here, including storefronts that also sell products.
   const professionals = providerList.filter((provider) => provider.offersServices || provider.kind === 'professional').slice(0, 6);
   const carouselCardWidth = Math.round(layout.innerWidth * 0.86);
-  // Kept in the order they were ticked, so the bar's thumbnails and the table's columns match.
-  const comparedProducts = compareIds.map((productId) => products.find((product) => product.id === productId)).filter((product): product is EHubCatalogProduct => Boolean(product));
-  const savedProducts = products.filter((product) => favorites.includes(product.id));
+  const savedProducts = knownProducts.filter((product) => favorites.includes(product.id));
   // Products carry no rating of their own; the comparison shows the storefront's rating when the directory has it.
   const storeRatings = useMemo(() => {
     const ratings = new Map<string, EHubStoreRating>();
     providerList.filter((provider) => provider.offersProducts || provider.kind === 'business').forEach((provider) => {
-      const rating = { rating: provider.rating, reviewCount: provider.reviewCount };
+      const rating: EHubStoreRating = { rating: provider.rating, reviewCount: provider.reviewCount, ...(provider.ratingDisplay ? { ratingDisplay: provider.ratingDisplay } : {}) };
       ratings.set(`id:${provider.id}`, rating);
       ratings.set(`name:${provider.name.trim().toLowerCase()}`, rating);
     });
@@ -148,13 +157,22 @@ export default function EHubScreen() {
     scrollToSection('products');
   };
   // A third pick replaces the oldest, so ticking Compare never silently does nothing.
-  const handleCompare = (productId: string) => setCompareIds((currentIds) => currentIds.includes(productId)
-    ? currentIds.filter((id) => id !== productId)
-    : [...currentIds.slice(-(EHUB_COMPARE_LIMIT - 1)), productId]);
-  const handleRemoveCompare = (productId: string) => setCompareIds((currentIds) => currentIds.filter((id) => id !== productId));
-  const handleClearCompare = () => setCompareIds([]);
+  const handleCompare = (productId: string) => {
+    const product = knownProducts.find(({ id }) => id === productId);
+    if (!product) return;
+    setComparedProducts((current) => current.some(({ id }) => id === productId)
+      ? current.filter(({ id }) => id !== productId)
+      : [...current.slice(-(EHUB_COMPARE_LIMIT - 1)), product]);
+  };
+  const handleRemoveCompare = (productId: string) => setComparedProducts((current) => current.filter(({ id }) => id !== productId));
+  const handleClearCompare = () => setComparedProducts([]);
   const handleRefresh = () => { void catalog.refresh(); void providers.refresh(); };
-  const handleResetFilters = () => { setSearch(''); setSelectedCategory('All'); };
+  const handleResetFilters = () => {
+    setSearch('');
+    setSelectedCategory('All');
+    setFulfilment('any');
+    setBudget('any');
+  };
   const handleOpenCart = () => setIsCartOpen(true);
 
   const renderProductGrid = (items: typeof products) => <View style={[styles.grid, { gap: layout.gap }]}>
@@ -181,7 +199,7 @@ export default function EHubScreen() {
         <View onLayout={onContainerLayout} style={[styles.body, { width: layout.contentWidth }]}>
           <View style={styles.searchBox}>
             <Search size={19} color={colors.mutedText} />
-            <TextInput value={search} onChangeText={setSearch} onSubmitEditing={() => scrollToSection('products')} placeholder="Search E-Hub" placeholderTextColor={colors.mutedText} returnKeyType="search" accessibilityLabel="Search E-Hub products, storefronts, and professionals" style={styles.searchInput} />
+            <TextInput value={search} maxLength={120} onChangeText={setSearch} onSubmitEditing={() => scrollToSection('products')} placeholder="Search E-Hub" placeholderTextColor={colors.mutedText} returnKeyType="search" accessibilityLabel="Search E-Hub products, storefronts, and professionals" style={styles.searchInput} />
             {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')} style={styles.searchClear}><X size={18} color={colors.mutedText} /></Pressable> : null}
           </View>
 
@@ -237,6 +255,14 @@ export default function EHubScreen() {
                 {['All', ...categories].map((category) => <EHubChip key={category} label={category} selected={selectedCategory === category} onPress={() => setSelectedCategory(category)} />)}
               </HorizontalRow>
               <HorizontalRow styles={styles}>
+                <Text style={styles.sortLabel}>Fulfilment</Text>
+                {EHUB_CATALOG_FULFILMENT_OPTIONS.map(({ value, label }) => <EHubChip key={value} label={label} selected={fulfilment === value} onPress={() => setFulfilment(value)} />)}
+              </HorizontalRow>
+              <HorizontalRow styles={styles}>
+                <Text style={styles.sortLabel}>Price</Text>
+                {EHUB_CATALOG_PRICE_OPTIONS.map(({ value, label }) => <EHubChip key={value} label={label} selected={budget === value} onPress={() => setBudget(value)} />)}
+              </HorizontalRow>
+              <HorizontalRow styles={styles}>
                 <Text style={styles.sortLabel}>Sort</Text>
                 {SORT_OPTIONS.map((option) => <Pressable key={option.value} accessibilityRole="button" accessibilityLabel={option.accessibilityLabel} accessibilityState={{ selected: sort === option.value }} onPress={() => setSort(option.value)} style={[styles.sortChip, sort === option.value && styles.sortChipSelected]}>
                   <Text numberOfLines={1} style={[styles.sortChipText, sort === option.value && styles.sortChipTextSelected]}>{option.label}</Text>
@@ -247,7 +273,15 @@ export default function EHubScreen() {
             {catalog.error ? <EHubNotice tone="warning" text={catalog.error} actionLabel="Try again" onAction={() => void catalog.refresh()} /> : null}
             {catalog.isLoading && !catalog.data ? <EHubProductGridSkeleton />
               : visibleProducts.length ? renderProductGrid(visibleProducts)
-                : !catalog.error ? <EHubEmptyState icon={<Package size={40} color={colors.mutedText} />} title="No matching products" body="Try another search or category. Only real published listings appear here." actionLabel="Reset filters" onAction={handleResetFilters} /> : null}
+                : !catalog.error ? <EHubEmptyState icon={<Package size={40} color={colors.mutedText} />} title={catalog.hasMore || catalog.limited ? 'No matches in loaded listings' : 'No matching products'} body="Try changing your filters. Only published listings appear here." actionLabel="Reset filters" onAction={handleResetFilters} /> : null}
+            {catalog.pageError ? <EHubNotice tone="warning" text={catalog.pageError} /> : null}
+            {catalog.hasMore ? <View>
+              <Text style={styles.resultCount}>More listings are available.</Text>
+              {catalog.isLoadingMore || catalog.isRefreshing
+                ? <Text accessibilityLiveRegion="polite" style={styles.resultCount}>Loading more products…</Text>
+                : <EHubLinkButton label="Load more products" onPress={() => void catalog.loadMore()} />}
+            </View> : null}
+            {catalog.limited ? <Text accessibilityLiveRegion="polite" style={styles.resultCount}>The catalog reached its browsing limit. Some listings may be missing.</Text> : null}
           </View>
 
           {favorites.length ? <View onLayout={onSectionLayout('saved')} style={styles.section}>

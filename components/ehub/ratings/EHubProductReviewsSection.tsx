@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useEHubProductRatings } from '@/lib/hooks/useEHubRatings';
 import { describeIneligibleReason } from '@/lib/services/EHubRatingService';
-import { RATING_LIMITS, type EHubProductRatingAggregate, type EHubProductReview, type RatingDistribution } from '@/lib/types/ratings';
+import { RATING_LIMITS, ratingDisplayFor, type EHubProductRatingAggregate, type EHubProductReview, type RatingDistribution } from '@/lib/types/ratings';
 import { RatingOverview } from '@/components/reviews/RatingSummary';
+import EHubOwnerReviewReply from '@/components/ehub/ratings/EHubOwnerReviewReply';
+import EHubRatingAppeal from '@/components/ehub/ratings/EHubRatingAppeal';
+import { EHubEarlierRatingBadge, EHubRatingWithheld, useRatingDisplayPolicy } from '@/components/ehub/ratings/EHubRatingWithheld';
 import { ReviewCard } from '@/components/reviews/ReviewCard';
 import { DeleteReviewConfirm } from '@/components/reviews/DeleteReviewConfirm';
 import { ReviewNotice, ReviewsEmpty, ReviewsSkeleton, ShowMoreReviews, WriteReviewButton, useReviewPaging } from '@/components/reviews/ReviewParts';
 import { ProductReviewFormSheet, type ProductReviewValues } from '@/components/reviews/ProductReviewFormSheet';
 
 const UNAVAILABLE = 'Ratings are not available right now. Please try again later.';
-const VERIFIED_NOTE = 'Your review will show a Verified order badge because you sent this store an order request for this product.';
+const VERIFIED_NOTE = 'Your review will show that you sent this store an order request for this product.';
 
 type EHubProductReviewsSectionProps = {
   productId: string;
@@ -27,11 +31,12 @@ type EHubProductReviewsSectionProps = {
 
 /**
  * Ratings for one E-Hub product: average, count and 5 to 1 bars, the member's own review pinned with Edit and Delete
- * (or "Write a review", "Sign in to review", "Message seller" by eligibility), then the reviews with "Verified order"
+ * (or "Write a review", "Sign in to review", "Message seller" by eligibility), then the reviews with "Order request verified"
  * badges, five first and ten more per "Show more reviews". Same layout as Market reviews.
  */
 export default function EHubProductReviewsSection({ productId, productTitle, viewerId, fallback, onSignIn, onContactSeller, onAggregateChange }: EHubProductReviewsSectionProps) {
   const feed = useEHubProductRatings(productId, viewerId);
+  const { colors } = useAppTheme();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -54,12 +59,16 @@ export default function EHubProductReviewsSection({ productId, productTitle, vie
   const average = feed.aggregate?.rating ?? fallback.rating ?? 0;
   const count = feed.aggregate?.ratingCount ?? fallback.ratingCount;
   const distribution = feed.aggregate?.ratingDistribution ?? fallback.ratingDistribution;
+  // EHUB_RATING_CATEGORY_CONTROLS: the callables' aggregate carries the server's decision; the catalog fallback uses the policy.
+  const displayPolicy = useRatingDisplayPolicy();
+  const display = ratingDisplayFor({ average, count, display: feed.aggregate?.display }, displayPolicy, 'review');
+  const withheld = display.state === 'insufficient' || display.state === 'paused';
   const eligibility = feed.eligibility;
   const reason = eligibility && !eligibility.canReview ? eligibility.reason : null;
 
   const action = (() => {
     if (!viewerId) return <WriteReviewButton label="Sign in to review" onPress={onSignIn} />;
-    if (pinned) return null;
+    if (pinned) return reason === 'CATEGORY_RESTRICTED' && eligibility?.message ? <ReviewNotice text={eligibility.message} /> : null;
     if (feed.isLoading && !eligibility) return null;
     if (!eligibility && feed.eligibilityError) return <ReviewNotice text="Rating isn't available right now" actionLabel="Try again" onAction={() => void feed.refresh()} />;
     if (eligibility?.canReview) return <WriteReviewButton label="Write a review" onPress={() => setIsFormOpen(true)} />;
@@ -69,15 +78,24 @@ export default function EHubProductReviewsSection({ productId, productTitle, vie
     return null;
   })();
 
-  const renderCard = (review: EHubProductReview, isOwn: boolean) => <ReviewCard key={review.id} reviewerId={review.reviewerId} reviewerName={review.reviewerName} reviewerAvatar={review.reviewerAvatar}
-    date={review.createdAt} updatedAt={review.updatedAt} rating={review.rating} title={review.title} body={review.comment} badge={review.verifiedCustomer ? 'Verified order' : null}
+  const renderCard = (review: EHubProductReview, isOwn: boolean) => <ReviewCard key={`${viewerId ?? ''}:${review.id}`} reviewerId={review.reviewerId} reviewerName={review.reviewerName} reviewerAvatar={review.reviewerAvatar}
+    date={review.createdAt} updatedAt={review.updatedAt} rating={review.rating} title={review.title} body={review.comment} badge={review.verifiedCustomer ? 'Order request verified' : null}
     ownLabel={isOwn ? 'Your review' : null} isHidden={isOwn && review.status === 'hidden'}
-    onEdit={isOwn && canEdit ? () => { setNotice(null); setIsFormOpen(true); } : undefined} onDelete={isOwn ? () => { setNotice(null); setIsConfirmingDelete(true); } : undefined} />;
+    onEdit={isOwn && canEdit ? () => { setNotice(null); setIsFormOpen(true); } : undefined} onDelete={isOwn ? () => { setNotice(null); setIsConfirmingDelete(true); } : undefined}>
+    {review.earlierRating ? <EHubEarlierRatingBadge unit="review" /> : null}
+    {review.providerReply || eligibility?.reason === 'OWN_LISTING' ? <EHubOwnerReviewReply key={review.providerReplyRevision ?? 0} kind="product" reviewId={review.id}
+      canReply={eligibility?.reason === 'OWN_LISTING' && review.status === 'published'} moderation={review.providerReplyModeration ?? null}
+      initialReply={{ reply: review.providerReply ?? null, revision: review.providerReplyRevision ?? 0 }} /> : null}
+    {isOwn && review.status === 'hidden' ? <EHubRatingAppeal kind="product" subject="review" reviewId={review.id} /> : null}
+  </ReviewCard>;
 
   return <View style={styles.section}>
-    {feed.isLoading && !feed.aggregate && count === 0 ? <ReviewsSkeleton /> : count > 0
+    {feed.isLoading && !feed.aggregate && count === 0 ? <ReviewsSkeleton /> : count > 0 && withheld
+      ? <EHubRatingWithheld display={display} unit="review" minimum={feed.aggregate?.display?.minimumPublicCount ?? (displayPolicy.enabled ? displayPolicy.minimumPublicCount : undefined)} />
+      : count > 0
       ? <RatingOverview average={average} count={count} distribution={distribution} unit="review" />
       : feed.error ? null : <ReviewsEmpty title="No reviews yet." />}
+    {count > 0 && !withheld && display.note ? <Text style={{ color: colors.secondaryText, fontSize: 12 }}>{display.note}</Text> : null}
     {action}
     {notice ? <ReviewNotice text={notice} /> : null}
     {feed.error ? <ReviewNotice tone={feed.error.isUnavailable ? 'info' : 'error'} text={feed.error.isUnavailable ? UNAVAILABLE : feed.error.message} actionLabel="Try again" onAction={() => void feed.refresh()} /> : null}

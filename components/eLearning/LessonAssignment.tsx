@@ -4,9 +4,12 @@ import * as DocumentPicker from 'expo-document-picker';
 import { AlertCircle, Award, CheckCircle2, Clock, FileText, History, MessageSquareWarning, Paperclip, X } from 'lucide-react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { LessonAssignmentSkeleton } from '@/components/eLearning/ELearningSkeletons';
+import { useQuizSubmissionWindow } from '@/lib/hooks/useQuizSubmissionWindow';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { courseService } from '@/lib/services/CourseService';
 import { serverMessage } from '@/lib/services/TeachingWorkflowService';
+import { adjustedDateLines, assessmentAccommodationService, assessmentModeNotice } from '@/lib/services/AssessmentAccommodationService';
+import type { LearnerAssessmentAdjustments } from '@/lib/types/assessmentAccommodations';
 import {
   APPEAL_STATUS_LABELS,
   describeLatePolicy,
@@ -25,6 +28,8 @@ import GradeBreakdown from '@/components/eLearning/assignment/GradeBreakdown';
 import SubmissionHistoryList from '@/components/eLearning/assignment/SubmissionHistoryList';
 import ReviewRequestSheet from '@/components/eLearning/assignment/ReviewRequestSheet';
 import type { AssignmentFile, AssignmentSubmission, CourseLesson, SubmissionHistory } from '@/lib/types/course';
+import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
+import type { Href } from 'expo-router';
 
 type LessonAssignmentProps = {
   userId: string;
@@ -73,10 +78,30 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [openError, setOpenError] = useState(false);
+  const [adjustments, setAdjustments] = useState<LearnerAssessmentAdjustments | null>(null);
+  const [adjustmentsError, setAdjustmentsError] = useState(false);
 
   const resubmission = lesson.resubmission ?? NO_RESUBMISSION;
   const latePenalty = lesson.latePenalty ?? NO_LATE_PENALTY;
-  const allowLate = lesson.allowLateSubmission === true;
+  // The learner's own adjusted due date and late window (accommodation) and how the work is assessed; the server enforces both.
+  const accommodation = adjustments?.accommodation ?? null;
+  const assessmentMode = adjustments?.assessmentMode ?? 'submission';
+  const modeNotice = assessmentModeNotice(assessmentMode);
+  const adjustedLines = adjustedDateLines(accommodation);
+  const dueDate = accommodation?.dueDate ?? lesson.dueDate;
+  const allowLate = lesson.allowLateSubmission === true || (accommodation?.lateAcceptedUntil ? Date.parse(accommodation.lateAcceptedUntil) >= Date.now() : false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAdjustmentsError(false);
+    assessmentAccommodationService.getMyAdjustments(lessonId)
+      .then((loaded) => { if (!cancelled) setAdjustments(loaded); })
+      .catch((adjustmentError: unknown) => {
+        console.error('[LessonAssignment.loadAdjustments] Error:', adjustmentError instanceof Error ? adjustmentError.message : 'Unknown error');
+        if (!cancelled) setAdjustmentsError(true);
+      });
+    return () => { cancelled = true; };
+  }, [lessonId]);
 
   const loadHistory = useCallback(async (submissionId: string) => {
     setIsHistoryLoading(true);
@@ -111,11 +136,14 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
   useEffect(() => { void load(); }, [load]);
 
   const now = new Date();
-  const gateInput = { now, dueDate: lesson.dueDate, allowLateSubmission: allowLate, resubmission, submission };
-  const handIn = handInGate(gateInput);
-  const resubmit = resubmitGate(gateInput);
+  const gateInput = { now, dueDate, allowLateSubmission: allowLate, resubmission, submission };
+  const opensAt = lesson.submissionsOpenAt ? Date.parse(lesson.submissionsOpenAt) : NaN;
+  const opening = useQuizSubmissionWindow(Number.isFinite(opensAt) ? { opensAt, closesAt: null } : undefined);
+  const locked = assessmentMode === 'oral' && modeNotice ? { allowed: false, reason: modeNotice } : opening.message ? { allowed: false, reason: opening.message } : null;
+  const handIn = locked ?? handInGate(gateInput);
+  const resubmit = locked ?? resubmitGate(gateInput);
   const review = reviewRequestGate(submission, now);
-  const isPastDue = lateDaysBetween(lesson.dueDate, now) > 0;
+  const isPastDue = lateDaysBetween(dueDate, now) > 0;
   const currentAppeal = history?.appeals.find((appeal) => appeal.version === (submission?.version ?? 1));
 
   const startEditing = (mode: EditMode) => {
@@ -138,6 +166,7 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
   };
 
   const handleSubmit = async () => {
+    if (Number.isFinite(opensAt) && Date.now() < opensAt) { setError(opening.message ?? 'Assignment submissions have not opened yet.'); return; }
     if (!response.trim() && keptFiles.length === 0 && newFiles.length === 0) { setError('Write a response or attach a file.'); return; }
     setIsSubmitting(true);
     setError(null);
@@ -186,7 +215,26 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
   const rubricBeforeHandIn = lesson.rubric && (!submission || submission.status !== 'graded' || editMode === 'resubmit')
     ? <RubricView rubric={lesson.rubric} /> : null;
 
-  const policyLine = lesson.dueDate ? describeLatePolicy(allowLate, latePenalty) : null;
+  const policyLine = dueDate ? describeLatePolicy(allowLate, latePenalty) : null;
+  const adjustmentCards = (
+    <>
+      {/* Round 3 (flag groupAssignmentProjects, off by default): the learner's group and its shared planning project. */}
+      <LearningFeatureLink feature="groupAssignmentProjects" href={`/eLearning/courses/${courseId}/group/${lesson.id}` as Href} label="Group work" />
+      {modeNotice ? (
+        <View style={styles.card} accessibilityRole="summary">
+          <Text style={styles.heading}>{assessmentMode === 'oral' ? 'Oral assessment' : 'Practical assessment'}</Text>
+          <Text style={styles.body}>{modeNotice}</Text>
+        </View>
+      ) : null}
+      {adjustedLines.length > 0 ? (
+        <View style={styles.card} accessibilityRole="summary" accessibilityLabel={`Your adjusted dates. ${adjustedLines.join('. ')}`}>
+          <Text style={styles.heading}>Your adjusted dates</Text>
+          {adjustedLines.map((line) => <Text key={line} style={styles.body}>{line}</Text>)}
+        </View>
+      ) : null}
+      {adjustmentsError ? <Text style={styles.muted}>Any adjusted dates for you could not load; the class dates apply on screen.</Text> : null}
+    </>
+  );
 
   if (submission && !editMode) {
     const isGraded = submission.status === 'graded';
@@ -195,6 +243,7 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
     return (
       <View style={styles.stack}>
         {rubricBeforeHandIn}
+        {adjustmentCards}
         <View style={styles.card}>
           <View style={styles.statusRow}>
             <StatusPill label={isGraded ? 'Graded' : 'Submitted'} tone="success" icon={isGraded ? <Award size={13} color={colors.successText} /> : <CheckCircle2 size={13} color={colors.successText} />} />
@@ -291,6 +340,7 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
     return (
       <View style={styles.stack}>
         {rubricBeforeHandIn}
+        {adjustmentCards}
         <View style={[styles.card, { borderColor: colors.destructiveText }]}>
           <View style={styles.statusRow}>
             <AlertCircle size={18} color={colors.destructiveText} />
@@ -306,6 +356,7 @@ export default function LessonAssignment({ userId, courseId, lesson, onSubmitted
   return (
     <View style={styles.stack}>
       {rubricBeforeHandIn}
+      {adjustmentCards}
       <View style={styles.card}>
         <Text style={styles.heading}>{editMode === 'resubmit' ? `Version ${(submission?.version ?? 1) + 1}` : editMode === 'replace' ? 'Change your submission' : 'Your submission'}</Text>
         {editMode === 'resubmit' ? <Text style={styles.muted}>Your graded version and its feedback stay in your history. This new version is graded separately.</Text> : null}

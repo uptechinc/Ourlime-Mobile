@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appServerService, AppServerError } from './AppServerService';
 import type {
-  EHubCatalogProduct, EHubEnquiry, EHubEnquiryDraft, EHubEnquiryInput, EHubEnquiryMode, EHubManageableEnquiryStatus,
-  EHubOrderRequestInput, EHubOrderRequestOptions, EHubProductDetail, EHubProvider, EHubProviderDetail, EHubProviderFilters,
+  EHubCatalogPage, EHubCatalogProduct, EHubEnquiry, EHubEnquiryDraft, EHubEnquiryInput, EHubEnquiryMode, EHubManageableEnquiryStatus,
+  EHubOrderRequestInput, EHubOrderRequestOptions, EHubProductDetail, EHubProvider, EHubProviderDetail, EHubProviderFilters, EHubProviderPage, EHubPublicSellerCategory,
 } from '@/lib/types/ehubDiscovery';
 
 export type EHubMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -56,7 +56,7 @@ export function getEHubTermsRoute(section?: EHubTermsSection): string {
  */
 export class EHubService {
   private static instance: EHubService;
-  private catalogCache: CacheEntry<EHubCatalogProduct[]> | null = null;
+  private catalogCache: CacheEntry<EHubCatalogPage> | null = null;
   private providersCache: CacheEntry<EHubProvider[]> | null = null;
   /**
    * Unsent enquiry forms, like the website's browser-stored drafts. Kept in memory and written to AsyncStorage
@@ -75,11 +75,16 @@ export class EHubService {
     return EHubService.instance;
   }
 
-  public async getCatalog(force = false): Promise<EHubCatalogProduct[]> {
-    if (!force && this.isFresh(this.catalogCache)) return this.catalogCache.value;
-    const products = await this.request<EHubCatalogProduct[]>('GET', '/api/ehub/catalog');
-    this.catalogCache = { value: products, cachedAt: Date.now() };
-    return products;
+  public async getCatalog(force = false, cursor: string | null = null, filterQuery = ''): Promise<EHubCatalogPage> {
+    if (!cursor && !filterQuery && !force && this.isFresh(this.catalogCache)) return this.catalogCache.value;
+    const query = new URLSearchParams(filterQuery);
+    query.set('paged', '1');
+    if (cursor) query.set('cursor', cursor);
+    else if (!filterQuery) query.set('includeCategories', '1');
+    const result = await this.request<EHubCatalogPage | EHubCatalogProduct[]>('GET', '/api/ehub/catalog', { query: query.toString() });
+    const page = Array.isArray(result) ? { products: result, nextCursor: null, limited: false } : result;
+    if (!cursor && !filterQuery) this.catalogCache = { value: page, cachedAt: Date.now() };
+    return page;
   }
 
   /** null when the product is unpublished or its store or business is no longer active. */
@@ -88,16 +93,49 @@ export class EHubService {
   }
 
   public async getProviders(filters: EHubProviderFilters = {}, force = false): Promise<EHubProvider[]> {
-    const query = new URLSearchParams();
-    if (filters.search?.trim()) query.set('search', filters.search.trim());
-    if (filters.category) query.set('category', filters.category);
-    if (filters.location) query.set('location', filters.location);
-    if (filters.kind) query.set('kind', filters.kind);
-    const queryString = query.toString();
+    const queryString = this.providerQuery(filters).toString();
     if (!queryString && !force && this.isFresh(this.providersCache)) return this.providersCache.value;
     const providers = await this.request<EHubProvider[]>('GET', '/api/ehub/providers', { query: queryString });
     if (!queryString) this.providersCache = { value: providers, cachedAt: Date.now() };
     return providers;
+  }
+
+  public async getProviderPage(filters: EHubProviderFilters, cursor?: string): Promise<EHubProviderPage> {
+    const query = this.providerQuery(filters);
+    query.set('paged', '1');
+    if (cursor) query.set('cursor', cursor);
+    const result = await this.request<EHubProviderPage | EHubProvider[]>('GET', '/api/ehub/providers', { query: query.toString() });
+    return Array.isArray(result) ? { providers: result, nextCursor: null, limited: false } : result;
+  }
+
+  private providerQuery(filters: EHubProviderFilters): URLSearchParams {
+    const query = new URLSearchParams();
+    if (filters.search?.trim()) query.set('search', filters.search.trim());
+    if (filters.category) query.set('category', filters.category);
+    if (filters.location) query.set('location', filters.location);
+    if (filters.serviceCategory) query.set('serviceCategory', filters.serviceCategory);
+    if (filters.area) query.set('area', filters.area);
+    if (filters.kind) query.set('kind', filters.kind);
+    if (filters.minimumRating !== undefined) query.set('minimumRating', String(filters.minimumRating));
+    if (filters.appointmentDate) {
+      query.set('appointmentDate', filters.appointmentDate);
+      if (filters.appointmentTime) query.set('appointmentTime', filters.appointmentTime);
+    } else if (filters.weekday !== undefined) query.set('weekday', String(filters.weekday));
+    return query;
+  }
+
+  /**
+   * Approved seller-entered category labels for the Shop or Discover picker (the website's /api/ehub/categories). Only
+   * called while EHUB_SELLER_CATEGORY_DISCOVERY is on; any failure gives an empty list so pickers keep their other names.
+   */
+  public async getApprovedSellerCategories(scope: 'shop' | 'discover'): Promise<string[]> {
+    try {
+      const data = await this.request<{ categories?: EHubPublicSellerCategory[] }>('GET', '/api/ehub/categories', { query: `scope=${scope}` });
+      return Array.isArray(data?.categories) ? data.categories.map(({ label }) => label).filter((label) => typeof label === 'string' && label.trim().length > 0) : [];
+    } catch (error: unknown) {
+      console.error('[EHubService.getApprovedSellerCategories] Error:', error instanceof Error ? error.message : 'Unable to load categories');
+      return [];
+    }
   }
 
   /** null when the provider or its store is not active. */

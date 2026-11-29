@@ -4,6 +4,7 @@ import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'fir
 import * as FirebaseAuth from 'firebase/auth';
 import type { Persistence } from 'firebase/auth';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, LogBox } from 'react-native';
 import { DiagnosticLogService } from './services/DiagnosticLogService';
@@ -64,6 +65,7 @@ if (emulatorHost) {
   try { FirebaseAuth.connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true }); } catch { /* Existing development connection. */ }
   try { connectFirestoreEmulator(db, emulatorHost, 8080); } catch { /* Existing development connection. */ }
   try { connectStorageEmulator(storage, emulatorHost, 9199); } catch { /* Existing development connection. */ }
+  connectFunctionsEmulator(getFunctions(app, 'us-central1'), emulatorHost, 5001);
 }
 
 diagnosticLogService.info('Firebase', 'initialize', {

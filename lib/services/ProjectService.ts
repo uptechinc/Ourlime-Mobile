@@ -1,6 +1,7 @@
 import { durableWorkService } from './DurableWorkService';
 import { nativeSessionService } from './NativeSessionService';
 import { nativeTaskService } from './NativeTaskService';
+import { projectWorkspacePageService, type ProjectWorkspacePageUpdate } from './ProjectWorkspacePageService';
 import { contentDraftService } from './ContentDraftService';
 import { pageAccessService } from './PageAccessService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,8 +11,10 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -24,12 +27,14 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { ref, uploadBytes } from 'firebase/storage';
+import { decodeProjectFileLink, projectFileOpenError, projectFilePath, projectFileRequest, type ProjectFileTarget } from './ProjectFileLinkRules';
 import { auth, db, storage } from '@/lib/firebaseConfig';
 import { reliabilityDecoder } from './ReliabilityDecoderService';
 import { PROJECT_TIMER_DOCUMENT, projectTimerRules } from './ProjectTimerRules';
 import { projectModuleRules } from './ProjectModuleRules';
 import { projectScheduleRules } from './ProjectScheduleRules';
+import { projectInviteExpiryRules } from './ProjectInviteExpiryRules';
 import { accountLifecycleVisibilityService } from '@/lib/services/AccountLifecycleVisibilityService';
 import type {
   ActiveTaskTimer,
@@ -65,6 +70,7 @@ import type {
   ProjectStatus,
   Status,
   SubTask,
+  ArchivedTaskSummary,
   Task,
   TaskAuditLogEntry,
   TeamMember,
@@ -99,6 +105,18 @@ type ProjectDocument = {
   memberUids?: string[];
 };
 
+const DIRECTORY_TASK_LIMIT = 50;
+const DIRECTORY_MILESTONE_LIMIT = 25;
+const EARLIEST_DIRECTORY_DUE_DAY = '1900-01-01';
+
+type ProjectDirectoryInputs = {
+  tasks: Task[];
+  overdueCandidates: Task[];
+  milestones: Milestone[];
+  taskScanCapped: boolean;
+  milestoneScanCapped: boolean;
+};
+
 const PROJECT_ACTIVITY_TYPES: readonly Exclude<ProjectActivityType, 'unknown'>[] = [
   'project.created', 'project.status_changed', 'project.deleted', 'project.ownership_transferred', 'project.settings_changed',
   'member.invited', 'member.invite_cancelled', 'member.joined', 'member.declined', 'member.left', 'member.removed', 'member.role_changed',
@@ -110,9 +128,13 @@ const PROJECT_ACTIVITY_TYPES: readonly Exclude<ProjectActivityType, 'unknown'>[]
   'register.created', 'register.updated', 'register.status_changed', 'register.deleted',
   'stakeholder.invited', 'stakeholder.joined', 'stakeholder.declined', 'stakeholder.left', 'stakeholder.removed', 'stakeholder.role_changed',
   'milestone.shared', 'question.asked', 'question.answered',
+  'automation.settings_changed', 'automation.reminder_sent', 'automation.task_completed',
+  'meeting.created', 'meeting.updated', 'meeting.deleted', 'meeting.action_converted',
+  'contribution.request_created', 'contribution.request_updated', 'contribution.request_closed', 'contribution.offer_accepted', 'contribution.offer_declined',
+  'project.cancellation_requested', 'project.cancellation_withdrawn', 'project.cancellation_approved', 'project.cancellation_declined', 'project.cancellation_expired', 'project.impact_published', 'project.impact_unpublished', 'community.impact_share_requested', 'community.impact_shared', 'community.impact_share_declined', 'community.impact_share_ended',
 ];
 const PROJECT_ACTIVITY_SUBJECTS: readonly ProjectActivityEvent['subjectKind'][] = [
-  'project', 'member', 'email_invite', 'milestone', 'community', 'deliverable', 'risk', 'issue', 'decision', 'change_request', 'stakeholder', 'question', 'outcome',
+  'project', 'member', 'email_invite', 'milestone', 'community', 'deliverable', 'risk', 'issue', 'decision', 'change_request', 'stakeholder', 'question', 'outcome', 'task', 'meeting', 'contribution_request',
 ];
 export const PROJECT_ACTIVITY_PAGE_SIZE = 20;
 /** Same limits the server enforces (website functions/src/ProjectMilestoneService.ts). */
@@ -141,7 +163,7 @@ export class ProjectService {
     if (context.mutationInFlight) return { allowed: false, reason: 'Another project change is still being saved.' };
     if (action === 'create_project') return { allowed: true };
     if (!project) return { allowed: false, reason: 'This project is not available.' };
-    if (project.status !== 'active') return { allowed: false, reason: 'Paused, completed and archived projects are read-only.' };
+    if (project.status !== 'active') return { allowed: false, reason: 'This project is read-only until an owner or admin reopens it.' };
     if (project.membershipStatus !== 'accepted') return { allowed: false, reason: 'Accept the project invitation before making changes.' };
     if (action === 'invite' && project.role !== 'owner' && project.role !== 'admin') return { allowed: false, reason: 'Only project owners and admins can invite members.' };
     if (project.role === 'viewer') return { allowed: false, reason: 'Viewers cannot change project content.' };
@@ -441,15 +463,24 @@ export class ProjectService {
     await this.membershipMutation({ action: 'leave', projectId });
   }
 
-  public subscribeToTasks(projectId: string, onUpdate: (tasks: Task[]) => void, onError?: (error: Error) => void): () => void {
-    let active = true;
-    this.requireUserId();
-    const unsubscribe = onSnapshot(collection(this.database, 'projects', projectId, 'tasks'), (snapshot) => {
-        if (!active) return;
-        try { onUpdate(snapshot.docs.map((document: QueryDocumentSnapshot) => this.mapTask(document)).filter((task: Task) => !task.archived)); }
-        catch (error: unknown) { onError?.(error instanceof Error ? error : new Error('Task access changed.')); }
-      }, (error) => onError?.(error));
-    return () => { active = false; unsubscribe?.(); };
+  public subscribeToTasks(projectId: string, onUpdate: (update: ProjectWorkspacePageUpdate<Task>) => void, onError: (error: Error) => void): () => void {
+    return this.subscribeWorkspace(projectId, 'tasks',
+      (document) => ({ task: this.mapTask(document), deleted: document.get('deleted') === true }),
+      (update) => {
+        if (update.status === 'loading') onUpdate(update);
+        else onUpdate({ status: 'ready', entries: update.entries.filter(({ task, deleted }) => !task.archived && !deleted).map(({ task }) => task) });
+      }, onError);
+  }
+
+  private subscribeWorkspace<Entry>(
+    projectId: string, collectionName: 'tasks' | 'milestones' | 'taskTemplates',
+    decode: (document: QueryDocumentSnapshot) => Entry,
+    onUpdate: (update: ProjectWorkspacePageUpdate<Entry>) => void, onError: (error: Error) => void,
+  ): () => void {
+    const viewerId = this.requireUserId();
+    return projectWorkspacePageService.subscribe(collection(this.database, 'projects', projectId, collectionName), decode,
+      (update) => { if (auth.currentUser?.uid === viewerId) onUpdate(update); },
+      (error) => { if (auth.currentUser?.uid === viewerId) onError(error); });
   }
   public subscribeToProject(projectId: string, onUpdate: (project: ProjectRecord) => void, onError: (error: Error) => void): () => void {
     let active = true;
@@ -466,10 +497,58 @@ export class ProjectService {
     return () => { active = false; unsubscribe?.(); };
   }
 
-  public async fetchTasks(projectId: string): Promise<Task[]> {
-    this.requireUserId();
-    const tasksSnapshot = await getDocs(collection(this.database, 'projects', projectId, 'tasks'));
-    return tasksSnapshot.docs.filter((docSnap: QueryDocumentSnapshot) => docSnap.data().archived !== true).map((docSnap: QueryDocumentSnapshot) => this.mapTask(docSnap));
+  /** Lightweight directory preview. Project workspaces assemble the complete task and milestone sets separately. */
+  public async fetchDirectoryInputs(projectId: string, viewerId: string, today: string): Promise<ProjectDirectoryInputs> {
+    if (this.requireUserId() !== viewerId) throw new Error('Project access changed.');
+    const tasksRef = collection(this.database, 'projects', projectId, 'tasks');
+    const milestonesRef = collection(this.database, 'projects', projectId, 'milestones');
+    const [taskPage, milestonePage] = await Promise.all([
+      getDocsFromServer(query(tasksRef, orderBy(documentId()), limit(DIRECTORY_TASK_LIMIT + 1))),
+      getDocsFromServer(query(milestonesRef, orderBy(documentId()), limit(DIRECTORY_MILESTONE_LIMIT + 1))),
+    ]);
+    const taskScanCapped = taskPage.size > DIRECTORY_TASK_LIMIT;
+    if (this.requireUserId() !== viewerId) throw new Error('Project access changed.');
+
+    // Larger projects get a separate due-date window so overdue tasks outside the first page can still surface.
+    const duePage = taskScanCapped ? await getDocsFromServer(query(tasksRef,
+      where('dueDate', '>=', EARLIEST_DIRECTORY_DUE_DAY), where('dueDate', '<', today), limit(DIRECTORY_TASK_LIMIT + 1))) : null;
+    if (this.requireUserId() !== viewerId) throw new Error('Project access changed.');
+
+    const decodeTasks = (documents: QueryDocumentSnapshot[]) => documents.slice(0, DIRECTORY_TASK_LIMIT)
+      .filter((document) => {
+        const data = document.data();
+        return data.archived !== true && data.deleted !== true;
+      })
+      .map((document) => this.mapTask(document));
+    return {
+      tasks: decodeTasks(taskPage.docs),
+      overdueCandidates: duePage ? decodeTasks(duePage.docs) : [],
+      milestones: milestonePage.docs.slice(0, DIRECTORY_MILESTONE_LIMIT).map((document) => this.mapMilestone(document.id, document.data())),
+      taskScanCapped,
+      milestoneScanCapped: milestonePage.size > DIRECTORY_MILESTONE_LIMIT,
+    };
+  }
+
+  public async fetchArchivedTasks(projectId: string, cursor?: string): Promise<{ tasks: ArchivedTaskSummary[]; cursor: string | null }> {
+    const viewerId = this.requireUserId();
+    const pageSize = 25;
+    const read = query(collection(this.database, 'projects', projectId, 'tasks'),
+      where('archived', '==', true), orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize + 1));
+    const snapshot = await getDocsFromServer(read);
+    if (this.requireUserId() !== viewerId) throw new Error('Project access is no longer available.');
+    const rows = snapshot.docs.slice(0, pageSize);
+    return {
+      tasks: rows.filter((entry) => !entry.get('deleted')).map((entry) => ({
+        id: entry.id, title: this.readString(entry.get('title')) || 'Untitled task',
+        description: this.readString(entry.get('description')), version: this.readNumber(entry.get('version')),
+      })),
+      cursor: snapshot.size > pageSize ? rows[rows.length - 1].id : null,
+    };
+  }
+
+  public async restoreTask(projectId: string, taskId: string, expectedVersion: number): Promise<void> {
+    pageAccessService.assertMutation('/projectManagement');
+    await this.taskMutation(projectId, taskId, { action: 'restore', payload: {} }, expectedVersion);
   }
 
   public async createTask(projectId: string, input: CreateTaskInput): Promise<string> {
@@ -481,8 +560,8 @@ export class ProjectService {
   public async updateTaskStatus(projectId: string, taskId: string, status: Status): Promise<void> {
     await this.taskMutation(projectId, taskId, { action: 'update', payload: { status } });
   }
-  public async updateTask(projectId: string, taskId: string, updates: TaskFieldUpdate): Promise<void> {
-    await this.taskMutation(projectId, taskId, { action: 'update', payload: updates });
+  public async updateTask(projectId: string, taskId: string, updates: TaskFieldUpdate, expectedVersion?: number): Promise<void> {
+    await this.taskMutation(projectId, taskId, { action: 'update', payload: updates }, expectedVersion);
   }
   public async deleteTask(projectId: string, taskId: string): Promise<void> {
     await this.taskMutation(projectId, taskId, { action: 'delete', payload: {} });
@@ -574,35 +653,41 @@ export class ProjectService {
     pageAccessService.assertMutation('/projectManagement');
     if (!file.size || file.size > 10 * 1024 * 1024) throw new Error('Choose a nonempty attachment up to 10 MB.');
     const id = await contentDraftService.newId();
-    const path = `${folder}/${id}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const path = projectFilePath(folder, id, file.name);
     const blob = await (await fetch(file.uri)).blob();
     const reference = ref(storage, path);
     await uploadBytes(reference, blob, { contentType: file.mimeType || blob.type || 'application/octet-stream' });
-    const url = await getDownloadURL(reference);
+    // Only the path is sent and stored: a download URL's token would bypass the Storage rules (files open through openProjectFile).
     nativeSessionService.assertOwner(ownerId);
-    return { id, name: file.name, size: file.size, type: file.mimeType || 'application/octet-stream', url, uploadedBy: ownerId, uploadedAt: new Date().toISOString() };
+    return { id, name: file.name, size: file.size, type: file.mimeType || 'application/octet-stream', url: '', storagePath: path, uploadedBy: ownerId, uploadedAt: new Date().toISOString() };
   }
 
-  private async taskMutation(projectId: string, taskId: string, operation: Parameters<typeof nativeTaskService.mutate>[3]): Promise<void> {
+  /**
+   * A short-lived signed link to a task attachment or deliverable evidence file (mutateProjectMembership
+   * "project_file_link"); the server rechecks the caller's access every time. Throws a short, readable message.
+   */
+  public async projectFileLink(projectId: string, target: ProjectFileTarget): Promise<string> {
+    try {
+      return decodeProjectFileLink(await this.projectAction(null, projectFileRequest(projectId, target))).url;
+    } catch (error: unknown) {
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      console.error('[ProjectService.projectFileLink] Error:', error instanceof Error ? error.message : error);
+      throw new Error(projectFileOpenError(code));
+    }
+  }
+
+  private async taskMutation(projectId: string, taskId: string, operation: Parameters<typeof nativeTaskService.mutate>[3], expectedVersion?: number): Promise<void> {
     const ownerId = this.requireUserId();
     await nativeSessionService.ensure(ownerId);
-    await nativeTaskService.mutate(ownerId, projectId, taskId, operation);
+    if (expectedVersion === undefined) await nativeTaskService.mutate(ownerId, projectId, taskId, operation);
+    else await nativeTaskService.mutate(ownerId, projectId, taskId, operation, expectedVersion);
   }
 
   // ── Milestones (server-written: mutateProjectMembership milestone_*) & task templates (direct writes) ──
 
-  public subscribeToMilestones(projectId: string, onUpdate: (milestones: Milestone[]) => void, onError?: (error: Error) => void): () => void {
-    this.requireUserId();
-    return onSnapshot(collection(this.database, 'projects', projectId, 'milestones'), (snapshot) => {
-      onUpdate(snapshot.docs.map((document) => this.mapMilestone(document.id, document.data())));
-    }, (error) => onError?.(error));
-  }
-
-  /** One read of a project's milestones (the projects list uses it for "next milestone"; screens use the listener). */
-  public async fetchMilestones(projectId: string): Promise<Milestone[]> {
-    this.requireUserId();
-    const snapshot = await getDocs(collection(this.database, 'projects', projectId, 'milestones'));
-    return snapshot.docs.map((document: QueryDocumentSnapshot) => this.mapMilestone(document.id, document.data()));
+  public subscribeToMilestones(projectId: string, onUpdate: (update: ProjectWorkspacePageUpdate<Milestone>) => void, onError: (error: Error) => void): () => void {
+    return this.subscribeWorkspace(projectId, 'milestones',
+      (document) => this.mapMilestone(document.id, document.data()), onUpdate, onError);
   }
 
   /**
@@ -695,10 +780,8 @@ export class ProjectService {
     }
   }
 
-  public subscribeToTaskTemplates(projectId: string, onUpdate: (templates: TaskTemplate[]) => void, onError?: (error: Error) => void): () => void {
-    this.requireUserId();
-    return onSnapshot(collection(this.database, 'projects', projectId, 'taskTemplates'), (snapshot) => {
-      onUpdate(snapshot.docs.map((document) => {
+  public subscribeToTaskTemplates(projectId: string, onUpdate: (update: ProjectWorkspacePageUpdate<TaskTemplate>) => void, onError: (error: Error) => void): () => void {
+    return this.subscribeWorkspace<TaskTemplate>(projectId, 'taskTemplates', (document) => {
         const data = document.data();
         const priority = data.priority === 'low' || data.priority === 'high' || data.priority === 'urgent' ? data.priority : 'medium';
         const readList = (value: unknown): string[] => (Array.isArray(value) ? value.map((entry: unknown) => this.readString(entry)).filter(Boolean) : []);
@@ -719,8 +802,7 @@ export class ProjectService {
           subTasks,
           createdBy: this.readString(data.createdBy),
         };
-      }));
-    }, (error) => onError?.(error));
+    }, onUpdate, onError);
   }
 
   public async saveTaskTemplate(projectId: string, template: TaskTemplateInput): Promise<void> {
@@ -826,13 +908,12 @@ export class ProjectService {
   }
 
   /**
-   * True for a pending invitation that came by email and is past its expiry (`inviteExpiresAt`, written by the server;
-   * same rule as the website's ProjectInviteRules.memberExpired). Invitations by account and accepted members never expire.
+   * True for a pending invitation that came by email and is past its expiry (`inviteExpiresAt`, written by the server):
+   * the same rule as `projectInviteExpired` in firestore.rules (ProjectInviteExpiryRules, shared with the website).
+   * Invitations by account and accepted members never expire.
    */
   public isInviteExpired(member: { membershipStatus?: unknown; inviteExpiresAt?: unknown } | undefined, nowMs = Date.now()): boolean {
-    if (!member || member.membershipStatus === 'accepted' || typeof member.inviteExpiresAt !== 'string') return false;
-    const expiresAt = Date.parse(member.inviteExpiresAt);
-    return Number.isFinite(expiresAt) && expiresAt <= nowMs;
+    return projectInviteExpiryRules.expired(member, nowMs);
   }
 
   /** A project's email invitations, pending and expired (owners and admins only; the server refuses anyone else). */
@@ -945,8 +1026,10 @@ export class ProjectService {
     const ownerId = this.readString(data.ownerId);
     const role = ownerId === userId ? 'owner' : this.readRole(membership?.role);
     const teamMemberValues = Object.values(data.teamMembers ?? {});
+    const inviteExpiresAtMs = ownerId === userId ? null : projectInviteExpiryRules.pendingExpiryMs(membership);
     return {
       id: snapshot.id,
+      ...(inviteExpiresAtMs === null ? {} : { inviteExpiresAtMs }),
       name: this.readString(data.name) || 'Untitled project',
       description: this.readString(data.description),
       ownerId,
@@ -1037,7 +1120,7 @@ export class ProjectService {
 
   /** An unknown status reads as archived, which every screen treats as read-only (same as the website). */
   private readStatus(value: unknown): ProjectStatus {
-    if (value === 'active' || value === 'completed' || value === 'on-hold' || value === 'archived') return value;
+    if (value === 'active' || value === 'completed' || value === 'on-hold' || value === 'archived' || value === 'cancelled') return value;
     if (value === 'on_hold') return 'on-hold';
     return 'archived';
   }

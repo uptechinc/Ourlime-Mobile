@@ -15,6 +15,7 @@ type ClassPickerSheetProps = {
   visible: boolean;
   title: string;
   cohorts: CourseCohort[];
+  preferredCohortId?: string;
   /** Offer "Study at my own pace" (not when the instructor requires a class). */
   allowSelfPaced: boolean;
   confirmLabel: string;
@@ -29,17 +30,18 @@ type ClassPickerSheetProps = {
  * Choose a class (cohort) when enrolling or later. Classes that are full, closed or not open yet are listed with the
  * reason and cannot be picked. Other learners are never shown, only how many places are taken.
  */
-export default function ClassPickerSheet({ visible, title, cohorts, allowSelfPaced, confirmLabel, isBusy, error, onConfirm, onClose }: ClassPickerSheetProps) {
+export default function ClassPickerSheet({ visible, title, cohorts, preferredCohortId, allowSelfPaced, confirmLabel, isBusy, error, onConfirm, onClose }: ClassPickerSheetProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [selected, setSelected] = useState<string | null>(null);
   const now = new Date();
   const visibleCohorts = cohorts.filter((cohort) => cohort.status === 'active');
+  const preferredOpen = visibleCohorts.find((cohort) => cohort.id === preferredCohortId && cohortJoinProblem(cohort, now) === null);
 
   useEffect(() => {
     if (!visible) return;
     const firstOpen = visibleCohorts.find((cohort) => cohortJoinProblem(cohort, new Date()) === null);
-    setSelected(firstOpen ? firstOpen.id : allowSelfPaced ? SELF_PACED : null);
+    setSelected(preferredCohortId ? preferredOpen?.id ?? null : firstOpen?.id ?? (allowSelfPaced ? SELF_PACED : null));
     // Only when the sheet opens; later changes keep the learner's choice.
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,6 +79,7 @@ export default function ClassPickerSheet({ visible, title, cohorts, allowSelfPac
         <ELearningButton label={confirmLabel} busyLabel="Please wait…" isBusy={isBusy} isDisabled={selected === null} onPress={() => { if (selected !== null) onConfirm(selected === SELF_PACED ? '' : selected); }} />
       </>}
     >
+      {preferredCohortId && !preferredOpen ? <Text style={[styles.muted, { color: colors.warningText }]}>The linked class is unavailable. Choose another option.</Text> : null}
       <View accessibilityRole="radiogroup" style={styles.list}>
         {visibleCohorts.length === 0 ? (
           <View style={styles.empty}><Users size={20} color={colors.mutedText} /><Text style={styles.muted}>No classes are open right now.</Text></View>

@@ -1,4 +1,5 @@
 import type { Priority, Status, Task } from '@/lib/types/project';
+export { localDateKey as toCalendarString } from '@/lib/services/ProjectDateRules';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -19,12 +20,6 @@ export function formatFileSize(bytes: number): string {
 export function formatCalendarDate(value: string | null | undefined, fallback = ''): string {
   const match = value ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
   return match ? `${MONTH_NAMES[Number(match[2]) - 1] ?? match[2]} ${Number(match[3])}, ${match[1]}` : (value || fallback);
-}
-
-/** Local calendar date as 'YYYY-MM-DD' (the format the website's task and project forms save). */
-export function toCalendarString(date: Date): string {
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export function parseCalendarString(value: string | null | undefined): Date | null {

@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CheckCircle2, Circle, PlayCircle, X } from 'lucide-react-native';
+import { CheckCircle2, Circle, Lock, PlayCircle, X } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { lessonTypeLabel } from '@/components/eLearning/course/workspaceHelpers';
 import { formatMinutes } from '@/components/eLearning/ELearningParts';
 import type { CourseModule } from '@/lib/types/course';
+import { formatOpensAt, lessonOpensAt } from '@/lib/services/LearningDepthRules';
 
 type LessonOutlineSheetProps = {
   visible: boolean;
@@ -28,6 +29,8 @@ export default function LessonOutlineSheet({ visible, modules, currentLessonId, 
   const lessonTotal = modules.reduce((total, courseModule) => total + (courseModule.lessons?.length ?? 0), 0);
   const completedTotal = modules.reduce((total, courseModule) => total + (courseModule.lessons ?? []).filter((lesson) => completed.has(lesson.id)).length, 0);
   let lessonNumber = 0;
+  // Timed release: lessons that have not opened yet show a lock and their opening time (they still open the lesson screen).
+  const nowMs = Date.now();
 
   return (
     <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
@@ -59,18 +62,20 @@ export default function LessonOutlineSheet({ visible, modules, currentLessonId, 
                     lessonNumber += 1;
                     const isCurrent = lesson.id === currentLessonId;
                     const isDone = completed.has(lesson.id);
-                    const meta = [lessonTypeLabel(lesson.type), lesson.duration ? formatMinutes(lesson.duration) : null].filter(Boolean).join(' · ');
+                    const opensAt = lessonOpensAt(lesson, courseModule);
+                    const isLocked = !isDone && opensAt !== null && opensAt.getTime() > nowMs;
+                    const meta = [lessonTypeLabel(lesson.type), lesson.duration ? formatMinutes(lesson.duration) : null, isLocked && opensAt ? formatOpensAt(opensAt) : null].filter(Boolean).join(' · ');
                     return (
                       <Pressable
                         key={lesson.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`Lesson ${lessonNumber}, ${lesson.title}${isDone ? ', completed' : ''}${isCurrent ? ', current lesson' : ''}`}
+                        accessibilityLabel={`Lesson ${lessonNumber}, ${lesson.title}${isDone ? ', completed' : ''}${isLocked ? ', not open yet' : ''}${isCurrent ? ', current lesson' : ''}`}
                         accessibilityState={{ selected: isCurrent }}
                         android_ripple={{ color: colors.control }}
                         onPress={() => onSelect(lesson.id)}
                         style={[styles.row, isCurrent && styles.rowCurrent]}
                       >
-                        {isDone ? <CheckCircle2 size={20} color={colors.accent} /> : isCurrent ? <PlayCircle size={20} color={colors.accentText} /> : <Circle size={20} color={colors.mutedText} />}
+                        {isDone ? <CheckCircle2 size={20} color={colors.accent} /> : isLocked ? <Lock size={20} color={colors.mutedText} /> : isCurrent ? <PlayCircle size={20} color={colors.accentText} /> : <Circle size={20} color={colors.mutedText} />}
                         <View style={styles.flex}>
                           <Text numberOfLines={2} style={[styles.lessonTitle, isCurrent && styles.lessonTitleCurrent]}>{lessonNumber}. {lesson.title}</Text>
                           <Text numberOfLines={1} style={styles.lessonMeta}>{isCurrent ? `Current · ${meta}` : meta}</Text>

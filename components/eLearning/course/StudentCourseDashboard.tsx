@@ -22,6 +22,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { courseService } from '@/lib/services/CourseService';
 import type { AssignmentSubmission, Course, CourseModule, Enrollment } from '@/lib/types/course';
 import LessonTypeIcon from './LessonTypeIcon';
+import CourseVersionNotice from './CourseVersionNotice';
 import { courseHref, formatDate, lessonHref, lessonTypeLabel, openCourseFile } from './workspaceHelpers';
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -76,6 +77,7 @@ export default function StudentCourseDashboard({ course, enrollment, modules, su
 
   return (
     <View style={styles.wrapper}>
+      <CourseVersionNotice course={course} enrollment={enrollment} />
       <View style={styles.card}>
         <View style={styles.progressHeader}>
           <Text accessibilityRole="header" style={styles.welcome}>Your progress</Text>

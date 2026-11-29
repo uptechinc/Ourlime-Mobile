@@ -31,10 +31,14 @@ import ProjectActionSheet from '@/components/projectManagement/ProjectActionShee
 import ProjectModuleSheet from '@/components/projectManagement/ProjectModuleSheet';
 import ProjectOverviewPanel, { type ProjectSectionId } from '@/components/projectManagement/ProjectOverviewPanel';
 import ProjectTasksPanel, { type TaskView } from '@/components/projectManagement/ProjectTasksPanel';
+import ProjectArchivedTasks from '@/components/projectManagement/ProjectArchivedTasks';
+import ProjectBudgetPanel from '@/components/projectManagement/ProjectBudgetPanel';
 import ProjectTeamPanel from '@/components/projectManagement/ProjectTeamPanel';
 import ProjectCommunityLinkCard from '@/components/projectManagement/ProjectCommunityLinkCard';
 import ProjectDeliverablesPanel from '@/components/projectManagement/ProjectDeliverablesPanel';
 import ProjectRegistersPanel from '@/components/projectManagement/ProjectRegistersPanel';
+import ProjectMeetingsPanel from '@/components/projectManagement/ProjectMeetingsPanel';
+import ProjectContributionRequestsPanel from '@/components/projectManagement/ProjectContributionRequestsPanel';
 import ProjectClientsPanel from '@/components/projectManagement/ProjectClientsPanel';
 import ProjectReportPanel from '@/components/projectManagement/ProjectReportPanel';
 import ProjectOutcomeCard from '@/components/projectManagement/ProjectOutcomeCard';
@@ -49,16 +53,17 @@ import {
 } from '@/components/projectManagement/ProjectUiParts';
 import { projectColorHex } from '@/components/projectManagement/projectColors';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
+import { useProjectWorkspaceData } from '@/lib/hooks/useProjectWorkspaceData';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { projectService } from '@/lib/services/ProjectService';
 import { projectEntitlementService } from '@/lib/services/ProjectEntitlementService';
 import { projectExportService } from '@/lib/services/ProjectExportService';
 import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
-import { DEFAULT_TASK_FILTERS, type TaskFilters, type TaskQuickFilter } from '@/lib/services/ProjectInsightRules';
+import { DEFAULT_TASK_FILTERS, projectInsightRules, type TaskFilters, type TaskQuickFilter } from '@/lib/services/ProjectInsightRules';
 import type {
-  ActiveTaskTimer, Milestone, ProjectDeliverable, ProjectEmailInvitation, ProjectLoadError, ProjectOutcomeInput, ProjectRecord, ProjectRole, ProjectStakeholder, ProjectStatus,
-  ProjectTeamMember, Status, Task, TaskTemplate, TeamMember,
+  ActiveTaskTimer, ProjectDeliverable, ProjectEmailInvitation, ProjectLoadError, ProjectOutcomeInput, ProjectRecord, ProjectRole, ProjectStakeholder, ProjectStatus,
+  ProjectTeamMember, Status, Task, TeamMember,
 } from '@/lib/types/project';
 
 type ModuleView = 'files' | 'timeline' | 'workload' | 'timesheets' | 'deliverables' | 'registers' | 'clients' | 'report';
@@ -82,8 +87,14 @@ const LOAD_ERRORS: { [error in ProjectLoadError]: { title: string; message: stri
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 export default function ProjectBoardScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { activeUserId } = useAppData();
+  return <ProjectBoardContent key={JSON.stringify([activeUserId, id])} />;
+}
+
+function ProjectBoardContent() {
   const router = useRouter();
-  const { id, invite } = useLocalSearchParams<{ id: string; invite?: string }>();
+  const { id, invite, task: searchTaskId, view: searchView } = useLocalSearchParams<{ id: string; invite?: string; task?: string; view?: string }>();
   const projectId = id as string;
   const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
@@ -96,11 +107,13 @@ export default function ProjectBoardScreen() {
   // Data
   const { getDecision } = usePageAccess();
   const requestGeneration = useRef(0);
+  const projectListenerHasData = useRef(false);
   const [project, setProject] = useState<ProjectRecord | null>(cachedProject);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [milestones, setMilestones] = useState<Milestone[]>([]);
-  const [taskTemplates, setTaskTemplates] = useState<TaskTemplate[]>([]);
+  const memberAccepted = project?.membershipStatus === 'accepted';
+  const workspace = useProjectWorkspaceData(projectId, activeUserId || undefined, memberAccepted);
+  const { tasks, milestones, taskTemplates, tasksLoaded, tasksReady, milestonesLoaded, milestonesReady } = workspace;
+  const showWorkspaceTasks = tasksLoaded && milestonesLoaded;
   const [activeTimer, setActiveTimer] = useState<ActiveTaskTimer | null>(null);
   const [loading, setLoading] = useState(cachedProject === null);
   const [loadError, setLoadError] = useState<ProjectLoadError | null>(null);
@@ -126,7 +139,7 @@ export default function ProjectBoardScreen() {
   const [stakeholderNames, setStakeholderNames] = useState<{ [uid: string]: string }>({});
 
   // Sections, views and sheets
-  const [section, setSection] = useState<ProjectSectionId>('overview');
+  const [section, setSection] = useState<ProjectSectionId>(searchTaskId ? 'tasks' : 'overview');
   const [taskView, setTaskView] = useState<TaskView>('list');
   const [taskFilters, setTaskFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS);
   // Move/complete is locked while that task's change saves (a fast second tap used to skip a column).
@@ -135,8 +148,25 @@ export default function ProjectBoardScreen() {
   const [createTaskTarget, setCreateTaskTarget] = useState<CreateTaskTarget | null>(null);
   const [milestoneCreateOpen, setMilestoneCreateOpen] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const openedSearchTask = useRef('');
+  useEffect(() => {
+    if (loading || !project || !searchTaskId || !showWorkspaceTasks) return;
+    const key = `${projectId}:${searchTaskId}`;
+    if (openedSearchTask.current === key) return;
+    if (!tasks.some((task) => task.id === searchTaskId)) return;
+    openedSearchTask.current = key;
+    setSection('tasks');
+    setActiveTaskId(searchTaskId);
+  }, [loading, project, projectId, searchTaskId, showWorkspaceTasks, tasks]);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [moduleView, setModuleView] = useState<ModuleView | null>(null);
+  // Home's Needs attention opens a project on its deliverables with ?view=deliverables.
+  const [moduleView, setModuleView] = useState<ModuleView | null>(searchView === 'deliverables' ? 'deliverables' : null);
+  const today = projectInsightRules.today();
+  const liveTasks = useMemo(() => tasks.filter((task) => task.archived !== true), [tasks]);
+  const showMatchingTasks = (moduleView === 'timeline' || moduleView === 'workload') && projectInsightRules.isFiltered(taskFilters);
+  const matchingTasks = useMemo(() => showMatchingTasks
+    ? projectInsightRules.filterTasks(liveTasks, taskFilters, currentUserId, today)
+    : undefined, [currentUserId, showMatchingTasks, liveTasks, taskFilters, today]);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -167,10 +197,13 @@ export default function ProjectBoardScreen() {
     if (!projectId || !sessionReady) return;
     return projectService.subscribeToProject(
       projectId,
-      (updatedProject) => { setProject(updatedProject); setLoadError(null); setLoading(false); },
+      (updatedProject) => {
+        projectListenerHasData.current = true;
+        setProject(updatedProject); setLoadError(null); setLoading(false);
+      },
       (error) => {
         ++requestGeneration.current;
-        setProject(null); setTasks([]); setActiveTaskId(null); setLoading(false);
+        setProject(null); setActiveTaskId(null); setLoading(false); setRefreshing(false);
         setLoadError(projectService.classifyLoadError(error));
       },
     );
@@ -182,15 +215,22 @@ export default function ProjectBoardScreen() {
     try {
       const data = await projectService.getProject(projectId);
       if (generation !== requestGeneration.current) return;
-      setProject(data.project);
+      setProject((current) => projectListenerHasData.current && current ? { ...current, ownerName: data.project.ownerName } : data.project);
       setTeamMembers(data.teamMembers);
       setLoadError(null);
     } catch (error: unknown) {
       if (generation !== requestGeneration.current) return;
-      setLoadError(projectService.classifyLoadError(error));
+      const reason = projectService.classifyLoadError(error);
+      if (reason === 'permission-denied' || reason === 'not-found') {
+        setProject(null);
+        setActiveTaskId(null);
+      }
+      setLoadError(reason);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (generation === requestGeneration.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [projectId, sessionReady]);
 
@@ -199,17 +239,14 @@ export default function ProjectBoardScreen() {
     else setLoading(nativeSession.status === 'bridging' || nativeSession.status === 'idle');
   }, [loadProject, nativeSession.status, sessionReady]);
 
-  // Live tasks, milestones, task templates and the persisted task timer (same listeners as the website).
   useEffect(() => {
-    if (!projectId || !sessionReady) return;
-    const unsubscribers = [
-      projectService.subscribeToTasks(projectId, setTasks, (error) => { setTasks([]); setActiveTaskId(null); setFeedback({ title: 'Task access changed', message: projectMessage(error), type: 'danger' }); }),
-      projectService.subscribeToMilestones(projectId, setMilestones, () => setMilestones([])),
-      projectService.subscribeToTaskTemplates(projectId, setTaskTemplates, () => setTaskTemplates([])),
-      projectService.subscribeToActiveTimer((timer) => setActiveTimer(timer && timer.projectId === projectId ? timer : null)),
-    ];
-    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-  }, [projectId, sessionReady]);
+    if (workspace.error) setActiveTaskId(null);
+  }, [workspace.error]);
+
+  useEffect(() => {
+    if (!projectId || !activeUserId) return;
+    return projectService.subscribeToActiveTimer((timer) => setActiveTimer(timer && timer.projectId === projectId ? timer : null));
+  }, [activeUserId, projectId]);
 
   const loadEmailInvitations = useCallback(async () => {
     if (!projectId || !canInvite) { setEmailInvitations([]); return; }
@@ -224,7 +261,6 @@ export default function ProjectBoardScreen() {
     if (section === 'team') void loadEmailInvitations();
   }, [loadEmailInvitations, section]);
 
-  const memberAccepted = project?.membershipStatus === 'accepted';
   const loadDeliverables = useCallback(async (): Promise<void> => {
     if (!projectId || !sessionReady || !memberAccepted || !modules.deliverables) { setDeliverables([]); return; }
     setDeliverablesLoading(true);
@@ -361,6 +397,7 @@ export default function ProjectBoardScreen() {
 
   const handleExport = async (kind: 'csv' | 'summary'): Promise<void> => {
     if (!project || exporting) return;
+    if (!tasksReady || (kind === 'summary' && !milestonesReady)) { toast.info('Wait for the project workspace to finish syncing before exporting.'); return; }
     setExporting(kind);
     try {
       if (kind === 'csv') await projectExportService.exportTasksToCsv(project, tasks, teamMembers);
@@ -386,7 +423,7 @@ export default function ProjectBoardScreen() {
 
   if (!activeUserId) {
     return (
-      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+      <SafeAreaView /* discipline-exempt safe-area-edges: the screen header applies the top inset */ edges={['left', 'right']} style={styles.safeArea}>
         <ProjectScreenHeader title="E-Projects" onBack={() => router.back()} />
         <ProjectEmptyState icon={<FolderOpen size={40} color={colors.mutedText} />} title="Sign in to view this project" />
       </SafeAreaView>
@@ -395,7 +432,7 @@ export default function ProjectBoardScreen() {
 
   if (loading || !sessionReady) {
     return (
-      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+      <SafeAreaView /* discipline-exempt safe-area-edges: the screen header applies the top inset */ edges={['left', 'right']} style={styles.safeArea}>
         <ProjectScreenHeader title="Project" onBack={() => router.back()} />
         <ScrollView showsVerticalScrollIndicator={false}><ProjectBoardSkeleton /></ScrollView>
       </SafeAreaView>
@@ -405,7 +442,7 @@ export default function ProjectBoardScreen() {
   if (!project) {
     const config = LOAD_ERRORS[loadError ?? 'not-found'];
     return (
-      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+      <SafeAreaView /* discipline-exempt safe-area-edges: the screen header applies the top inset */ edges={['left', 'right']} style={styles.safeArea}>
         <ProjectScreenHeader title="Project" onBack={() => router.back()} />
         <View style={styles.errorContainer}>
           <ProjectEmptyState
@@ -424,16 +461,25 @@ export default function ProjectBoardScreen() {
 
   const isPremium = projectEntitlementService.isPremium(project);
   const activeTimerTask = activeTimer ? tasks.find((task) => task.id === activeTimer.taskId) ?? null : null;
-  const doneCount = tasks.filter((task) => task.status === 'done').length;
-  const progress = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : project.progress;
+  const doneCount = tasksLoaded ? tasks.filter((task) => task.status === 'done').length : project.completedTasks;
+  const taskCount = tasksLoaded ? tasks.length : project.totalTasks;
+  const progress = taskCount > 0 ? Math.round((doneCount / taskCount) * 100) : project.progress;
   const fileCount = tasks.reduce((sum, task) => sum + task.attachments.length, 0);
   const statusChangedByName = project.statusChangedBy
     ? project.statusChangedBy === currentUserId ? 'you' : teamMembers.find((member) => member.id === project.statusChangedBy)?.name ?? 'a former member'
     : '';
   const closeMoreThen = (action: () => void) => (): void => { setMoreOpen(false); action(); };
+  const workspaceSyncNotice = memberAccepted && (!tasksReady || !milestonesReady || (createTaskTarget !== null && !workspace.templatesReady)) ? (
+    <View style={{ gap: 8 }}>
+      <Text accessibilityLiveRegion="polite" style={{ color: workspace.error ? colors.destructiveText : colors.secondaryText }}>
+        {workspace.error || 'Syncing project workspace…'}
+      </Text>
+      {workspace.error ? <ProjectButton label="Retry workspace sync" variant="secondary" onPress={workspace.retry} /> : null}
+    </View>
+  ) : null;
 
   return (
-    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the screen header applies the top inset */ edges={['left', 'right']} style={styles.safeArea}>
       <ProjectScreenHeader
         title={project.name}
         subtitle={`${projectLifecycleRules.label(project.status)} · ${project.isOwner ? 'Owner' : ROLE_LABELS[project.role]}`}
@@ -462,7 +508,7 @@ export default function ProjectBoardScreen() {
             </View>
             <View style={{ gap: 6 }}>
               <View style={styles.progressRow}>
-                <Text style={styles.muted}>{tasks.length > 0 ? `${doneCount} of ${plural(tasks.length, 'task', 'tasks')} done` : 'No tasks yet'}</Text>
+                <Text style={styles.muted}>{taskCount > 0 ? `${doneCount} of ${plural(taskCount, 'task', 'tasks')} done` : tasksLoaded ? 'No tasks yet' : 'Project progress'}</Text>
                 <Text style={styles.percent}>{progress}%</Text>
               </View>
               <ProjectProgressBar value={progress} accessibilityLabel="Project progress" />
@@ -479,6 +525,7 @@ export default function ProjectBoardScreen() {
             changedByName={statusChangedByName}
             canManage={canManageSettings}
             onReactivate={() => setLifecycleSheet({ initialTarget: 'active' })}
+            projectId={projectId}
           />
 
           {activeTimerTask ? (
@@ -494,7 +541,9 @@ export default function ProjectBoardScreen() {
         </View>
 
         <View style={styles.sectionBody}>
-          {section === 'overview' ? (
+          {workspaceSyncNotice}
+          {section === 'overview' && canManageSettings ? <ProjectBudgetPanel key={`${currentUserId}:${projectId}`} projectId={projectId} active={project.status === 'active'} /> : null}
+          {section === 'overview' && showWorkspaceTasks ? (
             <ProjectOverviewPanel
               project={project}
               tasks={tasks}
@@ -523,32 +572,44 @@ export default function ProjectBoardScreen() {
               community={(
                 <>
                   {project.latestOutcomeId && (project.status === 'completed' || project.status === 'archived') ? (
-                    <ProjectOutcomeCard projectId={projectId} outcomeId={project.latestOutcomeId} nameOf={(uid) => (uid === currentUserId ? 'you' : teamMembers.find((member) => member.id === uid)?.name ?? 'a former member')} />
+                    <ProjectOutcomeCard projectId={projectId} outcomeId={project.latestOutcomeId} nameOf={(uid) => (uid === currentUserId ? 'you' : teamMembers.find((member) => member.id === uid)?.name ?? 'a former member')} currentUserId={currentUserId} teamMembers={teamMembers} canManage={canManageSettings} projectStatus={project.status} />
                   ) : null}
                   <ProjectCommunityLinkCard project={project} canManage={canManageSettings} />
                 </>
               )}
             />
           ) : null}
-          {section === 'tasks' ? (
-            <ProjectTasksPanel
-              tasks={tasks}
-              milestones={milestones}
-              acceptedMembers={acceptedMembers}
-              currentUserId={currentUserId}
-              canWrite={canWrite}
-              busyTaskId={statusBusyTaskId}
-              activeTimerTaskId={activeTimer?.taskId ?? null}
-              view={taskView}
-              onChangeView={setTaskView}
-              filters={taskFilters}
-              onChangeFilters={setTaskFilters}
-              onOpenTask={handleOpenTask}
-              onMoveTask={(task, status) => void handleMoveTask(task, status)}
-              onCreateTask={(status) => handleOpenCreateTask(status ? { status } : {})}
-            />
+          {/* Meeting records (server flag EPROJECTS_MEETINGS): the panel renders nothing while the server has them switched off. */}
+          {section === 'overview' && memberAccepted ? (
+            <ProjectMeetingsPanel key={`${currentUserId}:${projectId}`} projectId={projectId} members={acceptedMembers} currentUserId={currentUserId}
+              onOpenTask={(taskId) => { const task = tasks.find((entry) => entry.id === taskId && entry.archived !== true); if (task) handleOpenTask(task); return Boolean(task); }} />
           ) : null}
-          {section === 'milestones' ? (
+          {/* Contribution requests (server flag EPROJECTS_CONTRIBUTION_REQUESTS): renders nothing while it is off. */}
+          {section === 'overview' && memberAccepted ? (
+            <ProjectContributionRequestsPanel key={`contributions:${currentUserId}:${projectId}`} projectId={projectId} />
+          ) : null}
+          {section === 'tasks' ? (
+            <View style={{ gap: 12 }}>
+              <ProjectArchivedTasks key={`${currentUserId}:${projectId}`} projectId={projectId} canRestore={canWrite} />
+              {showWorkspaceTasks ? <ProjectTasksPanel
+                tasks={tasks}
+                milestones={milestones}
+                acceptedMembers={acceptedMembers}
+                currentUserId={currentUserId}
+                canWrite={canWrite}
+                busyTaskId={statusBusyTaskId}
+                activeTimerTaskId={activeTimer?.taskId ?? null}
+                view={taskView}
+                onChangeView={setTaskView}
+                filters={taskFilters}
+                onChangeFilters={setTaskFilters}
+                onOpenTask={handleOpenTask}
+                onMoveTask={(task, status) => void handleMoveTask(task, status)}
+                onCreateTask={(status) => handleOpenCreateTask(status ? { status } : {})}
+              /> : null}
+            </View>
+          ) : null}
+          {section === 'milestones' && showWorkspaceTasks ? (
             <ProjectMilestonesPanel
               project={project}
               milestones={milestones}
@@ -588,14 +649,14 @@ export default function ProjectBoardScreen() {
       </ScrollView>
 
       {/* Project menu: status, details, optional modules, exports */}
-      <ProjectActionSheet visible={moreOpen} title={project.name} subtitle={`${projectLifecycleRules.label(project.status)} · ${plural(tasks.length, 'task', 'tasks')}`} onClose={() => setMoreOpen(false)}>
+      <ProjectActionSheet visible={moreOpen} title={project.name} subtitle={`${projectLifecycleRules.label(project.status)} · ${plural(taskCount, 'task', 'tasks')}`} onClose={() => setMoreOpen(false)}>
         {canManageSettings ? <ProjectSheetRow label="Project status…" detail="Pause, complete, archive or restore" icon={<Archive size={18} color={colors.icon} />} onPress={closeMoreThen(() => setLifecycleSheet({ initialTarget: null }))} /> : null}
         <ProjectSheetRow label={canManageSettings ? 'Edit details' : 'Project details'} detail="Name, purpose, colour, target date and tags" icon={<Pencil size={18} color={colors.icon} />} onPress={closeMoreThen(() => setSettingsOpen(true))} />
         <ProjectSheetRow label="Files" detail={fileCount > 0 ? `${plural(fileCount, 'file', 'files')} attached to tasks` : 'Files attached to tasks'} icon={<FileText size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('files'))} />
         {modules.deliverables ? <ProjectSheetRow label="Deliverables" detail={deliverables.length > 0 ? `${plural(deliverables.length, 'deliverable', 'deliverables')}, with review and sign-off` : 'What each milestone hands over, with sign-off'} icon={<Package size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('deliverables'))} /> : null}
         {modules.registers ? <ProjectSheetRow label="Risks and decisions" detail="Risks, issues, the decision log and change requests" icon={<Scale size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('registers'))} /> : null}
         {modules.stakeholders ? <ProjectSheetRow label="Clients and reviewers" detail={stakeholders.length > 0 ? `${plural(stakeholders.length, 'person', 'people')} outside the team` : 'Share chosen work with people outside the team'} icon={<Eye size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('clients'))} /> : null}
-        {modules.timeline ? <ProjectSheetRow label="Timeline" detail="Dates, what tasks wait on, and the critical chain" icon={<Layers size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('timeline'))} /> : null}
+        {modules.timeline ? <ProjectSheetRow label="Timeline" detail="Weekly agenda, dependencies, and the critical chain" icon={<Layers size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('timeline'))} /> : null}
         <ProjectSheetRow label="Workload" detail="How much open work each person has" icon={<Users size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('workload'))} />
         {modules.time ? <ProjectSheetRow label="Time log" detail="Your time, private to you; managers see totals" icon={<Clock size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('timesheets'))} /> : null}
         <ProjectSheetRow label="Project report" detail="Progress, milestones, risks and time, with CSV" icon={<BarChart3 size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('report'))} />
@@ -606,11 +667,22 @@ export default function ProjectBoardScreen() {
       </ProjectActionSheet>
 
       <ProjectModuleSheet visible={moduleView !== null} title={moduleView ? MODULE_TITLES[moduleView] : ''} subtitle={project.name} onClose={() => setModuleView(null)}>
-        {moduleView === 'files' ? <ProjectFilesPanel project={project} tasks={tasks} teamMembers={teamMembers} onOpenUpgrade={() => setUpgradeOpen(true)} onSelectTask={handleOpenTask} /> : null}
-        {moduleView === 'timeline' ? <ProjectTimelinePanel tasks={tasks} milestones={milestones} deliverables={modules.deliverables ? deliverables : []} onSelectTask={handleOpenTask} /> : null}
-        {moduleView === 'workload' ? <ProjectWorkloadPanel tasks={tasks} teamMembers={acceptedMembers} onSelectTask={handleOpenTask} /> : null}
-        {moduleView === 'timesheets' ? <ProjectTimesheetsPanel project={project} tasks={tasks} teamMembers={teamMembers} currentUserId={currentUserId} canManage={canManageSettings} canLog={canWrite} /> : null}
-        {moduleView === 'deliverables' ? (
+        {moduleView && ['files', 'timeline', 'workload', 'timesheets', 'deliverables', 'clients'].includes(moduleView) ? workspaceSyncNotice : null}
+        {tasksLoaded && moduleView === 'files' ? <ProjectFilesPanel project={project} tasks={tasks} teamMembers={teamMembers} onOpenUpgrade={() => setUpgradeOpen(true)} onSelectTask={handleOpenTask} /> : null}
+        {tasksLoaded && (moduleView === 'workload' || (moduleView === 'timeline' && milestonesLoaded)) && matchingTasks ? (
+          <View style={{ gap: 8 }}>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.secondaryText }}>Task filters match {matchingTasks.length} of {liveTasks.length} unarchived tasks.</Text>
+            <Text style={{ color: colors.secondaryText }}>{moduleView === 'timeline' ? 'Dependencies and milestones still use the full schedule.' : 'Workload totals include all assignments.'}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <ProjectButton variant="secondary" label="Edit task filters" onPress={() => { setModuleView(null); setSection('tasks'); }} />
+              <ProjectButton variant="secondary" label="Clear task filters" onPress={() => setTaskFilters(DEFAULT_TASK_FILTERS)} />
+            </View>
+          </View>
+        ) : null}
+        {showWorkspaceTasks && moduleView === 'timeline' ? <ProjectTimelinePanel tasks={liveTasks} matchingTasks={matchingTasks} milestones={milestones} deliverables={modules.deliverables ? deliverables : []} onSelectTask={handleOpenTask} /> : null}
+        {tasksLoaded && moduleView === 'workload' ? <ProjectWorkloadPanel key={`${currentUserId}:${projectId}`} projectId={projectId} currentUserId={currentUserId} active={project.status === 'active'} tasks={liveTasks} matchingTasks={matchingTasks} teamMembers={acceptedMembers} onSelectTask={handleOpenTask} /> : null}
+        {tasksLoaded && moduleView === 'timesheets' ? <ProjectTimesheetsPanel project={project} tasks={tasks} teamMembers={teamMembers} currentUserId={currentUserId} canManage={canManageSettings} canLog={canWrite} /> : null}
+        {milestonesLoaded && moduleView === 'deliverables' ? (
           <ProjectDeliverablesPanel
             projectId={projectId}
             deliverables={deliverables}
@@ -628,7 +700,7 @@ export default function ProjectBoardScreen() {
           />
         ) : null}
         {moduleView === 'registers' ? <ProjectRegistersPanel projectId={projectId} members={acceptedMembers} currentUserId={currentUserId} canWrite={canWrite} canManage={canWrite && canManageSettings} /> : null}
-        {moduleView === 'clients' ? (
+        {milestonesLoaded && moduleView === 'clients' ? (
           <ProjectClientsPanel
             projectId={projectId}
             milestones={milestones}
@@ -640,10 +712,12 @@ export default function ProjectBoardScreen() {
             onOpenReview={() => { setModuleView(null); router.push(projectReviewHref(projectId)); }}
           />
         ) : null}
-        {moduleView === 'report' ? <ProjectReportPanel projectId={projectId} nameOf={(uid) => (uid === currentUserId ? 'You' : teamMembers.find((member) => member.id === uid)?.name ?? stakeholderNames[uid] ?? 'A former member')} /> : null}
+        {moduleView === 'report' && memberAccepted && getDecision('/projectManagement').canRead ? <ProjectReportPanel
+          key={JSON.stringify([currentUserId, projectId, project.role, modules])} projectId={projectId}
+          nameOf={(uid) => (uid === currentUserId ? 'You' : teamMembers.find((member) => member.id === uid)?.name ?? stakeholderNames[uid] ?? 'A former member')} /> : null}
       </ProjectModuleSheet>
 
-      {currentUserId ? (
+      {currentUserId && showWorkspaceTasks && workspace.templatesLoaded ? (
         <CreateTaskSheet
           visible={createTaskTarget !== null}
           project={project}
@@ -718,6 +792,7 @@ export default function ProjectBoardScreen() {
       />
 
       <ProjectLifecycleSheet
+        projectId={projectId}
         visible={lifecycleSheet !== null}
         projectName={project.name}
         status={project.status}
@@ -791,11 +866,3 @@ const createStyles = (colors: AppThemeColors, isDark: boolean) =>
     modalInput: { minHeight: 48, backgroundColor: colors.input, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, fontSize: 15, color: colors.text },
     modalActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
   });
-
-function projectMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : '';
-  if (message.includes('permission-denied')) return 'You no longer have access to this project.';
-  if (message.includes('auth/') || message.includes('signed in') || message.includes('account changed')) return 'Your secure session changed. Please retry.';
-  if (message.includes('network') || message.includes('unavailable')) return 'The project could not connect. Check your connection and retry.';
-  return 'The project could not be loaded. Please retry.';
-}

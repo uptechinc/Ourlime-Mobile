@@ -1,63 +1,92 @@
 import { useMemo, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { ChevronDown, ChevronUp, Users } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { EmptyPanel, PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
-import { STATUS_LABELS, formatDuration, isAssignedTo, priorityColor, taskMinutes } from '@/components/projectManagement/projectFormat';
+import { ProjectButton } from '@/components/projectManagement/ProjectUiParts';
+import ProjectResourceSchedule from '@/components/projectManagement/ProjectResourceSchedule';
+import ProjectMaterialsPanel from '@/components/projectManagement/ProjectMaterialsPanel';
+import { useProjectAvailability } from '@/lib/hooks/useProjectAvailability';
+import { useProjectAllocation } from '@/lib/hooks/useProjectAllocation';
+import ProjectAllocationConsentCard from '@/components/projectManagement/ProjectAllocationConsentCard';
+import { estimatedHoursDue, groupProjectWorkByMember, projectAvailabilityWindow, projectCapacityPercent } from '@/lib/services/ProjectAvailabilityRules';
+import { STATUS_LABELS, formatDuration, priorityColor, taskMinutes } from '@/components/projectManagement/projectFormat';
 import type { Task, TeamMember } from '@/lib/types/project';
 
 type ProjectWorkloadPanelProps = {
+  projectId: string;
+  currentUserId: string;
+  active: boolean;
   tasks: Task[];
+  matchingTasks?: Task[];
   teamMembers: TeamMember[];
   onSelectTask: (task: Task) => void;
 };
 
-// Same capacity model as the website's ProjectWorkloadView.
-const STANDARD_WEEKLY_CAPACITY_HOURS = 40;
-
-/** Website ProjectWorkloadView: per-member task load, estimated hours vs 40h capacity, and logged time. */
-export default function ProjectWorkloadPanel({ tasks, teamMembers, onSelectTask }: ProjectWorkloadPanelProps) {
+export default function ProjectWorkloadPanel({ projectId, currentUserId, active, tasks, matchingTasks, teamMembers, onSelectTask }: ProjectWorkloadPanelProps) {
   const { colors } = useAppTheme();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const form = useProjectAvailability(projectId, currentUserId);
+  const crossProject = form.availability?.features?.crossProjectAvailability === true;
+  const allocation = useProjectAllocation(projectId, crossProject);
+  const { start, end } = projectAvailabilityWindow();
 
-  const workloads = useMemo(() => teamMembers.map((member) => {
-    const assigned = tasks.filter((task) => isAssignedTo(task, member.id));
-    const estimatedHours = assigned.reduce((sum, task) => sum + (task.estimatedTime || 0), 0);
-    const loggedMinutes = assigned.reduce((sum, task) => sum + taskMinutes(task), 0);
-    const capacity: 'under' | 'balanced' | 'overloaded' = estimatedHours < 15 ? 'under' : estimatedHours > 40 ? 'overloaded' : 'balanced';
-    return {
-      member,
-      assigned,
-      estimatedHours,
-      loggedMinutes,
-      done: assigned.filter((task) => task.status === 'done').length,
-      active: assigned.filter((task) => task.status === 'in-progress').length,
-      utilization: Math.min(150, Math.round((estimatedHours / STANDARD_WEEKLY_CAPACITY_HOURS) * 100)),
-      capacity,
-    };
-  }), [tasks, teamMembers]);
-
-  const capacityStyle = { overloaded: { label: 'Overloaded', color: '#e11d48' }, balanced: { label: 'Balanced', color: '#10b981' }, under: { label: 'Light Workload', color: '#3b82f6' } };
+  const workloads = useMemo(() => {
+    const grouped = groupProjectWorkByMember(teamMembers.map((member) => member.id), tasks.filter((task) => !task.archived));
+    return teamMembers.map((member) => {
+      const assigned = grouped.get(member.id) ?? [];
+      return {
+        member,
+        assigned,
+        dueHours: estimatedHoursDue(assigned, { start, end }),
+        loggedMinutes: assigned.reduce((sum, task) => sum + taskMinutes(task), 0),
+        done: assigned.filter((task) => task.status === 'done').length,
+        active: assigned.filter((task) => task.status === 'in-progress').length,
+      };
+    });
+  }, [tasks, teamMembers, start, end]);
+  const matchingIds = useMemo(() => matchingTasks ? new Set(matchingTasks.map((task) => task.id)) : null, [matchingTasks]);
 
   return (
     <View style={{ gap: 12 }}>
       <PanelHeader
         icon={<Users size={18} color={colors.accent} />}
-        title="Team Workload & Resource Allocation"
-        badge="Capacity Management"
-        description="Monitor task distribution and hours across team members to prevent over-utilization and bottlenecks."
+        title="Team workload"
+        description="Compare open task estimates due in the next seven days with the weekly hours teammates choose to share."
       />
+      {form.busy && !form.availability ? <Text accessibilityLiveRegion="polite" style={{ color: colors.secondaryText }}>Loading weekly availability…</Text> : null}
+      {form.error ? <View style={{ gap: 8 }}>
+        <Text accessibilityRole="alert" style={{ color: colors.destructiveText }}>{form.error}</Text>
+        <ProjectButton label="Reload availability" variant="secondary" isDisabled={form.busy} onPress={() => void form.reload()} />
+      </View> : null}
+      {active && form.availability?.canEdit ? <View style={{ gap: 8, backgroundColor: colors.surface, borderRadius: 16, borderColor: colors.border, borderWidth: 1, padding: 14 }}>
+        <Text style={{ color: colors.text, fontWeight: '700' }}>My weekly availability in hours</Text>
+        <TextInput accessibilityLabel="My weekly availability in hours" keyboardType="number-pad" maxLength={3}
+          style={{ color: colors.text, backgroundColor: colors.input, borderWidth: 1, borderColor: colors.border, borderRadius: 12, minHeight: 46, paddingHorizontal: 12 }}
+          value={form.hours} editable={!form.busy} onChangeText={form.setHours} />
+        <Text style={{ color: colors.secondaryText }}>Accepted project members can see your estimate. Clear the field to remove it.</Text>
+        <ProjectButton label="Save availability" isDisabled={form.busy} onPress={form.save} />
+      </View> : typeof form.availability?.weeklyHours[currentUserId] === 'number' ? (
+        <ProjectButton variant="secondary" label="Remove my availability" isDisabled={form.busy} onPress={form.clear} />
+      ) : null}
+      {form.saved ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>Availability saved.</Text> : null}
+      {crossProject ? <ProjectAllocationConsentCard allocation={allocation} active={active} /> : null}
+      <ProjectResourceSchedule projectId={projectId} />
+      <ProjectMaterialsPanel projectId={projectId} />
       {workloads.length === 0 ? (
         <EmptyPanel icon={<Users size={26} color={colors.mutedText} />} title="No team members" message="No team members found in this project." />
       ) : (
         <View style={{ borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
           {workloads.map((workload, index) => {
             const expanded = expandedId === workload.member.id;
-            const style = capacityStyle[workload.capacity];
+            const visibleTasks = expanded && matchingIds ? workload.assigned.filter((task) => matchingIds.has(task.id)) : workload.assigned;
+            const capacity = form.availability?.weeklyHours[workload.member.id];
+            const overloaded = typeof capacity === 'number' && workload.dueHours > capacity;
+            const elsewhere = allocation.view?.committedElsewhere[workload.member.id];
             return (
               <View key={workload.member.id} style={{ padding: 14, gap: 10, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border }}>
-                <TouchableOpacity activeOpacity={0.75} onPress={() => setExpandedId(expanded ? null : workload.member.id)} style={{ gap: 10 }}>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded }} activeOpacity={0.75} onPress={() => setExpandedId(expanded ? null : workload.member.id)} style={{ gap: 10 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <UserAvatar userId={workload.member.id} profileImage={workload.member.avatar} firstName={workload.member.name} size={38} />
                     <View style={{ flex: 1 }}>
@@ -74,21 +103,24 @@ export default function ProjectWorkloadPanel({ tasks, teamMembers, onSelectTask 
                     {expanded ? <ChevronUp size={16} color={colors.mutedText} /> : <ChevronDown size={16} color={colors.mutedText} />}
                   </View>
                   <View style={{ gap: 4 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ color: colors.secondaryText, fontSize: 11 }}>{workload.estimatedHours}h estimated / {STANDARD_WEEKLY_CAPACITY_HOURS}h capacity</Text>
-                      <Text style={{ color: style.color, fontSize: 11, fontWeight: '800' }}>{style.label}</Text>
-                    </View>
-                    <View style={{ height: 7, borderRadius: 999, backgroundColor: colors.control, overflow: 'hidden' }}>
-                      <View style={{ height: '100%', width: `${Math.min(100, workload.utilization)}%`, backgroundColor: style.color }} />
-                    </View>
+                    <Text style={{ color: overloaded ? colors.destructiveText : colors.secondaryText, fontSize: 12 }}>
+                      {workload.dueHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}h due in the next 7 days · {typeof capacity === 'number' ? `${capacity}h available` : 'Availability unset'}
+                      {overloaded ? ' · Over capacity' : ''}
+                    </Text>
+                    {typeof elsewhere === 'number' ? (
+                      <Text style={{ color: colors.secondaryText, fontSize: 12 }}>{elsewhere}h/week shared in their other projects (with their consent)</Text>
+                    ) : null}
+                    {typeof capacity === 'number' ? <View style={{ height: 7, borderRadius: 999, backgroundColor: colors.control, overflow: 'hidden' }}>
+                      <View style={{ height: '100%', width: `${projectCapacityPercent(workload.dueHours, capacity)}%`, backgroundColor: overloaded ? colors.destructiveText : colors.accent }} />
+                    </View> : null}
                   </View>
                 </TouchableOpacity>
                 {expanded ? (
-                  workload.assigned.length === 0 ? (
-                    <Text style={{ color: colors.mutedText, fontSize: 12 }}>No tasks currently assigned to this member.</Text>
+                  visibleTasks.length === 0 ? (
+                    <Text style={{ color: colors.mutedText, fontSize: 12 }}>{matchingIds ? 'No assigned tasks match the filters.' : 'No tasks currently assigned to this member.'}</Text>
                   ) : (
                     <View style={{ gap: 6 }}>
-                      {workload.assigned.map((task) => (
+                      {visibleTasks.map((task) => (
                         <TouchableOpacity key={task.id} onPress={() => onSelectTask(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.control }}>
                           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: priorityColor(task.priority) }} />
                           <Text numberOfLines={1} style={{ flex: 1, color: colors.text, fontSize: 12, fontWeight: '700' }}>{task.title}</Text>

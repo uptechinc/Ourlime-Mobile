@@ -5,6 +5,7 @@ import { nativeSessionService } from './NativeSessionService';
 import { pageAccessService } from './PageAccessService';
 import { projectService } from './ProjectService';
 import { reliabilityDecoder } from './ReliabilityDecoderService';
+import { decodeOutcomeCredits, decodeReviewRecords } from './ProjectImpactRules';
 import type {
   DeliverableEvidence, DeliverableFieldsInput, DeliverableStatus, IssueSeverity, PickedTaskFile, PortalDeliverable, PortalQuestion, ProjectDeliverable,
   ProjectModuleFlags, ProjectOutcome, ProjectRegisterKind, ProjectRegisterRecord, ProjectReport, ProjectStakeholder, ProjectTimeEntry, ProjectTimeSummary,
@@ -55,7 +56,9 @@ export class ProjectOperationsService {
   }
 
   public async report(projectId: string): Promise<ProjectReport> {
-    const result = await this.read({ action: 'project_report', projectId });
+    // The report is a read: it also runs in staff preview, where the server checks the preview itself
+    // (functions/src/ProjectReportService.ts), so the local read-only preview gate does not apply to it.
+    const result = await this.call({ action: 'project_report', projectId }, 'report');
     const report = result.report;
     if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('The report could not be read. Try again.');
     return report as ProjectReport;
@@ -80,7 +83,7 @@ export class ProjectOperationsService {
   public async addEvidenceFile(projectId: string, deliverableId: string, file: PickedTaskFile): Promise<void> {
     if (!PROJECT_FILE_TYPE.test(file.mimeType)) throw new Error('This file type cannot be attached. Use an image, video, audio, PDF, text, ZIP or Office file.');
     const uploaded = await projectService.uploadProjectFile(`projects/${projectId}/deliverables/${deliverableId}`, file);
-    await this.send(['evidence_file', projectId, deliverableId, uploaded.id], { action: 'deliverable_evidence_add', projectId, deliverableId, evidence: { id: uploaded.id, kind: 'file', url: uploaded.url, name: file.name.slice(0, 200) } });
+    await this.send(['evidence_file', projectId, deliverableId, uploaded.id], { action: 'deliverable_evidence_add', projectId, deliverableId, evidence: { id: uploaded.id, kind: 'file', url: '', storagePath: uploaded.storagePath ?? '', name: file.name.slice(0, 200) } });
   }
   public async removeEvidence(projectId: string, deliverableId: string, evidenceId: string): Promise<void> {
     await this.send(['evidence_remove', projectId, deliverableId, evidenceId], { action: 'deliverable_evidence_remove', projectId, deliverableId, evidenceId });
@@ -195,7 +198,17 @@ export class ProjectOperationsService {
     return {
       id: snapshot.id, summary: this.text(source.summary), beneficiaries: this.text(source.beneficiaries), results: this.text(source.results), lessons: this.text(source.lessons),
       acceptedDeliverables, acceptedCount: this.count(source.acceptedCount), recordedBy: this.text(source.recordedBy), recordedAt: this.date(source.recordedAt),
+      credits: decodeOutcomeCredits(source.credits), creditRevision: this.count(source.creditRevision),
     };
+  }
+  /** Managers name the accepted members who contributed; each one decides for themselves (consentToCredit). */
+  public async nameContributors(projectId: string, outcomeId: string, contributorIds: string[], expectedRevision: number): Promise<void> {
+    const ids = [...new Set(contributorIds)].sort();
+    await this.send(['outcome_credits', projectId, outcomeId, ids, expectedRevision], { action: 'outcome_credits', projectId, outcomeId, contributorIds: ids, expectedRevision });
+  }
+  /** The signed-in person's own answer; false declines or withdraws. Repeating it changes nothing. */
+  public async consentToCredit(projectId: string, outcomeId: string, consent: boolean): Promise<void> {
+    await this.read({ action: 'outcome_consent', projectId, outcomeId, consent });
   }
 
   // ── Clients and reviewers ──
@@ -280,8 +293,10 @@ export class ProjectOperationsService {
     const status: DeliverableStatus = source.status === 'submitted' || source.status === 'accepted' || source.status === 'changes_requested' ? source.status : 'draft';
     const evidence = this.list(source.evidence).flatMap((item): DeliverableEvidence[] => {
       const evidenceId = this.text(item.id); const url = this.text(item.url);
-      if (!evidenceId || !url) return [];
-      return [{ id: evidenceId, kind: item.kind === 'file' ? 'file' : 'link', url, name: this.text(item.name) || url, ...(typeof item.size === 'number' ? { size: item.size } : {}), ...(typeof item.type === 'string' ? { type: item.type } : {}), addedBy: this.text(item.addedBy), addedAt: this.text(item.addedAt) }];
+      // Files added since signed file links keep only their Storage path (url ''); they open through the server.
+      const kind = item.kind === 'file' ? 'file' : 'link'; const storagePath = kind === 'file' ? this.text(item.storagePath) : '';
+      if (!evidenceId || (!url && !storagePath)) return [];
+      return [{ id: evidenceId, kind, url, ...(storagePath ? { storagePath } : {}), name: this.text(item.name) || url || 'File', ...(typeof item.size === 'number' ? { size: item.size } : {}), ...(typeof item.type === 'string' ? { type: item.type } : {}), addedBy: this.text(item.addedBy), addedAt: this.text(item.addedAt) }];
     });
     return {
       id, title: this.text(source.title) || 'Untitled deliverable', description: this.text(source.description), milestoneId: this.text(source.milestoneId), ownerId: this.text(source.ownerId),
@@ -291,6 +306,7 @@ export class ProjectOperationsService {
         decision: review.decision, note: this.text(review.note), decidedBy: this.text(review.decidedBy), decidedRole: review.decidedRole === 'stakeholder' ? 'stakeholder' : 'manager',
         decidedAt: this.text(review.decidedAt), revision: this.count(review.revision), selfApproved: review.selfApproved === true,
       } : null,
+      reviews: decodeReviewRecords(source.reviews),
       history: this.history(source.history), createdBy: this.text(source.createdBy),
     };
   }
@@ -344,6 +360,8 @@ export class ProjectOperationsService {
           evidence: this.list(item.evidence).map((evidence) => ({ id: this.text(evidence.id), kind: this.text(evidence.kind), url: this.text(evidence.url), name: this.text(evidence.name) })),
           canReview: item.canReview === true,
           review: review.decision ? { decision: this.text(review.decision), note: this.text(review.note), decidedRole: this.text(review.decidedRole), decidedAt: this.text(review.decidedAt), revision: this.count(review.revision) } : null,
+          youReview: item.youReview === true,
+          reviews: decodeReviewRecords(item.reviews).map(({ revision, decision, note, decidedRole, decidedAt, criteriaCount, evidence }) => ({ revision, decision, note, decidedRole, decidedAt, criteriaCount, evidence })),
         };
       }),
       questions: this.list(source.questions).map((item): PortalQuestion => ({
@@ -383,9 +401,9 @@ export class ProjectOperationsService {
     }
   }
 
-  private async call(request: OperationRequest): Promise<Source> {
+  private async call(request: OperationRequest, kind: 'operation' | 'report' = 'operation'): Promise<Source> {
     const userId = this.requireUserId();
-    pageAccessService.assertMutation('/projectManagement');
+    if (kind === 'operation') pageAccessService.assertMutation('/projectManagement');
     await nativeSessionService.ensure(userId);
     const { getFunctions, httpsCallable } = await import('@react-native-firebase/functions');
     const result = await httpsCallable(getFunctions(), 'mutateProjectMembership')(request);

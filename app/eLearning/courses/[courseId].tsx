@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import CustomModal from '@/components/ui/CustomModal';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import {
   ArrowRight,
@@ -61,6 +61,7 @@ import CourseCertificateCard from '@/components/eLearning/course/CourseCertifica
 import PrerequisiteCoursesCard from '@/components/eLearning/course/PrerequisiteCoursesCard';
 import { learningDepthService } from '@/lib/services/LearningDepthService';
 import { prerequisiteBlockMessage } from '@/lib/services/LearningDepthRules';
+import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
 
 const LANGUAGE_NAMES: { [code: string]: string } = { en: 'English', es: 'Spanish', fr: 'French', pt: 'Portuguese', hi: 'Hindi', zh: 'Chinese' };
 
@@ -102,9 +103,10 @@ const moduleSummary = (lessons: CourseLesson[], label: { one: string; many: stri
 
 export default function CourseDetailScreen() {
   const router = useRouter();
-  const { courseId } = useLocalSearchParams<{ courseId: string }>();
+  const { courseId, cohort } = useLocalSearchParams<{ courseId: string; cohort?: string }>();
   const id = typeof courseId === 'string' ? courseId : '';
   const { colors } = useAppTheme();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   const { activeUserId } = useAppData();
@@ -312,6 +314,8 @@ export default function CourseDetailScreen() {
                 <View style={styles.hero}>
                   {course.category ? <Text numberOfLines={1} style={styles.eyebrow}>{course.subcategory ? `${course.category} · ${course.subcategory}` : course.category}</Text> : null}
                   <Text accessibilityRole="header" style={styles.courseTitle}>{course.title}</Text>
+                  {/* Round 3 (flag capstones, off by default). */}
+                  <LearningFeatureLink feature="capstones" href={`/eLearning/courses/${course.id}/capstone` as Href} label="Capstone" />
                   {course.shortDescription ? <Text style={styles.promise}>{course.shortDescription}</Text> : null}
                   <Text numberOfLines={1} style={styles.byline}>by <Text style={styles.bylineName}>{course.instructor.name}</Text></Text>
                   <View style={styles.heroMetaRow}>
@@ -568,7 +572,7 @@ export default function CourseDetailScreen() {
           </KeyboardSafeView>
 
           {/* The sticky bar takes its own space under the page (inside the bottom safe area) instead of covering it. */}
-          <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.bottomBar}>
+          <View style={[styles.bottomBar, { paddingBottom: bottomInset }]}>
             <View style={styles.bottomRow}>
               <View style={styles.priceColumn}>
                 <Text numberOfLines={1} style={styles.priceLabel}>{isEnrolled ? 'Progress' : 'Price'}</Text>
@@ -594,7 +598,7 @@ export default function CourseDetailScreen() {
                 )}
               </Pressable>
             </View>
-          </SafeAreaView>
+          </View>
         </>
       )}
 
@@ -606,6 +610,7 @@ export default function CourseDetailScreen() {
         onClose={() => setDialogState((previous) => ({ ...previous, visible: false }))}
       />
       <ClassPickerSheet
+        preferredCohortId={typeof cohort === 'string' ? cohort : undefined}
         visible={isPickerOpen}
         title="Choose how to take this course"
         cohorts={pickerCohorts}

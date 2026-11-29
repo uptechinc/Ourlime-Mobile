@@ -44,9 +44,11 @@ export default function CourseInsightsCard({ insights, isLoading, hasError, onRe
     );
   }
 
-  const finished = insights.completed === null ? '—' : `${insights.completed}${insights.completionPercent !== null ? ` (${insights.completionPercent}%)` : ''}`;
+  // Small-group suppression (Round 3 flag): the server sends no learner counts, only the label to show instead.
+  const suppressedLabel = insights.smallGroup?.suppressed ? insights.smallGroup.label : null;
+  const finished = insights.completed === null ? suppressedLabel ?? '—' : `${insights.completed}${insights.completionPercent !== null ? ` (${insights.completionPercent}%)` : ''}`;
   const stats = [
-    { label: 'Enrolled', value: String(insights.enrollments) },
+    { label: 'Enrolled', value: insights.enrollments === null ? suppressedLabel ?? '—' : String(insights.enrollments) },
     { label: 'Finished', value: finished },
     { label: 'To grade', value: String(insights.submissionsWaiting) },
   ];
@@ -65,7 +67,7 @@ export default function CourseInsightsCard({ insights, isLoading, hasError, onRe
         ))}
       </View>
       {insights.withheld ? (
-        <Text style={styles.muted}>Completion and lesson-by-lesson numbers appear once {insights.minimumGroup} or more learners are taking this course, so no one learner's progress can be picked out.</Text>
+        <Text style={styles.muted}>{suppressedLabel ? `${suppressedLabel}: counts are hidden. ` : ''}Completion and lesson-by-lesson numbers appear once {insights.minimumGroup} or more learners are taking this course, so no one learner's progress can be picked out.</Text>
       ) : insights.lessons.length === 0 ? (
         <Text style={styles.muted}>This course has no lessons yet.</Text>
       ) : (
@@ -80,9 +82,9 @@ export default function CourseInsightsCard({ insights, isLoading, hasError, onRe
             <View key={lesson.lessonId} style={styles.lessonRow}>
               <View style={styles.lessonHead}>
                 <Text numberOfLines={1} style={styles.lessonTitle}>{index + 1}. {lesson.title}</Text>
-                <Text style={styles.lessonCount}>{lesson.completedCount ?? 0} of {insights.learners}</Text>
+                <Text style={styles.lessonCount}>{lesson.completedCount ?? 0} of {insights.learners ?? '—'}</Text>
               </View>
-              <ProgressBar value={lesson.completedPercent ?? 0} accessibilityLabel={`${lesson.title}: ${lesson.completedCount ?? 0} of ${insights.learners} learners finished`} />
+              <ProgressBar value={lesson.completedPercent ?? 0} accessibilityLabel={`${lesson.title}: ${lesson.completedCount ?? 0} of ${insights.learners ?? 'the'} learners finished`} />
             </View>
           ))}
         </>

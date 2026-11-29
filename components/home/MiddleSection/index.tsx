@@ -27,6 +27,7 @@ import GamesFeedCard from '@/components/home/GamesFeedCard';
 import PromotedContentCard from '@/components/home/PromotedContentCard';
 import FriendSearchPanel from '@/components/home/FriendSearchPanel';
 import { SkeletonPostCard } from '@/components/home/SkeletonLoaders';
+import HomeNeedsAttention from '@/components/home/HomeNeedsAttention';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useAppDrawer } from '@/lib/contexts/AppDrawerContext';
 
@@ -77,6 +78,7 @@ const FOOTER_ID = '__footer__';
 
 type FeedRow =
   | { kind: 'header' }
+  | { kind: 'attention' }
   | { kind: 'filters' }
   | { kind: 'loading' }
   | { kind: 'empty' }
@@ -201,6 +203,7 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
 
   const rows: FeedRow[] = [
     { kind: 'header' },
+    { kind: 'attention' },
     { kind: 'filters' },
     ...(isLoading
       ? [{ kind: 'loading' as const }]
@@ -246,6 +249,9 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
               />
             </View>
           );
+
+        case 'attention':
+          return <HomeNeedsAttention userId={userProfile.uid} />;
 
         case 'filters':
           return (

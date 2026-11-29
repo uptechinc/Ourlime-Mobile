@@ -9,7 +9,7 @@ import {
 } from '@/components/projectManagement/ProjectUiParts';
 import { STATUS_LABELS } from '@/components/projectManagement/projectFormat';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
-import { DEFAULT_TASK_FILTERS, TASK_STATUS_ORDER, projectInsightRules, type TaskFilters, type TaskQuickFilter } from '@/lib/services/ProjectInsightRules';
+import { DEFAULT_TASK_FILTERS, TASK_STATUS_ORDER, projectInsightRules, type TaskDueFilter, type TaskFilters, type TaskQuickFilter } from '@/lib/services/ProjectInsightRules';
 import type { Milestone, Priority, Status, Task, TeamMember } from '@/lib/types/project';
 
 export type TaskView = 'list' | 'board';
@@ -39,8 +39,17 @@ const QUICK_FILTERS: { value: TaskQuickFilter; label: string }[] = [
 const PRIORITY_FILTERS: { value: Priority | 'all'; label: string }[] = [
   { value: 'all', label: 'Any priority' }, { value: 'urgent', label: 'Urgent' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' },
 ];
+const DUE_FILTERS: { value: TaskDueFilter; label: string }[] = [
+  { value: 'all', label: 'Any date' }, { value: 'overdue', label: 'Overdue' },
+  { value: 'this_week', label: 'Due in 7 days' }, { value: 'no_date', label: 'No date' },
+];
+const STATUS_FILTERS: { value: Status | 'all'; label: string }[] = [
+  { value: 'all', label: 'Any status' },
+  ...TASK_STATUS_ORDER.map((value) => ({ value, label: STATUS_LABELS[value] })),
+];
 const NO_MILESTONE = 'none';
 const COLUMN_GAP = 12;
+const TASK_CARD_PAGE_SIZE = 30;
 
 /** Tasks as a list grouped by status, or as a board of swipeable columns. Moving uses a "Move to…" sheet, not drag. */
 export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, currentUserId, canWrite, busyTaskId, activeTimerTaskId, view, onChangeView, filters, onChangeFilters, onOpenTask, onMoveTask, onCreateTask }: ProjectTasksPanelProps) {
@@ -50,6 +59,8 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
   const [moveTarget, setMoveTarget] = useState<Task | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const windowKey = JSON.stringify([view, filters]);
+  const [cardWindow, setCardWindow] = useState<{ key: string; limits: Partial<Record<Status, number>> }>({ key: windowKey, limits: {} });
   const [boardColumn, setBoardColumn] = useState<Status>('todo');
   const boardRef = useRef<ScrollView | null>(null);
   const today = projectInsightRules.today();
@@ -60,13 +71,15 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
   const visibleTasks = useMemo(() => projectInsightRules.filterTasks(tasks, filters, currentUserId, today), [currentUserId, filters, tasks, today]);
   const grouped = useMemo(() => projectInsightRules.groupByStatus(visibleTasks), [visibleTasks]);
   const quickCounts = useMemo(() => Object.fromEntries(QUICK_FILTERS.map((quick) => [quick.value, projectInsightRules.filterTasks(tasks, { ...filters, quick: quick.value }, currentUserId, today).length])) as { [key in TaskQuickFilter]: number }, [currentUserId, filters, tasks, today]);
-  const advancedCount = (filters.priority !== 'all' ? 1 : 0) + (filters.assigneeId !== 'all' ? 1 : 0) + (filters.milestoneId !== 'all' ? 1 : 0);
-  const hasAnyFilter = advancedCount > 0 || filters.quick !== 'all' || Boolean(filters.search.trim());
+  const advancedCount = [filters.priority, filters.assigneeId, filters.milestoneId, filters.due, filters.status].filter((value) => value !== 'all').length;
+  const hasAnyFilter = projectInsightRules.isFiltered(filters);
 
   const columnWidth = Math.min(Math.max(240, width - PROJECT_GUTTER * 2 - 28), 380);
   const viewport = width - PROJECT_GUTTER * 2;
 
   const filterGroups: FilterGroup[] = [
+    { key: 'due', label: 'Due date', options: DUE_FILTERS, value: filters.due, defaultValue: 'all' },
+    { key: 'status', label: 'Status', options: STATUS_FILTERS, value: filters.status, defaultValue: 'all' },
     { key: 'priority', label: 'Priority', options: PRIORITY_FILTERS, value: filters.priority, defaultValue: 'all' },
     { key: 'assignee', label: 'Assigned to', options: [{ value: 'all', label: 'Anyone' }, ...acceptedMembers.map((member) => ({ value: member.id, label: member.id === currentUserId ? 'Me' : member.name }))], value: filters.assigneeId, defaultValue: 'all' },
     ...(milestones.length > 0 ? [{ key: 'milestone', label: 'Milestone', options: [{ value: 'all', label: 'Any milestone' }, { value: NO_MILESTONE, label: 'No milestone' }, ...milestones.map((milestone) => ({ value: milestone.id, label: milestone.name }))], value: filters.milestoneId === '' ? NO_MILESTONE : filters.milestoneId, defaultValue: 'all' }] : []),
@@ -76,7 +89,9 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
     const priority = PRIORITY_FILTERS.find((option) => option.value === readSingleFilter(values, 'priority'))?.value ?? 'all';
     const assigneeId = readSingleFilter(values, 'assignee') ?? 'all';
     const milestoneValue = readSingleFilter(values, 'milestone') ?? 'all';
-    onChangeFilters({ ...filters, priority, assigneeId, milestoneId: milestoneValue === NO_MILESTONE ? '' : milestoneValue });
+    const due = DUE_FILTERS.find((option) => option.value === readSingleFilter(values, 'due'))?.value ?? 'all';
+    const status = STATUS_FILTERS.find((option) => option.value === readSingleFilter(values, 'status'))?.value ?? 'all';
+    onChangeFilters({ ...filters, due, status, priority, assigneeId, milestoneId: milestoneValue === NO_MILESTONE ? '' : milestoneValue });
   };
 
   const handleToggleDone = (task: Task): void => onMoveTask(task, task.status === 'done' ? 'todo' : 'done');
@@ -109,6 +124,17 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
       onToggleDone={handleToggleDone}
     />
   );
+
+  const renderGroup = (status: Status, variant: 'list' | 'board') => {
+    const limits = cardWindow.key === windowKey ? cardWindow.limits : {};
+    const maximum = limits[status] ?? TASK_CARD_PAGE_SIZE;
+    const items = grouped[status];
+    return <>
+      {items.slice(0, maximum).map((task) => renderCard(task, variant))}
+      {items.length > maximum ? <ProjectButton label="Show more tasks" accessibilityLabel={`Show more ${STATUS_LABELS[status]} tasks`}
+        variant="secondary" onPress={() => setCardWindow({ key: windowKey, limits: { ...limits, [status]: maximum + TASK_CARD_PAGE_SIZE } })} /> : null}
+    </>;
+  };
 
   const addButton = (status: Status) => canWrite ? (
     <Pressable onPress={() => onCreateTask(status)} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={`Add a task to ${STATUS_LABELS[status]}`} style={styles.addRow}>
@@ -163,21 +189,21 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
             const items = grouped[status];
             const isDoneGroup = status === 'done';
             if (items.length === 0 && (isDoneGroup || filters.quick !== 'all')) return null;
-            const collapsed = isDoneGroup && !showDone && filters.quick === 'all' && items.length > 0;
+            const collapsed = isDoneGroup && !showDone && !hasAnyFilter && items.length > 0;
             return (
               <View key={status} style={{ gap: 8 }}>
                 <View style={styles.groupHeader}>
                   <Text accessibilityRole="header" style={styles.groupTitle}>{STATUS_LABELS[status]}</Text>
                   <Text style={styles.groupCount}>{items.length}</Text>
                   <View style={{ flex: 1 }} />
-                  {isDoneGroup && filters.quick === 'all' ? (
+                  {isDoneGroup && !hasAnyFilter ? (
                     <Pressable onPress={() => setShowDone((current) => !current)} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={showDone ? 'Hide done tasks' : 'Show done tasks'} style={styles.groupToggle}>
                       <Text style={styles.addText}>{showDone ? 'Hide' : 'Show'}</Text>
                       {showDone ? <ChevronUp size={16} color={colors.accentText} /> : <ChevronDown size={16} color={colors.accentText} />}
                     </Pressable>
                   ) : null}
                 </View>
-                {collapsed ? null : items.length === 0 ? <Text style={styles.groupEmpty}>Nothing here.</Text> : items.map((task) => renderCard(task, 'list'))}
+                {collapsed ? null : items.length === 0 ? <Text style={styles.groupEmpty}>Nothing here.</Text> : renderGroup(status, 'list')}
                 {!isDoneGroup ? addButton(status) : null}
               </View>
             );
@@ -203,7 +229,7 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
                   <Text accessibilityRole="header" style={styles.groupTitle}>{STATUS_LABELS[status]}</Text>
                   <Text style={styles.groupCount}>{grouped[status].length}</Text>
                 </View>
-                {grouped[status].length === 0 ? <Text style={styles.groupEmpty}>No tasks in this column.</Text> : grouped[status].map((task) => renderCard(task, 'board'))}
+                {grouped[status].length === 0 ? <Text style={styles.groupEmpty}>No tasks in this column.</Text> : renderGroup(status, 'board')}
                 {addButton(status)}
               </View>
             ))}

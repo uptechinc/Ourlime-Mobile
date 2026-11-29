@@ -1,7 +1,7 @@
 import { Linking } from 'react-native';
 import type { Href } from 'expo-router';
 import type { CourseLesson, CourseMediaRequest } from '@/lib/types/course';
-import { courseMediaLinkService } from '@/lib/services/CourseMediaLinkService';
+import { courseMediaLinkService, type MediaLinkAction } from '@/lib/services/CourseMediaLinkService';
 
 /** The lesson screen opened on one lesson (web /lesson/[id], /quiz/[id] and /assignment/[id] all live in it here). */
 export const lessonHref = (courseId: string, lessonId?: string): Href =>
@@ -38,5 +38,12 @@ export const openExternalLink = async (url: string): Promise<boolean> => {
 };
 
 /** Opens a course file through a short-lived signed link (the server checks access first); see CourseMediaLinkService. */
-export const openCourseFile = async (request: CourseMediaRequest, storedUrl: string): Promise<boolean> =>
-  openExternalLink(await courseMediaLinkService.openableUrl(request, storedUrl));
+export const openCourseFile = async (request: CourseMediaRequest, storedUrl: string, action: MediaLinkAction = 'media_link'): Promise<boolean> => {
+  try {
+    const url = await courseMediaLinkService.openableUrl(request, storedUrl, false, action);
+    return Boolean(url) && await openExternalLink(url);
+  } catch (error: unknown) {
+    console.error('[openCourseFile] Error:', error instanceof Error ? error.message : 'Unknown error');
+    return false;
+  }
+};

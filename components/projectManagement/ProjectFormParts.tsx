@@ -83,6 +83,8 @@ type EditSheetProps = {
   title: string;
   subtitle?: string;
   saveLabel: string;
+  cancelLabel?: string;
+  isSaveDisabled?: boolean;
   saveTone?: 'primary' | 'danger';
   isSaving: boolean;
   error: string;
@@ -92,7 +94,7 @@ type EditSheetProps = {
 };
 
 /** A bottom sheet holding a form, with Cancel and Save; the error shows above the buttons. */
-export function ProjectEditSheet({ visible, title, subtitle, saveLabel, saveTone = 'primary', isSaving, error, onSave, onClose, children }: EditSheetProps) {
+export function ProjectEditSheet({ visible, title, subtitle, saveLabel, cancelLabel = 'Cancel', isSaveDisabled = false, saveTone = 'primary', isSaving, error, onSave, onClose, children }: EditSheetProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const close = (): void => { if (!isSaving) onClose(); };
@@ -108,8 +110,8 @@ export function ProjectEditSheet({ visible, title, subtitle, saveLabel, saveTone
           {children}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           <View style={styles.actions}>
-            <ProjectButton label="Cancel" variant="secondary" onPress={close} isDisabled={isSaving} style={{ flex: 1 }} />
-            <ProjectButton label={saveLabel} variant={saveTone} busyLabel="Saving…" isBusy={isSaving} onPress={onSave} style={{ flex: 1 }} />
+            <ProjectButton label={cancelLabel} variant="secondary" onPress={close} isDisabled={isSaving} style={{ flex: 1 }} />
+            <ProjectButton label={saveLabel} variant={saveTone} busyLabel="Saving…" isBusy={isSaving} isDisabled={isSaveDisabled} onPress={onSave} style={{ flex: 1 }} />
           </View>
         </ScrollView>
       </View>

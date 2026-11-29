@@ -1,13 +1,18 @@
 import { projectService } from './ProjectService';
 import { projectInsightRules, type ProjectPulse } from './ProjectInsightRules';
-import { settleAll } from '@/lib/utils/settleAll';
 import type { ProjectRecord } from '@/lib/types/project';
 
-/** Project cards read at most this many projects' tasks per refresh (two small reads each, no listeners). */
+/** Project cards preview up to 12 open projects, four at a time. */
 export const MAX_PULSE_PROJECTS = 12;
+const CONCURRENT_PROJECT_LIMIT = 4;
 const PULSE_FRESH_MS = 2 * 60 * 1000;
 
-type CachedPulse = { viewerId: string; loadedAt: number; versionKey: string; pulse: ProjectPulse };
+export type ProjectDirectoryPulse = Pick<ProjectPulse, 'overdueTasks' | 'myOpenTasks' | 'nextMilestone'> & {
+  taskScanCapped: boolean;
+  milestoneScanCapped: boolean;
+};
+
+type CachedPulse = { viewerId: string; loadedAt: number; versionKey: string; pulse: ProjectDirectoryPulse };
 
 /**
  * The overdue count and next milestone on each projects-list card. The project document has no such counters, so
@@ -16,7 +21,7 @@ type CachedPulse = { viewerId: string; loadedAt: number; versionKey: string; pul
 export class ProjectPulseService {
   private static instance: ProjectPulseService;
   private readonly cache = new Map<string, CachedPulse>();
-  private readonly inFlight = new Map<string, Promise<ProjectPulse | null>>();
+  private readonly inFlight = new Map<string, Promise<ProjectDirectoryPulse | null>>();
 
   private constructor() {}
 
@@ -32,43 +37,55 @@ export class ProjectPulseService {
       .slice(0, MAX_PULSE_PROJECTS);
   }
 
-  public cached(projectId: string, viewerId: string): ProjectPulse | null {
-    const entry = this.cache.get(projectId);
-    return entry && entry.viewerId === viewerId ? entry.pulse : null;
-  }
-
-  public async load(projects: readonly ProjectRecord[], viewerId: string, force = false): Promise<Map<string, ProjectPulse>> {
+  public async load(projects: readonly ProjectRecord[], viewerId: string, force = false): Promise<Map<string, ProjectDirectoryPulse>> {
     const targets = this.eligible(projects);
-    const results = await settleAll(targets.map((project) => this.loadOne(project, viewerId, force)));
-    const pulses = new Map<string, ProjectPulse>();
-    results.forEach((result, index) => {
-      if (result.status === 'fulfilled' && result.value) pulses.set(targets[index].id, result.value);
-    });
+    const today = projectInsightRules.today();
+    const pulses = new Map<string, ProjectDirectoryPulse>();
+    let next = 0;
+    const loadNext = async () => {
+      while (next < targets.length) {
+        const project = targets[next++];
+        const pulse = await this.loadOne(project, viewerId, today, force);
+        if (pulse) pulses.set(project.id, pulse);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENT_PROJECT_LIMIT, targets.length) }, () => loadNext()));
     return pulses;
   }
 
-  private loadOne(project: ProjectRecord, viewerId: string, force: boolean): Promise<ProjectPulse | null> {
-    const versionKey = `${project.updatedAt instanceof Date ? project.updatedAt.getTime() : String(project.updatedAt)}`;
+  private loadOne(project: ProjectRecord, viewerId: string, today: string, force: boolean): Promise<ProjectDirectoryPulse | null> {
+    const versionKey = JSON.stringify([project.updatedAt, today]);
     const entry = this.cache.get(project.id);
     if (!force && entry && entry.viewerId === viewerId && entry.versionKey === versionKey && Date.now() - entry.loadedAt < PULSE_FRESH_MS) {
       return Promise.resolve(entry.pulse);
     }
-    const existing = this.inFlight.get(project.id);
+    const requestKey = JSON.stringify([viewerId, project.id, versionKey]);
+    const existing = this.inFlight.get(requestKey);
     if (existing) return existing;
-    const request = (async (): Promise<ProjectPulse | null> => {
+    const request = (async (): Promise<ProjectDirectoryPulse | null> => {
       try {
-        const [tasks, milestones] = await Promise.all([projectService.fetchTasks(project.id), projectService.fetchMilestones(project.id)]);
-        const pulse = projectInsightRules.pulse(tasks, milestones, viewerId, projectInsightRules.today());
+        const { tasks, overdueCandidates, milestones, taskScanCapped, milestoneScanCapped } =
+          await projectService.fetchDirectoryInputs(project.id, viewerId, today);
+        const overdue = new Set([...tasks, ...overdueCandidates].filter((task) => projectInsightRules.isOverdue(task, today)).map((task) => task.id));
+        const milestone = projectInsightRules.nextMilestone(milestones);
+        const pulse = {
+          overdueTasks: overdue.size,
+          myOpenTasks: tasks.filter((task) => projectInsightRules.isOpen(task) && projectInsightRules.isAssignedTo(task, viewerId)).length,
+          nextMilestone: milestone ? { id: milestone.id, name: milestone.name, dueDate: milestone.dueDate } : null,
+          taskScanCapped,
+          milestoneScanCapped,
+        };
         this.cache.set(project.id, { viewerId, loadedAt: Date.now(), versionKey, pulse });
         return pulse;
       } catch (error: unknown) {
-        console.warn('[ProjectPulseService.loadOne] Error:', error instanceof Error ? error.message : 'project summary not loaded');
-        return entry && entry.viewerId === viewerId ? entry.pulse : null;
+        if (entry && this.cache.get(project.id) === entry) this.cache.delete(project.id);
+        console.warn('[ProjectPulseService.loadOne] Error:', error instanceof Error ? error.message : 'Project preview could not load.');
+        return null;
       } finally {
-        this.inFlight.delete(project.id);
+        this.inFlight.delete(requestKey);
       }
     })();
-    this.inFlight.set(project.id, request);
+    this.inFlight.set(requestKey, request);
     return request;
   }
 }

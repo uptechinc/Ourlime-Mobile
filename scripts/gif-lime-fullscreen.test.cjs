@@ -8,11 +8,16 @@ const read = (relativePath) => fs.readFileSync(path.resolve(__dirname, '..', rel
 test('GIF category loading keeps stable geometry and rejects stale responses', () => {
   const picker = read('components/comments/GifPickerModal.tsx');
 
-  assert.match(picker, /const GIF_SKELETON_ITEMS = \[[^\]]*gif-skeleton-4[^\]]*\] as const;/s);
+  // Since 26e9453 the skeleton is laid out in the FlatList's two-column rows (at least four fixed tiles).
+  assert.match(picker, /const GIF_SKELETON_ROWS = \[\s*\['gif-skeleton-1', 'gif-skeleton-2'\],\s*\['gif-skeleton-3', 'gif-skeleton-4'\],[\s\S]*?\] as const;/);
+  assert.match(picker, /GIF_SKELETON_ROWS\.map\(\(skeletonRow\) => \(\s*<View key=\{skeletonRow\[0\]\} style=\{styles\.row\}>/);
+  assert.match(picker, /numColumns=\{2\}/);
+  assert.match(picker, /columnWrapperStyle=\{styles\.row\}/);
   assert.match(picker, /requestGeneration !== requestGenerationRef\.current/);
   assert.match(picker, /categoryScroller: \{ flexGrow: 0, flexShrink: 0, height: 50 \}/);
   assert.match(picker, /resultsRegion: \{ flex: 1, minHeight: 304 \}/);
-  assert.match(picker, /<Skeleton key=\{skeletonId\} height=\{148\} borderRadius=\{12\}/);
+  assert.match(picker, /<View key=\{skeletonId\} style=\{styles\.skeletonTile\}>\s*<Skeleton height=\{148\} borderRadius=\{12\} \/>/);
+  assert.match(picker, /gifButton: \{ flex: 1, height: 148,/);
   assert.match(picker, /initialNumToRender=\{4\}/);
   assert.match(picker, /maxToRenderPerBatch=\{4\}/);
   assert.match(picker, /windowSize=\{3\}/);
@@ -64,8 +69,10 @@ test('Lime pager preserves a poster across recycled Android video surfaces', () 
   assert.equal((limes.match(/surfaceType="textureView"/g) || []).length, 2);
   assert.match(limes, /previousPlaybackActiveRef/);
   assert.match(limes, /useEventListener\(player, 'playToEnd'/);
-  assert.match(limes, /POSTER_REVEAL_HOLD_MS = 900/);
-  assert.match(limes, /LEGACY_POSTER_REVEAL_HOLD_MS = 3_500/);
+  // Holds cut on purpose in 6ee0902 (testers saw a ~2 s wait with 900 ms / 3.5 s); the poster still covers the surface swap.
+  assert.match(limes, /const POSTER_REVEAL_HOLD_MS = 150;/);
+  assert.match(limes, /const LEGACY_POSTER_REVEAL_HOLD_MS = 500;/);
+  assert.match(limes, /\? LEGACY_POSTER_REVEAL_HOLD_MS\s*: POSTER_REVEAL_HOLD_MS\}/);
   assert.match(limes, /reel\.legacyLimeMigrationVersion/);
   assert.match(profileLimes, /removeClippedSubviews=\{false\}/);
   assert.match(limes, /const showPoster = surfaceState !== 'decoded' \|\| decodedSurfaceMode !== surfaceMode/);
@@ -86,7 +93,7 @@ test('Lime pagers limit every fling to one item', () => {
   }
 });
 
-test('Android Lime activation waits for pager settlement and mounts one decoder', () => {
+test('Android Lime activation waits for pager settlement and preloads only the next decoder', () => {
   const limes = read('app/(tabs)/Limes.tsx');
 
   assert.doesNotMatch(limes, /onViewableItemsChanged=/);
@@ -94,7 +101,9 @@ test('Android Lime activation waits for pager settlement and mounts one decoder'
   assert.match(limes, /onScrollBeginDrag=\{handlePagerDragStart\}/);
   assert.match(limes, /onMomentumScrollEnd=\{handlePagerMomentumEnd\}/);
   assert.match(limes, /isActive=\{playbackAllowed && !pagerScrolling && index === activeIndex\}/);
-  assert.match(limes, /Platform\.OS !== 'android' && !pagerScrolling && preloadAdjacentVideos/);
+  // Since 6ee0902 the next Lime also preloads (paused) on Android and stays mounted while the pager scrolls; only iOS
+  // keeps the previous one too, so Android holds at most two decoders (active + next).
+  assert.match(limes, /shouldLoadVideo=\{playbackAllowed && \(\s*index === activeIndex\s*\|\| \(preloadAdjacentVideos && \(index === activeIndex \+ 1 \|\| \(Platform\.OS !== 'android' && index === activeIndex - 1\)\)\)\s*\)\}/);
 });
 
 test('Lime relationship actions target the displayed author while ownership remains record-based', () => {

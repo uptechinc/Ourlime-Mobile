@@ -5,6 +5,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { courseService } from '@/lib/services/CourseService';
 import { describeLatePolicy, describeResubmission, NO_LATE_PENALTY, NO_RESUBMISSION } from '@/lib/services/AssignmentPolicy';
 import type { CourseLesson } from '@/lib/types/course';
+import type { MediaLinkAction } from '@/lib/services/CourseMediaLinkService';
 import { formatDate, formatFileSize, openCourseFile } from './workspaceHelpers';
 
 type AssignmentDetailsProps = {
@@ -12,6 +13,8 @@ type AssignmentDetailsProps = {
   isSubmitted: boolean;
   /** Called when a reference file cannot be opened on this device. */
   onOpenError?: () => void;
+  /** media_link_preview for course staff in a staff preview session (default media_link). */
+  fileAction?: MediaLinkAction;
 };
 
 type AssignmentState = { label: 'Submitted' | 'Not submitted' | 'Late' | 'Missing'; tone: 'success' | 'neutral' | 'warning' | 'danger' };
@@ -39,7 +42,7 @@ export const dueCountdown = (dueDate: string | undefined, now = Date.now()): str
  * accepted, Missing when it is not) and reference files (web assignment/[assignmentId] header). Missing clears as soon
  * as the work is submitted; the grade itself shows in the submission card.
  */
-export default function AssignmentDetails({ lesson, isSubmitted, onOpenError }: AssignmentDetailsProps) {
+export default function AssignmentDetails({ lesson, isSubmitted, onOpenError, fileAction = 'media_link' }: AssignmentDetailsProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isPastDue = courseService.isOverdue(lesson, false);
@@ -59,7 +62,7 @@ export default function AssignmentDetails({ lesson, isSubmitted, onOpenError }: 
   const resubmissionLine = describeResubmission(lesson.resubmission ?? NO_RESUBMISSION);
 
   const handleOpen = async (index: number, url: string) => {
-    if (!(await openCourseFile({ kind: 'lesson_attachment', lessonId: lesson.id, index }, url))) onOpenError?.();
+    if (!(await openCourseFile({ kind: 'lesson_attachment', lessonId: lesson.id, index }, url, fileAction))) onOpenError?.();
   };
 
   return (
@@ -91,7 +94,7 @@ export default function AssignmentDetails({ lesson, isSubmitted, onOpenError }: 
         <View style={styles.files}>
           <Text style={styles.label}>Reference files</Text>
           {attachments.map((file, index) => (
-            <Pressable key={file.url} accessibilityRole="link" accessibilityLabel={`Open ${file.name}`} onPress={() => void handleOpen(index, file.url)} android_ripple={{ color: colors.control }} style={styles.fileRow}>
+            <Pressable key={file.url} accessibilityRole="link" accessibilityLabel={`Open ${file.name}`} onPress={() => void handleOpen(file.sourceIndex ?? index, file.url)} android_ripple={{ color: colors.control }} style={styles.fileRow}>
               <Download size={16} color={colors.accentText} />
               <Text style={styles.fileName} numberOfLines={1}>{file.name}</Text>
               {file.size ? <Text style={styles.meta}>{formatFileSize(file.size)}</Text> : null}

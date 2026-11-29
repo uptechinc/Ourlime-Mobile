@@ -4,11 +4,12 @@ import { Eye, FilePenLine, ImagePlus, Package, PackagePlus, Save, Trash2, Upload
 import CachedImage from '@/components/ui/CachedImage';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { EHubSellerCenter } from '@/lib/hooks/useEHubSellerCenter';
-import type { EHubPublicationState, EHubSellerProduct } from '@/lib/types/ehubSeller';
+import { EHUB_PRODUCT_CONDITIONS, getEHubProductConditionLabel, type EHubPublicationState, type EHubSellerProduct } from '@/lib/types/ehubSeller';
+import { Picker } from '@react-native-picker/picker';
 import { EHubChip, formatEHubPrice } from '@/components/ehub/EHubParts';
 import { getEHubCurrentPrice } from '@/lib/services/EHubCommerceService';
 import {
-  SellerButton, SellerChipField, SellerImageField, SellerNumberField, SellerSaveIndicator, SellerStepHeader, SellerTextField, SellerToggleRow, formatSavedTime,
+  SellerButton, SellerChipField, SellerField, SellerImageField, SellerNumberField, SellerSaveIndicator, SellerStepHeader, SellerTextField, SellerToggleRow, formatSavedTime,
 } from '@/components/ehub/EHubSellerFormParts';
 
 const PRODUCT_STEPS = ['Basic information', 'Images & media', 'Pricing & stock', 'Variants & options', 'Delivery & pickup', 'Review & publish'];
@@ -21,7 +22,8 @@ type ProductsProps = {
   startEditing?: boolean;
   onPreview: (productId: string) => void;
   onRequestStateChange: (product: EHubSellerProduct, state: EHubPublicationState) => void;
-  onRequestDelete: (product: EHubSellerProduct) => void;
+  /** Left out for storefront managers, who publish and hide products but cannot delete them. */
+  onRequestDelete?: (product: EHubSellerProduct) => void;
 };
 
 /** The website's Products section: the owner's catalog, and a six-step editor for new and existing products. */
@@ -82,7 +84,7 @@ function ProductList({ products, isWorking, isTablet, onNew, onEdit, onPreview, 
           <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${product.title}`} onPress={() => onEdit(product)} style={styles.iconButton}><FilePenLine size={17} color={colors.text} /></Pressable>
           {isPublished ? <Pressable accessibilityRole="link" accessibilityLabel={`Preview ${product.title}`} onPress={() => onPreview(product.id)} style={styles.iconButton}><Eye size={17} color={colors.text} /></Pressable> : null}
           <SellerButton compact variant="secondary" label={isPublished ? 'Unpublish' : 'Publish'} disabled={isWorking} onPress={() => onRequestStateChange(product, isPublished ? 'hidden' : 'published')} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${product.title}`} onPress={() => onRequestDelete(product)} style={[styles.iconButton, styles.iconDanger]}><Trash2 size={17} color={colors.destructiveText} /></Pressable>
+          {onRequestDelete ? <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${product.title}`} onPress={() => onRequestDelete(product)} style={[styles.iconButton, styles.iconDanger]}><Trash2 size={17} color={colors.destructiveText} /></Pressable> : null}
         </View>
       </View>;
     })}</View>}
@@ -125,6 +127,15 @@ function ProductEditor({ center, isTablet, onClose }: ProductEditorProps) {
           <View style={styles.flex}><SellerTextField label="Category" required maxLength={100} value={form.category} onChangeText={(category) => onChange({ category })} /></View>
           <View style={styles.flex}><SellerTextField label="Brand" maxLength={120} value={form.brand} onChangeText={(brand) => onChange({ brand })} /></View>
         </View>
+        <SellerField label="Condition">
+          <Picker accessibilityLabel="Condition" selectedValue={form.condition ?? ''} style={{ color: colors.text }} dropdownIconColor={colors.text} onValueChange={(value) => {
+            const condition = EHUB_PRODUCT_CONDITIONS.find((option) => option.value === value)?.value ?? null;
+            onChange({ condition });
+          }}>
+            <Picker.Item label="Not specified" value="" color={colors.text} />
+            {EHUB_PRODUCT_CONDITIONS.map(({ value, label }) => <Picker.Item key={value} value={value} label={label} color={colors.text} />)}
+          </Picker>
+        </SellerField>
       </> : null}
       {step === 1 ? <SellerImageField label="Primary product image" imageUrl={form.imageUrl} aspect={[1, 1]} isUploading={center.isUploading} onPick={(uri) => void center.uploadImage(uri, 'product')} /> : null}
       {step === 2 ? <View style={[styles.grid, isTablet ? styles.gridWrap : null]}>
@@ -149,13 +160,14 @@ function ProductEditor({ center, isTablet, onClose }: ProductEditorProps) {
           <View style={styles.previewBody}>
             <Text style={styles.eyebrow}>{form.category || 'Category'}</Text>
             <Text style={styles.productTitle}>{form.title || 'Product title'}</Text>
+            {form.condition ? <Text style={styles.muted}>{getEHubProductConditionLabel(form.condition)}</Text> : null}
             <Text style={styles.previewPrice}>{formatEHubPrice(getEHubCurrentPrice(form.price, form.salePrice))}</Text>
             <Text style={styles.small}>{form.inventory} available</Text>
           </View>
         </View>
-        {!canPublish ? <Text style={styles.warning}>Publish your storefront (and meet the seller eligibility checks) before publishing products. You can still save this product unpublished.</Text> : null}
+        {!canPublish ? <Text style={styles.warning}>An eligible storefront is required to save a catalog listing. You can resume your draft from Drafts.</Text> : null}
         <View style={[styles.grid, isTablet ? styles.gridRow : null]}>
-          <View style={isTablet ? styles.flex : null}><SellerButton label="Save unpublished" variant="secondary" icon={<Save size={17} color={colors.text} />} disabled={center.isWorking || center.isUploading} onPress={() => void handleSave('hidden')} /></View>
+          <View style={isTablet ? styles.flex : null}><SellerButton label="Save unpublished" variant="secondary" icon={<Save size={17} color={colors.text} />} disabled={center.isWorking || center.isUploading || !canPublish || !isComplete} onPress={() => void handleSave('hidden')} /></View>
           <View style={isTablet ? styles.flex : null}><SellerButton label="Publish product" icon={<Upload size={17} color="#ffffff" />} isLoading={center.isWorking} disabled={!canPublish || !isComplete || center.isUploading} onPress={() => void handleSave('published')} /></View>
         </View>
       </> : null}

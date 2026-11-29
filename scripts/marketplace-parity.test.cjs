@@ -5,8 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function loadPreferences() {
-  let saved = null;
+function loadPreferences(initial = null) {
+  let saved = initial;
   const storage = { getItem: async () => saved, setItem: async (_key, value) => { saved = value; } };
   const filename = path.resolve(__dirname, '../lib/services/MarketplacePreferenceService.ts');
   const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
@@ -18,21 +18,30 @@ function loadPreferences() {
   return module.exports.marketplacePreferenceService;
 }
 
-test('market favorites and recent views persist without product mock data', async () => {
-  const service = loadPreferences();
-  assert.deepEqual(await service.read(), { favoriteIds: [], recentIds: [] });
-  await service.toggleFavorite('product_one');
-  await service.recordViewed('product_two');
-  await service.recordViewed('product_one');
-  assert.deepEqual(await service.read(), { favoriteIds: ['product_one'], recentIds: ['product_one', 'product_two'] });
-  await service.toggleFavorite('product_one');
-  assert.deepEqual((await service.read()).favoriteIds, []);
+// Favorites moved off the device to the member's Saved list (users/{uid}/saved, commit 2082efe);
+// the device store now only hands its legacy favorites over once and keeps recent views.
+test('market recent views persist and legacy device favorites are handed over exactly once', async () => {
+  const empty = loadPreferences();
+  assert.deepEqual(await empty.read(), { favoriteIds: [], recentIds: [] });
+  assert.deepEqual(await empty.takeDeviceFavorites(), []);
+  await empty.recordViewed('product_two');
+  await empty.recordViewed('product_one');
+  await empty.recordViewed('product_two');
+  assert.deepEqual(await empty.read(), { favoriteIds: [], recentIds: ['product_two', 'product_one'] });
+
+  const legacy = loadPreferences(JSON.stringify({ favoriteIds: ['product_one', 'bad id!', 'product_two'], recentIds: ['product_three'] }));
+  assert.deepEqual(await legacy.takeDeviceFavorites(), ['product_one', 'product_two']);
+  assert.deepEqual(await legacy.read(), { favoriteIds: [], recentIds: ['product_three'] });
+  assert.deepEqual(await legacy.takeDeviceFavorites(), []);
 });
 
-test('E-Hub is a distinct real-data storefront that routes products into Market', () => {
+// E-Hub got its own ehubProducts catalog and product pages (commit bb7444c) instead of routing into Market.
+test('E-Hub is a distinct real-data storefront that opens its own product pages', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../components/ehub/EHubScreen.tsx'), 'utf8');
-  assert.match(source, /useMarketplaceCatalog/);
-  assert.match(source, /\/market\?product=/);
+  assert.match(source, /import \{ useEHubCatalog[^}]*\} from '@\/lib\/hooks\/useEHub'/);
+  assert.match(source, /useEHubCatalog\(\)/);
+  assert.match(source, /router\.push\(`\/ehub\/products\/\$\{encodeURIComponent\(productId\)\}`/);
+  assert.doesNotMatch(source, /useMarketplaceCatalog|\/market\?product=/);
   assert.doesNotMatch(source, /MarketplaceScreen entryPoint="ehub"/);
   assert.doesNotMatch(source, /PRODUCTS|FREELANCERS|HERO_DEALS/);
 });

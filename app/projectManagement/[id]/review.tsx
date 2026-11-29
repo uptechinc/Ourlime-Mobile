@@ -11,6 +11,9 @@ import { PROJECT_GUTTER, PROJECT_RIPPLE, ProjectButton, ProjectEmptyState, Proje
 import { ProjectNoteSheet, formatWhen } from '@/components/projectManagement/ProjectFormParts';
 import { formatCalendarDate } from '@/components/projectManagement/projectFormat';
 import { DELIVERABLE_NOTE_LIMIT, projectOperationsService, QUESTION_TEXT_LIMIT } from '@/lib/services/ProjectOperationsService';
+import { reviewedVersionLabel } from '@/lib/services/ProjectImpactRules';
+import { opensThroughServer } from '@/lib/services/ProjectFileLinkRules';
+import { projectFileKey, useProjectFileOpener } from '@/components/projectManagement/useProjectFileOpener';
 import type { PortalDeliverable, PortalQuestion, StakeholderPortal } from '@/lib/types/project';
 
 const STATUS: { [status: string]: { label: string; tone: ProjectTone } } = {
@@ -36,6 +39,7 @@ export default function ProjectReviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const projectId = typeof id === 'string' ? id : '';
   const { colors } = useAppTheme();
+  const { openingKey, openFile } = useProjectFileOpener(projectId);
   const { activeUserId } = useAppData();
   const [portal, setPortal] = useState<StakeholderPortal | null>(null);
   const [loading, setLoading] = useState(true);
@@ -153,13 +157,29 @@ export default function ProjectReviewScreen() {
                     <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>Acceptance criteria</Text>
                     {deliverable.acceptanceCriteria.map((criterion) => <Text key={criterion} style={muted}>• {criterion}</Text>)}
                   </View> : null}
-                  {deliverable.evidence.map((evidence) => (
-                    <Pressable key={evidence.id} onPress={() => void Linking.openURL(evidence.url)} android_ripple={PROJECT_RIPPLE} accessibilityRole="link" accessibilityLabel={`Open ${evidence.name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, overflow: 'hidden' }}>
-                      {evidence.kind === 'file' ? <FileText size={16} color={colors.accent} /> : <Link2 size={16} color={colors.accent} />}
-                      <Text numberOfLines={1} style={{ flex: 1, color: colors.accent, fontSize: 13, fontWeight: '700' }}>{evidence.name}</Text>
-                    </Pressable>
-                  ))}
-                  {deliverable.review ? <Text style={muted}>{deliverable.review.decision === 'accepted' ? 'Accepted' : 'Changes requested'} on version {deliverable.review.revision} by {deliverable.review.decidedRole === 'stakeholder' ? 'a client or reviewer' : 'the project team'}, {formatWhen(deliverable.review.decidedAt)}{deliverable.review.note ? `: "${deliverable.review.note}"` : ''}</Text> : null}
+                  {deliverable.evidence.map((evidence) => {
+                    const target = { kind: 'evidence' as const, deliverableId: deliverable.id, evidenceId: evidence.id };
+                    const viaServer = opensThroughServer(evidence);
+                    const opening = openingKey === projectFileKey(target);
+                    return (
+                      <Pressable key={evidence.id} onPress={() => void (viaServer ? openFile(target) : Linking.openURL(evidence.url))} disabled={opening} android_ripple={PROJECT_RIPPLE} accessibilityRole={viaServer ? 'button' : 'link'} accessibilityLabel={`Open ${evidence.name}`} accessibilityState={{ busy: opening }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, overflow: 'hidden' }}>
+                        {opening ? <ActivityIndicator size="small" color={colors.accent} /> : evidence.kind === 'file' ? <FileText size={16} color={colors.accent} /> : <Link2 size={16} color={colors.accent} />}
+                        <Text numberOfLines={1} style={{ flex: 1, color: colors.accent, fontSize: 13, fontWeight: '700' }}>{evidence.name}</Text>
+                      </Pressable>
+                    );
+                  })}
+                  {deliverable.reviews.length ? <View style={{ gap: 4 }}>
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>Review record</Text>
+                    {[...deliverable.reviews].reverse().map((record) => (
+                      <View key={`${record.revision}_${record.decidedAt}`} style={{ gap: 2 }}>
+                        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{record.decision === 'accepted' ? 'Accepted' : 'Changes requested'} · {reviewedVersionLabel(record)}</Text>
+                        <Text style={muted}>{record.decidedRole === 'stakeholder' ? 'By a client or reviewer' : 'By the project team'}{record.decidedAt ? `, ${formatWhen(record.decidedAt)}` : ''}{record.note ? `: "${record.note}"` : ''}</Text>
+                        {record.evidence.length ? <Text style={muted}>Reviewed: {record.evidence.map((item) => item.name).join(', ')}</Text> : null}
+                      </View>
+                    ))}
+                  </View> : null}
+                  {deliverable.status === 'submitted' && isStakeholder && !deliverable.youReview ? <Text style={muted}>Shared for your information. The team asked someone else to approve it.</Text> : null}
+                  {deliverable.canReview && deliverable.youReview ? <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>The team asked you to approve version {deliverable.revision}.</Text> : null}
                   {deliverable.canReview && isStakeholder ? (
                     <View style={{ flexDirection: 'row', gap: 10 }}>
                       <ProjectButton isCompact variant="danger" label="Request changes" onPress={() => setPrompt({ kind: 'changes', deliverable })} style={{ flex: 1 }} />

@@ -18,6 +18,13 @@ import { instructorService } from '@/lib/services/InstructorService';
 import type { AssignmentFile } from '@/lib/types/course';
 import type { PickedUpload } from '@/lib/types/instructor';
 
+type AssessmentMode = 'submission' | 'practical' | 'oral';
+const ASSESSMENT_MODES: { value: AssessmentMode; label: string; hint: string }[] = [
+  { value: 'submission', label: 'Handed-in work', hint: 'Learners hand in a response or files.' },
+  { value: 'practical', label: 'Practical (observed)', hint: 'Staff observe the work and record the outcome; learners may still hand in files.' },
+  { value: 'oral', label: 'Oral', hint: 'Staff assess the learner orally and record the outcome; there is no hand-in.' },
+];
+
 const CONTENT_MAX_WIDTH = 760;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 20;
@@ -31,7 +38,7 @@ const ATTACHMENT_TYPES = [
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/*', 'audio/*',
 ];
 
-type AssignmentField = 'title' | 'instructions' | 'dueDate' | 'points';
+type AssignmentField = 'title' | 'instructions' | 'dueDate' | 'submissionsOpenAt' | 'points';
 
 const defaultDueDate = (): Date => {
   const date = new Date();
@@ -57,6 +64,8 @@ export default function CreateAssignmentScreen() {
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
   const [dueDate, setDueDate] = useState<Date | null>(defaultDueDate());
+  const [submissionsOpenAt, setSubmissionsOpenAt] = useState<Date | null>(null);
+  const [assessmentMode, setAssessmentMode] = useState<AssessmentMode>('submission');
   const [points, setPoints] = useState('100');
   const [policy, setPolicy] = useState<AssignmentPolicyDraft>(() => policyDraftFrom(false, NO_LATE_PENALTY, NO_RESUBMISSION));
   const [rubric, setRubric] = useState<RubricCriterionDraft[]>([]);
@@ -93,6 +102,9 @@ export default function CreateAssignmentScreen() {
     if (!title.trim()) found.title = 'Enter an assignment title.';
     if (!instructions.trim()) found.instructions = 'Add instructions for students.';
     if (!dueDate) found.dueDate = 'Choose a due date and time.';
+    if (submissionsOpenAt && (!Number.isFinite(submissionsOpenAt.getTime()) || (dueDate && submissionsOpenAt >= dueDate))) {
+      found.submissionsOpenAt = 'Choose a valid submission opening time before the due date.';
+    }
     const value = Number(points);
     // With a rubric the assignment is worth the rubric's total, so the points field is not used.
     if (rubric.length === 0 && (!Number.isInteger(value) || value < 1 || value > 10000)) found.points = 'Points must be a whole number from 1 to 10000.';
@@ -120,7 +132,8 @@ export default function CreateAssignmentScreen() {
       setProgress('Saving…');
       await instructorService.createAssignment({
         // create_assessment checks points (0–10000) before it replaces them with the rubric's total.
-        courseId: id, title, description, instructions, dueDate, points: rubricInput.rubric ? Math.min(10000, rubricInput.totalPoints) : Number(points),
+        courseId: id, title, description, instructions, dueDate, submissionsOpenAt: submissionsOpenAt ?? undefined, assessmentMode,
+        points: rubricInput.rubric ? Math.min(10000, rubricInput.totalPoints) : Number(points),
         allowLateSubmission: policy.allowLateSubmission, attachments: uploaded,
         latePenalty: policyInput.latePenalty, resubmission: policyInput.resubmission, rubric: rubricInput.rubric,
       });
@@ -168,12 +181,32 @@ export default function CreateAssignmentScreen() {
               <View style={styles.field}>
                 <DateTimeField label="Due date" mode="datetime" required value={dueDate} onChange={setDueDate} placeholder="Choose the due date and time" minimumDate={new Date()} />
                 <FieldMessage error={shownErrors.dueDate} />
+                <DateTimeField label="Submissions open (optional)" mode="datetime" value={submissionsOpenAt} maximumDate={dueDate ?? undefined}
+                  onChange={setSubmissionsOpenAt} onClear={() => setSubmissionsOpenAt(null)} placeholder="Open immediately" />
+                <FieldMessage error={shownErrors.submissionsOpenAt} />
+                <Text style={styles.hint}>Learners can read the assignment before submissions open.</Text>
               </View>
               {rubric.length === 0 ? (
                 <FormField label="Points" required value={points} onChange={(value) => setPoints(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={5} hint="The highest score you can give." error={shownErrors.points} />
               ) : (
                 <Text style={styles.hint}>Points follow the rubric: {rubricInput.totalPoints} in total.</Text>
               )}
+            </FormSection>
+
+            <FormSection title="How it is assessed">
+              <View style={styles.modeRow} accessibilityRole="radiogroup" accessibilityLabel="How it is assessed">
+                {ASSESSMENT_MODES.map((mode) => {
+                  const selected = mode.value === assessmentMode;
+                  return (
+                    <Pressable key={mode.value} onPress={() => setAssessmentMode(mode.value)} android_ripple={RIPPLE}
+                      accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={mode.label} accessibilityHint={mode.hint}
+                      style={[styles.modeChip, selected && styles.modeChipSelected]}>
+                      <Text style={[styles.modeLabel, selected && styles.modeLabelSelected]}>{mode.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.hint}>{ASSESSMENT_MODES.find((mode) => mode.value === assessmentMode)?.hint}</Text>
             </FormSection>
 
             <FormSection title="Late work and resubmissions" description="The server enforces these: late work is refused unless you accept it, and penalties apply when you grade.">
@@ -236,6 +269,11 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   column: { padding: ELEARNING_GUTTER, gap: 16 },
   field: { gap: 6 },
   hint: { color: colors.mutedText, fontSize: 12, lineHeight: 17 },
+  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  modeChip: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.canvas, overflow: 'hidden' },
+  modeChipSelected: { borderColor: colors.accentText, borderWidth: 2 },
+  modeLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  modeLabelSelected: { color: colors.accentText },
   dropZone: { minHeight: 52, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border, backgroundColor: colors.canvas, overflow: 'hidden' },
   dropTitle: { color: colors.accentText, fontSize: 15, fontWeight: '700' },
   fileRow: { minHeight: 56, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.canvas },

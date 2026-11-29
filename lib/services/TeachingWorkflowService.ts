@@ -16,6 +16,7 @@ import {
 } from './AssignmentPolicy';
 import type { CourseCohort, CourseSession, GradeAppeal, RosterLearner, SessionKind, SessionRecording, SubmissionHistory } from '@/lib/types/course';
 import type { AssignmentSettingsUpdate, StaffCourse } from '@/lib/types/instructor';
+import type { AttendanceLearner, AttendanceStatus, SessionAttendance } from '@/lib/types/sessionAttendance';
 
 /** One criterion as graded: the chosen level and optional feedback (the server copies titles and points). */
 export type RubricScoreInput = { criterionId: string; levelId: string; feedback: string };
@@ -185,6 +186,15 @@ export class TeachingWorkflowService {
   public async getRoster(courseId: string, cohortId: string | null): Promise<{ learners: RosterLearner[]; truncated: boolean }> {
     const result = await this.call<{ learners?: unknown; truncated?: unknown }>({ action: 'course_roster', courseId, ...(cohortId !== null ? { cohortId } : {}) });
     return { learners: decodeRoster(result.learners), truncated: result.truncated === true };
+  }
+
+  public async getSessionAttendance(sessionId: string, includeFormer = false): Promise<SessionAttendance> {
+    return this.call<SessionAttendance>({ action: 'session_attendance', sessionId, includeFormer });
+  }
+
+  public async markSessionAttendance(sessionId: string, learner: AttendanceLearner, status: AttendanceStatus): Promise<number> {
+    const result = await this.call<{ revision: number }>({ action: 'set_session_attendance', sessionId, userId: learner.userId, expectedRevision: learner.revision, status });
+    return result.revision;
   }
 
   // ── Sessions ──

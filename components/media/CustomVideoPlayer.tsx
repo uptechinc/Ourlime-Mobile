@@ -7,6 +7,7 @@ import { usePlaybackInteraction } from '@/lib/hooks/usePlaybackInteraction';
 import { PlaybackSeekBar } from '@/components/media/PlaybackSeekBar';
 import { ensureMediaUrl } from '@/lib/helpers/mediaUrl';
 import type { PlaybackSpeed } from '@/lib/services/PlaybackInteractionService';
+import type { VideoCaption } from '@/lib/services/videoTranscript';
 
 type CustomVideoPlayerProps = {
   url: string;
@@ -16,6 +17,8 @@ type CustomVideoPlayerProps = {
   contentFit?: VideoContentFit;
   /** Shows the playback speed chip (0.5x-2x). */
   showSpeed?: boolean;
+  onRetry?: () => void;
+  captions?: VideoCaption[];
 };
 
 const SPEEDS: PlaybackSpeed[] = [1, 1.5, 2, 0.5];
@@ -35,12 +38,13 @@ const overlayButton = {
  * The app's video player (same look and gestures as feed videos): tap to play/pause, hold for 2x, drag the seek bar,
  * mute and speed buttons. Used everywhere a video is played outside the feed instead of the system controls.
  */
-export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = false, loop = false, contentFit = 'contain', showSpeed = true }: CustomVideoPlayerProps) {
+export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = false, loop = false, contentFit = 'contain', showSpeed = true, onRetry, captions }: CustomVideoPlayerProps) {
   const [isMuted, setIsMuted] = useState(startMuted);
   const [isPlaying, setIsPlaying] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'readyToPlay' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const [flashIcon, setFlashIcon] = useState<'play' | 'pause' | null>(null);
   const flashOpacity = useRef(new Animated.Value(0)).current;
   const heldRef = useRef(false);
@@ -59,6 +63,8 @@ export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = f
   });
 
   const { session, snapshot, refresh } = usePlaybackInteraction(player, true, speed);
+  const captionText = captionsEnabled && status === 'readyToPlay'
+    ? captions?.filter((cue) => cue.start <= snapshot.time && snapshot.time < cue.end).map((cue) => cue.text).join('\n') : null;
 
   const flash = (icon: 'play' | 'pause'): void => {
     setFlashIcon(icon);
@@ -84,6 +90,7 @@ export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = f
   };
 
   const handleRetry = (): void => {
+    if (onRetry) { onRetry(); return; }
     setErrorMessage(null);
     setStatus('loading');
     try {
@@ -147,7 +154,7 @@ export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = f
         {status === 'error' ? (
           <View style={{ alignItems: 'center', gap: 10, paddingHorizontal: 24 }}>
             <Ionicons name="alert-circle" size={36} color="#f87171" />
-            <Text style={{ color: '#ffffff', textAlign: 'center' }}>{errorMessage}</Text>
+            <Text style={{ color: '#ffffff', textAlign: 'center' }}>{onRetry ? 'The video could not load.' : errorMessage}</Text>
             <TouchableOpacity onPress={handleRetry} style={{ paddingHorizontal: 18, paddingVertical: 8, borderRadius: 18, backgroundColor: '#10b981' }}>
               <Text style={{ color: '#ffffff', fontWeight: '800' }}>Try again</Text>
             </TouchableOpacity>
@@ -176,7 +183,17 @@ export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = f
         ) : null}
       </Pressable>
 
+      {captionText ? <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ position: 'absolute', left: 16, right: 16, bottom: 100, alignItems: 'center' }}>
+        <Text style={{ color: '#ffffff', backgroundColor: 'rgba(0,0,0,0.85)', textAlign: 'center', paddingHorizontal: 8, paddingVertical: 4 }}>{captionText}</Text>
+      </View> : null}
+
       <View style={{ position: 'absolute', right: 12, bottom: 52, flexDirection: 'row', gap: 8, zIndex: 200 }}>
+        {captions?.length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Closed captions"
+          accessibilityState={{ selected: captionsEnabled }} onPress={() => setCaptionsEnabled((enabled) => !enabled)}
+          style={{ ...overlayButton, width: 44, height: 44, borderColor: captionsEnabled ? '#ffffff' : overlayButton.borderColor }}>
+          <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>CC</Text>
+        </TouchableOpacity> : null}
         {showSpeed ? (
           <TouchableOpacity onPress={handleCycleSpeed} accessibilityRole="button" accessibilityLabel={`Playback speed ${speed}x`} style={{ ...overlayButton, width: 44 }}>
             <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>{speed}x</Text>

@@ -19,6 +19,14 @@ import EHubSellerStorefront, { STOREFRONT_SERVICES_STEP } from '@/components/ehu
 import EHubSellerProducts from '@/components/ehub/EHubSellerProducts';
 import EHubSellerDrafts from '@/components/ehub/EHubSellerDrafts';
 import EHubSellerStoreSwitcher from '@/components/ehub/EHubSellerStoreSwitcher';
+import { EHubManagedStoresPanel, EHubManagerOverview, EHubStoreManagersPanel } from '@/components/ehub/EHubSellerManagers';
+import { EHubCredentialsPanel } from '@/components/ehub/credentials/EHubCredentialsPanel';
+import { EHubIncomingTransfersPanel, EHubStorefrontTransferPanel } from '@/components/ehub/transfer/EHubStorefrontTransferPanel';
+import EHubSellerGrowPanel from '@/components/ehub/grow/EHubSellerGrowPanel';
+import EHubSellerExportButton from '@/components/ehub/export/EHubSellerExportButton';
+import { EHubSellerQuoteInsights } from '@/components/ehub/quotes/EHubSellerQuoteInsights';
+import EHubProviderAvailability from '@/components/ehub/quotes/EHubProviderAvailability';
+import { EHUB_PROVIDER_DECLARATION_VERSION } from '@/lib/types/ehubSeller';
 import { EHUB_NEW_STORE_ID } from '@/lib/types/ehubSeller';
 
 type SellerSection = 'overview' | 'storefront' | 'products' | 'drafts' | 'settings';
@@ -66,6 +74,8 @@ export default function EHubSellerCenterScreen() {
   const activeDrafts = workspace?.drafts.filter((draft) => draft.status === 'active') ?? [];
   const deletedDrafts = workspace?.drafts.filter((draft) => draft.status === 'deleted') ?? [];
   const publishedProducts = workspace?.products.filter((product) => product.publicationState === 'published') ?? [];
+  // A member managing someone else's storefront works on its products and their own drafts only.
+  const isManager = workspace?.role === 'manager';
 
   const handleSectionChange = (nextSection: SellerSection) => {
     if (nextSection === 'products') { setProductsStartEditing(false); setProductsKey((key) => key + 1); }
@@ -105,13 +115,15 @@ export default function EHubSellerCenterScreen() {
     </View>}</View>;
   }
 
-  const navigationItems: { id: SellerSection; label: string; icon: (color: string) => ReactNode }[] = [
+  type NavigationItem = { id: SellerSection; label: string; icon: (color: string) => ReactNode };
+  const allNavigationItems: NavigationItem[] = [
     { id: 'overview', label: 'Overview', icon: (color) => <LayoutDashboard size={17} color={color} /> },
     { id: 'storefront', label: 'My Storefront', icon: (color) => <Store size={17} color={color} /> },
     { id: 'products', label: 'Products', icon: (color) => <Package size={17} color={color} /> },
     { id: 'drafts', label: 'Drafts', icon: (color) => <FileText size={17} color={color} /> },
     { id: 'settings', label: 'Settings', icon: (color) => <Settings size={17} color={color} /> },
   ];
+  const navigationItems = allNavigationItems.filter((item) => !isManager || item.id === 'overview' || item.id === 'products' || item.id === 'drafts');
   const navigation = <ScrollView horizontal={!layout.isWide} scrollEnabled={!layout.isWide} showsHorizontalScrollIndicator={false} style={layout.isWide ? styles.rail : styles.tabsScroll} contentContainerStyle={layout.isWide ? styles.railContent : styles.tabs}>
     {layout.isWide ? <Text style={styles.railLabel}>Seller Center</Text> : null}
     {navigationItems.map((item) => {
@@ -120,7 +132,7 @@ export default function EHubSellerCenterScreen() {
         {item.icon(isSelected ? '#ffffff' : colors.icon)}<Text style={[styles.navText, isSelected ? styles.navTextActive : null]}>{item.label}</Text>
       </Pressable>;
     })}
-    <Pressable accessibilityRole="link" onPress={() => router.push('/ehub/enquiries?mode=received' as Href)} style={styles.navItem}><Inbox size={17} color={colors.icon} /><Text style={styles.navText}>Enquiries</Text></Pressable>
+    {!isManager ? <Pressable accessibilityRole="link" onPress={() => router.push('/ehub/enquiries?mode=received' as Href)} style={styles.navItem}><Inbox size={17} color={colors.icon} /><Text style={styles.navText}>Enquiries</Text></Pressable> : null}
   </ScrollView>;
 
   const confirmCopy = confirmation?.kind === 'deleteProduct'
@@ -143,7 +155,7 @@ export default function EHubSellerCenterScreen() {
             <View style={styles.main}>
               {center.notice ? <EHubNotice tone={center.notice.tone} text={center.notice.text} actionLabel="Dismiss" onAction={() => center.setNotice(null)} /> : null}
               {center.loadError ? <EHubNotice tone="error" text={center.loadError} actionLabel="Try again" onAction={() => void center.refresh()} /> : null}
-              {isServicesGuideOpen ? <View style={styles.servicesGuide}>
+              {isServicesGuideOpen && !isManager ? <View style={styles.servicesGuide}>
                 <View style={styles.servicesGuideTop}>
                   <View style={styles.servicesGuideIcon}><Wrench size={18} color={colors.successText} /></View>
                   <View style={styles.flex}>
@@ -174,10 +186,19 @@ export default function EHubSellerCenterScreen() {
                 </View> : null}
               </View> : null}
               {!center.isLoading && workspace && (workspace.stores.length > 0 || workspace.selectedStoreId === EHUB_NEW_STORE_ID)
-                ? <EHubSellerStoreSwitcher workspace={workspace} isWorking={center.isWorking} canAddStore={!workspace.eligibility.reason} onSelect={(storeId) => void handleSelectStore(storeId)} />
+                ? <EHubSellerStoreSwitcher workspace={workspace} isWorking={center.isWorking} canAddStore={!workspace.eligibility.reason && !isManager} onSelect={(storeId) => void handleSelectStore(storeId)} />
                 : null}
+              {!center.isLoading && workspace ? <EHubManagedStoresPanel managedStores={workspace.managedStores ?? []} selectedStoreId={isManager ? workspace.selectedStoreId : null}
+                onOpen={(storeId) => void handleSelectStore(storeId)} onChanged={center.updateManagedStores} /> : null}
+              {/* Business transfers offered to this member (EHUB_STOREFRONT_TRANSFER; renders nothing while it is off). */}
+              {!center.isLoading && workspace ? <EHubIncomingTransfersPanel /> : null}
               {center.isLoading ? <EHubSellerSectionSkeleton section={section} /> : <>
-                {section === 'overview' ? <View style={styles.section}>
+                {section === 'overview' && isManager && workspace?.store ? <EHubManagerOverview store={workspace.store} publishedCount={publishedProducts.length} draftCount={activeDrafts.length}
+                  isWorking={center.isWorking} onManageProducts={() => handleSectionChange('products')}
+                  onViewStorefront={() => router.push(`/ehub/providers/${encodeURIComponent(workspace.store?.providerId || workspace.store?.businessId || '')}` as Href)}
+                  onBackToOwnSellerCenter={() => { void center.openOwnSellerCenter().then((opened) => { if (opened) setSection('overview'); }); }}
+                  permissions={workspace.permissions ?? []} agreementRequired={workspace.managerAgreementRequired === true} onAgreementAccepted={() => void center.refresh()} /> : null}
+                {section === 'overview' && !isManager ? <View style={styles.section}>
                   <View style={styles.top}>
                     <View style={styles.flex}>
                       <Text style={styles.eyebrow}>E-Hub Seller Center</Text>
@@ -191,6 +212,9 @@ export default function EHubSellerCenterScreen() {
                     <Metric styles={styles} icon={<FilePenLine size={20} color={colors.accentText} />} value={String(activeDrafts.length)} label="Drafts" />
                     <Metric styles={styles} icon={<Inbox size={20} color={colors.accentText} />} value="Open inbox" label="Enquiries" onPress={() => router.push('/ehub/enquiries?mode=received' as Href)} />
                   </View>
+                  {profile?.uid && workspace?.store?.status === 'active' && workspace.store.services.length > 0
+                    && workspace.store.providerDeclarationVersion === EHUB_PROVIDER_DECLARATION_VERSION
+                    ? <EHubSellerQuoteInsights key={`${profile.uid}:${workspace.store.id}`} userId={profile.uid} providerId={workspace.store.id} /> : null}
                   <Text style={styles.subTitle}>Manage your business</Text>
                   <View style={styles.destinations}>
                     <Destination styles={styles} colors={colors} icon={<Store size={20} color={colors.accentText} />} title="My Storefront" description={workspace?.store ? 'Edit business information and branding' : 'Set up your storefront to start selling'} onPress={() => handleSectionChange('storefront')} />
@@ -200,14 +224,19 @@ export default function EHubSellerCenterScreen() {
                     <Destination styles={styles} colors={colors} icon={<Trash2 size={20} color={colors.accentText} />} title="Recently Deleted" description={`${deletedDrafts.length} recoverable draft${deletedDrafts.length === 1 ? '' : 's'}`} onPress={() => handleSectionChange('drafts')} />
                   </View>
                 </View> : null}
-                {section === 'storefront' ? <EHubSellerStorefront key={`${workspace?.selectedStoreId ?? 'first'}_${storefrontKey}`} initialStep={storefrontStep} center={center} isTablet={layout.isTablet} onPublished={() => setSection('overview')} /> : null}
+                {section === 'storefront' && !isManager ? <EHubSellerStorefront key={`${workspace?.selectedStoreId ?? 'first'}_${storefrontKey}`} initialStep={storefrontStep} center={center} isTablet={layout.isTablet} onPublished={() => setSection('overview')} /> : null}
                 {section === 'products' ? <EHubSellerProducts key={productsKey} center={center} isTablet={layout.isTablet} startEditing={productsStartEditing}
                   onPreview={(productId) => router.push(`/ehub/products/${encodeURIComponent(productId)}` as Href)}
                   onRequestStateChange={(product, state) => setConfirmation({ kind: 'productState', product, state })}
-                  onRequestDelete={(product) => setConfirmation({ kind: 'deleteProduct', product })} /> : null}
+                  onRequestDelete={isManager && !workspace?.permissions?.includes('listing.delete') ? undefined : (product) => setConfirmation({ kind: 'deleteProduct', product })} /> : null}
                 {section === 'drafts' ? <EHubSellerDrafts activeDrafts={activeDrafts} deletedDrafts={deletedDrafts} isWorking={center.isWorking} onResume={handleResumeDraft}
                   onRequestDelete={(draft, permanent) => setConfirmation({ kind: 'deleteDraft', draft, permanent })} onRestore={(draft) => void center.restoreDraft(draft)} /> : null}
-                {section === 'settings' ? <View style={styles.card}>
+                {section === 'settings' && !isManager && workspace?.store?.status === 'active' && workspace.store.services.length > 0
+                  && workspace.store.providerDeclarationVersion === EHUB_PROVIDER_DECLARATION_VERSION
+                  ? <EHubProviderAvailability key={workspace.store.id} providerId={workspace.store.id} /> : null}
+                {section === 'settings' && !isManager && workspace?.store && workspace.selectedStoreId === workspace.store.id
+                  ? <EHubStoreManagersPanel key={workspace.store.id} storeId={workspace.store.id} /> : null}
+                {section === 'settings' && !isManager ? <View style={styles.card}>
                   <Text style={styles.cardTitle}>Seller settings</Text>
                   <Text style={styles.muted}>Seller eligibility, identity verification, and business ownership remain managed by your Ourlime account.</Text>
                   <View style={styles.buttonRow}>
@@ -220,6 +249,12 @@ export default function EHubSellerCenterScreen() {
                     <SellerButton label="Choose couriers" variant="secondary" icon={<Truck size={17} color={colors.text} />} onPress={() => router.push('/market/couriers/preferences' as Href)} />
                   </View>
                 </View> : null}
+                {/* Round 3 seller governance; each panel renders nothing while its flag is off. */}
+                {section === 'settings' && !isManager && workspace?.eligibility.hasBusiness ? <EHubCredentialsPanel /> : null}
+                {section === 'settings' && !isManager && workspace?.eligibility.hasBusiness && workspace.stores.length > 0 ? <EHubStorefrontTransferPanel /> : null}
+                {/* Grow (EHUB_GROW_SHOWCASES) and seller data export (EHUB_RETENTION); each renders nothing while its flag is off. */}
+                {section === 'settings' && !isManager && workspace?.store ? <EHubSellerGrowPanel key={workspace.store.id} storeId={workspace.store.id} /> : null}
+                {section === 'settings' && !isManager && workspace?.eligibility.hasBusiness ? <EHubSellerExportButton /> : null}
               </>}
             </View>
           </View>

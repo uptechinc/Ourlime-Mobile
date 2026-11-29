@@ -117,6 +117,9 @@ export default function EHubEnquiryInboxScreen() {
             <View>
               <Text style={styles.eyebrow}>E-Hub</Text>
               <Text style={styles.title}>My enquiries</Text>
+              <Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.push(`/ehub/enquiries?tab=quotes&mode=${mode}` as Href)}>
+                <Text style={[styles.muted, { color: colors.accentText, fontWeight: '700' }]}>My quotes</Text>
+              </Pressable>
               <Text style={styles.muted}>{mode === 'sent' ? 'Enquiries you sent to providers, and their replies.' : 'Enquiries people sent to your storefront or services. Reply, or close them when done.'}</Text>
             </View>
             <View accessibilityRole="tablist" style={styles.segmented}>

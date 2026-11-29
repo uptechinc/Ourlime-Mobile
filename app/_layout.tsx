@@ -23,6 +23,7 @@ import InAppNotificationBanner from '@/components/ui/InAppNotificationBanner';
 import AppToastHost from '@/components/ui/AppToastHost';
 import { crashReportingService } from '@/lib/services/CrashReportingService';
 import { memoryPressureService } from '@/lib/services/MemoryPressureService';
+import { projectExportService } from '@/lib/services/ProjectExportService';
 import NotificationNavigationCoordinator from '@/components/providers/NotificationNavigationCoordinator';
 import RegionalAccessRestrictedModal from '@/components/ui/RegionalAccessRestrictedModal';
 import AppUpdateRequiredModal from '@/components/ui/AppUpdateRequiredModal';
@@ -32,6 +33,8 @@ export { RouteErrorBoundary as ErrorBoundary } from '@/components/ui/AppErrorBou
 
 errorLogService.install();
 memoryPressureService.install();
+// Removes project export folders kept after an Android share once they are stale (startup and every foreground).
+projectExportService.installCacheCleanup();
 void crashReportingService.initialize();
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 

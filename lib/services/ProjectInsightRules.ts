@@ -7,15 +7,19 @@ import type { Milestone, Priority, Status, Task } from '@/lib/types/project';
  */
 export type TaskQuickFilter = 'all' | 'mine' | 'overdue' | 'blocked' | 'unassigned';
 
+export type TaskDueFilter = 'all' | 'overdue' | 'this_week' | 'no_date';
+
 export type TaskFilters = {
   search: string;
   quick: TaskQuickFilter;
   priority: Priority | 'all';
   assigneeId: string;
   milestoneId: string;
+  due: TaskDueFilter;
+  status: Status | 'all';
 };
 
-export const DEFAULT_TASK_FILTERS: TaskFilters = { search: '', quick: 'all', priority: 'all', assigneeId: 'all', milestoneId: 'all' };
+export const DEFAULT_TASK_FILTERS: TaskFilters = { search: '', quick: 'all', priority: 'all', assigneeId: 'all', milestoneId: 'all', due: 'all', status: 'all' };
 
 /** A task that needs someone's attention: past its due date, waiting on unfinished tasks, or both. */
 export type AttentionItem = { task: Task; isOverdue: boolean; blockedBy: Task[] };
@@ -172,17 +176,30 @@ export class ProjectInsightRules {
     return actions.slice(0, MAX_NEXT_ACTIONS);
   }
 
+  public isFiltered(filters: TaskFilters): boolean {
+    return Boolean(filters.search.trim()) || filters.quick !== 'all'
+      || [filters.priority, filters.assigneeId, filters.milestoneId, filters.due, filters.status].some((value) => value !== 'all');
+  }
+
   public filterTasks(tasks: readonly Task[], filters: TaskFilters, userId: string, today: string): Task[] {
     const term = filters.search.trim().toLowerCase();
-    const tasksById = this.indexById(tasks);
+    const tasksById = filters.quick === 'blocked' ? this.indexById(tasks) : null;
+    const nextWeek = filters.due === 'this_week' ? this.addDays(today, 7) : '';
     return tasks.filter((task) => {
       if (term && !`${task.title} ${task.description} ${task.tags.join(' ')}`.toLowerCase().includes(term)) return false;
       if (filters.priority !== 'all' && task.priority !== filters.priority) return false;
       if (filters.assigneeId !== 'all' && !this.isAssignedTo(task, filters.assigneeId)) return false;
       if (filters.milestoneId !== 'all' && (task.milestoneId ?? '') !== filters.milestoneId) return false;
+      if (filters.status !== 'all' && task.status !== filters.status) return false;
+      if (filters.due === 'overdue' && !this.isOverdue(task, today)) return false;
+      if (filters.due === 'no_date' && this.calendarDay(task.dueDate)) return false;
+      if (filters.due === 'this_week') {
+        const due = this.calendarDay(task.dueDate);
+        if (due < today || due > nextWeek) return false;
+      }
       if (filters.quick === 'mine') return this.isAssignedTo(task, userId);
       if (filters.quick === 'overdue') return this.isOverdue(task, today);
-      if (filters.quick === 'blocked') return this.blockers(task, tasksById).length > 0;
+      if (tasksById) return this.blockers(task, tasksById).length > 0;
       if (filters.quick === 'unassigned') return this.isOpen(task) && this.isUnassigned(task);
       return true;
     });

@@ -4,11 +4,17 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { ArrowDown, ArrowUp, Check, HelpCircle, Plus, Trash2, X } from 'lucide-react-native';
+import DateTimeField from '@/components/ui/DateTimeField';
+import { readQuizSubmissionWindow } from '@/lib/utils/quizSubmissionWindow';
 import CustomModal from '@/components/ui/CustomModal';
 import { ErrorList, FieldMessage, FormField, FormSection, Segmented } from '@/components/eLearning/instructor/InstructorForm';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELearningScrollView, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StickyActionBar } from '@/components/eLearning/ELearningParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService } from '@/lib/services/InstructorService';
+import { useAppData } from '@/lib/contexts/AppDataContext';
+import { useQuizQuestionBank } from '@/lib/hooks/useQuizQuestionBank';
+import { QuizQuestionBankPanel } from '@/components/eLearning/instructor/QuizQuestionBankPanel';
+import type { BankQuestion } from '@/lib/types/quizQuestionBank';
 import type { QuizQuestionInput, QuizQuestionType } from '@/lib/types/instructor';
 
 const CONTENT_MAX_WIDTH = 760;
@@ -23,6 +29,17 @@ type QuestionDraft = { key: string; title: string; type: QuizQuestionType; optio
 let keyCounter = 0;
 const nextKey = (): string => `q${Date.now()}_${keyCounter++}`;
 const newQuestion = (): QuestionDraft => ({ key: nextKey(), title: '', type: 'mcq', options: ['', ''], correctIndex: null, points: '1' });
+function buildQuestion(question: QuestionDraft): BankQuestion {
+  return {
+    id: question.key,
+    title: question.title,
+    type: question.type,
+    options: question.type === 'short' ? [] : question.type === 'tf' ? TRUE_FALSE : question.options,
+    ...(question.type !== 'short' && question.correctIndex !== null ? { correctIndex: question.correctIndex } : {}),
+    points: Number(question.points),
+  };
+}
+
 const optionLetter = (index: number): string => String.fromCharCode(65 + index);
 
 /** What is wrong with one question, worded for its own card ("Needs at least two answers."). */
@@ -44,17 +61,27 @@ const questionProblems = (question: QuestionDraft): string[] => {
  * answer. Each question is its own card that can be moved or removed; problems show on the card they belong to.
  */
 export default function CreateQuizScreen() {
+  const { courseId, title } = useLocalSearchParams<{ courseId: string; title?: string }>();
+  const { activeUserId } = useAppData();
+  const id = typeof courseId === 'string' ? courseId : '';
+  return <QuizEditor key={`${activeUserId ?? ''}:${id}`} id={id} courseName={typeof title === 'string' ? title : undefined} />;
+}
+
+function QuizEditor({ id, courseName }: { id: string; courseName?: string }) {
   const router = useRouter();
   const navigation = useNavigation();
-  const { courseId, title: courseTitle } = useLocalSearchParams<{ courseId: string; title?: string }>();
-  const id = typeof courseId === 'string' ? courseId : '';
-  const courseName = typeof courseTitle === 'string' && courseTitle ? courseTitle : undefined;
+  const questionBank = useQuizQuestionBank(id);
+  const [bankSaveKey, setBankSaveKey] = useState('');
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [opensAt, setOpensAt] = useState<Date | null>(null);
+  const [closesAt, setClosesAt] = useState<Date | null>(null);
+  const [feedbackPolicy, setFeedbackPolicy] = useState<'immediate' | 'score_only'>('immediate');
+  const submissionWindow = readQuizSubmissionWindow({ opensAt: opensAt?.getTime() ?? null, closesAt: closesAt?.getTime() ?? null });
   // Empty means unlimited attempts (the default); the server enforces a limit when one is set.
   const [attemptLimit, setAttemptLimit] = useState('');
   const parsedAttemptLimit = attemptLimit.trim() ? Number(attemptLimit) : null;
@@ -71,7 +98,7 @@ export default function CreateQuizScreen() {
   const pendingLeaveRef = useRef<(() => void) | null>(null);
 
   // The quiz is saved only by Save quiz, so leaving with questions written asks first.
-  const hasWork = Boolean(title.trim() || description.trim() || questions.some((question) => question.title.trim() || question.options.some((option) => option.trim())));
+  const hasWork = Boolean(title.trim() || description.trim() || opensAt || closesAt || feedbackPolicy !== 'immediate' || questions.some((question) => question.title.trim() || question.options.some((option) => option.trim())));
   const shouldConfirmLeaveRef = useRef(false);
   shouldConfirmLeaveRef.current = hasWork && !isDone && !isSaving;
   useEffect(() => navigation.addListener('beforeRemove', (event) => {
@@ -100,6 +127,13 @@ export default function CreateQuizScreen() {
     });
   };
 
+  const handleAddFromBank = (question: BankQuestion) => {
+    const copy: QuestionDraft = { key: nextKey(), title: question.title, type: question.type, options: [...question.options],
+      correctIndex: question.correctIndex ?? null, points: String(question.points) };
+    setQuestions((current) => current.length === 1 && !current[0].title.trim() && !current[0].options.some((option) => option.trim())
+      ? [copy] : [...current, copy]);
+  };
+
   const handleRequestRemove = (question: QuestionDraft) => {
     if (!question.title.trim() && !question.options.some((option) => option.trim())) setQuestions((current) => current.filter((item) => item.key !== question.key));
     else setQuestionToRemove(question.key);
@@ -110,6 +144,7 @@ export default function CreateQuizScreen() {
     if (!title.trim()) found.push('Enter a quiz title.');
     if (questions.length === 0) found.push('Add at least one question.');
     if (attemptLimitProblem) found.push(attemptLimitProblem);
+    if (!submissionWindow) found.push('Choose valid times and set closing after opening.');
     questions.forEach((question, index) => {
       questionProblems(question).forEach((problem) => found.push(`Question ${index + 1}: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`));
     });
@@ -126,15 +161,9 @@ export default function CreateQuizScreen() {
     if (found.length > 0 || !id) { scrollRef.current?.scrollTo({ y: 0, animated: true }); return; }
     setIsSaving(true);
     try {
-      const built: QuizQuestionInput[] = questions.map((question) => ({
-        id: question.key,
-        title: question.title,
-        type: question.type,
-        options: question.type === 'short' ? [] : question.type === 'tf' ? TRUE_FALSE : question.options,
-        ...(question.type !== 'short' && question.correctIndex !== null ? { correctIndex: question.correctIndex } : {}),
-        points: Number(question.points),
-      }));
-      await instructorService.createQuiz({ courseId: id, title, description, questions: built, maxAttempts: parsedAttemptLimit });
+      const built: QuizQuestionInput[] = questions.map(buildQuestion);
+      await instructorService.createQuiz({ courseId: id, title, description, questions: built, maxAttempts: parsedAttemptLimit,
+        feedbackPolicy, ...(opensAt || closesAt ? { submissionWindow } : {}) });
       setIsDone(true);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '';
@@ -149,6 +178,9 @@ export default function CreateQuizScreen() {
     setTitle('');
     setDescription('');
     setAttemptLimit('');
+    setOpensAt(null);
+    setClosesAt(null);
+    setFeedbackPolicy('immediate');
     setQuestions([newQuestion()]);
     setShowErrors(false);
     setSaveError(null);
@@ -191,9 +223,17 @@ export default function CreateQuizScreen() {
                 keyboardType="number-pad"
                 maxLength={3}
                 placeholder="Unlimited"
-                hint="Leave empty for unlimited. Learners see their score and feedback after each attempt; their best score counts."
+                hint="Leave empty for unlimited. The best score counts."
                 error={showErrors && attemptLimitProblem ? attemptLimitProblem : undefined}
               />
+            </FormSection>
+            <FormSection title="Submission window and feedback" description="Times use this device’s time zone. Learners can read questions and view earlier attempts outside the submission window.">
+              <DateTimeField label="Submissions open" mode="datetime" value={opensAt} onChange={setOpensAt} onClear={() => setOpensAt(null)} placeholder="Open now" />
+              <DateTimeField label="Submissions close" mode="datetime" value={closesAt} onChange={setClosesAt} onClear={() => setClosesAt(null)}
+                placeholder="No closing time" minimumDate={opensAt ?? undefined} />
+              <Segmented label="Feedback after submission" value={feedbackPolicy} onChange={setFeedbackPolicy} options={[
+                { value: 'immediate', label: 'Score and answers' }, { value: 'score_only', label: 'Score only' },
+              ]} />
             </FormSection>
 
             <View style={styles.sectionHead}>
@@ -201,8 +241,11 @@ export default function CreateQuizScreen() {
               <Text style={styles.muted}>{questions.length} {questions.length === 1 ? 'question' : 'questions'} · {totalPoints} {totalPoints === 1 ? 'point' : 'points'}</Text>
             </View>
 
+            <QuizQuestionBankPanel state={questionBank} canAdd={questions.length < MAX_QUESTIONS && !isSaving} onAdd={handleAddFromBank} />
+
             {questions.map((question, index) => {
-              const problems = showErrors ? questionProblems(question) : [];
+              const validation = questionProblems(question);
+              const problems = showErrors ? validation : [];
               const options = question.type === 'tf' ? TRUE_FALSE : question.options;
               return (
                 <View key={question.key} style={[styles.card, problems.length > 0 && styles.cardError]}>
@@ -295,6 +338,13 @@ export default function CreateQuizScreen() {
                     <TextInput accessibilityLabel={`Question ${index + 1} points`} value={question.points} onChangeText={(value) => updateQuestion(question.key, { points: value.replace(/[^0-9]/g, '') })} keyboardType="number-pad" maxLength={4} style={[styles.input, styles.pointsInput]} />
                     <Text style={styles.hint}>pts</Text>
                   </View>
+                  <ELearningButton label="Save question to bank" accessibilityLabel={`Save question ${index + 1} to bank`} variant="secondary"
+                    isDisabled={isSaving || questionBank.busy || validation.length > 0} onPress={() => {
+                      setBankSaveKey(question.key);
+                      questionBank.save({ ...buildQuestion(question), id: nextKey() });
+                    }} />
+                  {bankSaveKey === question.key && questionBank.message === 'Question saved to your bank.' ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{questionBank.message}</Text> : null}
+                  {bankSaveKey === question.key && questionBank.error ? <FieldMessage error={questionBank.error} /> : null}
                   {problems.map((problem) => <FieldMessage key={problem} error={problem} />)}
                 </View>
               );

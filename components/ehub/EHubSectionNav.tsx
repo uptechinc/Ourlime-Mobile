@@ -1,12 +1,14 @@
 import { useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
-import { BriefcaseBusiness, ChevronRight, Home, Inbox, ShoppingBag, Store, TrendingUp } from 'lucide-react-native';
+import { BriefcaseBusiness, ChevronRight, Heart, Home, Inbox, ShoppingBag, Store, TrendingUp } from 'lucide-react-native';
 import { useLocalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { EHubScrollView } from '@/components/ehub/EHubScrollView';
+import { useEHubFeatures } from '@/lib/hooks/ehub/useEHubFeatures';
+import type { EHubFeatureName } from '@/lib/utils/ehubFeatureFlags';
 
-type EHubNavItemId = 'shop' | 'professionals' | 'storefronts' | 'enquiries' | 'sell';
-type EHubNavItem = { id: EHubNavItemId; label: string; icon: typeof ShoppingBag; isActive: (pathname: string, kind: string) => boolean };
+type EHubNavItemId = 'shop' | 'professionals' | 'storefronts' | 'enquiries' | 'following' | 'sell';
+type EHubNavItem = { id: EHubNavItemId; label: string; icon: typeof ShoppingBag; isActive: (pathname: string, kind: string) => boolean; feature?: EHubFeatureName };
 
 /**
  * One section bar for every E-Hub screen, the home included. Shop is the home catalog (and product pages);
@@ -18,6 +20,7 @@ const NAVIGATION_ITEMS: EHubNavItem[] = [
   { id: 'professionals', label: 'Professionals', icon: BriefcaseBusiness, isActive: (pathname, kind) => pathname.startsWith('/ehub/discover') && kind === 'professional' },
   { id: 'storefronts', label: 'Storefronts', icon: Store, isActive: (pathname, kind) => pathname.startsWith('/ehub/discover') && kind === 'business' },
   { id: 'enquiries', label: 'My enquiries', icon: Inbox, isActive: (pathname) => pathname.startsWith('/ehub/enquiries') },
+  { id: 'following', label: 'Following', icon: Heart, isActive: (pathname) => pathname.startsWith('/ehub/showcases'), feature: 'growShowcases' },
   { id: 'sell', label: 'Sell', icon: TrendingUp, isActive: (pathname) => pathname.startsWith('/ehub/seller') || pathname.startsWith('/ehub/business-account') },
 ];
 
@@ -39,6 +42,7 @@ export default function EHubSectionNav({ currentLabel, parentLabel, onParentPres
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView | null>(null);
+  const { features } = useEHubFeatures();
 
   // Brings the active section into view on narrow screens (My enquiries and Sell sit past the right edge).
   const handleActiveLayout = (event: LayoutChangeEvent) => {
@@ -63,12 +67,13 @@ export default function EHubSectionNav({ currentLabel, parentLabel, onParentPres
     if (id === 'professionals') { openDiscover('professional'); return; }
     if (id === 'storefronts') { openDiscover('business'); return; }
     if (id === 'enquiries') { if (!pathname.startsWith('/ehub/enquiries')) router.push('/ehub/enquiries?mode=sent' as Href); return; }
+    if (id === 'following') { if (!pathname.startsWith('/ehub/showcases/following')) router.push('/ehub/showcases/following' as Href); return; }
     if (!pathname.startsWith('/ehub/seller')) router.push('/ehub/seller' as Href);
   };
 
   return <View style={styles.container}>
     <EHubScrollView scrollRef={scrollRef} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.pills} accessibilityLabel="E-Hub sections">
-      {NAVIGATION_ITEMS.map((item) => {
+      {NAVIGATION_ITEMS.filter((item) => !item.feature || features[item.feature]).map((item) => {
         const isActive = activeOverride ? activeOverride === item.id : item.isActive(pathname, kind);
         const Icon = item.icon;
         return <TouchableOpacity key={item.id} accessibilityRole="link" accessibilityState={{ selected: isActive }} activeOpacity={0.7} onPress={() => handlePress(item.id)} onLayout={isActive ? handleActiveLayout : undefined} style={[styles.pill, isActive ? styles.pillActive : null]}>

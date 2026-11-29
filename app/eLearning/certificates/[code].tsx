@@ -9,7 +9,8 @@ import { learningDepthService } from '@/lib/services/LearningDepthService';
 import { CERTIFICATE_LABEL, certificateWebLink, formatCertificateDate } from '@/lib/services/LearningDepthRules';
 import { contentShareService } from '@/lib/services/ContentShareService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
-import type { PublicCertificate } from '@/lib/types/course';
+import type { Certificate, PublicCertificate } from '@/lib/types/course';
+import { learningCollaborationService } from '@/lib/services/LearningCollaborationService';
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 const CONTENT_MAX_WIDTH = 720;
@@ -29,12 +30,21 @@ export default function CertificateScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [notice, setNotice] = useState<string | null>(null);
+  // Only the certificate's own learner learns it is under review (from their own record; the public check never says).
+  const [ownUnderReview, setOwnUnderReview] = useState(false);
+  // Round 3 organizations: named only while the organization is verified (the field exists only when the flag was on).
+  const [offeredBy, setOfferedBy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ kind: 'loading' });
     try {
       const certificate = await learningDepthService.getPublicCertificate(certificateCode);
       setState(certificate ? { kind: 'found', certificate } : { kind: 'missing' });
+      if (certificate) {
+        setOfferedBy(await learningCollaborationService.publicCertificateOrganization(certificate.code).catch((): string | null => null));
+        const own = await learningDepthService.getMyCertificates().catch((): Certificate[] => []);
+        setOwnUnderReview(own.some((entry) => entry.code === certificate.code && entry.underReview));
+      }
     } catch (error: unknown) {
       console.error('[CertificateScreen.load] Error:', error instanceof Error ? error.message : 'Unknown error');
       setState({ kind: 'error' });
@@ -77,6 +87,11 @@ export default function CertificateScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={[styles.column, { width: Math.min(width, CONTENT_MAX_WIDTH) }]}>
+            {ownUnderReview && state.certificate.status !== 'revoked' ? (
+              <Text style={styles.underReview} accessibilityRole="text">
+                Under review by your instructor. A quiz score in this course was corrected. Your certificate stays valid while they review it. Only you see this.
+              </Text>
+            ) : null}
             <View style={styles.document}>
               <View style={[styles.status, state.certificate.status === 'revoked' ? styles.statusRevoked : styles.statusValid]} accessibilityRole="text">
                 {state.certificate.status === 'revoked' ? <ShieldX size={16} color={colors.destructiveText} /> : <ShieldCheck size={16} color={colors.successText} />}
@@ -94,6 +109,7 @@ export default function CertificateScreen() {
 
               <View style={styles.facts}>
                 <Fact styles={styles} label="Issued by" value={`Ourlime${state.certificate.instructorName ? `, taught by ${state.certificate.instructorName}` : ''}`} />
+                {offeredBy ? <Fact styles={styles} label="Offered by" value={`${offeredBy} (not an accredited qualification)`} /> : null}
                 <Fact styles={styles} label="Completed" value={formatCertificateDate(state.certificate.completedAt) || formatCertificateDate(state.certificate.issuedAt)} />
                 <Fact styles={styles} label="What it took" value={state.certificate.criteria} />
                 <Fact styles={styles} label="Certificate code" value={state.certificate.code} />
@@ -134,6 +150,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   document: { alignItems: 'center', gap: 6, padding: 20, borderRadius: 20, borderWidth: 3, borderColor: '#047857', backgroundColor: colors.surface },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, marginBottom: 6 },
   statusValid: { backgroundColor: colors.successSurface },
+  underReview: { color: colors.warningText, backgroundColor: colors.warningSurface, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12, marginBottom: 12 },
   statusRevoked: { backgroundColor: colors.destructiveSurface },
   statusText: { fontSize: 13, fontWeight: '800' },
   kicker: { color: colors.accentText, fontSize: 12, fontWeight: '900', letterSpacing: 2, marginTop: 4 },

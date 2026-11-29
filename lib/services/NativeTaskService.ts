@@ -16,13 +16,13 @@ type TaskOperation = { action: 'update'; payload: TaskFieldUpdate }
 export class NativeTaskService {
   private readonly queues = new Map<string, Promise<void>>();
   private readonly inFlight = new Map<string, Promise<void>>();
-  public async mutate(ownerId: string, projectId: string, taskId: string, operation: TaskOperation): Promise<void> {
+  public async mutate(ownerId: string, projectId: string, taskId: string, operation: TaskOperation, expectedVersion?: number): Promise<void> {
     const scope = JSON.stringify([ownerId, projectId, taskId]);
-    const identity = JSON.stringify([scope, operation]);
+    const identity = JSON.stringify([scope, operation, expectedVersion]);
     const existing = this.inFlight.get(identity);
     if (existing) return existing;
     const previous = this.queues.get(scope) ?? Promise.resolve();
-    const pending = previous.catch(() => {}).then(() => this.execute(ownerId, projectId, taskId, operation));
+    const pending = previous.catch(() => {}).then(() => this.execute(ownerId, projectId, taskId, operation, expectedVersion));
     this.queues.set(scope, pending);
     this.inFlight.set(identity, pending);
     try { await pending; } finally {
@@ -30,13 +30,13 @@ export class NativeTaskService {
       if (this.inFlight.get(identity) === pending) this.inFlight.delete(identity);
     }
   }
-  private async execute(ownerId: string, projectId: string, taskId: string, operation: TaskOperation): Promise<void> {
+  private async execute(ownerId: string, projectId: string, taskId: string, operation: TaskOperation, expectedVersion?: number): Promise<void> {
     pageAccessService.assertMutation('/projectManagement');
     await nativeSessionService.ensure(ownerId);
-    const key = JSON.stringify(['task', projectId, taskId, operation]);
+    const key = JSON.stringify(['task', projectId, taskId, operation, ...(expectedVersion === undefined ? [] : [expectedVersion])]);
     const stored = await durableWorkService.read(ownerId, 'mutation', key, (value) => { const record = decode.object(value); return { id: decode.string(record.id), version: decode.integer(record.version) }; });
-    const task = stored || operation.action === 'create' ? null : await getDoc(doc(db, 'projects', projectId, 'tasks', taskId));
-    const mutation = stored?.value ?? { id: await contentDraftService.newId(), version: decode.integer(task?.data()?.version ?? 0) };
+    const task = stored || operation.action === 'create' || expectedVersion !== undefined ? null : await getDoc(doc(db, 'projects', projectId, 'tasks', taskId));
+    const mutation = stored?.value ?? { id: await contentDraftService.newId(), version: expectedVersion ?? decode.integer(task?.data()?.version ?? 0) };
     const revision = stored?.revision ?? await durableWorkService.write(ownerId, 'mutation', key, mutation, 0);
     const { getFunctions, httpsCallable } = await import('@react-native-firebase/functions');
     try {

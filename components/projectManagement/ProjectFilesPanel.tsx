@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Linking, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { File, FileArchive, FileImage, FileText, FolderOpen, Search, X } from 'lucide-react-native';
-import { toast } from 'sonner-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { EmptyPanel, PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
 import { formatFileSize } from '@/components/projectManagement/projectFormat';
+import { projectFileKey, useProjectFileOpener } from '@/components/projectManagement/useProjectFileOpener';
 import type { ProjectRecord, Task, TeamMember } from '@/lib/types/project';
 
 type ProjectFilesPanelProps = {
@@ -35,13 +35,10 @@ export function FileTypeIcon({ type, size = 20 }: { type: string; size?: number 
   return <File size={size} color="#64748b" />;
 }
 
-export async function openAttachment(url: string): Promise<void> {
-  try { await Linking.openURL(url); } catch { toast.error('This file could not be opened.'); }
-}
-
 /** Website ProjectFilesTab: every task attachment in one vault, with storage used, search and type filters. */
-export default function ProjectFilesPanel({ tasks, teamMembers, onSelectTask }: ProjectFilesPanelProps) {
+export default function ProjectFilesPanel({ project, tasks, teamMembers, onSelectTask }: ProjectFilesPanelProps) {
   const { colors } = useAppTheme();
+  const { openingKey, openFile } = useProjectFileOpener(project.id);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FileFilter>('all');
 
@@ -83,7 +80,10 @@ export default function ProjectFilesPanel({ tasks, teamMembers, onSelectTask }: 
         <EmptyPanel icon={<FolderOpen size={26} color={colors.mutedText} />} title="No project files found" message={files.length === 0 ? 'Files attached to tasks appear here.' : 'Try a different search or filter.'} />
       ) : (
         <View style={{ borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
-          {visibleFiles.map((file, index) => (
+          {visibleFiles.map((file, index) => {
+            const target = { kind: 'task' as const, taskId: file.task.id, attachmentId: file.id };
+            const opening = openingKey === projectFileKey(target);
+            return (
             <View key={`${file.task.id}-${file.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border }}>
               <FileTypeIcon type={file.type || ''} />
               <View style={{ flex: 1 }}>
@@ -91,11 +91,12 @@ export default function ProjectFilesPanel({ tasks, teamMembers, onSelectTask }: 
                 <TouchableOpacity onPress={() => onSelectTask(file.task)}><Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{file.task.title}</Text></TouchableOpacity>
                 <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 11 }}>{formatFileSize(file.size)} · {file.uploadedByName} · {file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString() : ''}</Text>
               </View>
-              <TouchableOpacity onPress={() => void openAttachment(file.url)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: colors.control }}>
-                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>Open</Text>
+              <TouchableOpacity onPress={() => void openFile(target)} disabled={opening} accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} accessibilityState={{ busy: opening, disabled: opening }} style={{ minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.control }}>
+                {opening ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>Open</Text>}
               </TouchableOpacity>
             </View>
-          ))}
+            );
+          })}
         </View>
       )}
     </View>

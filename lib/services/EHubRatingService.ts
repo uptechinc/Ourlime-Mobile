@@ -1,17 +1,26 @@
 import { AppServerError, appServerService } from '@/lib/services/AppServerService';
 import {
   PRODUCT_NO_INTERACTION_MESSAGE,
+  RATING_APPEAL_REFUSAL_MESSAGES,
   RATING_LIMITS,
   REVIEW_INELIGIBLE_MESSAGES,
   type DeleteEHubProductReviewResponse,
   type DeleteServiceReviewResponse,
   type EHubProductReviewEligibilityResponse,
+  type EHubReviewReplyRequest,
+  type EHubReviewReplyResult,
   type ListEHubProductReviewsResponse,
   type ListServiceReviewsResponse,
+  type RatingAppealRefusal,
+  type RatingAppealStateRequest,
+  type RatingAppealStateResponse,
+  type RatingDisplayPolicy,
   type ReviewIneligibleReason,
   type ServiceReviewEligibilityResponse,
   type SubmitEHubProductReviewRequest,
   type SubmitEHubProductReviewResponse,
+  type SubmitRatingAppealRequest,
+  type SubmitRatingAppealResponse,
   type SubmitServiceReviewRequest,
   type SubmitServiceReviewResponse,
 } from '@/lib/types/ratings';
@@ -28,7 +37,17 @@ export class RatingRequestError extends Error {
   }
 }
 
-const REASONS = new Set<RatingErrorReason>(['SIGN_IN_REQUIRED', 'ACCOUNT_RESTRICTED', 'OWN_LISTING', 'NO_INTERACTION', 'NOT_FOUND', 'INVALID_INPUT']);
+const REASONS = new Set<RatingErrorReason>(['SIGN_IN_REQUIRED', 'ACCOUNT_RESTRICTED', 'OWN_LISTING', 'NO_INTERACTION', 'CATEGORY_RESTRICTED', 'NOT_FOUND', 'INVALID_INPUT']);
+const APPEAL_REASONS = new Set<string>(Object.keys(RATING_APPEAL_REFUSAL_MESSAGES));
+const APPEAL_UNAVAILABLE_MESSAGE = 'Appeals are not available right now. Please try again later.';
+
+/** An appeal request that failed: the refusal reason (ALREADY_APPEALED, RATE_LIMITED...), INVALID_INPUT, or null when unreachable. */
+export class RatingAppealRequestError extends Error {
+  public constructor(public readonly reason: RatingAppealRefusal | 'INVALID_INPUT' | null, message: string) {
+    super(message);
+    this.name = 'RatingAppealRequestError';
+  }
+}
 const UNAVAILABLE_MESSAGE = 'Ratings are not available right now. Please try again later.';
 
 function readReason(details: unknown): RatingErrorReason | null {
@@ -98,6 +117,39 @@ export class EHubRatingService {
 
   public deleteProductReview(productId: string): Promise<DeleteEHubProductReviewResponse> {
     return this.call<DeleteEHubProductReviewResponse>('deleteEHubProductReview', { productId }, 'product');
+  }
+
+  public setOwnerReply(request: EHubReviewReplyRequest): Promise<EHubReviewReplyResult> {
+    return this.call('setEHubOwnerReviewReply', request, request.kind);
+  }
+
+  /** Whether averages follow the minimum-count policy (EHUB_RATING_CATEGORY_CONTROLS) and the minimum in force. Public. */
+  public getDisplayPolicy(): Promise<RatingDisplayPolicy> {
+    return this.call<RatingDisplayPolicy>('getEHubRatingDisplayPolicy', {}, 'service');
+  }
+
+  /** The moderator's reason and the appeal status for the member's own hidden rating, or their hidden seller reply. */
+  public getAppealState(request: RatingAppealStateRequest): Promise<RatingAppealStateResponse> {
+    return this.callAppeal<RatingAppealStateResponse>('getEHubRatingAppealState', request);
+  }
+
+  /** Sends the one appeal allowed per moderation decision. */
+  public submitAppeal(request: SubmitRatingAppealRequest): Promise<SubmitRatingAppealResponse> {
+    return this.callAppeal<SubmitRatingAppealResponse>('submitEHubRatingAppeal', request);
+  }
+
+  private async callAppeal<TResponse>(name: string, data: object): Promise<TResponse> {
+    try {
+      return await appServerService.call<TResponse>(name, data);
+    } catch (error: unknown) {
+      if (!(error instanceof AppServerError)) throw new RatingAppealRequestError(null, APPEAL_UNAVAILABLE_MESSAGE);
+      const details: unknown = error.details;
+      const reason = details && typeof details === 'object' && 'reason' in details && typeof details.reason === 'string' ? details.reason : null;
+      if (reason && APPEAL_REASONS.has(reason)) throw new RatingAppealRequestError(reason as RatingAppealRefusal, RATING_APPEAL_REFUSAL_MESSAGES[reason as RatingAppealRefusal]);
+      if (reason === 'INVALID_INPUT') throw new RatingAppealRequestError('INVALID_INPUT', error.message || 'Check your appeal and try again.');
+      if (error.code === 'unauthenticated') throw new RatingAppealRequestError('SIGN_IN_REQUIRED', RATING_APPEAL_REFUSAL_MESSAGES.SIGN_IN_REQUIRED);
+      throw new RatingAppealRequestError(null, APPEAL_UNAVAILABLE_MESSAGE);
+    }
   }
 
   private async call<TResponse>(name: string, data: object, kind: RatingTargetKind): Promise<TResponse> {

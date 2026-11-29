@@ -13,6 +13,7 @@ type DateTimeFieldProps = {
   minimumDate?: Date;
   maximumDate?: Date;
   required?: boolean;
+  disabled?: boolean;
   onClear?: () => void;
 };
 
@@ -27,7 +28,7 @@ export function formatDateTimeFieldValue(date: Date, mode: DateTimeFieldProps['m
  * Tap-to-pick date / date-and-time field (no typing). It opens Ourlime's own calendar sheet on both platforms. Empty
  * fields show the placeholder in the muted colour so it can't be mistaken for a value.
  */
-export default function DateTimeField({ label, value, onChange, mode, placeholder, minimumDate, maximumDate, required = false, onClear }: DateTimeFieldProps) {
+export default function DateTimeField({ label, value, onChange, mode, placeholder, minimumDate, maximumDate, required = false, disabled = false, onClear }: DateTimeFieldProps) {
   const { colors } = useAppTheme();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -44,7 +45,9 @@ export default function DateTimeField({ label, value, onChange, mode, placeholde
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input }}>
         <Pressable
           onPress={() => setIsOpen(true)}
+          disabled={disabled}
           accessibilityRole="button"
+          accessibilityState={{ disabled }}
           accessibilityLabel={`${label}: ${value ? formatDateTimeFieldValue(value, mode) : 'not set'}`}
           style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingVertical: 11 }}
         >
@@ -53,7 +56,7 @@ export default function DateTimeField({ label, value, onChange, mode, placeholde
             {value ? formatDateTimeFieldValue(value, mode) : placeholder}
           </Text>
         </Pressable>
-        {value && onClear ? (
+        {value && onClear && !disabled ? (
           <TouchableOpacity onPress={onClear} accessibilityLabel={`Clear ${label}`} hitSlop={8} style={{ paddingHorizontal: 12 }}>
             <X size={16} color={colors.mutedText} />
           </TouchableOpacity>

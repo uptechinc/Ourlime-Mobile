@@ -29,7 +29,7 @@ export default function ProjectCommunityLinkCard({ project, canManage }: Project
   const router = useRouter();
   const link = project.communityLink ?? null;
   const open = link && (link.status === 'pending' || link.status === 'active') ? link : null;
-  const canAsk = canManage && project.status !== 'archived';
+  const canAsk = canManage && project.status !== 'archived' && project.status !== 'cancelled';
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);

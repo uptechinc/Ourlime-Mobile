@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Archive, ArchiveRestore, CheckCircle2, PauseCircle, PlayCircle, RotateCcw } from 'lucide-react-native';
+import { Archive, ArchiveRestore, CheckCircle2, CircleX, PauseCircle, PlayCircle, RotateCcw } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { ProjectStatus } from '@/lib/types/project';
+import CancellationRequestNotice from '@/components/projectManagement/CancellationRequestNotice';
 
 type ProjectStatusBannerProps = {
   status: ProjectStatus;
@@ -11,26 +12,33 @@ type ProjectStatusBannerProps = {
   changedByName?: string;
   canManage: boolean;
   onReactivate: () => void;
+  /** Round 3: shows a waiting or answered cancellation request (when the server offers cancellation approval). */
+  projectId?: string;
 };
 
 const COPY: { [status in Exclude<ProjectStatus, 'active'>]: { label: string; detail: string; action: string; Icon: typeof Archive; ActionIcon: typeof Archive } } = {
   'on-hold': { label: 'Paused', detail: 'Tasks and milestones are read-only until the project resumes.', action: 'Resume project', Icon: PauseCircle, ActionIcon: PlayCircle },
   completed: { label: 'Completed', detail: 'This project is finished and read-only.', action: 'Reopen project', Icon: CheckCircle2, ActionIcon: RotateCcw },
+  cancelled: { label: 'Cancelled', detail: 'Project work is read-only until a manager reopens it.', action: 'Reopen project', Icon: CircleX, ActionIcon: RotateCcw },
   archived: { label: 'Archived', detail: 'This project is read-only. Nothing was deleted.', action: 'Restore project', Icon: Archive, ActionIcon: ArchiveRestore },
 };
 
 /** Shown at the top of a project that is not active, with the way back for owners and admins. */
-export default function ProjectStatusBanner({ status, changedAt, changedByName, canManage, onReactivate }: ProjectStatusBannerProps) {
+export default function ProjectStatusBanner({ status, changedAt, changedByName, canManage, onReactivate, projectId }: ProjectStatusBannerProps) {
   const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  if (status === 'active') return null;
+  const request = projectId ? <CancellationRequestNotice projectId={projectId} status={status} canManage={canManage} /> : null;
+  if (status === 'active') return request;
   const copy = COPY[status];
   const tone = status === 'on-hold'
     ? { surface: colors.warningSurface, text: colors.warningText }
-    : status === 'completed' ? { surface: colors.successSurface, text: colors.successText } : { surface: colors.control, text: colors.secondaryText };
+    : status === 'completed' ? { surface: colors.successSurface, text: colors.successText }
+      : status === 'cancelled' ? { surface: colors.destructiveSurface, text: colors.destructiveText } : { surface: colors.control, text: colors.secondaryText };
   const day = changedAt ? changedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const when = [day ? `on ${day}` : '', changedByName ? `by ${changedByName}` : ''].filter(Boolean).join(' ');
   return (
+    <View style={{ gap: 10 }}>
+    {request}
     <View accessibilityRole="summary" accessibilityLabel={`${copy.label}${when ? ` ${when}` : ''}. ${copy.detail}`} style={[styles.banner, { backgroundColor: tone.surface }]}>
       <View style={styles.row}>
         <copy.Icon size={20} color={tone.text} />
@@ -45,6 +53,7 @@ export default function ProjectStatusBanner({ status, changedAt, changedByName, 
           <Text style={styles.buttonText}>{copy.action}</Text>
         </Pressable>
       ) : null}
+    </View>
     </View>
   );
 }

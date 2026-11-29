@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,10 +12,17 @@ import CourseFileLibrary from '@/components/eLearning/instructor/CourseFileLibra
 import CourseFilePreview from '@/components/eLearning/instructor/CourseFilePreview';
 import CoursePublishReview, { type CourseChecklistItem, type CourseSummaryRow } from '@/components/eLearning/instructor/CoursePublishReview';
 import CourseCreateSkeleton from '@/components/eLearning/instructor/CourseCreateSkeleton';
+import ReleaseTimeField from '@/components/eLearning/instructor/ReleaseTimeField';
+import { formatReleaseTime, releaseErrorsByKey, releaseSchedule } from '@/lib/helpers/courseReleaseEditor';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELearningScrollView, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StepProgress, StickyActionBar } from '@/components/eLearning/ELearningParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useCourseFileLibrary } from '@/lib/hooks/useCourseFileLibrary';
+import { useCourseDraft } from '@/lib/hooks/useCourseDraft';
+import { buildCourseDraft, getDraftFileUrl, restoreCourseFiles, restoreCourseModules, type CourseEditorLesson, type CourseEditorModule } from '@/lib/helpers/courseDraftEditor';
+import { sameDraftContent, type CourseDraftContent, type CourseDraftFile } from '@/lib/types/courseDraft';
+import { missingVideoTranscripts } from '@/lib/helpers/courseAccessibility';
+import { COURSE_STARTER_TEMPLATES } from '@/lib/helpers/courseStarterTemplates';
 import { formatCourseFileSize } from '@/lib/helpers/courseFiles';
 import { COURSE_MAIN_CATEGORIES, getSubcategories } from '@/lib/constants/courseCategories';
 import { instructorService, type CourseLevel, type InstructorStatus, type NewCourse, type NewCourseLesson, type StagedCourseFile } from '@/lib/services/InstructorService';
@@ -33,18 +40,29 @@ const DEFAULT_CATEGORY = COURSE_MAIN_CATEGORIES[0];
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 
 type PickedFile = { uri: string; name: string; mimeType?: string; size?: number };
-type LessonDraft = { key: string; title: string; kind: LessonKind; content: string; duration: string; fileId: string | null };
-type ModuleDraft = { key: string; title: string; description: string; lessons: LessonDraft[] };
+type LessonDraft = CourseEditorLesson;
+type ModuleDraft = CourseEditorModule;
 type Gate = 'loading' | 'allowed' | 'denied' | 'error';
 type BasicsField = 'title' | 'shortDescription' | 'description' | 'objectives' | 'price';
 /** A curriculum problem, tied to the module or lesson card it belongs to so it can show there. */
 type CurriculumIssue = { key: string; message: string };
 type LessonRemoval = { moduleKey: string; lessonKey: string };
+/** publish_course's optional release time per module and lesson (ISO 8601). */
+type ReleasedLesson = NewCourseLesson & { availableFrom?: string };
+type ReleasedModule = Omit<NewCourse['modules'][number], 'lessons'> & { availableFrom?: string; lessons: ReleasedLesson[] };
 
 let keyCounter = 0;
 const nextKey = (): string => `draft-${Date.now()}-${keyCounter++}`;
-const newLesson = (): LessonDraft => ({ key: nextKey(), title: '', kind: 'text', content: '', duration: '', fileId: null });
+const newLesson = (): LessonDraft => ({ key: nextKey(), title: '', kind: 'text', content: '', transcript: '', duration: '', fileId: null });
 const newModule = (index: number): ModuleDraft => ({ key: nextKey(), title: `Module ${index + 1}`, description: '', lessons: [newLesson()] });
+const isBlankCurriculum = (modules: ModuleDraft[]): boolean => {
+  if (modules.length === 0) return true;
+  if (modules.length !== 1) return false;
+  const [module] = modules;
+  const [lesson] = module.lessons;
+  return module.title === 'Module 1' && !module.description && !module.availableFrom && module.lessons.length === 1
+    && lesson.kind === 'text' && !lesson.title && !lesson.content && !lesson.transcript && !lesson.duration && !lesson.fileId && !lesson.availableFrom;
+};
 const cleanList = (values: string[]): string[] => values.map((value) => value.trim()).filter(Boolean);
 const formatMinutes = (minutes: number): string => {
   if (minutes < 60) return `${minutes} min`;
@@ -59,6 +77,11 @@ const formatMinutes = (minutes: number): string => {
  * The step bar and the Back / Next bar stay on screen; problems show on the fields they belong to.
  */
 export default function CreateCourseScreen() {
+  const { activeUserId } = useAppData();
+  return <CourseCreateEditor key={activeUserId ?? ''} />;
+}
+
+function CourseCreateEditor() {
   const router = useRouter();
   const navigation = useNavigation();
   const { colors } = useAppTheme();
@@ -82,7 +105,25 @@ export default function CreateCourseScreen() {
   const [objectives, setObjectives] = useState<string[]>([]);
   const [prerequisites, setPrerequisites] = useState<string[]>([]);
   const [cover, setCover] = useState<PickedFile | null>(null);
-  const [modules, setModules] = useState<ModuleDraft[]>([newModule(0)]);
+  const [stagedCover, setStagedCover] = useState<CourseDraftFile | null>(null);
+  const [stagedCoverPreview, setStagedCoverPreview] = useState<{ path: string; uri: string } | null>(null);
+  const coverRef = useRef(cover);
+  coverRef.current = cover;
+  const previewCoverUri = cover?.uri ?? (stagedCoverPreview && stagedCoverPreview.path === stagedCover?.path ? stagedCoverPreview.uri : undefined);
+  const [modules, setModules] = useState<ModuleDraft[]>(() => [newModule(0)]);
+  const [templateLabel, setTemplateLabel] = useState('');
+  const selectedTemplate = COURSE_STARTER_TEMPLATES.find((template) => template.label === templateLabel);
+  const canUseTemplate = isBlankCurriculum(modules);
+
+  function handleApplyTemplate() {
+    if (!selectedTemplate || !canUseTemplate) return;
+    const outline = selectedTemplate.modules.map((module) => ({
+      key: nextKey(), title: module.title, description: '',
+      lessons: module.lessons.map((title) => ({ ...newLesson(), title })),
+    }));
+    setModules((current) => isBlankCurriculum(current) ? outline : current);
+    setTemplateLabel('');
+  }
   const [errors, setErrors] = useState<string[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
   const [result, setResult] = useState<'published' | 'pending_review' | null>(null);
@@ -92,6 +133,60 @@ export default function CreateCourseScreen() {
   const [fileToRemove, setFileToRemove] = useState<CourseLibraryFile | null>(null);
   const [previewFile, setPreviewFile] = useState<CourseLibraryFile | null>(null);
   const [isLeaveVisible, setIsLeaveVisible] = useState(false);
+  const [draftConfirmation, setDraftConfirmation] = useState<'discard' | 'reload' | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const handleRestoreDraft = (saved: CourseDraftContent | null) => {
+    setTitle(saved?.course.title ?? '');
+    setShortDescription(saved?.course.shortDescription ?? '');
+    setDescription(saved?.course.description ?? '');
+    setCategory(saved?.course.category ?? DEFAULT_CATEGORY);
+    setSubcategory(saved?.course.subcategory ?? getSubcategories(DEFAULT_CATEGORY)[0] ?? '');
+    setLevel(saved?.course.level ?? 'beginner');
+    setPrice(String(saved?.course.price ?? 0));
+    setTags(saved?.course.tags ?? []);
+    setObjectives(saved?.course.learningObjectives ?? []);
+    setPrerequisites(saved?.course.prerequisites ?? []);
+    setModules(saved ? restoreCourseModules(saved) : [newModule(0)]);
+    library.restore(saved ? restoreCourseFiles(saved) : []);
+    setCover(null);
+    setStagedCoverPreview(null);
+    setStagedCover(saved?.thumbnail ?? null);
+    if (saved?.thumbnail) {
+      const thumbnail = saved.thumbnail;
+      void getDraftFileUrl(thumbnail.path).then((uri) => setStagedCoverPreview({ path: thumbnail.path, uri }))
+        .catch(() => undefined);
+    }
+    setStep(1);
+    setShowMissing(false);
+  };
+  const draft = useCourseDraft(gate === 'allowed' ? activeUserId ?? undefined : undefined, handleRestoreDraft);
+  const draftFields: CourseDraftContent['course'] = {
+    title, shortDescription, description, category, subcategory, level, price: Number(price || '0'), tags,
+    learningObjectives: objectives, prerequisites,
+  };
+  const uploadPending = library.files.some((file) => file.status === 'uploading');
+  const handleSaveDraft = () => {
+    if (uploadPending) return;
+    void draft.save(async () => {
+      let thumbnail = stagedCover;
+      if (cover && !thumbnail) {
+        thumbnail = { ...await instructorService.uploadCourseFile(cover, 'image'), id: 'thumbnail' };
+        if (coverRef.current === cover) setStagedCover(thumbnail);
+      }
+      return buildCourseDraft(draftFields, modules, library.files, thumbnail);
+    });
+  };
+  const handlePreviewFile = async (file: CourseLibraryFile) => {
+    setPreviewError(null);
+    try {
+      const url = file.url ?? (file.path ? await getDraftFileUrl(file.path) : undefined);
+      if (!url) throw new Error('Preview unavailable.');
+      setPreviewFile({ ...file, url });
+    } catch {
+      setPreviewError('This file could not be opened. Try again or upload it again.');
+    }
+  };
   const pendingLeaveRef = useRef<(() => void) | null>(null);
 
   // Like the website, only registered instructors (pending or verified) can open the course creator.
@@ -107,14 +202,18 @@ export default function CreateCourseScreen() {
     return () => { active = false; };
   }, [activeUserId]);
 
-  // Nothing is saved until Publish, so leaving with work in progress (back gesture, button or the header arrow) asks first.
-  const hasWork = Boolean(title.trim() || shortDescription.trim() || description.trim() || cover || library.files.length > 0
-    || modules.some((courseModule) => courseModule.lessons.some((lesson) => lesson.title.trim() || lesson.content.trim())));
+  // Check the saved snapshot only when leaving so typing does not serialize the curriculum.
+  const hasWork = Boolean(draft.state?.draft || title || shortDescription || description || cover || stagedCover || library.files.length
+    || tags.length || objectives.length || prerequisites.length || price !== '0' || modules.length !== 1
+    || modules.some((courseModule) => courseModule.description || courseModule.title !== 'Module 1' || courseModule.lessons.length !== 1
+      || courseModule.lessons.some((lesson) => lesson.title || lesson.content || lesson.kind !== 'text')));
   const shouldConfirmLeave = gate === 'allowed' && !result && hasWork;
-  const shouldConfirmLeaveRef = useRef(shouldConfirmLeave);
-  shouldConfirmLeaveRef.current = shouldConfirmLeave && !progress;
+  const shouldConfirmLeaveRef = useRef<() => boolean>(() => false);
+  shouldConfirmLeaveRef.current = () => shouldConfirmLeave && !progress && (
+    (Boolean(cover) && !stagedCover) || library.files.some((file) => file.status !== 'ready')
+    || !sameDraftContent(buildCourseDraft(draftFields, modules, library.files, stagedCover), draft.state?.draft));
   useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (!shouldConfirmLeaveRef.current) return;
+    if (!shouldConfirmLeaveRef.current()) return;
     event.preventDefault();
     pendingLeaveRef.current = () => navigation.dispatch(event.data.action);
     setIsLeaveVisible(true);
@@ -141,6 +240,7 @@ export default function CreateCourseScreen() {
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.85 });
     if (picked.canceled || !picked.assets[0]) return;
     const asset = picked.assets[0];
+    setStagedCover(null);
     setCover({ uri: asset.uri, name: asset.fileName ?? `cover-${Date.now()}.jpg`, mimeType: asset.mimeType ?? 'image/jpeg', size: asset.fileSize });
   };
 
@@ -194,6 +294,7 @@ export default function CreateCourseScreen() {
   // Step 3: at least one module (website) plus what the server needs for each lesson.
   const curriculumIssues = (): CurriculumIssue[] => {
     const found: CurriculumIssue[] = [];
+    const releaseErrors = releaseErrorsByKey(modules, Date.now());
     if (modules.length === 0) found.push({ key: 'course', message: 'Add at least one curriculum module.' });
     modules.forEach((courseModule, moduleIndex) => {
       if (!courseModule.title.trim()) found.push({ key: courseModule.key, message: `Module ${moduleIndex + 1} needs a title.` });
@@ -202,11 +303,17 @@ export default function CreateCourseScreen() {
         const label = `Module ${moduleIndex + 1}, lesson ${lessonIndex + 1}`;
         const file = library.find(lesson.fileId);
         if (!lesson.title.trim()) found.push({ key: lesson.key, message: `${label} needs a title.` });
-        if (lesson.kind === 'text' && !lesson.content.trim()) found.push({ key: lesson.key, message: `${label} needs its text.` });
+        if (lesson.kind === 'text' && !lesson.content.trim() && (!lesson.sourceType || lesson.sourceType === 'text')) found.push({ key: lesson.key, message: `${label} needs its text.` });
+        if (lesson.isPreview && /^https?:\/\//i.test(lesson.content.trim())) found.push({ key: lesson.key, message: `${label} needs written text for its catalog preview.` });
         if (lesson.kind !== 'text' && !file && !/^https:\/\//.test(lesson.content.trim())) found.push({ key: lesson.key, message: `${label} needs a file or a link.` });
         if (file?.status === 'uploading') found.push({ key: lesson.key, message: `${label}: wait for ${file.name} to finish uploading.` });
         if (file?.status === 'error') found.push({ key: lesson.key, message: `${label}: ${file.name} failed to upload. Remove it and upload it again.` });
+        const releaseError = releaseErrors.get(lesson.key);
+        // Shown on the field itself; the ":release" key keeps it out of the card's own issue list.
+        if (releaseError) found.push({ key: `${lesson.key}:release`, message: `${label}: ${releaseError}` });
       });
+      const moduleRelease = releaseErrors.get(courseModule.key);
+      if (moduleRelease) found.push({ key: `${courseModule.key}:release`, message: `Module ${moduleIndex + 1}: ${moduleRelease}` });
     });
     return found;
   };
@@ -231,7 +338,10 @@ export default function CreateCourseScreen() {
     { label: 'At least one module', done: modules.length > 0 },
     { label: 'At least one lesson', done: totalLessons > 0 },
     { label: 'Learning objectives defined', done: cleanList(objectives).length > 0 },
+    ...(releaseErrorsByKey(modules, Date.now()).size > 0 ? [{ label: 'Valid release times', done: false }] : []),
   ];
+  const schedule = releaseSchedule(modules, Date.now());
+  const releaseErrors = releaseErrorsByKey(modules, Date.now());
   const isChecklistDone = checklist.every((item) => item.done);
   const summary: CourseSummaryRow[] = [
     { label: 'Title', value: title.trim() || '—' },
@@ -259,6 +369,7 @@ export default function CreateCourseScreen() {
   };
 
   const handleSubmit = async () => {
+    if (draft.pending) return;
     const found = [...basicsMissing(), ...curriculumMissing(), ...checklist.filter((item) => !item.done).map((item) => `${item.label.replace(/ provided| selected| defined/, '')} is missing.`)];
     const unique = Array.from(new Set(found));
     setErrors(unique);
@@ -266,23 +377,31 @@ export default function CreateCourseScreen() {
     if (unique.length > 0) { scrollToTop(); return; }
     try {
       setProgress('Uploading cover…');
-      const thumbnail: StagedCourseFile | null = cover ? await instructorService.uploadCourseFile(cover, 'image') : null;
-      const builtModules: NewCourse['modules'] = modules.map((courseModule) => ({
+      const thumbnail: StagedCourseFile | null = stagedCover ?? (cover ? await instructorService.uploadCourseFile(cover, 'image') : null);
+      const builtModules: ReleasedModule[] = modules.map((courseModule) => ({
         title: courseModule.title.trim(),
         description: courseModule.description.trim(),
-        lessons: courseModule.lessons.map((lesson): NewCourseLesson => {
+        // publish_course takes an optional ISO release time per module and lesson.
+        ...(courseModule.availableFrom ? { availableFrom: courseModule.availableFrom } : {}),
+        lessons: courseModule.lessons.map((lesson): ReleasedLesson => {
           const file = lesson.kind === 'text' ? undefined : library.find(lesson.fileId);
           return {
             title: lesson.title.trim(),
-            type: lesson.kind === 'video' ? 'video' : 'text',
+            type: lesson.sourceType ?? (lesson.kind === 'video' ? 'video' : 'text'),
+            description: lesson.description ?? '',
+            isRequired: lesson.isRequired ?? true,
             content: lesson.content.trim(),
+            ...(lesson.isPreview && lesson.kind === 'text' && (!lesson.sourceType || lesson.sourceType === 'text') && !lesson.fileId ? { isPreview: true } : {}),
+            ...(lesson.kind === 'video' && lesson.transcript.trim() ? { transcript: lesson.transcript.trim() } : {}),
             duration: Math.max(0, Math.floor(Number(lesson.duration) || 0)),
             file: file?.status === 'ready' && file.path ? { path: file.path, name: file.name, type: file.kind, size: file.size } : null,
+            ...(lesson.availableFrom ? { availableFrom: lesson.availableFrom } : {}),
           };
         }),
       }));
       setProgress('Publishing…');
       const created = await instructorService.createCourse({
+        ...(draft.state?.draft ? { draftRevision: draft.state.revision, draftOwnerId: activeUserId ?? undefined } : {}),
         course: {
           title: title.trim(), shortDescription: shortDescription.trim(), description: description.trim(), category, subcategory, level,
           price: Math.round(Number(price || '0') * 100) / 100, tags: tags.length > 0 ? tags : [category], prerequisites: cleanList(prerequisites),
@@ -301,7 +420,7 @@ export default function CreateCourseScreen() {
     }
   };
 
-  if (gate === 'loading') {
+  if (gate === 'loading' || draft.isLoading) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <ELearningHeader title="New course" onBack={() => router.back()} />
@@ -357,6 +476,15 @@ export default function CreateCourseScreen() {
       <KeyboardSafeView style={styles.flex}>
         <ELearningScrollView scrollRef={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
           <View style={[styles.column, { width: columnWidth }]}>
+            <FormSection title="Course draft" description="Save privately to continue on another device. Wait for file uploads to finish.">
+              <ELearningButton label="Save draft" variant="secondary" isBusy={draft.pending} isDisabled={!draft.state || !hasWork || uploadPending || Boolean(progress)} onPress={handleSaveDraft} />
+              {draft.state?.draft ? <ELearningButton label="Discard draft" variant="secondary" isDisabled={draft.pending || Boolean(progress)} onPress={() => setDraftConfirmation('discard')} /> : null}
+              {draft.error ? <FieldMessage error={draft.error} /> : null}
+              {draft.state?.draft || draft.error ? <ELearningButton label="Reload saved draft" variant="secondary"
+                isDisabled={draft.pending || Boolean(progress)} onPress={() => setDraftConfirmation('reload')} /> : null}
+              {library.files.some((file) => file.status === 'error') ? <Text style={styles.hint}>Files with failed uploads are left out of the saved draft.</Text> : null}
+              {draft.notice ? <Text accessibilityLiveRegion="polite" style={styles.hint}>{draft.notice}</Text> : null}
+            </FormSection>
             {instructorStatus === 'pending' || instructorStatus === 'declined' ? (
               <View style={styles.notice}>
                 <Clock size={16} color={colors.warningText} />
@@ -385,14 +513,14 @@ export default function CreateCourseScreen() {
                   <FormField label="Price (USD)" hideOptional value={price} onChange={(value) => setPrice(value.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0" hint="Use 0 for a free course. Paid courses can't be bought yet, so learners can only enrol in free ones for now." error={fieldErrors.price} />
                   <View style={styles.field}>
                     <Text style={styles.label}>Thumbnail <Text style={styles.optional}>(optional)</Text></Text>
-                    {cover ? (
+                    {cover || stagedCover ? (
                       <View style={styles.coverRow}>
-                        <Image source={{ uri: cover.uri }} contentFit="cover" style={styles.coverThumb} />
+                        {previewCoverUri ? <Image source={{ uri: previewCoverUri }} contentFit="cover" style={styles.coverThumb} /> : null}
                         <View style={styles.flexText}>
-                          <Text style={styles.fileName} numberOfLines={2}>{cover.name}</Text>
-                          {cover.size ? <Text style={styles.hint}>{formatCourseFileSize(cover.size)}</Text> : null}
+                          <Text style={styles.fileName} numberOfLines={2}>{cover?.name ?? stagedCover?.name}</Text>
+                          {cover?.size ? <Text style={styles.hint}>{formatCourseFileSize(cover.size)}</Text> : null}
                         </View>
-                        <Pressable accessibilityRole="button" accessibilityLabel="Remove thumbnail" onPress={() => setCover(null)} android_ripple={RIPPLE} style={styles.iconButton}><X size={20} color={colors.mutedText} /></Pressable>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Remove thumbnail" onPress={() => { setCover(null); setStagedCover(null); }} android_ripple={RIPPLE} style={styles.iconButton}><X size={20} color={colors.mutedText} /></Pressable>
                       </View>
                     ) : (
                       <Pressable accessibilityRole="button" accessibilityLabel="Upload a thumbnail" onPress={() => void handlePickCover()} android_ripple={RIPPLE} style={styles.cover}>
@@ -417,10 +545,10 @@ export default function CreateCourseScreen() {
                 <Text style={styles.stepIntro}>Upload the videos and documents your lessons use. You can attach them to lessons in the next step, or skip this and upload from a lesson.</Text>
                 <CourseFileLibrary
                   files={library.files}
-                  error={library.error}
+                  error={previewError ?? library.error}
                   onAddMedia={() => void library.addMedia('all', true)}
                   onAddDocuments={() => void library.addDocuments(true)}
-                  onPreview={setPreviewFile}
+                  onPreview={(file) => void handlePreviewFile(file)}
                   onRemove={setFileToRemove}
                 />
               </>
@@ -431,6 +559,16 @@ export default function CreateCourseScreen() {
                 <Text style={styles.stepIntro}>
                   Group your lessons into modules. {pluralizeText(modules.length, 'module')} · {pluralizeText(totalLessons, 'lesson')}{totalMinutes > 0 ? ` · ${formatMinutes(totalMinutes)}` : ''}
                 </Text>
+                {canUseTemplate ? (
+                  <FormSection title="Starter outline" description="Add editable modules and lesson titles.">
+                    <ChoiceChips label="Course template" single options={COURSE_STARTER_TEMPLATES.map((template) => template.label)} selected={templateLabel ? [templateLabel] : []} onToggle={setTemplateLabel} hint={selectedTemplate?.description} />
+                    {selectedTemplate ? (
+                      <Pressable accessibilityRole="button" onPress={handleApplyTemplate} android_ripple={RIPPLE} style={styles.addButton}>
+                        <Plus size={17} color={colors.text} /><Text style={styles.emptyTitle}>Use starter outline</Text>
+                      </Pressable>
+                    ) : null}
+                  </FormSection>
+                ) : null}
                 {modules.length === 0 ? (
                   <View style={styles.emptyBox}>
                     <Text style={styles.emptyTitle}>No modules yet</Text>
@@ -458,6 +596,8 @@ export default function CreateCourseScreen() {
                         <Text style={styles.label}>Description <Text style={styles.optional}>(optional)</Text></Text>
                         <TextInput accessibilityLabel={`Module ${moduleIndex + 1} description`} value={courseModule.description} onChangeText={(value) => updateModule(courseModule.key, { description: value })} placeholder="What this module covers" placeholderTextColor={colors.mutedText} multiline style={[styles.input, styles.shortMultiline]} />
                       </View>
+                      <ReleaseTimeField target="module" name={`Module ${moduleIndex + 1}${courseModule.title.trim() ? ` · ${courseModule.title.trim()}` : ''}`}
+                        value={courseModule.availableFrom} error={releaseErrors.get(courseModule.key)} onChange={(availableFrom) => updateModule(courseModule.key, { availableFrom })} />
                       {moduleIssues.map((issue) => <FieldMessage key={issue} error={issue} />)}
 
                       {courseModule.lessons.map((lesson, lessonIndex) => {
@@ -478,12 +618,14 @@ export default function CreateCourseScreen() {
                             </View>
                             <View style={styles.field}>
                               <Text style={styles.label}>Lesson type</Text>
+                              {lesson.sourceType === 'quiz' || lesson.sourceType === 'assignment' || lesson.sourceType === 'resource'
+                                ? <Text style={styles.hint}>Saved type: {lesson.sourceType}. Choose a type below to change it.</Text> : null}
                               <View accessibilityRole="radiogroup" style={styles.segment}>
                                 {LESSON_KINDS.map((item) => {
-                                  const isActive = lesson.kind === item.value;
+                                  const isActive = lesson.kind === item.value && (!lesson.sourceType || lesson.sourceType === 'text' || lesson.sourceType === 'video');
                                   const Icon = item.value === 'video' ? Video : FileText;
                                   return (
-                                    <Pressable key={item.value} accessibilityRole="radio" accessibilityLabel={`${item.label} lesson`} accessibilityState={{ checked: isActive }} onPress={() => updateLesson(courseModule.key, lesson.key, { kind: item.value, fileId: null })} android_ripple={RIPPLE} style={[styles.segmentOption, isActive && styles.segmentActive]}>
+                                    <Pressable key={item.value} accessibilityRole="radio" accessibilityLabel={`${item.label} lesson`} accessibilityState={{ checked: isActive }} onPress={() => updateLesson(courseModule.key, lesson.key, { kind: item.value, fileId: null, sourceType: undefined, isPreview: item.value === 'text' ? lesson.isPreview : false })} android_ripple={RIPPLE} style={[styles.segmentOption, isActive && styles.segmentActive]}>
                                       <Icon size={15} color={isActive ? colors.text : colors.mutedText} />
                                       <Text numberOfLines={1} style={[styles.segmentText, isActive && styles.segmentTextActive]}>{item.label}</Text>
                                     </Pressable>
@@ -537,6 +679,33 @@ export default function CreateCourseScreen() {
                                 style={[styles.input, lesson.kind === 'text' ? styles.multiline : styles.shortMultiline]}
                               />
                             </View>
+                            {lesson.kind === 'text' && (!lesson.sourceType || lesson.sourceType === 'text') && !lesson.fileId ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.label}>Allow a catalog preview</Text>
+                                <Text style={styles.hint}>Signed-in members can read this lesson before enrolling once the course is published.</Text>
+                              </View>
+                              <Switch accessibilityLabel={`Allow a catalog preview for lesson ${lessonIndex + 1}`}
+                                value={lesson.isPreview === true} onValueChange={(isPreview) => updateLesson(courseModule.key, lesson.key, { isPreview })} />
+                            </View> : null}
+                            {lesson.kind === 'video' ? (
+                              <View style={styles.field}>
+                                <Text style={styles.label}>Video transcript <Text style={styles.optional}>(optional)</Text></Text>
+                                <Text style={{ color: colors.secondaryText }}>Use plain text for a readable transcript, or paste WebVTT for timed captions. Start with WEBVTT and leave a blank line before each cue.</Text>
+                                <TextInput
+                                  accessibilityLabel={`Transcript for lesson ${lessonIndex + 1}`}
+                                  value={lesson.transcript}
+                                  onChangeText={(value) => updateLesson(courseModule.key, lesson.key, { transcript: value })}
+                                  placeholder="Paste a transcript or WebVTT captions"
+                                  placeholderTextColor={colors.mutedText}
+                                  maxLength={16_000}
+                                  multiline
+                                  style={[styles.input, styles.shortMultiline]}
+                                />
+                              </View>
+                            ) : null}
+                            <ReleaseTimeField target="lesson" name={`Lesson ${lessonIndex + 1}${lesson.title.trim() ? ` · ${lesson.title.trim()}` : ''}`}
+                              value={lesson.availableFrom} moduleValue={courseModule.availableFrom} error={releaseErrors.get(lesson.key)}
+                              onChange={(availableFrom) => updateLesson(courseModule.key, lesson.key, { availableFrom })} />
                             <View style={styles.durationRow}>
                               <Text style={[styles.label, styles.flexText]}>Duration <Text style={styles.optional}>(optional)</Text></Text>
                               <TextInput accessibilityLabel={`Lesson ${lessonIndex + 1} duration in minutes`} value={lesson.duration} onChangeText={(value) => updateLesson(courseModule.key, lesson.key, { duration: value.replace(/[^0-9]/g, '') })} placeholder="0" placeholderTextColor={colors.mutedText} keyboardType="number-pad" maxLength={4} style={[styles.input, styles.durationInput]} />
@@ -561,7 +730,14 @@ export default function CreateCourseScreen() {
 
             {isPublishStep ? (
               <>
-                <CoursePublishReview summary={summary} checklist={checklist} />
+                <CoursePublishReview summary={summary} checklist={checklist}
+                  schedule={schedule.map((entry) => ({
+                    key: `${entry.kind}:${entry.id}`,
+                    title: entry.title.trim() || (entry.kind === 'module' ? 'Untitled module' : 'Untitled lesson'),
+                    detail: `${entry.kind === 'module' ? 'Module' : `Lesson in ${entry.moduleTitle.trim() || 'a module'}`} · Opens ${formatReleaseTime(entry.opensAt)}${entry.followsModule ? ', with its module' : ''}`,
+                  }))}
+                  missingTranscripts={missingVideoTranscripts(modules.map((module) => ({ lessons: module.lessons.map((lesson) => ({ ...lesson, type: lesson.sourceType ?? lesson.kind })) }))).length}
+                  onEditCurriculum={() => goToStep(3)} />
                 <ErrorList errors={errors} />
                 {submitError ? (
                   <View accessibilityRole="alert" style={styles.submitError}>
@@ -578,13 +754,21 @@ export default function CreateCourseScreen() {
             <ELearningButton label="Back" variant="secondary" icon={<ChevronLeft size={18} color={colors.text} />} isDisabled={Boolean(progress)} onPress={() => goToStep(Math.max(1, step - 1))} style={styles.flex} />
           ) : null}
           {isPublishStep ? (
-            <ELearningButton label="Publish course" busyLabel={progress ?? undefined} isBusy={Boolean(progress)} isDisabled={!isChecklistDone} onPress={() => void handleSubmit()} style={styles.primaryAction} />
+            <ELearningButton label="Publish course" busyLabel={progress ?? undefined} isBusy={Boolean(progress)} isDisabled={!isChecklistDone || draft.pending} onPress={() => void handleSubmit()} style={styles.primaryAction} />
           ) : (
             <ELearningButton label={`Next: ${STEPS[step]}`} accessibilityLabel={`Next step, ${STEPS[step]}`} onPress={handleNext} style={styles.primaryAction} />
           )}
         </StickyActionBar>
       </KeyboardSafeView>
       <CourseFilePreview file={previewFile} onClose={() => setPreviewFile(null)} />
+      <CustomModal visible={draftConfirmation !== null} type="warning" title={draftConfirmation === 'discard' ? 'Discard this course draft?' : 'Reload the saved draft?'}
+        message={draftConfirmation === 'discard' ? 'This removes the saved draft and clears the editor.' : 'The saved version will replace the work currently in the editor.'}
+        confirmText={draftConfirmation === 'discard' ? 'Discard draft' : 'Reload draft'} cancelText="Keep editing"
+        onClose={() => setDraftConfirmation(null)} onConfirm={() => {
+          if (draftConfirmation === 'discard') void draft.discard();
+          if (draftConfirmation === 'reload') draft.reload();
+          setDraftConfirmation(null);
+        }} />
       <CustomModal
         visible={Boolean(moduleToRemove)}
         type="warning"
@@ -621,8 +805,8 @@ export default function CreateCourseScreen() {
       <CustomModal
         visible={isLeaveVisible}
         type="warning"
-        title="Leave without publishing?"
-        message="This course is not saved yet. If you leave now, what you've entered will be lost."
+        title="Leave with unsaved changes?"
+        message="Save the draft to keep your latest changes before leaving."
         confirmText="Leave"
         cancelText="Keep editing"
         onConfirm={() => { setIsLeaveVisible(false); const leave = pendingLeaveRef.current; pendingLeaveRef.current = null; leave?.(); }}

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Archive, ArchiveRestore, CheckCircle2, ChevronRight, PauseCircle, PlayCircle, RotateCcw } from 'lucide-react-native';
+import { Archive, ArchiveRestore, CheckCircle2, ChevronRight, CircleX, PauseCircle, PlayCircle, RotateCcw } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { projectService } from '@/lib/services/ProjectService';
 import { PROJECT_TRANSITION_REASON_LIMIT, projectLifecycleRules, type ProjectTransitionKind } from '@/lib/services/ProjectLifecycleRules';
 import type { ProjectOutcomeInput, ProjectStatus } from '@/lib/types/project';
+import { useProjectLifecycleImpact } from '@/lib/hooks/useProjectLifecycleImpact';
+import { lifecycleImpactErrorCode, projectLifecycleImpactService } from '@/lib/services/ProjectLifecycleImpactService';
+import { CANCELLATION_EXPIRY_DAYS } from '@/lib/services/ProjectLifecycleImpactRules';
 
 type ProjectLifecycleSheetProps = {
   visible: boolean;
@@ -21,10 +24,12 @@ type ProjectLifecycleSheetProps = {
   acceptedDeliverableCount?: number | null;
   /** Called when the server says the project changed meanwhile, so the screen can reload it. */
   onStale?: () => void;
+  /** Round 3: with it, a Community-sponsored project's cancel becomes a request to the Community (when the server offers it). */
+  projectId?: string;
 };
 
 const KIND_ICON: { [kind in ProjectTransitionKind]: typeof Archive } = {
-  pause: PauseCircle, resume: PlayCircle, complete: CheckCircle2, archive: Archive, restore: ArchiveRestore, reopen: RotateCcw,
+  cancel: CircleX, pause: PauseCircle, resume: PlayCircle, complete: CheckCircle2, archive: Archive, restore: ArchiveRestore, reopen: RotateCcw,
 };
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 const EMPTY_OUTCOME: ProjectOutcomeInput = { summary: '', beneficiaries: '', results: '', lessons: '' };
@@ -36,7 +41,7 @@ const OUTCOME_FIELDS: { key: keyof ProjectOutcomeInput; label: string; limit: nu
 ];
 
 /** Project status actions (pause, complete, archive, restore, reopen) and the confirmation with its reason field. */
-export default function ProjectLifecycleSheet({ visible, projectName, status, initialTarget = null, onClose, onConfirm, onStale, acceptedDeliverableCount = null }: ProjectLifecycleSheetProps) {
+export default function ProjectLifecycleSheet({ visible, projectName, status, initialTarget = null, onClose, onConfirm, onStale, acceptedDeliverableCount = null, projectId }: ProjectLifecycleSheetProps) {
   const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [target, setTarget] = useState<ProjectStatus | null>(initialTarget);
@@ -45,6 +50,11 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const { state: round3 } = useProjectLifecycleImpact(projectId);
+  // Round 3 (EPROJECTS_CANCELLATION_APPROVALS): the sponsoring Community's owner or an admin must approve a cancel.
+  const askToCancel = Boolean(projectId) && round3?.features.cancellationApprovals === true && round3.cancellation?.required === true;
+  const waiting = askToCancel && round3?.cancellation?.request?.status === 'pending';
+  const communityName = round3?.cancellation?.communityName || 'the Community';
 
   useEffect(() => {
     if (!visible) return;
@@ -66,9 +76,11 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
     savingRef.current = true;
     setSaving(true);
     setError('');
+    const approval = target === 'cancelled' && askToCancel && projectId;
     try {
-      await onConfirm(target, trimmed, completing ? outcome : undefined);
-      toast.success(projectLifecycleRules.copy(status, target).doneMessage);
+      if (approval) await projectLifecycleImpactService.requestCancellation(approval, status, trimmed);
+      else await onConfirm(target, trimmed, completing ? outcome : undefined);
+      toast.success(approval ? 'Cancellation request sent' : projectLifecycleRules.copy(status, target).doneMessage);
       onClose();
     } catch (failure: unknown) {
       console.error('[ProjectLifecycleSheet.handleConfirm] Error:', failure);
@@ -77,6 +89,8 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
         onStale?.();
       } else {
         setError(failure instanceof Error ? failure.message : 'The project status could not be changed. Try again.');
+        // The project may have gained or lost a Community link meanwhile: read again so the sheet offers the right action.
+        if (target === 'cancelled' && projectId && lifecycleImpactErrorCode(failure) === 'failed-precondition') void projectLifecycleImpactService.refresh(projectId);
       }
     } finally {
       savingRef.current = false;
@@ -85,7 +99,13 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
   };
 
   const targets = projectLifecycleRules.targets(status);
-  const copy = target ? projectLifecycleRules.copy(status, target) : null;
+  const baseCopy = target ? projectLifecycleRules.copy(status, target) : null;
+  const copy = baseCopy && target === 'cancelled' && askToCancel ? {
+    ...baseCopy, title: 'Ask to cancel this project', confirmLabel: 'Send request',
+    description: waiting
+      ? `A cancellation request is already waiting for ${communityName} to answer. You can withdraw it from the notice on the project screen.`
+      : `${communityName} sponsors this project, so its owner or an admin must approve cancelling it. The project stays as it is until they answer. Requests expire after ${CANCELLATION_EXPIRY_DAYS} days.`,
+  } : baseCopy;
   const required = target ? projectLifecycleRules.reasonRequired(status, target) : false;
   const toneColor = copy?.tone === 'danger' ? colors.destructive : copy?.tone === 'warning' ? '#d97706' : '#047857';
   const ConfirmIcon = target ? KIND_ICON[projectLifecycleRules.kind(status, target)] : CheckCircle2;
@@ -106,20 +126,20 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
                   {targets.map((option, index) => {
                     const optionCopy = projectLifecycleRules.copy(status, option);
                     const Icon = KIND_ICON[projectLifecycleRules.kind(status, option)];
-                    const danger = option === 'archived';
+                    const danger = optionCopy.tone === 'danger';
                     return (
                       <Pressable
                         key={option}
                         onPress={() => { setTarget(option); setError(''); }}
                         android_ripple={RIPPLE}
                         accessibilityRole="button"
-                        accessibilityLabel={optionCopy.menuLabel}
+                        accessibilityLabel={option === 'cancelled' && askToCancel ? 'Ask to cancel' : optionCopy.menuLabel}
                         style={[styles.row, index > 0 ? styles.rowDivider : null]}
                       >
                         <View style={[styles.rowIcon, { backgroundColor: danger ? colors.destructiveSurface : colors.successSurface }]}>
                           <Icon size={18} color={danger ? colors.destructive : '#047857'} />
                         </View>
-                        <Text style={[styles.rowText, danger ? { color: colors.destructiveText } : null]}>{optionCopy.menuLabel}</Text>
+                        <Text style={[styles.rowText, danger ? { color: colors.destructiveText } : null]}>{option === 'cancelled' && askToCancel ? 'Ask to cancel…' : optionCopy.menuLabel}</Text>
                         <ChevronRight size={18} color={colors.mutedText} />
                       </Pressable>
                     );
@@ -181,7 +201,7 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
                     accessibilityLabel={copy.reasonLabel}
                     style={styles.input}
                   />
-                  <Text style={styles.hint}>Everyone on the project can see this change and its note in Project activity.</Text>
+                  <Text style={styles.hint}>{target === 'cancelled' && askToCancel ? `Everyone on the project sees the request in Project activity. Your reason is also shown to ${communityName}'s owner and admins.` : 'Everyone on the project can see this change and its note in Project activity.'}</Text>
                 </View>
                 {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
                 <View style={styles.actions}>
@@ -190,7 +210,7 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
                   </Pressable>
                   <Pressable
                     onPress={() => void handleConfirm()}
-                    disabled={saving}
+                    disabled={saving || (target === 'cancelled' && waiting)}
                     android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
                     accessibilityRole="button"
                     accessibilityLabel={copy.confirmLabel}

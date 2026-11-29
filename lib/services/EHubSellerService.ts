@@ -4,7 +4,12 @@ import { eHubService } from './EHubService';
 import type {
   EHubDraft, EHubDraftAction, EHubDraftInput, EHubImageScope, EHubProductDraftPayload, EHubProductInput,
   EHubPublicationState, EHubSellerProduct, EHubSellerWorkspace, EHubStore, EHubStoreDraftPayload, EHubStoreInput,
+  EHubStoreManager, EHubStoreManagerRequest, EHubStoreManagerResult,
+  EHubCredential, EHubCredentialRequest, EHubManagedEnquiry, EHubPublicCredential, EHubTransferOverview, EHubTransferRequest,
 } from '@/lib/types/ehubSeller';
+import { EHUB_CREDENTIAL_EVIDENCE_MAX_BYTES, EHUB_CREDENTIAL_EVIDENCE_TYPES } from '@/lib/types/ehubSeller';
+
+const EVIDENCE_EXTENSIONS: { [contentType: string]: string } = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -66,7 +71,8 @@ export class EHubSellerService {
 
   /** Publishes or unpublishes a saved product; the route saves the whole product, so every field is sent back. */
   public setPublicationState(product: EHubSellerProduct, publicationState: EHubPublicationState): Promise<EHubSellerProduct> {
-    return this.saveProduct({ ...this.toDraftPayload(product), storeId: product.storeId, publicationState });
+    const { condition: _condition, ...payload } = this.toDraftPayload(product);
+    return this.saveProduct({ ...payload, storeId: product.storeId, publicationState });
   }
 
   public async deleteProduct(productId: string): Promise<void> {
@@ -75,9 +81,66 @@ export class EHubSellerService {
     eHubService.clearCaches();
   }
 
+  /** The members invited to manage, or managing, one of the owner's storefronts. */
+  public listStoreManagers(storeId: string): Promise<EHubStoreManager[]> {
+    return eHubService.request<EHubStoreManager[]>('GET', '/api/ehub/seller/managers', { query: `storeId=${encodeURIComponent(storeId)}` });
+  }
+
+  /** Owner: invite (by Ourlime username) or revoke. Invitee: accept, decline or leave. The server checks every permission. */
+  public manageStoreManagers(request: EHubStoreManagerRequest): Promise<EHubStoreManagerResult> {
+    return eHubService.request<EHubStoreManagerResult>('POST', '/api/ehub/seller/managers', { body: request });
+  }
+
+  /** Delegation policy v2: a manager holding enquiry.read reads the storefront's enquiries (read only). */
+  public listManagedStoreEnquiries(storeId: string): Promise<EHubManagedEnquiry[]> {
+    return eHubService.request<EHubManagedEnquiry[]>('GET', '/api/ehub/seller/managers/enquiries', { query: `storeId=${encodeURIComponent(storeId)}` });
+  }
+
+  /** Business ownership transfers (EHUB_STOREFRONT_TRANSFER): the caller's latest as an owner and those offered to them. */
+  public getTransfers(): Promise<EHubTransferOverview> {
+    return eHubService.request<EHubTransferOverview>('GET', '/api/ehub/seller/transfers');
+  }
+
+  /** Owner: start or cancel. Recipient: accept (signing the agreement) or decline. The server checks everything. */
+  public manageTransfer(request: EHubTransferRequest): Promise<EHubTransferOverview> {
+    return eHubService.request<EHubTransferOverview>('POST', '/api/ehub/seller/transfers', { body: request });
+  }
+
+  /** Organisational credentials (EHUB_ORG_CREDENTIALS): the owner's documents, reference numbers masked. */
+  public listCredentials(): Promise<EHubCredential[]> {
+    return eHubService.request<EHubCredential[]>('GET', '/api/ehub/seller/credentials');
+  }
+
+  public manageCredentials(request: EHubCredentialRequest): Promise<EHubCredential[]> {
+    return eHubService.request<EHubCredential[]>('POST', '/api/ehub/seller/credentials', { body: request });
+  }
+
+  /** The public checks for one business; empty while the feature is off. */
+  public listPublicCredentials(businessId: string): Promise<EHubPublicCredential[]> {
+    if (!businessId) return Promise.resolve([]);
+    return eHubService.request<EHubPublicCredential[]>('GET', '/api/ehub/seller/credentials/public', { query: `businessId=${encodeURIComponent(businessId)}` });
+  }
+
+  /** Uploads evidence to the owner's private folder (Storage rules: owner-only, create once, PDF/JPEG/PNG up to 10 MB). */
+  public async uploadCredentialEvidence(localUri: string, contentType: string, size: number): Promise<string> {
+    const ownerId = auth.currentUser?.uid;
+    if (!ownerId) throw new Error('Please sign in to upload evidence.');
+    if (!(EHUB_CREDENTIAL_EVIDENCE_TYPES as readonly string[]).includes(contentType)) throw new Error('Choose a PDF, JPEG or PNG file.');
+    if (size <= 0 || size > EHUB_CREDENTIAL_EVIDENCE_MAX_BYTES) throw new Error('Evidence must be 10 MB or smaller.');
+    const blob = await (await fetch(localUri)).blob();
+    const path = `ehubCredentialEvidence/${ownerId}/${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${EVIDENCE_EXTENSIONS[contentType]}`;
+    try {
+      await uploadBytes(ref(storage, path), blob, { contentType });
+      return path;
+    } catch (error: unknown) {
+      console.error('[EHubSellerService.uploadCredentialEvidence] Error:', error instanceof Error ? error.message : 'Unknown error');
+      throw new Error('The evidence did not upload. Check your connection and try again.');
+    }
+  }
+
   public toDraftPayload(product: EHubSellerProduct): EHubProductDraftPayload {
     return {
-      productId: product.id, title: product.title, description: product.description, category: product.category, imageUrl: product.imageUrl ?? '',
+      productId: product.id, condition: product.condition ?? null, title: product.title, description: product.description, category: product.category, imageUrl: product.imageUrl ?? '',
       imageUrls: product.imageUrls, price: product.price, salePrice: product.salePrice, inventory: product.inventory, brand: product.brand ?? '',
       sku: product.sku ?? '', variants: product.variants, sizes: product.sizes, colours: product.colours, deliveryAvailable: product.deliveryAvailable,
       pickupAvailable: product.pickupAvailable, warrantyInformation: product.warrantyInformation ?? '',

@@ -4,9 +4,12 @@ import { ThumbsDown, ThumbsUp } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useServiceRatings } from '@/lib/hooks/useEHubRatings';
 import { describeIneligibleReason } from '@/lib/services/EHubRatingService';
-import { SERVICE_REVIEW_CRITERIA, SERVICE_REVIEW_CRITERIA_LABELS, type ServiceRatingAggregate, type ServiceReview, type ServiceReviewCriterion } from '@/lib/types/ratings';
+import { SERVICE_REVIEW_CRITERIA, SERVICE_REVIEW_CRITERIA_LABELS, ratingDisplayFor, type ServiceRatingAggregate, type ServiceReview, type ServiceReviewCriterion } from '@/lib/types/ratings';
 import { RATING_STAR_COLOR } from '@/components/reviews/RatingStars';
 import { CriteriaBreakdown, RatingOverview, RecommendBadge } from '@/components/reviews/RatingSummary';
+import EHubOwnerReviewReply from '@/components/ehub/ratings/EHubOwnerReviewReply';
+import EHubRatingAppeal from '@/components/ehub/ratings/EHubRatingAppeal';
+import { EHubEarlierRatingBadge, EHubRatingWithheld, useRatingDisplayPolicy } from '@/components/ehub/ratings/EHubRatingWithheld';
 import { ReviewCard } from '@/components/reviews/ReviewCard';
 import { DeleteReviewConfirm } from '@/components/reviews/DeleteReviewConfirm';
 import { ReviewNotice, ReviewsEmpty, ReviewsHeading, ReviewsSkeleton, ShowMoreReviews, WriteReviewButton, useReviewPaging } from '@/components/reviews/ReviewParts';
@@ -66,6 +69,9 @@ export default function ServiceRatingsSection({ providerId, providerName, servic
   const aggregate = feed.aggregate;
   const count = aggregate?.total ?? fallback.reviewCount;
   const average = aggregate?.overall ?? fallback.rating ?? 0;
+  // EHUB_RATING_CATEGORY_CONTROLS: the callables' aggregate carries the server's decision; the directory fallback uses the policy.
+  const displayPolicy = useRatingDisplayPolicy();
+  const display = ratingDisplayFor({ average, count, display: aggregate?.display }, displayPolicy);
   const eligibility = feed.eligibility;
   const existing = eligibility?.existingReview ?? null;
   const reason = eligibility && !eligibility.canReview ? eligibility.reason : null;
@@ -86,7 +92,7 @@ export default function ServiceRatingsSection({ providerId, providerName, servic
   const action = (() => {
     if (isOwnProvider) return <ReviewNotice text={describeIneligibleReason('OWN_LISTING', 'service')} />;
     if (!viewerId) return <WriteReviewButton label="Sign in to rate" onPress={onSignIn} />;
-    if (pinned) return null;
+    if (pinned) return reason === 'CATEGORY_RESTRICTED' && eligibility?.message ? <ReviewNotice text={eligibility.message} /> : null;
     if (feed.isLoading && !eligibility) return null;
     if (!eligibility && feed.eligibilityError) return <ReviewNotice text="Rating isn't available right now" actionLabel="Try again" onAction={() => void feed.refresh()} />;
     if (eligibility?.canReview) return <WriteReviewButton label="Rate this provider" onPress={() => setIsFormOpen(true)} />;
@@ -96,18 +102,25 @@ export default function ServiceRatingsSection({ providerId, providerName, servic
     return null;
   })();
 
-  const renderCard = (review: ServiceReview, isOwn: boolean) => <ReviewCard key={review.id} reviewerId={review.reviewerId} reviewerName={review.reviewerName} reviewerAvatar={review.reviewerAvatar}
+  const renderCard = (review: ServiceReview, isOwn: boolean) => <ReviewCard key={`${viewerId ?? ''}:${review.id}`} reviewerId={review.reviewerId} reviewerName={review.reviewerName} reviewerAvatar={review.reviewerAvatar}
     date={review.createdAt} updatedAt={review.updatedAt} rating={review.overall} body={review.comment} ownLabel={isOwn ? 'Your rating' : null}
     isHidden={isOwn && review.status === 'hidden'} onEdit={isOwn && canEdit ? () => { setNotice(null); setIsFormOpen(true); } : undefined}
-    onDelete={isOwn ? () => { setNotice(null); setIsConfirmingDelete(true); } : undefined}
-    reply={review.providerReply ? { label: 'Reply from the provider', message: review.providerReply.message, date: review.providerReply.repliedAt } : null}>
+    onDelete={isOwn ? () => { setNotice(null); setIsConfirmingDelete(true); } : undefined}>
+    {review.earlierRating ? <EHubEarlierRatingBadge /> : null}
     <ReviewDetails review={review} colors={colors} />
+    {review.providerReply || isOwnProvider ? <EHubOwnerReviewReply key={review.providerReplyRevision ?? 0} kind="service" reviewId={review.id}
+      canReply={isOwnProvider && review.status === 'published'} moderation={review.providerReplyModeration ?? null}
+      initialReply={{ reply: review.providerReply, revision: review.providerReplyRevision ?? 0 }} /> : null}
+    {isOwn && review.status === 'hidden' ? <EHubRatingAppeal kind="service" subject="review" reviewId={review.id} /> : null}
   </ReviewCard>;
 
   return <View style={styles.card}>
     <ReviewsHeading title="Ratings & reviews" subtitle={`From members who contacted ${providerName} through Ourlime.`} />
-    {feed.isLoading && !aggregate && count === 0 ? <ReviewsSkeleton /> : count > 0 ? <>
+    {feed.isLoading && !aggregate && count === 0 ? <ReviewsSkeleton /> : count > 0 && (display.state === 'insufficient' || display.state === 'paused') ? (
+      <EHubRatingWithheld display={display} minimum={aggregate?.display?.minimumPublicCount ?? (displayPolicy.enabled ? displayPolicy.minimumPublicCount : undefined)} />
+    ) : count > 0 ? <>
       <RatingOverview average={average} count={count} distribution={aggregate?.distribution ?? null} />
+      {display.note ? <Text style={styles.sampleNote}>{display.note}</Text> : null}
       {aggregate?.recommendPercent !== null && aggregate?.recommendPercent !== undefined ? <RecommendBadge percent={aggregate.recommendPercent} /> : null}
       {aggregate && SERVICE_REVIEW_CRITERIA.some((key) => aggregate.criteria[key].count > 0) ? <View style={styles.breakdown}>
         <Text style={styles.subheading}>Rated areas</Text>
@@ -132,6 +145,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   card: { padding: 16, gap: 14, borderRadius: 16, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   breakdown: { gap: 10, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   subheading: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  sampleNote: { color: colors.secondaryText, fontSize: 12 },
   list: { gap: 10 },
   details: { gap: 7 },
   serviceText: { color: colors.secondaryText, fontSize: 13, fontWeight: '700' },
