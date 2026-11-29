@@ -6,7 +6,7 @@ import CachedImage from '@/components/ui/CachedImage';
 import CustomModal from '@/components/ui/CustomModal';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { eHubSellerService } from '@/lib/services/EHubSellerService';
-import { getEHubTermsRoute } from '@/lib/services/EHubService';
+import { EHubError, getEHubTermsRoute } from '@/lib/services/EHubService';
 import { useEHubFeatures } from '@/lib/hooks/ehub/useEHubFeatures';
 import {
   EHUB_MAX_MANAGERS_PER_STORE, EHUB_STORE_MANAGER_OPTIONAL_PERMISSIONS,
@@ -74,13 +74,20 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
   const [isWorking, setIsWorking] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [removeTarget, setRemoveTarget] = useState<EHubStoreManager | null>(null);
+  // A website without the managers route (older than this app) answers 404: hide the panel instead of an error.
+  const [unavailable, setUnavailable] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     setIsLoading(true);
     setLoadError(null);
     try {
       setManagers(await eHubSellerService.listStoreManagers(storeId));
+      setUnavailable(false);
     } catch (error: unknown) {
+      if (error instanceof EHubError && error.status === 404) {
+        setUnavailable(true);
+        return;
+      }
       console.error('[EHubStoreManagersPanel.load] Error:', readError(error, 'Unknown error'));
       setLoadError(readError(error, 'Unable to load storefront managers.'));
     } finally {
@@ -140,6 +147,7 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
   };
 
   const isActiveTarget = removeTarget?.status === 'active';
+  if (unavailable) return null;
   return <View style={styles.card}>
     <View style={styles.titleRow}>
       <Users size={20} color={colors.accentText} />

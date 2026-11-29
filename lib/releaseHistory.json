@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-11-28",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-11-28",
+      "notes": [
+        "Home: a new Needs attention section shows up to three things waiting on you in E-Hub, Learning and Projects, such as a quote to answer, coursework to grade or a deliverable to review.",
+        "E-Hub quotes: request a quote from a provider or up to three providers, attach photos or PDFs, compare offers side by side and accept one. Everything is under My quotes.",
+        "E-Hub appointments: book a time from an accepted quote, get a reminder about 30 minutes before, add it to your calendar, and mark it completed or missed afterwards.",
+        "E-Hub sellers: invite managers to your storefront, set weekly appointment hours and capacity, reply to reviews, describe product condition and see your quote activity.",
+        "E-Hub Shop and Discover: filter by maximum price, delivery or pickup, minimum rating and appointment date, and load more products without losing your place.",
+        "Learning: lessons can open on a schedule, courses keep a version history, and instructors can add text lessons, captions and transcripts or start from a ready outline.",
+        "Learning for instructors: invite assistants, reuse questions from a question bank, give one learner extra time or attempts, correct a quiz key and take class attendance.",
+        "My Learning: save notes and bookmarks to your Study library, search course content and transcripts, and download your learning records.",
+        "Projects: plan a budget, reserve shared resources, track materials, see a weekly agenda, watch a task, search tasks across projects, and cancel or reopen a project.",
+        "Communities: link courses and classes under Learning, propose a project from a discussion, and turn a discussion into a project task.",
+        "Fixes: project files open through a short-lived secure link, videos recover after a playback error, and large task lists load in batches."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-11-27-3",
       "version": "1.3.2",
       "versionCode": 11,
