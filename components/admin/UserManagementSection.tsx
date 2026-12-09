@@ -34,6 +34,7 @@ import {
 import { conversationResourceService } from '@/lib/services/ConversationResourceService';
 import { relationshipRequestResourceService } from '@/lib/services/RelationshipRequestResourceService';
 import { relationshipResourceService } from '@/lib/services/RelationshipResourceService';
+import { ADMIN_USER_SORT_OPTIONS, DEFAULT_ADMIN_USER_SORT, sortAdminUsers, type AdminUserSort } from '@/lib/helpers/adminUserSort';
 
 const adminUserService = AdminUserService.getInstance();
 const ROLES: readonly AdminUserRole[] = ['user', 'premium', 'moderator', 'tester', 'admin', 'developer'];
@@ -227,6 +228,7 @@ export default function UserManagementSection() {
 	const [statusFilter, setStatusFilter] = useState<UserStatusFilter>('all');
 	const [roleFilter, setRoleFilter] = useState<AdminUserRole | 'all'>('all');
 	const [accountFilter, setAccountFilter] = useState<'all' | 'regular' | 'student'>('all');
+	const [userSort, setUserSort] = useState<AdminUserSort>(DEFAULT_ADMIN_USER_SORT);
 	const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 	const [selectedUser, setSelectedUser] = useState<AdminUserRecord | null>(null);
 	const [draftRole, setDraftRole] = useState<AdminUserRole>('user');
@@ -278,7 +280,7 @@ export default function UserManagementSection() {
 
 	const filteredUsers = useMemo(() => {
 		const normalizedQuery = search.trim().toLowerCase();
-		return users.filter((user) => {
+		return sortAdminUsers(users.filter((user) => {
 			const userStatus = getUserStatus(user);
 			return (
 				(!normalizedQuery || `${user.firstName} ${user.lastName} ${user.userName} ${user.email}`.toLowerCase().includes(normalizedQuery)) &&
@@ -286,13 +288,13 @@ export default function UserManagementSection() {
 				(roleFilter === 'all' || user.role === roleFilter) &&
 				(accountFilter === 'all' || user.accountType === accountFilter)
 			);
-		});
-	}, [accountFilter, roleFilter, search, statusFilter, users]);
+		}), userSort);
+	}, [accountFilter, roleFilter, search, statusFilter, userSort, users]);
 	const visibleUsers = filteredUsers.slice(0, visibleCount);
 
 	useEffect(() => {
 		setVisibleCount(PAGE_SIZE);
-	}, [accountFilter, roleFilter, search, statusFilter]);
+	}, [accountFilter, roleFilter, search, statusFilter, userSort]);
 
 	// The service pages 50 users at a time; search and filters only cover loaded users, so "Load more" first
 	// reveals more of the loaded matches, then fetches the next page (de-duplicated) instead of stopping at 50.
@@ -480,6 +482,7 @@ export default function UserManagementSection() {
 		{ key: 'status', label: 'Status', options: STATUSES.map((status) => ({ value: status, label: status === 'all' ? 'Any status' : capitalize(status) })), value: statusFilter, defaultValue: 'all' },
 		{ key: 'role', label: 'Role', options: [{ value: 'all', label: 'Any role' }, ...ROLES.map((role) => ({ value: role, label: capitalize(role) }))], value: roleFilter, defaultValue: 'all' },
 		{ key: 'account', label: 'Account type', options: [{ value: 'all', label: 'Any account' }, { value: 'regular', label: 'Regular' }, { value: 'student', label: 'Student' }], value: accountFilter, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: ADMIN_USER_SORT_OPTIONS, value: userSort, defaultValue: DEFAULT_ADMIN_USER_SORT },
 	];
 	const handleApplyFilters = (values: FilterValues): void => {
 		const nextStatus = STATUSES.find((status) => status === readSingleFilter(values, 'status'));
@@ -488,11 +491,14 @@ export default function UserManagementSection() {
 		setRoleFilter(nextRole ?? 'all');
 		const nextAccount = readSingleFilter(values, 'account');
 		setAccountFilter(nextAccount === 'regular' || nextAccount === 'student' ? nextAccount : 'all');
+		const nextSort = ADMIN_USER_SORT_OPTIONS.find((option) => option.value === readSingleFilter(values, 'sort'));
+		setUserSort(nextSort?.value ?? DEFAULT_ADMIN_USER_SORT);
 	};
 	const handleClearFilters = () => {
 		setStatusFilter('all');
 		setRoleFilter('all');
 		setAccountFilter('all');
+		setUserSort(DEFAULT_ADMIN_USER_SORT);
 		setSearch('');
 	};
 

@@ -89,7 +89,7 @@ export default function FilterSheet({ visible, title, groups, applyLabel = 'Show
       <View style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
         <ModalBackdrop onPress={onClose} accessibilityLabel={`Close ${title.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
         <ModalMotionSurface variant="sheet" style={{ maxHeight: '85%' }}>
-          <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel={`Swipe down to close ${title.toLowerCase()}`} style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 12) + 10 }}>
+          <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel={`Swipe down to close ${title.toLowerCase()}`} style={{ flexShrink: 1, maxHeight: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 12) + 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 6 }}>
               <Text style={isAdmin ? [adminType.title, { flex: 1, color: colors.text }] : { flex: 1, color: colors.text, fontSize: 19, fontWeight: '900' }}>{title}</Text>
               <TouchableOpacity onPress={onClose} accessibilityLabel={`Close ${title.toLowerCase()}`} hitSlop={isAdmin ? 4 : 12} style={isAdmin ? { width: 40, height: 40, borderRadius: adminRadius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control } : { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control }}>
@@ -97,7 +97,8 @@ export default function FilterSheet({ visible, title, groups, applyLabel = 'Show
               </TouchableOpacity>
             </View>
 
-            <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
+            {/* flexShrink lets the list scroll inside the 85% cap so the Reset / Show results row stays on screen. */}
+            <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
               {groups.map((group) => (
                 <View key={group.key} style={{ marginTop: 12 }}>
                   <Text style={isAdmin ? [adminType.label, { marginBottom: adminSpace.sm, color: colors.mutedText }] : { marginBottom: 9, color: colors.mutedText, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 }}>{group.label.toUpperCase()}{group.kind === 'multiple' ? '  ·  PICK ANY' : ''}</Text>
