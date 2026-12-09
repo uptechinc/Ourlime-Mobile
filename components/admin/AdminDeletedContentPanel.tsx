@@ -10,6 +10,9 @@ import { adminUserService } from '@/lib/services/AdminUserService';
 import type { DeletableContentType, DeletedContentRecord } from '@/lib/types/adminContent';
 import { ADMIN_MIN_TOUCH, radius, space, type } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { resolveAdminDateRange, type AdminDateRange, type AdminFilterSheetDateRange } from '@/components/admin/AdminFilterSheet';
+import { matchesQuery } from '@/lib/helpers/listSort';
+import { DEFAULT_DELETED_SORT, DELETED_SORT_OPTIONS, isWithinDateRange, readSortValue, sortDeletedContent, toSortGroupOptions, type DeletedSortValue } from '@/lib/helpers/adminSafetySort';
 
 const TYPE_LABELS: { [contentType in DeletableContentType]: string } = {
 	post: 'Posts',
@@ -23,6 +26,9 @@ const TYPE_LABELS: { [contentType in DeletableContentType]: string } = {
 const DEFAULT_RESTORE_REASON = 'Restored after administrator review.';
 
 export type DeletedContentTypeFilter = 'all' | DeletableContentType;
+type AuthorFilter = 'all' | 'banned' | 'not_banned';
+const AUTHOR_FILTERS: readonly AuthorFilter[] = ['all', 'banned', 'not_banned'];
+const AUTHOR_FILTER_LABELS: { [filter in AuthorFilter]: string } = { all: 'Any author', banned: 'Author banned', not_banned: 'Author not banned' };
 
 export type DeletedContentController = {
 	records: DeletedContentRecord[];
@@ -33,8 +39,12 @@ export type DeletedContentController = {
 	searchQuery: string;
 	setSearchQuery: (next: string) => void;
 	selectedType: DeletedContentTypeFilter;
-	/** The Type group for the toolbar's Filters sheet. */
+	/** A search, filter or date range is on (sorting alone doesn't count). */
+	isFiltered: boolean;
+	/** Type, Author and Sort groups for the toolbar's Filters sheet. */
 	filterGroups: AnyFilterGroup[];
+	/** "Date deleted" presets for the Filters sheet. */
+	dateRange: AdminFilterSheetDateRange;
 	applyFilters: (values: FilterValues) => void;
 	clearFilters: () => void;
 	reload: (mode?: 'initial' | 'refresh') => Promise<void>;
@@ -49,6 +59,9 @@ export function useDeletedContent(enabled: boolean): DeletedContentController {
 	const [records, setRecords] = useState<DeletedContentRecord[]>([]);
 	const [selectedType, setSelectedType] = useState<DeletedContentTypeFilter>('all');
 	const [searchQuery, setSearchQuery] = useState('');
+	const [authorFilter, setAuthorFilter] = useState<AuthorFilter>('all');
+	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [sort, setSort] = useState<DeletedSortValue>(DEFAULT_DELETED_SORT);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [error, setError] = useState('');
@@ -85,13 +98,16 @@ export function useDeletedContent(enabled: boolean): DeletedContentController {
 	}, [enabled, reload]);
 
 	const filteredRecords = useMemo(() => {
-		const normalizedQuery = searchQuery.trim().toLowerCase();
-		return records.filter((record) => {
+		const { startDate, endDate } = resolveAdminDateRange(dateRange);
+		return sortDeletedContent(records.filter((record) => {
 			if (selectedType !== 'all' && record.contentType !== selectedType) return false;
-			if (!normalizedQuery) return true;
-			return [record.contentTitle, record.reason, record.authorId, record.contentId].some((value) => value.toLowerCase().includes(normalizedQuery));
-		});
-	}, [records, searchQuery, selectedType]);
+			if (authorFilter === 'banned' && !record.isAuthorBanned) return false;
+			if (authorFilter === 'not_banned' && record.isAuthorBanned) return false;
+			if (!isWithinDateRange(record.deletedAt, startDate, endDate)) return false;
+			// Older records can miss fields, so the search must not assume strings.
+			return matchesQuery(searchQuery, record.contentTitle, record.reason, record.category, record.authorId, record.contentId, record.adminName);
+		}), sort);
+	}, [authorFilter, dateRange, records, searchQuery, selectedType, sort]);
 
 	const filterGroups: AnyFilterGroup[] = [
 		{
@@ -101,15 +117,22 @@ export function useDeletedContent(enabled: boolean): DeletedContentController {
 			value: selectedType,
 			defaultValue: 'all',
 		},
+		{ key: 'author', label: 'Author', options: AUTHOR_FILTERS.map((value) => ({ value, label: AUTHOR_FILTER_LABELS[value] })), value: authorFilter, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(DELETED_SORT_OPTIONS), value: sort, defaultValue: DEFAULT_DELETED_SORT },
 	];
 
 	const applyFilters = (values: FilterValues) => {
 		const nextType = readSingleFilter(values, 'type');
 		setSelectedType(DELETABLE_CONTENT_TYPES.find((contentType) => contentType === nextType) ?? 'all');
+		setAuthorFilter(AUTHOR_FILTERS.find((value) => value === readSingleFilter(values, 'author')) ?? 'all');
+		setSort(readSortValue(DELETED_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_DELETED_SORT));
 	};
 
 	const clearFilters = () => {
 		setSelectedType('all');
+		setAuthorFilter('all');
+		setDateRange({ preset: 'all' });
+		setSort(DEFAULT_DELETED_SORT);
 		setSearchQuery('');
 	};
 
@@ -122,7 +145,9 @@ export function useDeletedContent(enabled: boolean): DeletedContentController {
 		searchQuery,
 		setSearchQuery,
 		selectedType,
+		isFiltered: selectedType !== 'all' || authorFilter !== 'all' || dateRange.preset !== 'all' || Boolean(searchQuery.trim()),
 		filterGroups,
+		dateRange: { value: dateRange, onChange: setDateRange, label: 'Date deleted' },
 		applyFilters,
 		clearFilters,
 		reload,
@@ -223,7 +248,7 @@ export default function AdminDeletedContentPanel({ controller }: AdminDeletedCon
 		type.body,
 		{ minHeight: 88, textAlignVertical: 'top' as const, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text },
 	];
-	const isFiltered = Boolean(controller.searchQuery.trim()) || controller.selectedType !== 'all';
+	const isFiltered = controller.isFiltered;
 
 	return (
 		<View style={{ gap: space.md }}>

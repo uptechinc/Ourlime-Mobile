@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { toast } from 'sonner-native';
@@ -9,6 +9,28 @@ import AdminReviewCard, { AdminReasonField } from './AdminReviewCard';
 import AdminScreen, { type AdminScreenState } from './AdminScreen';
 import AdminState from './AdminState';
 import AdminToolbar from './AdminToolbar';
+import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
+import { readSingleFilter, type AnyFilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import { readAdminSortOption } from '@/lib/helpers/adminCommunitySort';
+import {
+  ADMIN_APPLICATION_TYPE_OPTIONS,
+  ADMIN_COURSE_INSTRUCTOR_OPTIONS,
+  ADMIN_COURSE_PRICE_OPTIONS,
+  ADMIN_COURSE_REVIEW_SORT_OPTIONS,
+  ADMIN_INSTRUCTOR_REVIEW_SORT_OPTIONS,
+  DEFAULT_ADMIN_COURSE_REVIEW_SORT,
+  DEFAULT_ADMIN_INSTRUCTOR_REVIEW_SORT,
+  adminCourseCategoryOptions,
+  filterAdminCourseReviews,
+  filterAdminInstructorReviews,
+  sortAdminCourseReviews,
+  sortAdminInstructorReviews,
+  type AdminCourseInstructorFilter,
+  type AdminCoursePriceFilter,
+  type AdminCourseReviewSort,
+  type AdminInstructorReviewSort,
+} from '@/lib/helpers/adminLearningSort';
+import { toMillis } from '@/lib/helpers/listSort';
 import { radius, space, type } from '@/lib/admin/adminTokens';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -35,7 +57,10 @@ const FALLBACK_COURSE_IMAGE = 'https://images.unsplash.com/photo-1516321318423-f
 const APPLICATION_TYPE_LABELS: { [applicationType: string]: string } = { individual: 'Individual instructor', school: 'School', training_company: 'Training company' };
 
 const humanize = (value: string): string => (value ? value.replace(/[_-]+/g, ' ').replace(/^\w/, (letter) => letter.toUpperCase()) : '');
-const formatDate = (value: string | null): string => (value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date unknown');
+const formatDate = (value: string | null): string => {
+  const ms = toMillis(value);
+  return ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date unknown';
+};
 const formatMinutes = (minutes: number): string => {
   if (minutes <= 0) return '';
   const hours = Math.floor(minutes / 60);
@@ -76,6 +101,17 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
   const [isSaving, setIsSaving] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const hasLoaded = useRef(false);
+  // Search, filters and sort; each tab keeps its own (the search box shows the current tab's).
+  const [instructorQuery, setInstructorQuery] = useState('');
+  const [applicationType, setApplicationType] = useState('all');
+  const [instructorDates, setInstructorDates] = useState<AdminDateRange>({ preset: 'all' });
+  const [instructorSort, setInstructorSort] = useState<AdminInstructorReviewSort>(DEFAULT_ADMIN_INSTRUCTOR_REVIEW_SORT);
+  const [courseQuery, setCourseQuery] = useState('');
+  const [courseCategory, setCourseCategory] = useState('all');
+  const [courseInstructor, setCourseInstructor] = useState<AdminCourseInstructorFilter>('all');
+  const [coursePrice, setCoursePrice] = useState<AdminCoursePriceFilter>('all');
+  const [courseDates, setCourseDates] = useState<AdminDateRange>({ preset: 'all' });
+  const [courseSort, setCourseSort] = useState<AdminCourseReviewSort>(DEFAULT_ADMIN_COURSE_REVIEW_SORT);
   // Synchronous guard: a quick second tap on Confirm arrives before `isSaving` disables the button.
   const savingRef = useRef(false);
 
@@ -146,6 +182,56 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
   const instructors = queue?.instructors ?? [];
   const courses = queue?.courses ?? [];
   const total = instructors.length + courses.length;
+  const visibleInstructors = useMemo(
+    () => sortAdminInstructorReviews(filterAdminInstructorReviews(queue?.instructors ?? [], { query: instructorQuery, applicationType, bounds: resolveAdminDateRange(instructorDates) }), instructorSort),
+    [applicationType, instructorDates, instructorQuery, instructorSort, queue],
+  );
+  const visibleCourses = useMemo(
+    () => sortAdminCourseReviews(filterAdminCourseReviews(queue?.courses ?? [], {
+      query: courseQuery, category: courseCategory, instructor: courseInstructor, price: coursePrice, bounds: resolveAdminDateRange(courseDates),
+    }), courseSort),
+    [courseCategory, courseDates, courseInstructor, coursePrice, courseQuery, courseSort, queue],
+  );
+  const courseCategoryOptions = useMemo(() => adminCourseCategoryOptions(queue?.courses ?? []), [queue]);
+
+  const isInstructorTab = tab === 'instructors';
+  const filterGroups: AnyFilterGroup[] = isInstructorTab
+    ? [
+      { key: 'type', label: 'Application type', options: ADMIN_APPLICATION_TYPE_OPTIONS, value: applicationType, defaultValue: 'all' },
+      { key: 'sort', label: 'Sort by', options: ADMIN_INSTRUCTOR_REVIEW_SORT_OPTIONS, value: instructorSort, defaultValue: DEFAULT_ADMIN_INSTRUCTOR_REVIEW_SORT },
+    ]
+    : [
+      ...(courseCategoryOptions.length ? [{ key: 'category', label: 'Category', options: [{ value: 'all', label: 'All categories' }, ...courseCategoryOptions], value: courseCategory, defaultValue: 'all' }] : []),
+      { key: 'instructor', label: 'Instructor', options: ADMIN_COURSE_INSTRUCTOR_OPTIONS, value: courseInstructor, defaultValue: 'all' },
+      { key: 'price', label: 'Price', options: ADMIN_COURSE_PRICE_OPTIONS, value: coursePrice, defaultValue: 'all' },
+      { key: 'sort', label: 'Sort by', options: ADMIN_COURSE_REVIEW_SORT_OPTIONS, value: courseSort, defaultValue: DEFAULT_ADMIN_COURSE_REVIEW_SORT },
+    ];
+  const handleApplyFilters = (values: FilterValues) => {
+    if (isInstructorTab) {
+      setApplicationType(readAdminSortOption(ADMIN_APPLICATION_TYPE_OPTIONS, readSingleFilter(values, 'type'), 'all'));
+      setInstructorSort(readAdminSortOption(ADMIN_INSTRUCTOR_REVIEW_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_INSTRUCTOR_REVIEW_SORT));
+      return;
+    }
+    setCourseCategory(readAdminSortOption(courseCategoryOptions, readSingleFilter(values, 'category'), 'all'));
+    setCourseInstructor(readAdminSortOption(ADMIN_COURSE_INSTRUCTOR_OPTIONS, readSingleFilter(values, 'instructor'), 'all'));
+    setCoursePrice(readAdminSortOption(ADMIN_COURSE_PRICE_OPTIONS, readSingleFilter(values, 'price'), 'all'));
+    setCourseSort(readAdminSortOption(ADMIN_COURSE_REVIEW_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_COURSE_REVIEW_SORT));
+  };
+  const handleClearFilters = () => {
+    if (isInstructorTab) {
+      setInstructorQuery('');
+      setApplicationType('all');
+      setInstructorDates({ preset: 'all' });
+      setInstructorSort(DEFAULT_ADMIN_INSTRUCTOR_REVIEW_SORT);
+      return;
+    }
+    setCourseQuery('');
+    setCourseCategory('all');
+    setCourseInstructor('all');
+    setCoursePrice('all');
+    setCourseDates({ preset: 'all' });
+    setCourseSort(DEFAULT_ADMIN_COURSE_REVIEW_SORT);
+  };
   const dialogCopy = target ? formatDialogCopy(target) : null;
 
   const screenState: AdminScreenState = loading ? { kind: 'loading', variant: 'list' } : error ? { kind: 'error', message: error } : { kind: 'ready' };
@@ -159,6 +245,8 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
       onRefresh={handleRefresh}
       toolbar={(
         <AdminToolbar
+          // Remount per tab so a half-typed search never lands in the other tab's box.
+          key={tab}
           segments={{
             value: tab,
             options: [
@@ -169,13 +257,31 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
               if (isLearningTab(next)) setTab(next);
             },
           }}
+          search={{
+            value: isInstructorTab ? instructorQuery : courseQuery,
+            placeholder: isInstructorTab ? 'Search name, email, expertise' : 'Search title, instructor, category',
+            onChange: isInstructorTab ? setInstructorQuery : setCourseQuery,
+          }}
+          filters={{
+            groups: filterGroups,
+            onApply: handleApplyFilters,
+            title: isInstructorTab ? 'Filter applications' : 'Filter courses',
+            dateRange: {
+              value: isInstructorTab ? instructorDates : courseDates,
+              onChange: isInstructorTab ? setInstructorDates : setCourseDates,
+              label: 'Submitted',
+            },
+          }}
+          resultSummary={queue ? (isInstructorTab ? `${visibleInstructors.length} of ${instructors.length} applications` : `${visibleCourses.length} of ${courses.length} courses`) : undefined}
         />
       )}
     >
       <View style={{ gap: space.md }}>
         {tab === 'instructors'
-          ? instructors.length
-            ? instructors.map((instructor) => (
+          ? instructors.length && !visibleInstructors.length
+            ? <AdminState kind="empty" title="" filtered onClearFilters={handleClearFilters} />
+            : instructors.length
+            ? visibleInstructors.map((instructor) => (
               <InstructorCard
                 key={instructor.id}
                 instructor={instructor}
@@ -183,8 +289,10 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
               />
             ))
             : <AdminState kind="empty" icon="award" title="No instructor applications are waiting for review." />
-          : courses.length
-            ? courses.map((course) => (
+          : courses.length && !visibleCourses.length
+            ? <AdminState kind="empty" title="" filtered onClearFilters={handleClearFilters} />
+            : courses.length
+            ? visibleCourses.map((course) => (
               <CourseCard
                 key={course.id}
                 course={course}

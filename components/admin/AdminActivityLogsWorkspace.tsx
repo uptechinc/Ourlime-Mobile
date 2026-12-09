@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { toast } from 'sonner-native';
@@ -9,7 +9,8 @@ import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScre
 import AdminState from '@/components/admin/AdminState';
 import AdminToolbar from '@/components/admin/AdminToolbar';
 import MobileAdminExportModal from '@/components/admin/MobileAdminExportModal';
-import { readMultiFilter, type FilterValues, type MultiFilterGroup } from '@/components/ui/FilterSheet';
+import { readMultiFilter, readSingleFilter, type FilterGroup, type FilterValues, type MultiFilterGroup } from '@/components/ui/FilterSheet';
+import { ACTIVITY_LOG_SORT_OPTIONS, DEFAULT_ACTIVITY_LOG_SORT, isWithinDateRange, readSortValue, sortActivityLogs, toSortGroupOptions, type ActivityLogSortValue } from '@/lib/helpers/adminSafetySort';
 import { getAdminTone, radius, space, type, type AdminToneName } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { adminWorkspaceService } from '@/lib/services/AdminWorkspaceService';
@@ -47,7 +48,27 @@ const MOBILE_LOG_COLUMNS: MobileExportColumn[] = [
   { header: 'Details', key: 'details' },
 ];
 
-const ACTION_OPTIONS = ['create', 'update', 'delete', 'restore', 'login_success', 'login_failed'] as const;
+const ACTION_OPTIONS = ['create', 'update', 'delete', 'restore', 'archive', 'verify', 'reject', 'escalate', 'login_success', 'login_failed', 'role_change', 'status_change'] as const;
+/** Same resources the website filters by (activity log `resource` values). */
+const RESOURCE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'all', label: 'Any resource' },
+  { value: 'user', label: 'Users' },
+  { value: 'auth', label: 'Authentication' },
+  { value: 'post', label: 'Posts' },
+  { value: 'comment', label: 'Comments' },
+  { value: 'community', label: 'Communities' },
+  { value: 'lime', label: 'Limes' },
+  { value: 'blog', label: 'Blogs' },
+  { value: 'event', label: 'Events' },
+  { value: 'course', label: 'Courses' },
+  { value: 'product', label: 'Products' },
+  { value: 'job', label: 'Jobs' },
+  { value: 'project', label: 'Projects' },
+  { value: 'ad_campaign', label: 'Ad campaigns' },
+  { value: 'support_ticket', label: 'Support tickets' },
+  { value: 'child_safety_report', label: 'Child safety reports' },
+  { value: 'admin_security', label: 'Admin security' },
+];
 const DATE_PRESETS: AdminDateRangePreset[] = ['all', 'today', '24h', '7d', '30d', 'this_month'];
 
 type ActivityLogItem = {
@@ -153,6 +174,8 @@ export default function AdminActivityLogsWorkspace() {
   const [selectedActions, setSelectedActions] = useState<string[]>([]);
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+  const [selectedResource, setSelectedResource] = useState('all');
+  const [sort, setSort] = useState<ActivityLogSortValue>(DEFAULT_ACTIVITY_LOG_SORT);
   const [restoreTarget, setRestoreTarget] = useState<ActivityLogItem | null>(null);
   const hasLoadedRef = useRef(false);
   const requestIdRef = useRef(0);
@@ -177,7 +200,8 @@ export default function AdminActivityLogsWorkspace() {
       else setListLoading(true);
       setError(null);
       try {
-        const rawLogs = await adminWorkspaceService.fetchActivityLogs(debouncedQuery, serverAction, 'all');
+        // Action (one), resource and date range are filtered on the server so older matches aren't cut off by the limit.
+        const rawLogs = await adminWorkspaceService.fetchActivityLogs(debouncedQuery, serverAction, selectedResource, resolveAdminDateRange(dateRange));
         if (requestId !== requestIdRef.current) return;
         setLogs(rawLogs.map(toActivityLogItem));
         hasLoadedRef.current = true;
@@ -193,7 +217,7 @@ export default function AdminActivityLogsWorkspace() {
         }
       }
     },
-    [debouncedQuery, serverAction]
+    [dateRange, debouncedQuery, selectedResource, serverAction]
   );
 
   useFocusEffect(
@@ -219,15 +243,12 @@ export default function AdminActivityLogsWorkspace() {
     }
   };
 
-  const { startDate, endDate } = resolveAdminDateRange(dateRange);
-  const filteredLogs = logs.filter((log: ActivityLogItem) => {
-    if (selectedActions.length > 1 && !selectedActions.includes(log.action)) return false;
-    if (!startDate && !endDate) return true;
-    const logMs = new Date(log.timestamp).getTime();
-    const startMs = startDate ? startDate.getTime() : 0;
-    const endMs = endDate ? endDate.getTime() : Infinity;
-    return logMs >= startMs && logMs <= endMs;
-  });
+  const filteredLogs = useMemo(() => {
+    const { startDate, endDate } = resolveAdminDateRange(dateRange);
+    return sortActivityLogs(logs.filter((log: ActivityLogItem) =>
+      (selectedActions.length <= 1 || selectedActions.includes(log.action))
+      && isWithinDateRange(log.timestamp, startDate, endDate)), sort);
+  }, [dateRange, logs, selectedActions, sort]);
 
   const actionGroup: MultiFilterGroup = {
     kind: 'multiple',
@@ -237,15 +258,22 @@ export default function AdminActivityLogsWorkspace() {
     values: selectedActions,
   };
 
-  const isFiltered = Boolean(debouncedQuery) || selectedActions.length > 0 || dateRange.preset !== 'all';
+  const resourceGroup: FilterGroup = { key: 'resource', label: 'Resource', options: RESOURCE_OPTIONS, value: selectedResource, defaultValue: 'all' };
+  const sortGroup: FilterGroup = { key: 'sort', label: 'Sort by', options: toSortGroupOptions(ACTIVITY_LOG_SORT_OPTIONS), value: sort, defaultValue: DEFAULT_ACTIVITY_LOG_SORT };
+
+  const isFiltered = Boolean(debouncedQuery) || selectedActions.length > 0 || selectedResource !== 'all' || dateRange.preset !== 'all';
 
   const handleApplyFilters = (values: FilterValues) => {
     setSelectedActions(readMultiFilter(values, 'action'));
+    setSelectedResource(RESOURCE_OPTIONS.find((option) => option.value === readSingleFilter(values, 'resource'))?.value ?? 'all');
+    setSort(readSortValue(ACTIVITY_LOG_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ACTIVITY_LOG_SORT));
   };
 
   const handleClearFilters = () => {
     setSelectedActions([]);
+    setSelectedResource('all');
     setDateRange({ preset: 'all' });
+    setSort(DEFAULT_ACTIVITY_LOG_SORT);
     setDebouncedQuery('');
   };
 
@@ -273,7 +301,7 @@ export default function AdminActivityLogsWorkspace() {
             search={{ value: debouncedQuery, placeholder: 'Search by actor or keyword', onChange: (next) => setDebouncedQuery(next.trim()), debounceMs: SEARCH_DEBOUNCE_MS, loading: listLoading }}
             filters={{
               title: 'Filter activity',
-              groups: [actionGroup],
+              groups: [actionGroup, resourceGroup, sortGroup],
               onApply: handleApplyFilters,
               dateRange: { value: dateRange, onChange: setDateRange, presets: DATE_PRESETS },
             }}

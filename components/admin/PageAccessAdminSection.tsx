@@ -13,6 +13,20 @@ import AdminSection from '@/components/admin/AdminSection';
 import AdminState from '@/components/admin/AdminState';
 import AdminToolbar from '@/components/admin/AdminToolbar';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
+import {
+	DEFAULT_PAGE_ACCESS_AUDIT_SORT,
+	DEFAULT_PAGE_ACCESS_SORT,
+	PAGE_ACCESS_AUDIT_SORT_OPTIONS,
+	PAGE_ACCESS_SORT_OPTIONS,
+	filterAndSortPageAccessAudit,
+	filterPageAccessSettings,
+	readSystemSortOption,
+	sortPageAccessSettings,
+	type PageAccessAuditSort,
+	type PageAccessNavigationFilter,
+	type PageAccessSortValue,
+} from '@/lib/helpers/adminSystemToolsSort';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminToneName } from '@/lib/admin/adminTokens';
@@ -63,6 +77,12 @@ type EditorState = {
 
 type ConfirmAction = 'initialize' | 'reset';
 type PageTab = 'pages' | 'audit';
+
+const NAVIGATION_FILTERS: { value: PageAccessNavigationFilter; label: string }[] = [
+	{ value: 'all', label: 'Any' },
+	{ value: 'visible', label: 'Visible in navigation' },
+	{ value: 'hidden', label: 'Hidden from navigation' },
+];
 
 const OVERLAY_FIELDS: readonly (readonly [string, Exclude<keyof EditorState, 'status' | 'showInNavigation' | 'showPagePreview'>, boolean])[] = [
 	['Overlay title', 'overlayTitle', false],
@@ -151,6 +171,12 @@ export default function PageAccessAdminSection() {
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [query, setQuery] = useState('');
 	const [statusFilter, setStatusFilter] = useState<PageAccessStatus | 'all'>('all');
+	const [navigationFilter, setNavigationFilter] = useState<PageAccessNavigationFilter>('all');
+	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [sort, setSort] = useState<PageAccessSortValue>(DEFAULT_PAGE_ACCESS_SORT);
+	const [auditQuery, setAuditQuery] = useState('');
+	const [auditDateRange, setAuditDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [auditSort, setAuditSort] = useState<PageAccessAuditSort>(DEFAULT_PAGE_ACCESS_AUDIT_SORT);
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
 	const [editing, setEditing] = useState<PageAccessSetting | null>(null);
 	const [editor, setEditor] = useState<EditorState | null>(null);
@@ -193,14 +219,20 @@ export default function PageAccessAdminSection() {
 			.catch((error: unknown) => console.warn('[PageAccessAdminSection.refreshAuditLogs] Error:', error));
 	}, []);
 
-	const filtered = useMemo(() => {
-		const normalized = query.trim().toLowerCase();
-		return settings.filter(
-			(setting) =>
-				(statusFilter === 'all' || setting.status === statusFilter) &&
-				(!normalized || `${setting.pageName} ${setting.route} ${setting.description ?? ''}`.toLowerCase().includes(normalized))
-		);
-	}, [query, settings, statusFilter]);
+	const filtered = useMemo(
+		() =>
+			sortPageAccessSettings(
+				filterPageAccessSettings(settings, { query, status: statusFilter, navigation: navigationFilter, bounds: resolveAdminDateRange(dateRange) }),
+				sort
+			),
+		[dateRange, navigationFilter, query, settings, sort, statusFilter]
+	);
+	const visibleAuditLogs = useMemo(
+		() => filterAndSortPageAccessAudit(auditLogs, { query: auditQuery, sort: auditSort, bounds: resolveAdminDateRange(auditDateRange) }),
+		[auditDateRange, auditLogs, auditQuery, auditSort]
+	);
+	// Bulk changes apply only to selected pages that are still listed, so a page hidden by a filter is never changed unseen.
+	const visibleSelectedIds = useMemo(() => filtered.filter((setting) => selectedIds.includes(setting.id)).map((setting) => setting.id), [filtered, selectedIds]);
 
 	const openEditor = (setting: PageAccessSetting) => {
 		setEditing(setting);
@@ -237,21 +269,22 @@ export default function PageAccessAdminSection() {
 
 	const handleBulkStatus = async () => {
 		const status = bulkStatus;
-		if (!selectedIds.length || saving) return;
+		const targetIds = visibleSelectedIds;
+		if (!targetIds.length || saving) return;
 		setSaving(true);
 		setBulkError(null);
 		const updates: PageAccessUpdate = { status, badgeText: getPageAccessBadge(status), showPagePreview: status !== 'disabled' };
 		try {
 			await adminPageAccessService.bulkUpdate(
-				selectedIds,
+				targetIds,
 				updates,
-				new Map(settings.filter((setting) => selectedIds.includes(setting.id)).map((setting) => [setting.id, { pageName: setting.pageName, status: setting.status }]))
+				new Map(settings.filter((setting) => targetIds.includes(setting.id)).map((setting) => [setting.id, { pageName: setting.pageName, status: setting.status }]))
 			);
 			refreshAuditLogs();
 			setSettings((current) =>
-				current.map((setting) => (selectedIds.includes(setting.id) ? { ...setting, status, badgeText: getPageAccessBadge(status), showPagePreview: status !== 'disabled' } : setting))
+				current.map((setting) => (targetIds.includes(setting.id) ? { ...setting, status, badgeText: getPageAccessBadge(status), showPagePreview: status !== 'disabled' } : setting))
 			);
-			toast.success(`${selectedIds.length} page${selectedIds.length === 1 ? '' : 's'} now ${getStatusLabel(status).toLowerCase()}.`);
+			toast.success(`${targetIds.length} page${targetIds.length === 1 ? '' : 's'} now ${getStatusLabel(status).toLowerCase()}.`);
 			setSelectedIds([]);
 			setBulkOpen(false);
 		} catch (error: unknown) {
@@ -289,14 +322,33 @@ export default function PageAccessAdminSection() {
 			value: statusFilter,
 			defaultValue: 'all',
 		},
+		{ key: 'navigation', label: 'Navigation', options: NAVIGATION_FILTERS, value: navigationFilter, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: PAGE_ACCESS_SORT_OPTIONS, value: sort, defaultValue: DEFAULT_PAGE_ACCESS_SORT },
 	];
 	const handleApplyFilters = (values: FilterValues) => {
 		const nextStatus = STATUSES.find((status) => status === readSingleFilter(values, 'status'));
 		setStatusFilter(nextStatus ?? 'all');
+		const nextNavigation = NAVIGATION_FILTERS.find((option) => option.value === readSingleFilter(values, 'navigation'));
+		setNavigationFilter(nextNavigation?.value ?? 'all');
+		setSort(readSystemSortOption(PAGE_ACCESS_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_PAGE_ACCESS_SORT));
 	};
 	const handleClearFilters = () => {
 		setStatusFilter('all');
+		setNavigationFilter('all');
+		setDateRange({ preset: 'all' });
+		setSort(DEFAULT_PAGE_ACCESS_SORT);
 		setQuery('');
+	};
+	const auditFilterGroups: FilterGroup[] = [
+		{ key: 'sort', label: 'Sort by', options: PAGE_ACCESS_AUDIT_SORT_OPTIONS, value: auditSort, defaultValue: DEFAULT_PAGE_ACCESS_AUDIT_SORT },
+	];
+	const handleApplyAuditFilters = (values: FilterValues) => {
+		setAuditSort(readSystemSortOption(PAGE_ACCESS_AUDIT_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_PAGE_ACCESS_AUDIT_SORT));
+	};
+	const handleClearAuditFilters = () => {
+		setAuditSort(DEFAULT_PAGE_ACCESS_AUDIT_SORT);
+		setAuditDateRange({ preset: 'all' });
+		setAuditQuery('');
 	};
 
 	// Without stored settings the list would show registry defaults, and edits made from that
@@ -309,16 +361,18 @@ export default function PageAccessAdminSection() {
 				? settings.length
 					? { kind: 'empty', title: 'No matching pages.', filtered: true, onClearFilters: handleClearFilters }
 					: { kind: 'empty', title: 'No page settings yet.', description: 'Initialize defaults from the ⋯ menu to add the canonical pages.', icon: 'layout' }
-				: activeTab === 'audit' && auditLogs.length === 0
-					? { kind: 'empty', title: 'No page-access activity recorded yet.', icon: 'clock' }
+				: activeTab === 'audit' && visibleAuditLogs.length === 0
+					? auditLogs.length
+						? { kind: 'empty', title: 'No matching activity.', filtered: true, onClearFilters: handleClearAuditFilters }
+						: { kind: 'empty', title: 'No page-access activity recorded yet.', icon: 'clock' }
 					: { kind: 'ready' };
 
 	const selectionFooter =
-		activeTab === 'pages' && selectedIds.length ? (
+		activeTab === 'pages' && visibleSelectedIds.length ? (
 			<>
 				<AdminButton label="Clear" tone="neutral" disabled={saving} onPress={() => setSelectedIds([])} />
 				<AdminButton
-					label={`${selectedIds.length} selected · Change status`}
+					label={`${visibleSelectedIds.length} selected · Change status`}
 					icon="edit-2"
 					tone="positive"
 					emphasis="primary"
@@ -374,9 +428,25 @@ export default function PageAccessAdminSection() {
 							],
 							onChange: (next) => setActiveTab(next === 'audit' ? 'audit' : 'pages'),
 						}}
-						search={activeTab === 'pages' ? { value: query, placeholder: 'Search pages or routes', onChange: setQuery } : undefined}
-						filters={activeTab === 'pages' ? { title: 'Filter pages', groups: filterGroups, onApply: handleApplyFilters } : undefined}
-						resultSummary={activeTab === 'pages' && settings.length ? `${filtered.length} of ${settings.length} pages` : undefined}
+						search={
+							activeTab === 'pages'
+								? { value: query, placeholder: 'Search pages or routes', onChange: setQuery }
+								: { value: auditQuery, placeholder: 'Search page, admin or action', onChange: setAuditQuery }
+						}
+						filters={
+							activeTab === 'pages'
+								? { title: 'Filter pages', groups: filterGroups, onApply: handleApplyFilters, dateRange: { value: dateRange, onChange: setDateRange, label: 'Last updated' } }
+								: { title: 'Filter activity', groups: auditFilterGroups, onApply: handleApplyAuditFilters, dateRange: { value: auditDateRange, onChange: setAuditDateRange } }
+						}
+						resultSummary={
+							activeTab === 'pages'
+								? settings.length
+									? `${filtered.length} of ${settings.length} pages`
+									: undefined
+								: auditLogs.length
+									? `${visibleAuditLogs.length} of ${auditLogs.length} recent changes`
+									: undefined
+						}
 					/>
 				}
 			>
@@ -395,7 +465,7 @@ export default function PageAccessAdminSection() {
 									onPress={() => openEditor(setting)}
 								/>
 							))
-						: auditLogs.map((entry) => (
+						: visibleAuditLogs.map((entry) => (
 								<AdminListRow
 									key={entry.id}
 									title={entry.pageName}
@@ -519,7 +589,7 @@ export default function PageAccessAdminSection() {
 
 			<AdminDialog
 				visible={bulkOpen}
-				title={`Change status of ${selectedIds.length} page${selectedIds.length === 1 ? '' : 's'}?`}
+				title={`Change status of ${visibleSelectedIds.length} page${visibleSelectedIds.length === 1 ? '' : 's'}?`}
 				description={`Every selected page gets the status below, its default badge, and ${bulkStatus === 'disabled' ? 'no page preview' : 'a page preview'}. This applies straight away.`}
 				tone="pending"
 				icon="edit-2"

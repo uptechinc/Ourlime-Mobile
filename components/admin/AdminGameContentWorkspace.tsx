@@ -24,6 +24,22 @@ import {
   type ManagedWordleWord,
 } from '@/lib/services/AdminGameContentService';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type } from '@/lib/admin/adminTokens';
+import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import {
+  DEFAULT_LOCATION_SORT,
+  DEFAULT_WORD_SORT,
+  LOCATION_PLACEMENT_OPTIONS,
+  LOCATION_SORT_OPTIONS,
+  WORD_SORT_OPTIONS,
+  filterAndSortLocations,
+  filterAndSortWords,
+  isInsideTrinidadAndTobago,
+  readSystemSortOption,
+  type LocationDifficultyFilter,
+  type LocationPlacementFilter,
+  type LocationSortValue,
+  type WordSortValue,
+} from '@/lib/helpers/adminSystemToolsSort';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
 type ActiveTab = 'locations' | 'words';
@@ -34,6 +50,10 @@ const INITIAL_COORDINATES = { lat: 10.45, lng: -61.25 };
 const formatCoordinate = (value: number): string => value.toFixed(6);
 const isActiveTab = (value: string): value is ActiveTab => value === 'locations' || value === 'words';
 const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+const DIFFICULTY_OPTIONS: { value: LocationDifficultyFilter; label: string }[] = [
+  { value: 'all', label: 'Any difficulty' },
+  ...GAME_DIFFICULTIES.map((level) => ({ value: level, label: capitalize(level) })),
+];
 
 export default function AdminGameContentWorkspace() {
   const { colors } = useAppTheme();
@@ -54,6 +74,12 @@ export default function AdminGameContentWorkspace() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [difficultyFilter, setDifficultyFilter] = useState<LocationDifficultyFilter>('all');
+  const [placementFilter, setPlacementFilter] = useState<LocationPlacementFilter>('all');
+  const [locationSort, setLocationSort] = useState<LocationSortValue>(DEFAULT_LOCATION_SORT);
+  const [wordSort, setWordSort] = useState<WordSortValue>(DEFAULT_WORD_SORT);
+  // True while the word form holds a word opened with "Edit definition", so a later "Add word" starts empty.
+  const [wordPrefilled, setWordPrefilled] = useState(false);
 
   // Location form
   const [name, setName] = useState('');
@@ -98,13 +124,10 @@ export default function AdminGameContentWorkspace() {
   }, [loadContent]);
 
   const filteredLocations = useMemo(
-    () => locations.filter((location) => location.name.toLowerCase().includes(query.toLowerCase())),
-    [locations, query]
+    () => filterAndSortLocations(locations, { query, difficulty: difficultyFilter, placement: placementFilter, sort: locationSort }),
+    [difficultyFilter, locations, locationSort, placementFilter, query]
   );
-  const filteredWords = useMemo(
-    () => words.filter((entry) => entry.word.includes(query.toUpperCase()) || entry.definition.toLowerCase().includes(query.toLowerCase())),
-    [words, query]
-  );
+  const filteredWords = useMemo(() => filterAndSortWords(words, { query, sort: wordSort }), [query, wordSort, words]);
 
   const handleCoordinateInputChange = (kind: 'latitude' | 'longitude', value: string): void => {
     if (kind === 'latitude') setLatitudeInput(value);
@@ -191,6 +214,7 @@ export default function AdminGameContentWorkspace() {
       await adminGameContentService.addWord(word, definition);
       setWord('');
       setDefinition('');
+      setWordPrefilled(false);
       setFormOpen(false);
       toast.success('Wordle word saved');
       await loadContent('reload');
@@ -233,6 +257,11 @@ export default function AdminGameContentWorkspace() {
     if (prefill) {
       setWord(prefill.word);
       setDefinition(prefill.definition);
+      setWordPrefilled(true);
+    } else if (wordPrefilled) {
+      setWord('');
+      setDefinition('');
+      setWordPrefilled(false);
     }
     setFormOpen(true);
   };
@@ -259,6 +288,35 @@ export default function AdminGameContentWorkspace() {
   const screenState: AdminScreenState = loading ? { kind: 'loading', variant: 'list' } : error ? { kind: 'error', message: error } : { kind: 'ready' };
   const positive = getAdminTone(colors, 'positive');
 
+  const locationFilterGroups: FilterGroup[] = [
+    { key: 'difficulty', label: 'Difficulty', options: DIFFICULTY_OPTIONS, value: difficultyFilter, defaultValue: 'all' },
+    { key: 'placement', label: 'Map pin', options: LOCATION_PLACEMENT_OPTIONS, value: placementFilter, defaultValue: 'all' },
+    { key: 'sort', label: 'Sort by', options: LOCATION_SORT_OPTIONS, value: locationSort, defaultValue: DEFAULT_LOCATION_SORT },
+  ];
+  const wordFilterGroups: FilterGroup[] = [
+    { key: 'sort', label: 'Sort by', options: WORD_SORT_OPTIONS, value: wordSort, defaultValue: DEFAULT_WORD_SORT },
+  ];
+  const handleApplyFilters = (values: FilterValues): void => {
+    if (isLocations) {
+      setDifficultyFilter(readSystemSortOption(DIFFICULTY_OPTIONS, readSingleFilter(values, 'difficulty'), 'all'));
+      setPlacementFilter(readSystemSortOption(LOCATION_PLACEMENT_OPTIONS, readSingleFilter(values, 'placement'), 'all'));
+      setLocationSort(readSystemSortOption(LOCATION_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_LOCATION_SORT));
+    } else {
+      setWordSort(readSystemSortOption(WORD_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_WORD_SORT));
+    }
+  };
+  const handleClearFilters = (): void => {
+    setQuery('');
+    if (isLocations) {
+      setDifficultyFilter('all');
+      setPlacementFilter('all');
+      setLocationSort(DEFAULT_LOCATION_SORT);
+    } else {
+      setWordSort(DEFAULT_WORD_SORT);
+    }
+  };
+  const isFiltered = Boolean(query.trim()) || (isLocations && (difficultyFilter !== 'all' || placementFilter !== 'all'));
+
   const renderList = () => {
     if (listLoading) return <AdminState kind="loading" variant="list" rows={3} />;
     if (!visibleCount) {
@@ -268,8 +326,8 @@ export default function AdminGameContentWorkspace() {
           icon={isLocations ? 'map-pin' : 'book-open'}
           title={isLocations ? 'No locations yet' : 'No words yet'}
           description={isLocations ? 'Add a landmark to the GeoGuesser pool.' : 'Add a five-letter answer to the Wordle dictionary.'}
-          filtered={Boolean(query.trim())}
-          onClearFilters={() => setQuery('')}
+          filtered={isFiltered}
+          onClearFilters={handleClearFilters}
         />
       );
     }
@@ -280,6 +338,7 @@ export default function AdminGameContentWorkspace() {
           title={location.name}
           subtitle={location.info || 'No description'}
           leading={{ kind: 'thumb', uri: location.imageUrl || undefined }}
+          meta={isInsideTrinidadAndTobago(location.coordinates.lat, location.coordinates.lng) ? undefined : 'Pin is outside Trinidad and Tobago'}
           status={{ label: capitalize(location.difficulty), tone: 'neutral' }}
           overflowActions={[{ key: 'delete', label: 'Delete…', icon: 'trash-2', tone: 'danger', onPress: () => { setDeleteError(null); setDeleteTarget({ type: 'location', item: location }); } }]}
         />
@@ -398,6 +457,7 @@ export default function AdminGameContentWorkspace() {
             },
           }}
           search={{ value: query, placeholder: isLocations ? 'Search locations' : 'Search words', onChange: setQuery }}
+          filters={{ title: isLocations ? 'Filter locations' : 'Sort words', groups: isLocations ? locationFilterGroups : wordFilterGroups, onApply: handleApplyFilters }}
           resultSummary={loading || error ? undefined : `${visibleCount} of ${totalCount} ${isLocations ? 'locations' : 'words'}`}
         />
       )}

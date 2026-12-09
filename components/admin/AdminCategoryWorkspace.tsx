@@ -6,6 +6,16 @@ import AdminToolbar from './AdminToolbar';
 import AdminListRow from './AdminListRow';
 import AdminState from './AdminState';
 import AdminDialog from './AdminDialog';
+import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
+import { readSingleFilter, type AnyFilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import {
+	ADMIN_CATEGORY_SORT_OPTIONS,
+	DEFAULT_ADMIN_CATEGORY_SORT,
+	filterAdminCategories,
+	readAdminSortOption,
+	sortAdminCategories,
+	type AdminCategorySort,
+} from '@/lib/helpers/adminCommunitySort';
 import { AdminWorkspaceService, type AdminCategoryKind, type AdminCategoryRecord } from '@/lib/services/AdminWorkspaceService';
 import { ADMIN_MIN_TOUCH, radius, space, type } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -21,6 +31,8 @@ export default function AdminCategoryWorkspace({ kind, title }: AdminCategoryWor
 	const { colors } = useAppTheme();
 	const [categories, setCategories] = useState<AdminCategoryRecord[]>([]);
 	const [query, setQuery] = useState('');
+	const [sort, setSort] = useState<AdminCategorySort>(DEFAULT_ADMIN_CATEGORY_SORT);
+	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
 	const [editing, setEditing] = useState<AdminCategoryRecord | null>(null);
 	const [isFormOpen, setIsFormOpen] = useState(false);
 	const [name, setName] = useState('');
@@ -55,10 +67,19 @@ export default function AdminCategoryWorkspace({ kind, title }: AdminCategoryWor
 		void load();
 	}, [load]);
 
-	const visible = useMemo(() => {
-		const normalized = query.trim().toLowerCase();
-		return normalized ? categories.filter((category) => `${category.name} ${category.description}`.toLowerCase().includes(normalized)) : categories;
-	}, [categories, query]);
+	// Re-sorted on every change, so a renamed category moves to its new place.
+	const visible = useMemo(
+		() => sortAdminCategories(filterAdminCategories(categories, { query, bounds: resolveAdminDateRange(dateRange) }), sort),
+		[categories, dateRange, query, sort]
+	);
+	const filterGroups: AnyFilterGroup[] = [{ key: 'sort', label: 'Sort by', options: ADMIN_CATEGORY_SORT_OPTIONS, value: sort, defaultValue: DEFAULT_ADMIN_CATEGORY_SORT }];
+	const handleApplyFilters = (values: FilterValues) => setSort(readAdminSortOption(ADMIN_CATEGORY_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_CATEGORY_SORT));
+	const handleClearFilters = () => {
+		setQuery('');
+		setSort(DEFAULT_ADMIN_CATEGORY_SORT);
+		setDateRange({ preset: 'all' });
+	};
+	const isFiltered = Boolean(query.trim()) || dateRange.preset !== 'all';
 
 	const openCreate = () => {
 		setEditing(null);
@@ -92,7 +113,7 @@ export default function AdminCategoryWorkspace({ kind, title }: AdminCategoryWor
 				toast.success('Category updated.');
 			} else {
 				const created = await workspaceService.createCategory(kind, name, description);
-				setCategories((current) => [...current, created].sort((first, second) => first.name.localeCompare(second.name)));
+				setCategories((current) => [...current, created]);
 				toast.success('Category created.');
 			}
 			setIsFormOpen(false);
@@ -141,6 +162,7 @@ export default function AdminCategoryWorkspace({ kind, title }: AdminCategoryWor
 			toolbar={
 				<AdminToolbar
 					search={{ value: query, placeholder: 'Search categories', onChange: setQuery }}
+					filters={{ title: 'Sort and filter categories', groups: filterGroups, onApply: handleApplyFilters, dateRange: { value: dateRange, onChange: setDateRange, label: 'Date added' } }}
 					resultSummary={loading ? undefined : `${visible.length} of ${categories.length} categories`}
 				/>
 			}
@@ -162,8 +184,8 @@ export default function AdminCategoryWorkspace({ kind, title }: AdminCategoryWor
 						/>
 					))}
 				</View>
-			) : query.trim() ? (
-				<AdminState kind="empty" title="" filtered onClearFilters={() => setQuery('')} />
+			) : isFiltered && categories.length ? (
+				<AdminState kind="empty" title="" filtered onClearFilters={handleClearFilters} />
 			) : (
 				<AdminState kind="empty" icon="tag" title="No categories yet" description="Create the first one with New." action={{ key: 'new', label: 'New category', icon: 'plus', onPress: openCreate }} />
 			)}

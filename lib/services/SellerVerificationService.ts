@@ -6,7 +6,7 @@ import { reliabilityDecoder as decode } from './ReliabilityDecoderService';
 import { contentDraftService } from './ContentDraftService';
 import { pageAccessService } from './PageAccessService';
 import { contentDateService } from './ContentDateService';
-import type { SellerApplication, SellerApplicationReview, SellerFile, SellerFileKind, SellerReviewDecision } from '@/lib/types/reliability';
+import type { SellerApplication, SellerApplicationReview, SellerFile, SellerFileKind, SellerQueueApplication, SellerReviewDecision } from '@/lib/types/reliability';
 
 type PendingSellerUpload = { kind: SellerFileKind; uri: string; name: string; size: number; contentType: string; id: string | null; path: string | null; uploaded: boolean };
 type SavedApplication = { application: SellerApplication; operationId: string };
@@ -211,12 +211,20 @@ export class SellerVerificationService {
     await durableWorkService.write(ownerId, 'seller', 'application', { application: next, operationId: await contentDraftService.newId() }, saved?.revision ?? 0);
     return next;
   }
-  public async queue(ownerId: string, status: SellerApplication['status'] = 'submitted', cursor: string | null = null): Promise<{ applications: SellerApplication[]; cursor: string | null }> {
+  /** One page (30) of a status queue, in document-id order; each item carries when it was submitted for sorting. */
+  public async queue(ownerId: string, status: SellerApplication['status'] = 'submitted', cursor: string | null = null): Promise<{ applications: SellerQueueApplication[]; cursor: string | null }> {
     await nativeSessionService.ensure(ownerId);
     const reference = collection(db, 'sellerApplications');
     const snapshot = await getDocs(query(reference, where('status', '==', status), orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(30)));
     nativeSessionService.assertOwner(ownerId);
-    return { applications: snapshot.docs.map((document: { data: () => unknown }) => this.decodeApplication(document.data())), cursor: snapshot.size === 30 ? snapshot.docs[29].id : null };
+    return {
+      applications: snapshot.docs.map((document: { data: () => unknown }) => {
+        const data = document.data();
+        const submittedAt = data && typeof data === 'object' && 'submittedAt' in data ? data.submittedAt : null;
+        return { ...this.decodeApplication(data), submittedAtMs: this.timestampMs(submittedAt) };
+      }),
+      cursor: snapshot.size === 30 ? snapshot.docs[29].id : null,
+    };
   }
   public async history(viewerId: string, sellerId: string, cursor: string | null = null): Promise<{ decisions: SellerReviewDecision[]; cursor: string | null }> {
     await nativeSessionService.ensure(viewerId);

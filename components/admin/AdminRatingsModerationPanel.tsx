@@ -14,6 +14,9 @@ import { space, type, type AdminToneName } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { settleAll } from '@/lib/utils/settleAll';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
+import { resolveAdminDateRange, type AdminDateRange, type AdminFilterSheetDateRange } from '@/components/admin/AdminFilterSheet';
+import { matchesQuery } from '@/lib/helpers/listSort';
+import { DEFAULT_RATING_SORT, RATING_SORT_OPTIONS, isWithinDateRange, readSortValue, sortRatings, toSortGroupOptions, type RatingSortValue } from '@/lib/helpers/adminSafetySort';
 
 type KindFilter = 'all' | ModerationReviewKind;
 type StatusFilter = 'all' | ReviewStatus;
@@ -47,8 +50,10 @@ export type RatingModerationController = {
 	searchQuery: string;
 	setSearchQuery: (next: string) => void;
 	isFiltered: boolean;
-	/** Kind and Status groups for the toolbar's Filters sheet. */
+	/** Kind, Status and Sort groups for the toolbar's Filters sheet. */
 	filterGroups: AnyFilterGroup[];
+	/** "Date posted" presets for the Filters sheet. */
+	dateRange: AdminFilterSheetDateRange;
 	applyFilters: (values: FilterValues) => void;
 	clearFilters: () => void;
 	reload: (mode?: 'initial' | 'refresh') => Promise<void>;
@@ -62,6 +67,8 @@ export function useRatingModeration(enabled: boolean): RatingModerationControlle
 	const [kindFilter, setKindFilter] = useState<KindFilter>('all');
 	const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 	const [searchQuery, setSearchQuery] = useState('');
+	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [sort, setSort] = useState<RatingSortValue>(DEFAULT_RATING_SORT);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [error, setError] = useState('');
@@ -120,29 +127,33 @@ export function useRatingModeration(enabled: boolean): RatingModerationControlle
 	}, [enabled, reload]);
 
 	const filteredReviews = useMemo(() => {
-		const normalized = searchQuery.trim().toLowerCase();
-		return reviews.filter((review) => {
+		const { startDate, endDate } = resolveAdminDateRange(dateRange);
+		return sortRatings(reviews.filter((review) => {
 			if (kindFilter !== 'all' && review.kind !== kindFilter) return false;
 			if (statusFilter !== 'all' && review.status !== statusFilter) return false;
-			if (!normalized) return true;
+			if (!isWithinDateRange(review.createdAtMs, startDate, endDate)) return false;
 			const targetName = targetNames[targetKey(review.kind, review.targetId)] ?? '';
-			return [review.reviewerName, review.comment, review.title, targetName, review.targetId, review.reviewerId].some((value) => value.toLowerCase().includes(normalized));
-		});
-	}, [kindFilter, reviews, searchQuery, statusFilter, targetNames]);
+			return matchesQuery(searchQuery, review.reviewerName, review.comment, review.title, targetName, review.targetId, review.reviewerId);
+		}), sort);
+	}, [dateRange, kindFilter, reviews, searchQuery, sort, statusFilter, targetNames]);
 
 	const filterGroups: AnyFilterGroup[] = [
 		{ key: 'kind', label: 'Kind', options: KIND_FILTERS.map((value) => ({ value, label: KIND_FILTER_LABELS[value] })), value: kindFilter, defaultValue: 'all' },
 		{ key: 'status', label: 'Status', options: STATUS_FILTERS.map((value) => ({ value, label: STATUS_FILTER_LABELS[value] })), value: statusFilter, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(RATING_SORT_OPTIONS), value: sort, defaultValue: DEFAULT_RATING_SORT },
 	];
 
 	const applyFilters = (values: FilterValues) => {
 		setKindFilter(KIND_FILTERS.find((value) => value === readSingleFilter(values, 'kind')) ?? 'all');
 		setStatusFilter(STATUS_FILTERS.find((value) => value === readSingleFilter(values, 'status')) ?? 'all');
+		setSort(readSortValue(RATING_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_RATING_SORT));
 	};
 
 	const clearFilters = () => {
 		setKindFilter('all');
 		setStatusFilter('all');
+		setDateRange({ preset: 'all' });
+		setSort(DEFAULT_RATING_SORT);
 		setSearchQuery('');
 	};
 
@@ -159,8 +170,9 @@ export function useRatingModeration(enabled: boolean): RatingModerationControlle
 		error,
 		searchQuery,
 		setSearchQuery,
-		isFiltered: kindFilter !== 'all' || statusFilter !== 'all' || Boolean(searchQuery.trim()),
+		isFiltered: kindFilter !== 'all' || statusFilter !== 'all' || dateRange.preset !== 'all' || Boolean(searchQuery.trim()),
 		filterGroups,
+		dateRange: { value: dateRange, onChange: setDateRange, label: 'Date posted' },
 		applyFilters,
 		clearFilters,
 		reload,

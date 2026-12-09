@@ -547,12 +547,15 @@ export class AdminWorkspaceService {
     };
   }
 
-  public async fetchActivityLogs(search?: string, action?: string, resource?: string): Promise<Record<string, unknown>[]> {
+  /** The newest matching entries (200, like the website); the date range is applied on the server before the limit. */
+  public async fetchActivityLogs(search?: string, action?: string, resource?: string, range?: { startDate: Date | null; endDate: Date | null }): Promise<Record<string, unknown>[]> {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (action && action !== 'all') params.append('action', action);
     if (resource && resource !== 'all') params.append('resource', resource);
-    params.append('limit', '50');
+    if (range?.startDate) params.append('startDate', range.startDate.toISOString());
+    if (range?.endDate) params.append('endDate', range.endDate.toISOString());
+    params.append('limit', '200');
     const response = await adminApiService.request<{ success: boolean; data?: { logs?: Record<string, unknown>[] }; error?: string }>(
       `/api/admin/activity-logs?${params.toString()}`,
       { method: 'GET' }

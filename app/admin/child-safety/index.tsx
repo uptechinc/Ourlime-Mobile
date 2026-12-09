@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import AdminButton from '@/components/admin/AdminButton';
@@ -6,6 +6,17 @@ import AdminListRow from '@/components/admin/AdminListRow';
 import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScreen';
 import AdminState from '@/components/admin/AdminState';
 import AdminToolbar from '@/components/admin/AdminToolbar';
+import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
+import { matchesQuery } from '@/lib/helpers/listSort';
+import {
+	CHILD_SAFETY_SORT_OPTIONS,
+	DEFAULT_CHILD_SAFETY_SORT,
+	isWithinDateRange,
+	readSortValue,
+	sortChildSafetyCases,
+	toSortGroupOptions,
+	type ChildSafetySortValue,
+} from '@/lib/helpers/adminSafetySort';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { space, type AdminToneName } from '@/lib/admin/adminTokens';
 import { childSafetyReportService } from '@/lib/services/ChildSafetyReportService';
@@ -36,6 +47,10 @@ export default function ChildSafetyCasesScreen({
 	const [items, setItems] = useState<ChildSafetyReportRecord[]>([]);
 	const [priority, setPriority] = useState<ChildSafetyPriority | undefined>();
 	const [status, setStatus] = useState<ChildSafetyStatus | undefined>();
+	// Priority and status are filtered on the server; search, date range and sort cover the cases loaded so far.
+	const [search, setSearch] = useState('');
+	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [sort, setSort] = useState<ChildSafetySortValue>(DEFAULT_CHILD_SAFETY_SORT);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [loadingMore, setLoadingMore] = useState(false);
@@ -93,6 +108,7 @@ export default function ChildSafetyCasesScreen({
 	const filterGroups: FilterGroup[] = [
 		{ key: 'priority', label: 'Priority', options: [{ value: 'all', label: 'Any priority' }, ...PRIORITY_OPTIONS.map((option) => ({ value: option, label: toLabel(option) }))], value: priority ?? 'all', defaultValue: 'all' },
 		{ key: 'status', label: 'Status', options: [{ value: 'all', label: 'Any status' }, ...STATUS_OPTIONS.map((option) => ({ value: option, label: toLabel(option) }))], value: status ?? 'all', defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(CHILD_SAFETY_SORT_OPTIONS), value: sort, defaultValue: DEFAULT_CHILD_SAFETY_SORT },
 	];
 	// A new filter starts from an empty list, so the skeleton shows instead of the previous filter's cases.
 	const applyFilters = (nextPriority: ChildSafetyPriority | undefined, nextStatus: ChildSafetyStatus | undefined): void => {
@@ -102,24 +118,44 @@ export default function ChildSafetyCasesScreen({
 		setStatus(nextStatus);
 	};
 	const handleApplyFilters = (values: FilterValues): void => {
+		setSort(readSortValue(CHILD_SAFETY_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_CHILD_SAFETY_SORT));
 		applyFilters(
 			PRIORITY_OPTIONS.find((option) => option === readSingleFilter(values, 'priority')),
 			STATUS_OPTIONS.find((option) => option === readSingleFilter(values, 'status'))
 		);
 	};
-	const handleClearFilters = (): void => applyFilters(undefined, undefined);
-	const isFiltered = Boolean(priority || status);
+	const handleClearFilters = (): void => {
+		setSearch('');
+		setDateRange({ preset: 'all' });
+		setSort(DEFAULT_CHILD_SAFETY_SORT);
+		applyFilters(undefined, undefined);
+	};
+	const isFiltered = Boolean(priority || status || search.trim() || dateRange.preset !== 'all');
+	const visibleItems = useMemo(() => {
+		const { startDate, endDate } = resolveAdminDateRange(dateRange);
+		return sortChildSafetyCases(items.filter((report) =>
+			matchesQuery(search, report.reference, report.description, CHILD_SAFETY_CATEGORY_LABELS[report.category], report.status.replaceAll('_', ' '))
+			&& isWithinDateRange(report.createdAt, startDate, endDate)), sort);
+	}, [dateRange, items, search, sort]);
 
 	const screenState: AdminScreenState = loading && !items.length
 		? { kind: 'loading', variant: 'list' }
 		: error && !items.length
 			? { kind: 'error', title: 'Cases could not be loaded', message: error }
-			: !items.length
+			: !visibleItems.length && items.length && hasMore && nextCursor
+				? {
+					kind: 'empty',
+					icon: 'search',
+					title: 'No loaded cases match',
+					description: 'Load more cases to keep searching.',
+					action: { key: 'load-more', label: loadingMore ? 'Loading…' : 'Load more cases', icon: 'chevron-down', tone: 'neutral', busy: loadingMore, onPress: () => void loadCases('more', nextCursor) },
+				}
+			: !visibleItems.length
 				? {
 					kind: 'empty',
 					icon: 'shield',
 					title: 'No cases found',
-					description: 'There are no child-safety cases right now.',
+					description: isFiltered ? 'No loaded cases match this search or filter.' : 'There are no child-safety cases right now.',
 					filtered: isFiltered,
 					onClearFilters: handleClearFilters,
 				}
@@ -138,14 +174,15 @@ export default function ChildSafetyCasesScreen({
 			onRefresh={() => loadCases('refresh', null)}
 			toolbar={(
 				<AdminToolbar
-					filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter cases' }}
-					resultSummary={items.length ? `${items.length}${hasMore ? '+' : ''} ${items.length === 1 ? 'case' : 'cases'}` : undefined}
+					search={{ value: search, placeholder: 'Search reference, category or details', onChange: setSearch }}
+					filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter cases', dateRange: { value: dateRange, onChange: setDateRange, label: 'Date reported' } }}
+					resultSummary={items.length ? `${visibleItems.length === items.length ? '' : `${visibleItems.length} of `}${items.length}${hasMore ? '+' : ''} ${items.length === 1 ? 'case' : 'cases'}` : undefined}
 				/>
 			)}
 		>
 			<View style={{ gap: space.sm }}>
 				{error ? <AdminState kind="inlineError" message={error} onRetry={() => void loadCases('refresh', null)} /> : null}
-				{items.map((report) => (
+				{visibleItems.map((report) => (
 					<AdminListRow
 						key={report.id}
 						title={report.reference}

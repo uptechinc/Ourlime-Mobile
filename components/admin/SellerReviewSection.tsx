@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { toast } from 'sonner-native';
 import AdminButton from '@/components/admin/AdminButton';
@@ -11,13 +11,15 @@ import AdminSection from '@/components/admin/AdminSection';
 import AdminState from '@/components/admin/AdminState';
 import AdminStatusPill from '@/components/admin/AdminStatusPill';
 import AdminToolbar from '@/components/admin/AdminToolbar';
+import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
+import { ADMIN_QUEUE_SORT_OPTIONS, DEFAULT_ADMIN_QUEUE_SORT, filterSellerApplications, readSortOption, sortSellerApplications, type AdminQueueSort } from '@/lib/helpers/adminCommerceSort';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { space, type, type AdminIconName, type AdminToneName } from '@/lib/admin/adminTokens';
 import type { AdminOverflowItem } from '@/lib/admin/adminTypes';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { sellerVerificationService } from '@/lib/services/SellerVerificationService';
-import type { SellerApplication, SellerFileKind, SellerReviewDecision } from '@/lib/types/reliability';
+import type { SellerApplication, SellerFileKind, SellerQueueApplication, SellerReviewDecision } from '@/lib/types/reliability';
 import { withCleanup } from '@/lib/utils/withCleanup';
 
 type QueueStatus = SellerApplication['status'];
@@ -59,6 +61,9 @@ const DECISION_COPY: { [status in DecisionStatus]: { label: string; title: strin
 
 const isQueueStatus = (value: string | undefined): value is (typeof QUEUE_STATUSES)[number] => QUEUE_STATUSES.some((status) => status === value);
 
+const formatSubmittedAt = (millis: number | null): string =>
+  millis ? `Submitted ${new Date(millis).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
+
 const formatDecidedAt = (value: string): string => {
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : value;
@@ -75,7 +80,16 @@ const availableDecisions = (status: QueueStatus): DecisionStatus[] => {
 export default function SellerReviewSection() {
   const { authorization, profile } = usePageAccess();
   const { colors } = useAppTheme();
-  const [queue, setQueue] = useState<SellerApplication[]>([]);
+  const [queue, setQueue] = useState<SellerQueueApplication[]>([]);
+  const [search, setSearch] = useState('');
+  const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+  const [sort, setSort] = useState<AdminQueueSort>(DEFAULT_ADMIN_QUEUE_SORT);
+  // The queue loads 30 at a time in document order; search, date and order apply to the applications loaded so far.
+  const visibleQueue = useMemo(
+    () => sortSellerApplications(filterSellerApplications(queue, { query: search, bounds: resolveAdminDateRange(dateRange) }), sort),
+    [dateRange, queue, search, sort],
+  );
+  const isNarrowed = Boolean(search.trim()) || dateRange.preset !== 'all';
   const [selected, setSelected] = useState<SellerApplication | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -204,10 +218,17 @@ export default function SellerReviewSection() {
 
   const filterGroups: FilterGroup[] = [
     { key: 'status', label: 'Status', options: QUEUE_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] })), value: filter, defaultValue: 'submitted' },
+    { key: 'sort', label: 'Sort by', options: ADMIN_QUEUE_SORT_OPTIONS, value: sort, defaultValue: DEFAULT_ADMIN_QUEUE_SORT },
   ];
   const handleApplyFilters = (values: FilterValues) => {
     const next = readSingleFilter(values, 'status');
     setFilter(isQueueStatus(next) ? next : 'submitted');
+    setSort(readSortOption(ADMIN_QUEUE_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_QUEUE_SORT));
+  };
+  const clearNarrowing = () => {
+    setSearch('');
+    setDateRange({ preset: 'all' });
+    setSort(DEFAULT_ADMIN_QUEUE_SORT);
   };
 
   const filterLabel = STATUS_LABELS[filter];
@@ -353,19 +374,23 @@ export default function SellerReviewSection() {
       onRefresh={handleRefresh}
       toolbar={(
         <AdminToolbar
-          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter applications' }}
-          resultSummary={queue.length ? `${filterLabel} · ${queue.length}${cursor ? '+' : ''}` : filterLabel}
+          search={{ value: search, placeholder: 'Search store, applicant, email or phone', onChange: setSearch }}
+          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter applications', dateRange: { value: dateRange, onChange: setDateRange, label: 'Submitted' } }}
+          resultSummary={queue.length ? `${filterLabel} · ${isNarrowed ? `${visibleQueue.length} of ` : ''}${queue.length}${cursor ? ' loaded' : ''}` : filterLabel}
         />
       )}
     >
       <View style={{ gap: space.sm }}>
         {error ? <AdminState kind="inlineError" message={error} onRetry={() => void refresh()} /> : null}
-        {queue.map((application) => (
+        {queue.length && !visibleQueue.length ? (
+          <AdminState kind="empty" title="No applications match" description={cursor ? 'Only loaded applications are searched. Load more to keep looking.' : undefined} filtered onClearFilters={clearNarrowing} />
+        ) : null}
+        {visibleQueue.map((application) => (
           <AdminListRow
             key={application.ownerId}
             title={application.storeName}
             subtitle={[application.name, application.email].filter(Boolean).join(' · ')}
-            meta={`Revision ${application.revision}`}
+            meta={[`Revision ${application.revision}`, formatSubmittedAt(application.submittedAtMs)].filter(Boolean).join(' · ')}
             status={{ label: STATUS_LABELS[application.status], tone: STATUS_TONES[application.status] }}
             leading={{ kind: 'avatar', name: application.name || application.storeName, userId: application.ownerId }}
             onPress={() => handleOpenApplication(application)}

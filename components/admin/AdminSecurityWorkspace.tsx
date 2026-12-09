@@ -14,6 +14,27 @@ import AdminStatCard from '@/components/admin/AdminStatCard';
 import AdminState from '@/components/admin/AdminState';
 import AdminStatusPill from '@/components/admin/AdminStatusPill';
 import AdminToolbar from '@/components/admin/AdminToolbar';
+import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import {
+  DEFAULT_IP_RULE_SORT,
+  DEFAULT_SECURITY_AUDIT_SORT,
+  DEFAULT_WHITELIST_SORT,
+  IP_RULE_SORT_OPTIONS,
+  SECURITY_AUDIT_SORT_OPTIONS,
+  WHITELIST_SORT_OPTIONS,
+  filterIpRules,
+  filterSecurityAudit,
+  filterWhitelist,
+  readSortValue,
+  sortIpRules,
+  sortSecurityAudit,
+  sortWhitelist,
+  toSortGroupOptions,
+  whitelistEntryKey,
+  type IpRuleSortValue,
+  type SecurityAuditSortValue,
+  type WhitelistSortValue,
+} from '@/lib/helpers/adminSafetySort';
 import CountryPickerModal from '@/components/ui/CountryPickerModal';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminToneName } from '@/lib/admin/adminTokens';
 import { getCountryFlagEmoji } from '@/lib/constants/countries';
@@ -163,6 +184,12 @@ export default function AdminSecurityWorkspace() {
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PendingSecurityRemoval | null>(null);
+  // Search, filter and sort for the IP rule, whitelist and audit tabs (each list is loaded whole).
+  const [listQuery, setListQuery] = useState('');
+  const [ipTypeFilter, setIpTypeFilter] = useState<'all' | IpRule['type']>('all');
+  const [ipSort, setIpSort] = useState<IpRuleSortValue>(DEFAULT_IP_RULE_SORT);
+  const [whitelistSort, setWhitelistSort] = useState<WhitelistSortValue>(DEFAULT_WHITELIST_SORT);
+  const [auditSort, setAuditSort] = useState<SecurityAuditSortValue>(DEFAULT_SECURITY_AUDIT_SORT);
   const [countryPicker, setCountryPicker] = useState<'region' | 'simulate' | null>(null);
   const [ipDialogOpen, setIpDialogOpen] = useState(false);
   const [whitelistDialogOpen, setWhitelistDialogOpen] = useState(false);
@@ -284,7 +311,8 @@ export default function AdminSecurityWorkspace() {
     if (!pendingRemoval || saving || !settings) return;
     const updated = pendingRemoval.kind === 'ip'
       ? { ...settings, ipRules: settings.ipRules.filter((rule) => rule.id !== pendingRemoval.id) }
-      : { ...settings, userWhitelist: settings.userWhitelist.filter((entry) => entry.userId !== pendingRemoval.id) };
+      // Matched on the whole entry: email-only entries added on the website share a blank user ID.
+      : { ...settings, userWhitelist: settings.userWhitelist.filter((entry) => whitelistEntryKey(entry) !== pendingRemoval.id) };
     if (await handleSave(updated)) setPendingRemoval(null);
   };
 
@@ -297,6 +325,7 @@ export default function AdminSecurityWorkspace() {
     const tab = TAB_ROWS.flat().find((option) => option.value === next)?.value;
     if (!tab) return;
     setActiveTab(tab);
+    setListQuery('');
     if (tab === 'monitoring') void loadMonitoring();
   };
 
@@ -415,6 +444,44 @@ export default function AdminSecurityWorkspace() {
     );
   };
 
+  const visibleIpRules = settings ? sortIpRules(filterIpRules(settings.ipRules, { type: ipTypeFilter, query: listQuery }), ipSort) : [];
+  const visibleWhitelist = settings ? sortWhitelist(filterWhitelist(settings.userWhitelist, listQuery), whitelistSort) : [];
+  const visibleAudit = monitoring ? sortSecurityAudit(filterSecurityAudit(monitoring.recentAudit, listQuery), auditSort) : [];
+  const clearListFilters = () => {
+    setListQuery('');
+    setIpTypeFilter('all');
+    setIpSort(DEFAULT_IP_RULE_SORT);
+    setWhitelistSort(DEFAULT_WHITELIST_SORT);
+    setAuditSort(DEFAULT_SECURITY_AUDIT_SORT);
+  };
+
+  /** Search plus Filters (type, sort) for the list on the IP rules, Whitelist and Monitor tabs. */
+  const renderListToolbar = () => {
+    if (activeTab === 'ip' && settings && settings.ipRules.length > 1) {
+      const groups: FilterGroup[] = [
+        { key: 'type', label: 'Rule type', options: [{ value: 'all', label: 'All rules' }, { value: 'whitelist', label: 'Allow (whitelist)' }, { value: 'blocklist', label: 'Deny (blocklist)' }], value: ipTypeFilter, defaultValue: 'all' },
+        { key: 'sort', label: 'Sort by', options: toSortGroupOptions(IP_RULE_SORT_OPTIONS), value: ipSort, defaultValue: DEFAULT_IP_RULE_SORT },
+      ];
+      const onApply = (values: FilterValues) => {
+        const nextType = readSingleFilter(values, 'type');
+        setIpTypeFilter(nextType === 'whitelist' || nextType === 'blocklist' ? nextType : 'all');
+        setIpSort(readSortValue(IP_RULE_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_IP_RULE_SORT));
+      };
+      return <AdminToolbar search={{ value: listQuery, placeholder: 'Search IP or label', onChange: setListQuery }} filters={{ title: 'Filter IP rules', groups, onApply }} resultSummary={`${visibleIpRules.length} of ${settings.ipRules.length} rules`} />;
+    }
+    if (activeTab === 'whitelist' && settings && settings.userWhitelist.length > 1) {
+      const groups: FilterGroup[] = [{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(WHITELIST_SORT_OPTIONS), value: whitelistSort, defaultValue: DEFAULT_WHITELIST_SORT }];
+      const onApply = (values: FilterValues) => setWhitelistSort(readSortValue(WHITELIST_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_WHITELIST_SORT));
+      return <AdminToolbar search={{ value: listQuery, placeholder: 'Search email, user ID or reason', onChange: setListQuery }} filters={{ title: 'Sort whitelist', groups, onApply }} resultSummary={`${visibleWhitelist.length} of ${settings.userWhitelist.length} accounts`} />;
+    }
+    if (activeTab === 'monitoring' && monitoring && monitoring.recentAudit.length > 1) {
+      const groups: FilterGroup[] = [{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(SECURITY_AUDIT_SORT_OPTIONS), value: auditSort, defaultValue: DEFAULT_SECURITY_AUDIT_SORT }];
+      const onApply = (values: FilterValues) => setAuditSort(readSortValue(SECURITY_AUDIT_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_SECURITY_AUDIT_SORT));
+      return <AdminToolbar search={{ value: listQuery, placeholder: 'Search action, admin or target', onChange: setListQuery }} filters={{ title: 'Sort audit events', groups, onApply }} resultSummary={`${visibleAudit.length} of ${monitoring.recentAudit.length} recent events`} />;
+    }
+    return null;
+  };
+
   const renderIpRules = (current: SecurityAccessSettings) => (
     <>
       <AdminSection title="Whitelist overrides region blocking" tone="positive">
@@ -425,9 +492,11 @@ export default function AdminSecurityWorkspace() {
       <Text style={[type.label, { color: colors.mutedText }]}>Active IP rules ({current.ipRules.length})</Text>
       {current.ipRules.length === 0 ? (
         <AdminState kind="empty" icon="lock" title="No custom IP rules added." action={{ key: 'add', label: 'Add rule', icon: 'plus', onPress: () => setIpDialogOpen(true) }} />
+      ) : visibleIpRules.length === 0 ? (
+        <AdminState kind="empty" title="" filtered onClearFilters={clearListFilters} />
       ) : (
         <View style={{ gap: space.sm }}>
-          {current.ipRules.map((rule) => (
+          {visibleIpRules.map((rule) => (
             <AdminListRow
               key={rule.id}
               title={rule.ip}
@@ -450,19 +519,21 @@ export default function AdminSecurityWorkspace() {
       <Text style={[type.label, { color: colors.mutedText }]}>Whitelisted accounts ({current.userWhitelist.length})</Text>
       {current.userWhitelist.length === 0 ? (
         <AdminState kind="empty" icon="star" title="No whitelisted accounts configured." action={{ key: 'add', label: 'Add account', icon: 'user-plus', onPress: () => setWhitelistDialogOpen(true) }} />
+      ) : visibleWhitelist.length === 0 ? (
+        <AdminState kind="empty" title="" filtered onClearFilters={clearListFilters} />
       ) : (
         <View style={{ gap: space.sm }}>
-          {current.userWhitelist.map((entry) => {
+          {visibleWhitelist.map((entry) => {
             const label = entry.email || entry.userId;
             return (
               <AdminListRow
-                key={entry.userId}
+                key={whitelistEntryKey(entry)}
                 title={label}
                 subtitle={entry.reason ? `Reason: ${entry.reason}` : undefined}
                 meta={entry.email ? entry.userId : undefined}
                 leading={{ kind: 'avatar', name: label, userId: entry.userId }}
                 overflowActions={[
-                  { key: 'remove', label: 'Remove from whitelist', icon: 'trash-2', tone: 'danger', disabled: saving, onPress: () => setPendingRemoval({ kind: 'whitelist', id: entry.userId, label }) },
+                  { key: 'remove', label: 'Remove from whitelist', icon: 'trash-2', tone: 'danger', disabled: saving, onPress: () => setPendingRemoval({ kind: 'whitelist', id: whitelistEntryKey(entry), label }) },
                 ]}
               />
             );
@@ -581,9 +652,11 @@ export default function AdminSecurityWorkspace() {
         <Text style={[type.label, { color: colors.mutedText }]}>Recent security audit</Text>
         {!monitoring || monitoring.recentAudit.length === 0 ? (
           <AdminState kind="empty" icon="shield" title="No recent security audit events." />
+        ) : visibleAudit.length === 0 ? (
+          <AdminState kind="empty" title="" filtered onClearFilters={clearListFilters} />
         ) : (
           <View style={{ gap: space.sm }}>
-            {monitoring.recentAudit.map((entry) => (
+            {visibleAudit.map((entry) => (
               <AdminListRow
                 key={entry.id}
                 title={entry.action.replace(/_/g, ' ').replace(/^\w/, (letter) => letter.toUpperCase())}
@@ -632,6 +705,7 @@ export default function AdminSecurityWorkspace() {
             {TAB_ROWS.map((row) => (
               <AdminToolbar key={row[0].value} segments={{ value: activeTab, options: row, onChange: handleTabChange }} />
             ))}
+            {renderListToolbar()}
           </View>
         }
       >

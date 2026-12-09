@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { toast } from 'sonner-native';
 import AdminDialog from './AdminDialog';
 import AdminReviewCard, { AdminReasonField } from './AdminReviewCard';
 import AdminScreen, { type AdminScreenState } from './AdminScreen';
+import AdminState from './AdminState';
 import AdminToolbar from './AdminToolbar';
+import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
 import { courierAreasText } from '@/components/market/couriers/CourierCard';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { space, type AdminToneName } from '@/lib/admin/adminTokens';
 import { courierService } from '@/lib/services/CourierService';
-import { COURIER_SPEED_LABELS, COURIER_STATUS_LABELS, COURIER_VEHICLE_LABELS, type Courier, type CourierStatus } from '@/lib/types/couriers';
+import { COURIER_SPEED_LABELS, COURIER_STATUS_LABELS, COURIER_VEHICLE_LABELS, COURIER_VEHICLES, type Courier, type CourierStatus } from '@/lib/types/couriers';
+import { ADMIN_COURIER_SORT_OPTIONS, DEFAULT_ADMIN_QUEUE_SORT, filterAdminCouriers, readSortOption, sortAdminCouriers, type AdminCourierSort } from '@/lib/helpers/adminCommerceSort';
 
 type CourierFilter = CourierStatus | 'all';
 type CourierDecision = Exclude<CourierStatus, 'pending'>;
@@ -46,6 +49,23 @@ export default function AdminCouriersWorkspace() {
   const [declineTarget, setDeclineTarget] = useState<DeclineTarget | null>(null);
   const [reason, setReason] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [vehicleFilter, setVehicleFilter] = useState('all');
+  const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+  const [sort, setSort] = useState<AdminCourierSort>(DEFAULT_ADMIN_QUEUE_SORT);
+
+  // The server filters by status; search, vehicle, date and order apply to the couriers it returned.
+  const visibleCouriers = useMemo(
+    () => sortAdminCouriers(filterAdminCouriers(couriers, { query: search, vehicle: vehicleFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
+    [couriers, dateRange, search, sort, vehicleFilter],
+  );
+  const isNarrowed = Boolean(search.trim()) || vehicleFilter !== 'all' || dateRange.preset !== 'all';
+  const clearNarrowing = () => {
+    setSearch('');
+    setVehicleFilter('all');
+    setDateRange({ preset: 'all' });
+    setSort(DEFAULT_ADMIN_QUEUE_SORT);
+  };
 
   // Only the newest request may fill the list, so a slow answer for the previous filter can't replace the current one.
   const requestId = useRef(0);
@@ -123,10 +143,15 @@ export default function AdminCouriersWorkspace() {
 
   const filterGroups: FilterGroup[] = [
     { key: 'status', label: 'Status', options: FILTERS.map((option) => ({ value: option.value, label: option.label })), value: filter, defaultValue: 'pending' },
+    { key: 'vehicle', label: 'Vehicle', options: [{ value: 'all', label: 'All vehicles' }, ...COURIER_VEHICLES.map((vehicle) => ({ value: vehicle, label: COURIER_VEHICLE_LABELS[vehicle] }))], value: vehicleFilter, defaultValue: 'all' },
+    { key: 'sort', label: 'Sort by', options: ADMIN_COURIER_SORT_OPTIONS, value: sort, defaultValue: DEFAULT_ADMIN_QUEUE_SORT },
   ];
   const handleApplyFilters = (values: FilterValues) => {
     const next = readSingleFilter(values, 'status');
     setFilter(isCourierFilter(next) ? next : 'pending');
+    const nextVehicle = readSingleFilter(values, 'vehicle');
+    setVehicleFilter(COURIER_VEHICLES.find((vehicle) => vehicle === nextVehicle) ?? 'all');
+    setSort(readSortOption(ADMIN_COURIER_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_QUEUE_SORT));
   };
   const filterLabel = FILTERS.find((option) => option.value === filter)?.label ?? 'Waiting';
 
@@ -155,13 +180,17 @@ export default function AdminCouriersWorkspace() {
       onRefresh={handleRefresh}
       toolbar={(
         <AdminToolbar
-          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter couriers' }}
-          resultSummary={loading || listLoading || error ? `${filterLabel}` : `${filterLabel} · ${couriers.length}`}
+          search={{ value: search, placeholder: 'Search business, contact, phone or area', onChange: setSearch }}
+          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter couriers', dateRange: { value: dateRange, onChange: setDateRange, label: 'Registered' } }}
+          resultSummary={loading || listLoading || error ? `${filterLabel}` : isNarrowed ? `${filterLabel} · ${visibleCouriers.length} of ${couriers.length}` : `${filterLabel} · ${couriers.length}`}
         />
       )}
     >
       <View style={{ gap: space.md }}>
-        {couriers.map((courier) => {
+        {couriers.length && !visibleCouriers.length ? (
+          <AdminState kind="empty" title="No courier services match" filtered onClearFilters={clearNarrowing} />
+        ) : null}
+        {visibleCouriers.map((courier) => {
           const isBusy = activeCourierId === courier.id;
           const canDecline = courier.status === 'pending' || courier.status === 'approved';
           return (

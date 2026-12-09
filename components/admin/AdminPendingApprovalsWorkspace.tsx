@@ -23,6 +23,14 @@ import {
   totalPending,
 } from '@/lib/services/PendingApprovalsRules';
 import type { PendingApprovalQueue, PendingApprovalSection, PendingApprovalsSnapshot } from '@/lib/types/pendingApprovals';
+import { readAdminSortOption } from '@/lib/helpers/adminCommunitySort';
+import {
+  ADMIN_PENDING_QUEUE_SORT_OPTIONS,
+  DEFAULT_ADMIN_PENDING_QUEUE_SORT,
+  searchAdminPendingQueues,
+  sortAdminPendingQueues,
+  type AdminPendingQueueSort,
+} from '@/lib/helpers/adminLearningSort';
 
 type QueueSectionProps = { queue: PendingApprovalQueue; nowMs: number; onOpen: (route: Href) => void; onRetry: () => void };
 
@@ -32,6 +40,7 @@ const SHOW_ALL = 'all';
 const SHOW_WAITING = 'waiting';
 
 const isPendingSection = (value: string): value is PendingApprovalSection => PENDING_SECTION_ORDER.some((section) => section === value);
+const queueLabel = (queue: PendingApprovalQueue): string => getPendingCategory(queue.key).label;
 
 /** Every queue waiting for an administrator, grouped by section, with a few items each and a link to its review screen. */
 export default function AdminPendingApprovalsWorkspace() {
@@ -45,6 +54,8 @@ export default function AdminPendingApprovalsWorkspace() {
   // No section selected means every section.
   const [sections, setSections] = useState<PendingApprovalSection[]>([]);
   const [hideEmpty, setHideEmpty] = useState(false);
+  const [query, setQuery] = useState('');
+  const [queueSort, setQueueSort] = useState<AdminPendingQueueSort>(DEFAULT_ADMIN_PENDING_QUEUE_SORT);
   const hasLoaded = useRef(false);
 
   const loadApprovals = useCallback(async (force: boolean) => {
@@ -76,7 +87,12 @@ export default function AdminPendingApprovalsWorkspace() {
 
   const queues = snapshot?.queues ?? [];
   const inSelectedSections = (queue: PendingApprovalQueue): boolean => !sections.length || sections.includes(getPendingCategory(queue.key).section);
-  const visibleQueues = filterPendingQueues(queues, 'all', hideEmpty).filter(inSelectedSections);
+  const visibleQueues = sortAdminPendingQueues(
+    searchAdminPendingQueues(filterPendingQueues(queues, 'all', hideEmpty).filter(inSelectedSections), query, queueLabel),
+    queueSort,
+    queueLabel,
+  );
+  const isSearching = query.trim().length > 0;
   const visibleTotal = totalPending(visibleQueues);
   const hasErrors = visibleQueues.some((queue) => queue.status === 'error');
   const nowMs = snapshot?.fetchedAtMs ?? Date.now();
@@ -92,10 +108,12 @@ export default function AdminPendingApprovalsWorkspace() {
   const filterGroups: AnyFilterGroup[] = [
     { kind: 'multiple', key: 'section', label: 'Section', options: PENDING_SECTION_ORDER.map((section) => ({ value: section, label: `${PENDING_SECTION_LABELS[section]}${sectionCount(section)}` })), values: sections },
     { key: 'show', label: 'Queues', options: [{ value: SHOW_ALL, label: 'Show every queue' }, { value: SHOW_WAITING, label: 'Hide empty queues' }], value: hideEmpty ? SHOW_WAITING : SHOW_ALL, defaultValue: SHOW_ALL },
+    { key: 'sort', label: 'Sort by', options: ADMIN_PENDING_QUEUE_SORT_OPTIONS, value: queueSort, defaultValue: DEFAULT_ADMIN_PENDING_QUEUE_SORT },
   ];
   const handleApplyFilters = (values: FilterValues) => {
     setSections(readMultiFilter(values, 'section').filter(isPendingSection));
     setHideEmpty(readSingleFilter(values, 'show') === SHOW_WAITING);
+    setQueueSort(readAdminSortOption(ADMIN_PENDING_QUEUE_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_PENDING_QUEUE_SORT));
   };
 
   const summaryLabel = sections.length === 1
@@ -111,18 +129,27 @@ export default function AdminPendingApprovalsWorkspace() {
       state={screenState}
       refreshing={refreshing}
       onRefresh={handleRefresh}
-      toolbar={<AdminToolbar filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter approvals' }} />}
+      toolbar={(
+        <AdminToolbar
+          search={{ value: query, placeholder: 'Search queues and items', onChange: setQuery }}
+          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter approvals' }}
+        />
+      )}
     >
       <View style={{ gap: space.md }}>
         <AdminStatCard label={summaryLabel} value={formatPendingCount(visibleTotal.total, visibleTotal.totalIsLowerBound)} icon="check-square" tone={visibleTotal.total > 0 ? 'pending' : 'neutral'} />
 
-        {visibleTotal.total === 0 && !hasErrors ? (
+        {isSearching && !visibleQueues.length ? (
+          <AdminState kind="empty" title="" filtered onClearFilters={() => setQuery('')} />
+        ) : null}
+
+        {!isSearching && visibleTotal.total === 0 && !hasErrors ? (
           <AdminState kind="empty" icon="check-circle" title="Nothing waiting for approval" description="Pull down to check again." />
         ) : null}
 
         {visibleQueues.map((queue) => <QueueSection key={queue.key} queue={queue} nowMs={nowMs} onOpen={handleOpen} onRetry={handleRefresh} />)}
 
-        {!visibleQueues.length && hideEmpty ? (
+        {!visibleQueues.length && hideEmpty && !isSearching ? (
           <Text style={[type.meta, { color: colors.mutedText, textAlign: 'center' }]}>Empty queues are hidden. Change it in Filters.</Text>
         ) : null}
       </View>

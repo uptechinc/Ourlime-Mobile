@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { toast } from 'sonner-native';
 import AdminDialog from './AdminDialog';
 import AdminReviewCard, { AdminReasonField } from './AdminReviewCard';
 import AdminScreen, { type AdminScreenState } from './AdminScreen';
+import AdminState from './AdminState';
+import AdminToolbar from './AdminToolbar';
+import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
+import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import { ADMIN_QUEUE_SORT_OPTIONS, DEFAULT_ADMIN_QUEUE_SORT, filterAdminPets, readSortOption, sortAdminPets, type AdminQueueSort } from '@/lib/helpers/adminCommerceSort';
 import { space } from '@/lib/admin/adminTokens';
 import { PET_HEALTH_LABELS, petsService } from '@/lib/services/PetsService';
-import type { PetListing } from '@/lib/types/pets';
+import { PET_TYPES, type PetListing } from '@/lib/types/pets';
 
 type Decision = 'approved' | 'rejected';
 
@@ -28,6 +33,31 @@ export default function AdminPetsWorkspace() {
   const [dialogError, setDialogError] = useState<string | null>(null);
   // In-flight guard: one decision at a time.
   const activeRef = useRef(false);
+  const [search, setSearch] = useState('');
+  const [petTypeFilter, setPetTypeFilter] = useState('all');
+  const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+  const [sort, setSort] = useState<AdminQueueSort>(DEFAULT_ADMIN_QUEUE_SORT);
+
+  const visibleListings = useMemo(
+    () => sortAdminPets(filterAdminPets(listings, { query: search, petType: petTypeFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
+    [dateRange, listings, petTypeFilter, search, sort],
+  );
+  const isNarrowed = Boolean(search.trim()) || petTypeFilter !== 'all' || dateRange.preset !== 'all';
+  const clearNarrowing = () => {
+    setSearch('');
+    setPetTypeFilter('all');
+    setDateRange({ preset: 'all' });
+    setSort(DEFAULT_ADMIN_QUEUE_SORT);
+  };
+  const filterGroups: FilterGroup[] = [
+    { key: 'petType', label: 'Type of pet', options: [{ value: 'all', label: 'All pets' }, ...PET_TYPES.map((petType) => ({ value: petType, label: petType }))], value: petTypeFilter, defaultValue: 'all' },
+    { key: 'sort', label: 'Sort by', options: ADMIN_QUEUE_SORT_OPTIONS, value: sort, defaultValue: DEFAULT_ADMIN_QUEUE_SORT },
+  ];
+  const handleApplyFilters = (values: FilterValues) => {
+    const nextType = readSingleFilter(values, 'petType');
+    setPetTypeFilter(PET_TYPES.find((petType) => petType === nextType) ?? 'all');
+    setSort(readSortOption(ADMIN_QUEUE_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_QUEUE_SORT));
+  };
 
   const loadListings = useCallback(async () => {
     try {
@@ -97,9 +127,19 @@ export default function AdminPetsWorkspace() {
       state={screenState}
       refreshing={refreshing}
       onRefresh={() => { setRefreshing(true); void loadListings(); }}
+      toolbar={(
+        <AdminToolbar
+          search={{ value: search, placeholder: 'Search name, breed or location', onChange: setSearch }}
+          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter pet listings', dateRange: { value: dateRange, onChange: setDateRange, label: 'Submitted' } }}
+          resultSummary={loading || error ? undefined : isNarrowed ? `${visibleListings.length} of ${listings.length} waiting` : `${listings.length} waiting`}
+        />
+      )}
     >
       <View style={{ gap: space.md }}>
-        {listings.map((listing) => (
+        {listings.length && !visibleListings.length ? (
+          <AdminState kind="empty" title="No listings match" filtered onClearFilters={clearNarrowing} />
+        ) : null}
+        {visibleListings.map((listing) => (
           <AdminReviewCard
             key={listing.id}
             title={listing.name}

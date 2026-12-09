@@ -12,6 +12,17 @@ import AdminState from '@/components/admin/AdminState';
 import AdminStatusPill from '@/components/admin/AdminStatusPill';
 import AdminToolbar from '@/components/admin/AdminToolbar';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
+import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
+import {
+	DEFAULT_TESTER_SORT,
+	TESTER_KIND_OPTIONS,
+	TESTER_SORT_OPTIONS,
+	filterTesterRecords,
+	readSystemSortOption,
+	sortTesterRecords,
+	type TesterKindFilter,
+	type TesterSortValue,
+} from '@/lib/helpers/adminSystemToolsSort';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminToneName } from '@/lib/admin/adminTokens';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { AdminWorkspaceService, type AdminBetaOverview, type AdminBetaRecord } from '@/lib/services/AdminWorkspaceService';
@@ -56,6 +67,9 @@ export default function AdminTestersWorkspace() {
 	const [overview, setOverview] = useState<AdminBetaOverview>({ records: [], registrationMode: 'invite_only' });
 	const [tab, setTab] = useState<TesterTab>('all');
 	const [query, setQuery] = useState('');
+	const [kindFilter, setKindFilter] = useState<TesterKindFilter>('all');
+	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [sort, setSort] = useState<TesterSortValue>(DEFAULT_TESTER_SORT);
 	const [selected, setSelected] = useState<AdminBetaRecord | null>(null);
 	const [notes, setNotes] = useState('');
 	const [loading, setLoading] = useState(true);
@@ -92,17 +106,11 @@ export default function AdminTestersWorkspace() {
 		void load();
 	}, [load]);
 
-	const visible = useMemo(() => {
-		const normalized = query.trim().toLowerCase();
-		return overview.records.filter((record) => {
-			const matchesTab =
-				tab === 'all' ||
-				(tab === 'applications' && record.kind === 'application') ||
-				(tab === 'registered' && record.kind === 'tester' && record.status === 'active') ||
-				record.status === tab;
-			return matchesTab && (!normalized || `${record.name} ${record.email} ${record.status} ${record.source}`.toLowerCase().includes(normalized));
-		});
-	}, [overview.records, query, tab]);
+	// "Applications" lists pending applications only, as on the website (it used to list every application).
+	const visible = useMemo(
+		() => sortTesterRecords(filterTesterRecords(overview.records, { query, tab, kind: kindFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
+		[dateRange, kindFilter, overview.records, query, sort, tab]
+	);
 
 	const handleMode = async () => {
 		const mode = draftMode;
@@ -190,22 +198,29 @@ export default function AdminTestersWorkspace() {
 		{
 			key: 'status',
 			label: 'Status',
-			options: TABS.map((tabOption) => ({ value: tabOption, label: tabOption === 'all' ? 'Any status' : capitalize(tabOption) })),
+			options: TABS.map((tabOption) => ({ value: tabOption, label: tabOption === 'all' ? 'Any status' : tabOption === 'applications' ? 'Pending applications' : capitalize(tabOption) })),
 			value: tab,
 			defaultValue: 'all',
 		},
+		{ key: 'kind', label: 'Type', options: TESTER_KIND_OPTIONS, value: kindFilter, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: TESTER_SORT_OPTIONS, value: sort, defaultValue: DEFAULT_TESTER_SORT },
 	];
 	const handleApplyFilters = (values: FilterValues) => {
 		const nextTab = TABS.find((tabOption) => tabOption === readSingleFilter(values, 'status'));
 		setTab(nextTab ?? 'all');
+		setKindFilter(readSystemSortOption(TESTER_KIND_OPTIONS, readSingleFilter(values, 'kind'), 'all'));
+		setSort(readSystemSortOption(TESTER_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_TESTER_SORT));
 	};
 	const handleClearFilters = () => {
 		setTab('all');
+		setKindFilter('all');
+		setDateRange({ preset: 'all' });
+		setSort(DEFAULT_TESTER_SORT);
 		setQuery('');
 	};
 
 	const currentMode = REGISTRATION_MODES.find((option) => option.mode === overview.registrationMode) ?? REGISTRATION_MODES[1];
-	const isFiltered = tab !== 'all' || Boolean(query.trim());
+	const isFiltered = tab !== 'all' || kindFilter !== 'all' || dateRange.preset !== 'all' || Boolean(query.trim());
 
 	const screenState: AdminScreenState = loading
 		? { kind: 'loading', variant: 'list' }
@@ -245,7 +260,7 @@ export default function AdminTestersWorkspace() {
 				toolbar={
 					<AdminToolbar
 						search={{ value: query, placeholder: 'Search testers', onChange: setQuery }}
-						filters={{ title: 'Filter testers', groups: filterGroups, onApply: handleApplyFilters }}
+						filters={{ title: 'Filter testers', groups: filterGroups, onApply: handleApplyFilters, dateRange: { value: dateRange, onChange: setDateRange } }}
 						resultSummary={overview.records.length ? `${visible.length} of ${overview.records.length} records` : undefined}
 					/>
 				}

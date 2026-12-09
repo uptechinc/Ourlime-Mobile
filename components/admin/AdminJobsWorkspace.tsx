@@ -9,6 +9,8 @@ import AdminState from './AdminState';
 import AdminStatCard, { AdminStatGrid } from './AdminStatCard';
 import AdminStatusPill from './AdminStatusPill';
 import AdminToolbar from './AdminToolbar';
+import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
+import { ADMIN_JOB_SORT_OPTIONS, DEFAULT_ADMIN_JOB_SORT, filterAdminJobs, readSortOption, sortAdminJobs, type AdminJobSort } from '@/lib/helpers/adminCommerceSort';
 import { AdminChoiceList, AdminReasonField } from './AdminReviewCard';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import {
@@ -35,11 +37,12 @@ const STATUS_FILTERS = [
 ] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number]['value'];
 
-const SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest first' },
-  { value: 'oldest', label: 'Oldest first' },
+const TYPE_FILTERS = [
+  { value: 'all', label: 'All types' },
+  { value: 'professional', label: 'Professional' },
+  { value: 'quickTask', label: 'Quick task' },
 ] as const;
-type SortOrder = (typeof SORT_OPTIONS)[number]['value'];
+type TypeFilter = (typeof TYPE_FILTERS)[number]['value'];
 
 const STATUS_LABELS: { [status: string]: string } = {
   pending_review: 'Pending review',
@@ -76,7 +79,7 @@ const statusTone = (status: string): AdminToneName => {
 };
 
 const isStatusFilter = (value: string | undefined): value is StatusFilter => STATUS_FILTERS.some((option) => option.value === value);
-const isSortOrder = (value: string | undefined): value is SortOrder => SORT_OPTIONS.some((option) => option.value === value);
+const isTypeFilter = (value: string | undefined): value is TypeFilter => TYPE_FILTERS.some((option) => option.value === value);
 
 export default function AdminJobsWorkspace() {
   const { colors } = useAppTheme();
@@ -86,7 +89,9 @@ export default function AdminJobsWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
+  const [sortOrder, setSortOrder] = useState<AdminJobSort>(DEFAULT_ADMIN_JOB_SORT);
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_PAGE);
   const [selectedJob, setSelectedJob] = useState<AdminJob | null>(null);
   const [actionJob, setActionJob] = useState<AdminJob | null>(null);
@@ -124,21 +129,13 @@ export default function AdminJobsWorkspace() {
   // A new search, filter or sort starts again from the first page.
   useEffect(() => {
     setVisibleCount(ROWS_PER_PAGE);
-  }, [query, statusFilter, sortOrder]);
+  }, [query, statusFilter, typeFilter, dateRange, sortOrder]);
 
   const stats = useMemo(() => adminJobsService.computeStats(jobs), [jobs]);
-  const filteredJobs = useMemo(() => {
-    const normalizedQuery = query.toLowerCase().trim();
-    const matching = jobs.filter((job) => {
-      const matchesSearch = !normalizedQuery
-        || job.title.toLowerCase().includes(normalizedQuery)
-        || job.posterName.toLowerCase().includes(normalizedQuery)
-        || job.category.toLowerCase().includes(normalizedQuery);
-      return matchesSearch && (statusFilter === 'all' || job.status === statusFilter);
-    });
-    // The service returns newest first; only "oldest" needs a reorder.
-    return sortOrder === 'oldest' ? [...matching].sort((first, second) => first.createdAtSeconds - second.createdAtSeconds) : matching;
-  }, [jobs, query, statusFilter, sortOrder]);
+  const filteredJobs = useMemo(
+    () => sortAdminJobs(filterAdminJobs(jobs, { query, status: statusFilter, type: typeFilter, bounds: resolveAdminDateRange(dateRange) }), sortOrder),
+    [jobs, query, statusFilter, typeFilter, dateRange, sortOrder],
+  );
   const visibleJobs = filteredJobs.slice(0, visibleCount);
   const hasMore = filteredJobs.length > visibleJobs.length;
 
@@ -224,18 +221,24 @@ export default function AdminJobsWorkspace() {
 
   const filterGroups: FilterGroup[] = [
     { key: 'status', label: 'Status', options: STATUS_FILTERS.map((option) => ({ value: option.value, label: option.label })), value: statusFilter, defaultValue: 'all' },
-    { key: 'sort', label: 'Sort', options: SORT_OPTIONS.map((option) => ({ value: option.value, label: option.label })), value: sortOrder, defaultValue: 'newest' },
+    { key: 'type', label: 'Type', options: TYPE_FILTERS.map((option) => ({ value: option.value, label: option.label })), value: typeFilter, defaultValue: 'all' },
+    { key: 'sort', label: 'Sort by', options: ADMIN_JOB_SORT_OPTIONS, value: sortOrder, defaultValue: DEFAULT_ADMIN_JOB_SORT },
   ];
   const handleApplyFilters = (values: FilterValues): void => {
     const nextStatus = readSingleFilter(values, 'status');
-    const nextSort = readSingleFilter(values, 'sort');
+    const nextType = readSingleFilter(values, 'type');
     setStatusFilter(isStatusFilter(nextStatus) ? nextStatus : 'all');
-    setSortOrder(isSortOrder(nextSort) ? nextSort : 'newest');
+    setTypeFilter(isTypeFilter(nextType) ? nextType : 'all');
+    setSortOrder(readSortOption(ADMIN_JOB_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_JOB_SORT));
   };
-  const hasActiveFilters = Boolean(query.trim()) || statusFilter !== 'all';
+  const hasActiveFilters = Boolean(query.trim()) || statusFilter !== 'all' || typeFilter !== 'all' || dateRange.preset !== 'all';
+  // "Clear filters" resets every filter and the order (it used to leave the type of sort and later filters behind).
   const handleClearFilters = (): void => {
     setQuery('');
     setStatusFilter('all');
+    setTypeFilter('all');
+    setDateRange({ preset: 'all' });
+    setSortOrder(DEFAULT_ADMIN_JOB_SORT);
   };
 
   const buildOverflow = (job: AdminJob): AdminOverflowItem[] => [
@@ -274,7 +277,7 @@ export default function AdminJobsWorkspace() {
       toolbar={(
         <AdminToolbar
           search={{ value: query, placeholder: 'Search by title, poster, category', onChange: setQuery }}
-          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter jobs' }}
+          filters={{ groups: filterGroups, onApply: handleApplyFilters, title: 'Filter jobs', dateRange: { value: dateRange, onChange: setDateRange, label: 'Posted' } }}
           resultSummary={loading || error ? undefined : `${visibleJobs.length} of ${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'}`}
         />
       )}

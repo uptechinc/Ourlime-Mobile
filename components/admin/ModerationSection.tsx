@@ -18,10 +18,26 @@ import { getAdminTone, radius, space, type, type AdminToneName } from '@/lib/adm
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { settleAll } from '@/lib/utils/settleAll';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
+import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
+import { matchesQuery } from '@/lib/helpers/listSort';
+import {
+	APPEAL_SORT_OPTIONS,
+	DEFAULT_APPEAL_SORT,
+	DEFAULT_REPORT_SORT,
+	REPORT_SORT_OPTIONS,
+	filterReports,
+	readSortValue,
+	sortAppeals,
+	sortReports,
+	toSortGroupOptions,
+	type AppealSortValue,
+	type ReportSortValue,
+} from '@/lib/helpers/adminSafetySort';
 
 const moderationService = AdminModerationService.getInstance();
 
-const STATUS_FILTERS: readonly (AdminReportStatus | 'all')[] = ['all', 'pending', 'under_review', 'action_taken', 'resolved', 'dismissed', 'escalated'];
+// 'other' collects statuses the app doesn't name (e.g. awaiting info, appealed), so those reports can still be found.
+const STATUS_FILTERS: readonly (AdminReportStatus | 'all')[] = ['all', 'pending', 'under_review', 'action_taken', 'resolved', 'dismissed', 'escalated', 'other'];
 const SEVERITY_FILTERS = ['all', 'low', 'medium', 'high', 'critical'] as const;
 
 type ModerationTab = 'reports' | 'appeals' | 'deleted' | 'ratings';
@@ -30,6 +46,7 @@ const isModerationTab = (value: string | undefined): value is ModerationTab => M
 
 const toFilterLabel = (value: string, allLabel: string): string => {
 	if (value === 'all') return allLabel;
+	if (value === 'other') return 'Other status';
 	const words = value.replaceAll('_', ' ');
 	return words.charAt(0).toUpperCase() + words.slice(1);
 };
@@ -58,6 +75,12 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const [search, setSearch] = useState('');
 	const [status, setStatus] = useState<AdminReportStatus | 'all'>('all');
 	const [severity, setSeverity] = useState<(typeof SEVERITY_FILTERS)[number]>('all');
+	const [contentType, setContentType] = useState('all');
+	const [reportDateRange, setReportDateRange] = useState<AdminDateRange>({ preset: 'all' });
+	const [reportSort, setReportSort] = useState<ReportSortValue>(DEFAULT_REPORT_SORT);
+	const [appealSearch, setAppealSearch] = useState('');
+	const [appealType, setAppealType] = useState('all');
+	const [appealSort, setAppealSort] = useState<AppealSortValue>(DEFAULT_APPEAL_SORT);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [reportsError, setReportsError] = useState<string | null>(null);
@@ -74,18 +97,41 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const deleted = useDeletedContent(activeTab === 'deleted');
 	const ratings = useRatingModeration(activeTab === 'ratings');
 
+	// Content types offered are the ones in the loaded reports, so the filter never shows an empty choice.
+	const reportContentTypes = useMemo(() => Array.from(new Set(reports.map((report) => report.contentType).filter(Boolean))).sort(), [reports]);
+	const appealContentTypes = useMemo(() => Array.from(new Set(appeals.map((appeal) => appeal.contentType).filter(Boolean))).sort(), [appeals]);
 	const filterGroups: FilterGroup[] = [
 		{ key: 'status', label: 'Status', options: STATUS_FILTERS.map((filter) => ({ value: filter, label: toFilterLabel(filter, 'Any status') })), value: status, defaultValue: 'all' },
 		{ key: 'severity', label: 'Severity', options: SEVERITY_FILTERS.map((filter) => ({ value: filter, label: toFilterLabel(filter, 'Any severity') })), value: severity, defaultValue: 'all' },
+		{ key: 'type', label: 'Content type', options: [{ value: 'all', label: 'Any type' }, ...reportContentTypes.map((value) => ({ value, label: toFilterLabel(value, '') }))], value: contentType, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(REPORT_SORT_OPTIONS), value: reportSort, defaultValue: DEFAULT_REPORT_SORT },
 	];
 	const handleApplyFilters = (values: FilterValues): void => {
 		setStatus(STATUS_FILTERS.find((filter) => filter === readSingleFilter(values, 'status')) ?? 'all');
 		setSeverity(SEVERITY_FILTERS.find((filter) => filter === readSingleFilter(values, 'severity')) ?? 'all');
+		setContentType(reportContentTypes.find((value) => value === readSingleFilter(values, 'type')) ?? 'all');
+		setReportSort(readSortValue(REPORT_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_REPORT_SORT));
 	};
 	const handleClearReportFilters = () => {
 		setSearch('');
 		setStatus('all');
 		setSeverity('all');
+		setContentType('all');
+		setReportDateRange({ preset: 'all' });
+		setReportSort(DEFAULT_REPORT_SORT);
+	};
+	const appealFilterGroups: FilterGroup[] = [
+		{ key: 'type', label: 'Content type', options: [{ value: 'all', label: 'Any type' }, ...appealContentTypes.map((value) => ({ value, label: toFilterLabel(value, '') }))], value: appealType, defaultValue: 'all' },
+		{ key: 'sort', label: 'Sort by', options: toSortGroupOptions(APPEAL_SORT_OPTIONS), value: appealSort, defaultValue: DEFAULT_APPEAL_SORT },
+	];
+	const handleApplyAppealFilters = (values: FilterValues): void => {
+		setAppealType(appealContentTypes.find((value) => value === readSingleFilter(values, 'type')) ?? 'all');
+		setAppealSort(readSortValue(APPEAL_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_APPEAL_SORT));
+	};
+	const handleClearAppealFilters = () => {
+		setAppealSearch('');
+		setAppealType('all');
+		setAppealSort(DEFAULT_APPEAL_SORT);
 	};
 
 	/** 'silent' refreshes on return to the screen (e.g. after acting on a report) without the skeleton or new errors. */
@@ -160,15 +206,16 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 		if (done) setRejectTarget(null);
 	};
 
+	// The service loads the newest 100 reports; search, filters and sorting cover those.
 	const visibleReports = useMemo(() => {
-		const normalized = search.trim().toLowerCase();
-		return reports.filter(
-			(report) =>
-				(status === 'all' || report.status === status) &&
-				(severity === 'all' || report.severity === severity) &&
-				(!normalized || `${report.reason} ${report.contentType} ${report.reporterName} ${report.status} ${report.targetId}`.toLowerCase().includes(normalized))
-		);
-	}, [reports, search, severity, status]);
+		const { startDate, endDate } = resolveAdminDateRange(reportDateRange);
+		return sortReports(filterReports(reports, { query: search, status, severity, contentType, startDate, endDate }), reportSort);
+	}, [contentType, reportDateRange, reportSort, reports, search, severity, status]);
+	const isReportFiltered = Boolean(search.trim()) || status !== 'all' || severity !== 'all' || contentType !== 'all' || reportDateRange.preset !== 'all';
+
+	const visibleAppeals = useMemo(() => sortAppeals(appeals.filter((appeal) =>
+		(appealType === 'all' || appeal.contentType === appealType)
+		&& matchesQuery(appealSearch, appeal.authorName, appeal.authorEmail, appeal.authorId, appeal.contentId, appeal.deletionReason, appeal.appealReason)), appealSort), [appealSearch, appealSort, appealType, appeals]);
 
 	const handleRefresh = (): Promise<void> => (activeTab === 'deleted' ? deleted.reload('refresh') : activeTab === 'ratings' ? ratings.reload('refresh') : load('refresh'));
 
@@ -189,18 +236,20 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	};
 	if (activeTab === 'reports') {
 		toolbarProps.search = { value: search, placeholder: 'Search reports, people, content IDs', onChange: setSearch };
-		toolbarProps.filters = { groups: filterGroups, onApply: handleApplyFilters, title: 'Filter reports' };
+		toolbarProps.filters = { groups: filterGroups, onApply: handleApplyFilters, title: 'Filter reports', dateRange: { value: reportDateRange, onChange: setReportDateRange, label: 'Date reported' } };
 		toolbarProps.resultSummary = loading ? undefined : `${visibleReports.length} of ${reports.length} reports`;
 	} else if (activeTab === 'deleted') {
 		toolbarProps.search = { value: deleted.searchQuery, placeholder: 'Search title, reason, user, or content ID', onChange: deleted.setSearchQuery };
-		toolbarProps.filters = { groups: deleted.filterGroups, onApply: deleted.applyFilters, title: 'Filter deleted content' };
+		toolbarProps.filters = { groups: deleted.filterGroups, onApply: deleted.applyFilters, title: 'Filter deleted content', dateRange: deleted.dateRange };
 		toolbarProps.resultSummary = deleted.loading ? undefined : `${deleted.filteredRecords.length} of ${deleted.records.length} deletions`;
 	} else if (activeTab === 'ratings') {
 		toolbarProps.search = { value: ratings.searchQuery, placeholder: 'Search reviewer, comment, provider or product', onChange: ratings.setSearchQuery };
-		toolbarProps.filters = { groups: ratings.filterGroups, onApply: ratings.applyFilters, title: 'Filter ratings' };
+		toolbarProps.filters = { groups: ratings.filterGroups, onApply: ratings.applyFilters, title: 'Filter ratings', dateRange: ratings.dateRange };
 		toolbarProps.resultSummary = ratings.loading ? undefined : `${ratings.filteredReviews.length} of ${ratings.reviews.length} ratings`;
 	} else {
-		toolbarProps.resultSummary = loading ? undefined : `${appeals.length} pending ${appeals.length === 1 ? 'appeal' : 'appeals'}`;
+		toolbarProps.search = { value: appealSearch, placeholder: 'Search author, reason or content ID', onChange: setAppealSearch };
+		toolbarProps.filters = { groups: appealFilterGroups, onApply: handleApplyAppealFilters, title: 'Filter appeals' };
+		toolbarProps.resultSummary = loading ? undefined : `${visibleAppeals.length} of ${appeals.length} pending ${appeals.length === 1 ? 'appeal' : 'appeals'}`;
 	}
 
 	const isTabLoading = activeTab === 'deleted' ? deleted.loading : activeTab === 'ratings' ? ratings.loading : loading;
@@ -218,14 +267,14 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 							subtitle={`${report.contentType} · reported by ${report.reporterName}`}
 							// The member the report is about; the reported content itself only opens in the report detail.
 							leading={report.reportedUserId ? { kind: 'avatar', name: report.contentType, userId: report.reportedUserId } : { kind: 'icon', name: 'flag', tone: severityTone(report.severity) }}
-							meta={`${toFilterLabel(report.status, '')}${report.description ? ` · ${report.description}` : ''}`}
+							meta={[toFilterLabel(report.status, ''), report.createdAtMs ? new Date(report.createdAtMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '', report.description].filter(Boolean).join(' · ')}
 							status={{ label: report.severity, tone: severityTone(report.severity) }}
 							onPress={() => router.push({ pathname: '/admin/reports/[reportId]', params: { reportId: report.id } })}
 							accessibilityHint="Opens the report"
 						/>
 					))}
 				</View>
-			) : reports.length && (search.trim() || status !== 'all' || severity !== 'all') ? (
+			) : reports.length && isReportFiltered ? (
 				<AdminState kind="empty" title="" filtered onClearFilters={handleClearReportFilters} />
 			) : reportsError ? null : (
 				<AdminState kind="empty" icon="shield" title="No reports" description="New member reports appear here." />
@@ -236,9 +285,9 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const renderAppeals = () => (
 		<View style={{ gap: space.md }}>
 			{appealsError ? <AdminState kind="inlineError" message={appealsError} onRetry={() => void load('refresh')} retrying={refreshing} /> : null}
-			{appeals.length ? (
+			{visibleAppeals.length ? (
 				<View style={{ gap: space.sm }}>
-					{appeals.map((appeal) => {
+					{visibleAppeals.map((appeal) => {
 						const isExpanded = expandedAppealId === appeal.id;
 						const isReviewing = reviewingAppealId === appeal.id;
 						return (
@@ -278,6 +327,8 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 						);
 					})}
 				</View>
+			) : appeals.length ? (
+				<AdminState kind="empty" title="" filtered onClearFilters={handleClearAppealFilters} />
 			) : appealsError ? null : (
 				<AdminState kind="empty" icon="check-circle" title="No pending appeals" description="All content restoration appeals have been reviewed." />
 			)}

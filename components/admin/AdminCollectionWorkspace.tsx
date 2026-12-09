@@ -31,6 +31,25 @@ import {
 } from '@/lib/services/AdminWorkspaceService';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminIconName, type AdminToneName } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
+import {
+	ADMIN_COMMUNITY_SORT_OPTIONS,
+	DEFAULT_ADMIN_COMMUNITY_SORT,
+	adminCommunityCategoryOptions,
+	filterAdminCommunities,
+	readAdminSortOption,
+	sortAdminCommunities,
+	type AdminCommunitySort,
+} from '@/lib/helpers/adminCommunitySort';
+import {
+	ADMIN_PRODUCT_SORT_OPTIONS,
+	DEFAULT_ADMIN_PRODUCT_SORT,
+	inDateBounds,
+	productCategoryOptions as adminProductCategoryOptions,
+	readSortOption,
+	sortAdminProducts,
+	type AdminProductSort,
+} from '@/lib/helpers/adminCommerceSort';
 
 type AdminCollectionWorkspaceProps = {
 	kind: AdminWorkspaceKind;
@@ -482,6 +501,14 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 	const [query, setQuery] = useState('');
 	const [statusFilter, setStatusFilter] = useState<AdminWorkspaceStatus[]>([]);
 	const [sort, setSort] = useState<SortOption>(defaultSortFor(kind));
+	// Communities only: their own "Sort by" (name A–Z by default, like the website), category and created-date filters.
+	const [communitySort, setCommunitySort] = useState<AdminCommunitySort>(DEFAULT_ADMIN_COMMUNITY_SORT);
+	const [communityCategory, setCommunityCategory] = useState('all');
+	const [communityDates, setCommunityDates] = useState<AdminDateRange>({ preset: 'all' });
+	// Products only: "Sort by" matching the website's sortable columns (newest first), category and listed-date filters.
+	const [productSort, setProductSort] = useState<AdminProductSort>(DEFAULT_ADMIN_PRODUCT_SORT);
+	const [productCategory, setProductCategory] = useState('all');
+	const [productDates, setProductDates] = useState<AdminDateRange>({ preset: 'all' });
 	const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
 	const [privacyFilter, setPrivacyFilter] = useState<PrivacyFilter>('all');
 	const sortOptions = sortOptionsFor(kind);
@@ -568,10 +595,26 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 
 	const visibleItems = useMemo(() => {
 		const normalizedQuery = query.trim().toLowerCase();
+		if (kind === 'communities') {
+			const matching = items
+				.filter((item) => statusFilter.length === 0 || statusFilter.includes(item.status))
+				.filter((item) => privacyFilter === 'all' || item.privacy === privacyFilter)
+				.filter((item) => !normalizedQuery || `${item.title} ${item.subtitle} ${item.description} ${item.category}`.toLowerCase().includes(normalizedQuery));
+			return sortAdminCommunities(filterAdminCommunities(matching, { category: communityCategory, bounds: resolveAdminDateRange(communityDates) }), communitySort);
+		}
+		if (kind === 'products') {
+			const bounds = resolveAdminDateRange(productDates);
+			const matching = items
+				.filter((item) => statusFilter.length === 0 || statusFilter.includes(item.status))
+				.filter((item) => matchesPrice(item.price, priceFilter))
+				.filter((item) => productCategory === 'all' || item.category.trim().toLowerCase() === productCategory)
+				.filter((item) => inDateBounds(item.createdAtMs, bounds))
+				.filter((item) => !normalizedQuery || `${item.title} ${item.subtitle} ${item.description} ${item.category} ${item.sellerName}`.toLowerCase().includes(normalizedQuery));
+			return sortAdminProducts(matching, productSort);
+		}
 		return items
 			.filter((item) => statusFilter.length === 0 || statusFilter.includes(item.status))
-			.filter((item) => kind !== 'products' || matchesPrice(item.price, priceFilter))
-			.filter((item) => kind !== 'communities' || privacyFilter === 'all' || item.privacy === privacyFilter)
+			// Products and communities return above; this path is stickers and sticker packs.
 			.filter((item) => !normalizedQuery || `${item.title} ${item.subtitle} ${item.description} ${item.category}`.toLowerCase().includes(normalizedQuery))
 			.sort((first, second) => {
 				if (sort === 'name') return first.title.localeCompare(second.title);
@@ -581,19 +624,41 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 				if (sort === 'price-asc') return first.price - second.price;
 				return second.createdAtMs - first.createdAtMs;
 			});
-	}, [items, kind, priceFilter, privacyFilter, query, sort, statusFilter]);
+	}, [communityCategory, communityDates, communitySort, items, kind, priceFilter, privacyFilter, productCategory, productDates, productSort, query, sort, statusFilter]);
+	const productCategoryChoices = useMemo(() => (kind === 'products' ? adminProductCategoryOptions(items) : []), [items, kind]);
+	const communityCategoryOptions = useMemo(() => (kind === 'communities' ? adminCommunityCategoryOptions(items) : []), [items, kind]);
 
 	const filterGroups: AnyFilterGroup[] = [
 		{ kind: 'multiple', key: 'status', label: 'Status', options: STATUS_OPTIONS.map((option) => ({ value: option, label: capitalize(option) })), values: statusFilter },
 		...(kind === 'products' ? [{ key: 'price', label: 'Price', options: PRICE_FILTERS.map((filter) => ({ value: filter.value, label: filter.label })), value: priceFilter, defaultValue: 'all' }] : []),
 		...(kind === 'communities' ? [{ key: 'privacy', label: 'Privacy', options: PRIVACY_FILTERS.map((filter) => ({ value: filter.value, label: filter.label })), value: privacyFilter, defaultValue: 'all' }] : []),
-		{ key: 'sort', label: 'Sort', options: sortOptions.map((option) => ({ value: option, label: SORT_LABELS[option] })), value: sort, defaultValue: defaultSortFor(kind) },
+		...(kind === 'communities' && communityCategoryOptions.length
+			? [{ key: 'category', label: 'Category', options: [{ value: 'all', label: 'All categories' }, ...communityCategoryOptions], value: communityCategory, defaultValue: 'all' }]
+			: []),
+		...(kind === 'products' && productCategoryChoices.length
+			? [{ key: 'category', label: 'Category', options: [{ value: 'all', label: 'All categories' }, ...productCategoryChoices], value: productCategory, defaultValue: 'all' }]
+			: []),
+		kind === 'communities'
+			? { key: 'sort', label: 'Sort by', options: ADMIN_COMMUNITY_SORT_OPTIONS, value: communitySort, defaultValue: DEFAULT_ADMIN_COMMUNITY_SORT }
+			: kind === 'products'
+			? { key: 'sort', label: 'Sort by', options: ADMIN_PRODUCT_SORT_OPTIONS, value: productSort, defaultValue: DEFAULT_ADMIN_PRODUCT_SORT }
+			: { key: 'sort', label: 'Sort', options: sortOptions.map((option) => ({ value: option, label: SORT_LABELS[option] })), value: sort, defaultValue: defaultSortFor(kind) },
 	];
 
 	const handleApplyFilters = (values: FilterValues) => {
 		setStatusFilter(STATUS_OPTIONS.filter((option) => readMultiFilter(values, 'status').includes(option)));
 		setPriceFilter(PRICE_FILTERS.find((filter) => filter.value === readSingleFilter(values, 'price'))?.value ?? 'all');
 		setPrivacyFilter(PRIVACY_FILTERS.find((filter) => filter.value === readSingleFilter(values, 'privacy'))?.value ?? 'all');
+		if (kind === 'communities') {
+			setCommunitySort(readAdminSortOption(ADMIN_COMMUNITY_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_COMMUNITY_SORT));
+			setCommunityCategory(communityCategoryOptions.find((option) => option.value === readSingleFilter(values, 'category'))?.value ?? 'all');
+			return;
+		}
+		if (kind === 'products') {
+			setProductSort(readSortOption(ADMIN_PRODUCT_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_PRODUCT_SORT));
+			setProductCategory(productCategoryChoices.find((option) => option.value === readSingleFilter(values, 'category'))?.value ?? 'all');
+			return;
+		}
 		setSort(sortOptions.find((option) => option === readSingleFilter(values, 'sort')) ?? defaultSortFor(kind));
 	};
 
@@ -603,6 +668,12 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 		setPriceFilter('all');
 		setPrivacyFilter('all');
 		setSort(defaultSortFor(kind));
+		setCommunitySort(DEFAULT_ADMIN_COMMUNITY_SORT);
+		setCommunityCategory('all');
+		setCommunityDates({ preset: 'all' });
+		setProductSort(DEFAULT_ADMIN_PRODUCT_SORT);
+		setProductCategory('all');
+		setProductDates({ preset: 'all' });
 	};
 
 	const statCards = useMemo((): StatCardModel[] => {
@@ -692,7 +763,7 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 	};
 
 	const screenState: AdminScreenState = loading ? { kind: 'loading', variant: 'list' } : error ? { kind: 'error', message: error } : { kind: 'ready' };
-	const hasActiveFilters = Boolean(query.trim()) || statusFilter.length > 0 || priceFilter !== 'all' || privacyFilter !== 'all';
+	const hasActiveFilters = Boolean(query.trim()) || statusFilter.length > 0 || priceFilter !== 'all' || privacyFilter !== 'all' || communityCategory !== 'all' || communityDates.preset !== 'all' || productCategory !== 'all' || productDates.preset !== 'all';
 
 	return (
 		<AdminScreen
@@ -705,7 +776,16 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 				<AdminToolbar
 					segments={segments}
 					search={{ value: query, placeholder: `Search ${KIND_NOUNS[kind]}`, onChange: setQuery }}
-					filters={{ groups: filterGroups, onApply: handleApplyFilters, title: `Filter ${KIND_NOUNS[kind]}` }}
+					filters={{
+						groups: filterGroups,
+						onApply: handleApplyFilters,
+						title: `Filter ${KIND_NOUNS[kind]}`,
+						dateRange: kind === 'communities'
+							? { value: communityDates, onChange: setCommunityDates, label: 'Created' }
+							: kind === 'products'
+								? { value: productDates, onChange: setProductDates, label: 'Listed' }
+								: undefined,
+					}}
 					resultSummary={loading ? undefined : `${visibleItems.length} of ${items.length} ${nextCursor ? 'loaded ' : ''}records`}
 				/>
 			}
