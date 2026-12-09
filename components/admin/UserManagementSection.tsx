@@ -455,7 +455,7 @@ export default function UserManagementSection() {
 		// verifyEmail writes the user flag and the audit entry in one batch.
 		await runMutation(async () => {
 			await adminUserService.verifyEmail(selectedUser.id);
-			patchSelected({ emailVerified: true });
+			patchSelected({ emailVerified: true, emailVerifiedAtMs: Date.now() });
 		}, 'Email marked as verified.');
 	};
 
@@ -463,7 +463,7 @@ export default function UserManagementSection() {
 		if (!selectedUser) return;
 		await runMutation(async () => {
 			await adminUserService.updateIdentityVerification(selectedUser.id, verificationStatus, statusReason);
-			patchSelected({ verificationStatus, isAuthenticated: verificationStatus === 'verified' });
+			patchSelected({ verificationStatus, isAuthenticated: verificationStatus === 'verified', identityVerifiedAtMs: verificationStatus === 'verified' ? Date.now() : 0 });
 		}, verificationStatus === 'verified' ? 'Identity approved.' : 'Identity verification rejected.');
 	};
 
@@ -538,8 +538,8 @@ export default function UserManagementSection() {
 			['Account', capitalize(user.accountType)],
 			['Role', capitalize(user.role)],
 			['Status', capitalize(userStatus)],
-			['Email verified', user.emailVerified ? 'Yes' : 'No'],
-			['Identity verified', user.isAuthenticated ? 'Yes' : capitalize(user.verificationStatus)],
+			['Email verified', user.emailVerified ? formatRegisteredDate(user.emailVerifiedAtMs) ?? 'Yes · date not recorded' : 'No'],
+			['Identity verified', user.isAuthenticated ? formatRegisteredDate(user.identityVerifiedAtMs) ?? 'Yes · date not recorded' : capitalize(user.verificationStatus)],
 			['Online status', capitalize(user.onlineStatus)],
 		];
 		return (

@@ -53,6 +53,9 @@ export type AdminUserRecord = {
   verificationStatus: 'pending' | 'verified' | 'rejected' | 'unsubmitted';
   isAuthenticated: boolean;
   createdAtMs: number;
+  /** When the email / identity was verified; 0 when not verified or not recorded. */
+  emailVerifiedAtMs: number;
+  identityVerifiedAtMs: number;
 };
 export type AdminAccountStatus = 'active' | 'pending' | 'suspended' | 'banned';
 export type AuthenticationDocumentType = 'faceID' | 'frontID' | 'backID';
@@ -64,6 +67,7 @@ type AdminUserSource = {
   role?: unknown; isAdmin?: unknown; emailVerified?: unknown;
   accountStatus?: unknown; deletedAt?: unknown; banned?: unknown; isBanned?: unknown; accountType?: unknown;
   onlineStatus?: unknown; statusReason?: unknown; verificationStatus?: unknown; isAuthenticated?: unknown; createdAt?: unknown;
+  emailVerifiedAt?: unknown; identityVerifiedAt?: unknown; verificationReviewedAt?: unknown; manuallyVerified?: unknown; verifiedAt?: unknown;
 };
 type UnknownRecord = { [key: string]: unknown };
 type ProfileImageSelection = {
@@ -219,7 +223,7 @@ export class AdminUserService {
     // One batch: the change and its audit entry land together, so an audit failure can no longer
     // report an error for a verification that was in fact saved (or save one with no audit).
     const batch = writeBatch(db);
-    batch.update(doc(db, 'users', userId), { emailVerified: true, manuallyVerified: true, verifiedBy: administrator.userId, verifiedAt: serverTimestamp() });
+    batch.update(doc(db, 'users', userId), { emailVerified: true, emailVerifiedAt: serverTimestamp(), manuallyVerified: true, verifiedBy: administrator.userId, verifiedAt: serverTimestamp() });
     batch.set(doc(collection(db, 'adminLogs')), { action: 'verify_user_email', adminId: administrator.userId, targetUserId: userId, createdAt: serverTimestamp(), timestamp: serverTimestamp() });
     await batch.commit();
   }
@@ -300,6 +304,13 @@ export class AdminUserService {
           verificationStatus: readVerificationStatus(value.verificationStatus),
           isAuthenticated: value.isAuthenticated === true,
           createdAtMs: readDateMs(value.createdAt),
+          // The website API sends emailVerifiedAt / identityVerifiedAt; the direct Firestore fallback has the raw fields.
+          emailVerifiedAtMs: value.emailVerified === true
+            ? readDateMs(value.emailVerifiedAt) || (value.manuallyVerified === true ? readDateMs(value.verifiedAt) : 0)
+            : 0,
+          identityVerifiedAtMs: value.isAuthenticated === true
+            ? readDateMs(value.identityVerifiedAt) || readDateMs(value.verificationReviewedAt)
+            : 0,
         }];
       }),
       hasMore,
