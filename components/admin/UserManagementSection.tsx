@@ -64,6 +64,10 @@ const STATUS_DESCRIPTIONS: { [status in AdminAccountStatus]: string } = {
 const MEDIA_OVERLAY = { scrim: 'rgba(0,0,0,0.96)', icon: 'white' } as const;
 
 const capitalize = (value: string): string => (value ? value.charAt(0).toUpperCase() + value.slice(1) : value);
+/** Registration date for display ("12 Mar 2025"); createdAtMs is 0 when the server has no date for the account. */
+const formatRegisteredDate = (createdAtMs: number): string | null =>
+	createdAtMs > 0 ? new Date(createdAtMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+
 const getDisplayName = (user: AdminUserRecord): string => `${user.firstName} ${user.lastName}`.trim() || user.userName || user.email;
 const getUserStatus = (user: AdminUserRecord): string => (user.archived ? 'archived' : user.accountStatus);
 
@@ -530,6 +534,7 @@ export default function UserManagementSection() {
 		const overviewRows: [string, string][] = [
 			['Username', `@${user.userName || 'unknown'}`],
 			['Email', user.email || 'None'],
+			['Registered', formatRegisteredDate(user.createdAtMs) ?? 'Unknown'],
 			['Account', capitalize(user.accountType)],
 			['Role', capitalize(user.role)],
 			['Status', capitalize(userStatus)],
@@ -730,7 +735,7 @@ export default function UserManagementSection() {
 							<AdminListRow
 								key={user.id}
 								title={getDisplayName(user)}
-								subtitle={`@${user.userName || 'unknown'} · ${user.role} · ${user.accountType}`}
+								subtitle={`@${user.userName || 'unknown'} · ${user.role} · ${user.accountType}${formatRegisteredDate(user.createdAtMs) ? ` · Joined ${formatRegisteredDate(user.createdAtMs)}` : ''}`}
 								leading={{ kind: 'avatar', uri: user.profilePicture ?? undefined, name: user.firstName || user.userName || user.email, userId: user.id }}
 								status={{ label: userStatus, tone: getUserStatusTone(userStatus) }}
 								accessibilityHint="Opens user management"
