@@ -17,6 +17,7 @@ import CreateLimeModal from '@/components/limes/CreateLimeModal';
 import { limeThumbnailService } from '@/lib/services/LimeThumbnailService';
 
 import { LimeGridSkeleton } from '@/components/limes/LimeCardSkeleton';
+import { formatCompactCount } from '@/lib/services/ViewTracker';
 
 type LimesTabProps = {
   userId: string;
@@ -289,6 +290,12 @@ export default function LimesTab({ userId, refreshKey }: LimesTabProps) {
                       <Ionicons name="chatbubble" size={11} color="#ffffff" />
                       <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '600' }}>
                         {item.stats?.comments || 0}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }} accessible accessibilityLabel={`${item.views ?? 0} views`}>
+                      <Ionicons name="eye" size={12} color="#ffffff" />
+                      <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '600' }}>
+                        {formatCompactCount(item.views)}
                       </Text>
                     </View>
                   </View>

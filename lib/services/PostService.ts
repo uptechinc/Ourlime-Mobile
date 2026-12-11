@@ -92,7 +92,8 @@ export type PostLocation = {
   longitude?: number;
   coordinates?: { latitude?: number; longitude?: number };
 };
-export type PostStats = { likes: number; comments: number; shares: number };
+/** views/reach (accounts reached) come from the recordViews function; the card shows them only to the author. */
+export type PostStats = { likes: number; comments: number; shares: number; views?: number; reach?: number };
 export type PostRelationshipStatus = {
   isFollowing: boolean;
   friendshipStatus: 'none' | 'pending' | 'accepted' | 'declined';
@@ -1690,6 +1691,8 @@ export class PostService {
         likes: readNumber(counts.likeCount),
         comments: readNumber(counts.commentCount),
         shares: readNumber(counts.shareCount),
+        // Home posts only: community posts are not counted yet.
+        ...(readString(record.communityId) || readString(record.communityVariantId) || readString(record.community_id) ? {} : { views: readNumber(counts.viewCount), reach: readNumber(counts.reachCount) }),
       },
       likedUserIds,
       mentions: readStringArray(record.mentions),

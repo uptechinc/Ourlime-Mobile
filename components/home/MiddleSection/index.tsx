@@ -16,6 +16,7 @@ import type { UserProfile } from '@/lib/services/AuthService';
 import type { FeedFilter as ApiFeedFilter, FeedScope, PostItem } from '@/lib/services/PostService';
 import { FeedResourceService } from '@/lib/services/FeedResourceService';
 import { useFeedQuery } from '@/lib/hooks/useFeedQuery';
+import { viewTracker } from '@/lib/services/ViewTracker';
 import { CreatePostSection } from './MiddleSectionComponent/CreatePostSection/CreatePostSection';
 import { FeedsFilterSection, type FeedFilter, type FeedSource } from './MiddleSectionComponent/FeedsFilterSection/FeedsFilterSection';
 import CommentsModal from './MiddleSectionComponent/CommentsModal/CommentsModal';
@@ -66,6 +67,12 @@ const emptyPostsLabelByFilter: Record<FeedFilter, string> = {
 const VIEWABILITY_CONFIG = {
   itemVisiblePercentThreshold: 40,
   minimumViewTime: 150,
+} as const;
+
+// A post counts as viewed (Instagram-style) once at least half of it has been on screen for a second.
+const VIEW_IMPRESSION_CONFIG = {
+  itemVisiblePercentThreshold: 50,
+  minimumViewTime: 1000,
 } as const;
 
 // Sentinel IDs for the injected non-post rows
@@ -188,6 +195,22 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
       setActiveMediaPostId((currentPostId) => currentPostId === nextPostId ? currentPostId : nextPostId);
     },
   ).current;
+
+  // The author's own views never count; the tracker and the recordViews function handle repeats.
+  const viewerIdRef = useRef(userProfile.uid);
+  viewerIdRef.current = userProfile.uid;
+  const onImpressionItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      for (const token of viewableItems) {
+        const row = token.item as FeedRow;
+        if (row.kind === 'post' && row.post.id && row.post.userId !== viewerIdRef.current) viewTracker().track('post', row.post.id);
+      }
+    },
+  ).current;
+  const viewabilityPairs = useRef([
+    { viewabilityConfig: VIEWABILITY_CONFIG, onViewableItemsChanged },
+    { viewabilityConfig: VIEW_IMPRESSION_CONFIG, onViewableItemsChanged: onImpressionItemsChanged },
+  ]).current;
 
   const activeMediaIndex = activeMediaPostId
     ? posts.findIndex((post) => post.id === activeMediaPostId)
@@ -441,8 +464,7 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
         style={{ flex: 1, backgroundColor: colors.canvas }}
         contentContainerStyle={{ paddingTop: 16, paddingBottom: 48 }}
         showsVerticalScrollIndicator={false}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={VIEWABILITY_CONFIG}
+        viewabilityConfigCallbackPairs={viewabilityPairs}
         onEndReached={() => void handleLoadMore()}
         onEndReachedThreshold={0.4}
         onScroll={(event) => setScrollOffset(event.nativeEvent.contentOffset.y)}

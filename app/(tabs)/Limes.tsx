@@ -29,6 +29,7 @@ import {
   MessageCircle,
   Repeat2,
   Send,
+  Eye,
   Volume2,
   VolumeX,
   Play,
@@ -73,6 +74,7 @@ import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useRe
 import { PlayfulFloatingHeart, type PlayfulFloatingHeartRef } from '@/components/ui/PlayfulFloatingHeart';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { useResourceStore } from '@/lib/store/useResourceStore';
+import { formatCompactCount, viewTracker } from '@/lib/services/ViewTracker';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import UserAvatar from '@/components/ui/UserAvatar';
 
@@ -915,6 +917,8 @@ type ReelVideoPlayerProps = {
   onPosterError: () => void;
   onExitFullscreen: () => void;
   onTogglePaused: () => void;
+  /** Called once each time this Lime becomes active and has played for a second (counts a view). */
+  onWatched?: () => void;
 };
 
 const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(function ReelVideoPlayer(
@@ -933,6 +937,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
     onPosterError,
     onExitFullscreen,
     onTogglePaused,
+    onWatched,
   },
   ref,
 ) {
@@ -968,6 +973,31 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
 
   const { session, snapshot, refresh, isPlaybackActive } = usePlaybackInteraction(player, isActive, speed);
   const previousPlaybackActiveRef = useRef(isPlaybackActive);
+  // A view is one second of actual playback while this Lime is active; loops in the same sitting add nothing.
+  const onWatchedRef = useRef(onWatched);
+  onWatchedRef.current = onWatched;
+  const watchReportedRef = useRef(false);
+  useEffect(() => {
+    if (!isActive) watchReportedRef.current = false;
+  }, [isActive]);
+  useEffect(() => {
+    if (!isPlaybackActive || paused || watchReportedRef.current) return;
+    let played = 0;
+    let lastTime = Number.isFinite(player.currentTime) ? player.currentTime : 0;
+    const timer = setInterval(() => {
+      const currentTime = Number.isFinite(player.currentTime) ? player.currentTime : 0;
+      const step = currentTime - lastTime;
+      // Seeks and loop restarts give large or negative steps; only normal playback adds up.
+      if (step > 0 && step < 1.5) played += step;
+      lastTime = currentTime;
+      if (played >= 1 && !watchReportedRef.current) {
+        watchReportedRef.current = true;
+        clearInterval(timer);
+        onWatchedRef.current?.();
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [isPlaybackActive, paused, player]);
 
   const beginSurfacePreparation = useCallback((nextState: Extract<PlaybackSurfaceState, 'preparing' | 'retrying'>): void => {
     if (frameRevealTimerRef.current) clearTimeout(frameRevealTimerRef.current);
@@ -1607,6 +1637,7 @@ export function ReelItem({
             onPosterError={() => setPosterFailed(true)}
             onExitFullscreen={handleExitFullscreen}
             onTogglePaused={() => setPaused((wasPaused) => !wasPaused)}
+            onWatched={() => { if (currentUserId && !isOwnAuthor) viewTracker().track('lime', reel.id); }}
           />
         ) : (
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -1702,6 +1733,12 @@ export function ReelItem({
           <Send size={26} color="#ffffff" />
           <Text style={styles.actionCount}>{shareCount}</Text>
         </AnimatedActionButton>
+
+        {/* Views (public on Limes, as on Instagram) */}
+        <View style={styles.actionBtn} accessible accessibilityLabel={`${reel.views ?? 0} ${reel.views === 1 ? 'view' : 'views'}`}>
+          <Eye size={26} color="#ffffff" />
+          <Text style={styles.actionCount}>{formatCompactCount(reel.views)}</Text>
+        </View>
 
         <View style={styles.actionBtn}>
           <SaveButton target={{ type: 'lime', itemId: reel.id, snapshot: { title: reel.caption || 'Lime', thumbnail: reel.thumbnailUrl || reel.media.thumbnailUrl || null, authorId: reel.userId || null } }} variant="overlay" iconSize={20} />

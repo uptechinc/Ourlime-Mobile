@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Globe2, Lock } from 'lucide-react-native';
 import { AuthService } from '@/lib/services/AuthService';
 import { PostService, type PostItem } from '@/lib/services/PostService';
+import { viewTracker } from '@/lib/services/ViewTracker';
 import PostCardSection from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/PostCardSection';
 import PollCardSection from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/PollCardSection';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
@@ -52,6 +53,14 @@ export default function PostScreen() {
   }, [id]);
 
   useEffect(() => { void loadPost(); }, [loadPost]);
+
+  // An opened home post counts as a view after a second on screen (not the author's own).
+  const viewedPostId = post && post.origin === 'home' && post.userId !== authService.getCurrentUser()?.uid ? post.id : null;
+  useEffect(() => {
+    if (!viewedPostId) return;
+    const timer = setTimeout(() => viewTracker().track('post', viewedPostId), 1000);
+    return () => clearTimeout(timer);
+  }, [viewedPostId]);
 
   useEffect(() => {
     if (openComments === 'true' || openComments === '1') setCommentsOpen(true);

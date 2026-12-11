@@ -24,6 +24,7 @@ import SaveButton from '@/components/ui/SaveButton';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import { useLikeSync } from '@/lib/hooks/useLikeSync';
 import { screenToastService } from '@/lib/services/ScreenToastService';
+import { formatCompactCount } from '@/lib/services/ViewTracker';
 
 type PostCardSectionProps = {
   post: PostItem;
@@ -441,6 +442,19 @@ export default function PostCardSection({ post, isVisible = false, shouldLoadVid
             </TouchableOpacity>
           ) : null}
         </View>
+        {/* Like Instagram, only the author sees how many times their post was seen and by how many people. */}
+        {currentUserId && currentUserId === post.userId && typeof post.stats.views === 'number' ? (
+          <View
+            accessible
+            accessibilityLabel={`${post.stats.views} views, ${post.stats.reach ?? 0} accounts reached`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}
+          >
+            <Icon name="eye" size={14} color={colors.mutedText} />
+            <Text style={{ fontSize: 12, color: colors.mutedText }}>
+              {formatCompactCount(post.stats.views)} {post.stats.views === 1 ? 'view' : 'views'} · {formatCompactCount(post.stats.reach)} {(post.stats.reach ?? 0) === 1 ? 'account' : 'accounts'} reached
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <PostOptionsSheet visible={optionsVisible} post={post} currentUserId={currentUserId ?? null} canModerateCommunityPost={canModerateCommunityPost} onClose={() => setOptionsVisible(false)} onDelete={onPostDelete} onBlock={onAuthorBlocked} onPostUpdate={onPostUpdate} onEditRequest={() => setEditModalVisible(true)} />

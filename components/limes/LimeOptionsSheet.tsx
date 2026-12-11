@@ -11,6 +11,7 @@ import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { formatCompactCount } from '@/lib/services/ViewTracker';
 
 type ActionFeedback = {
   title: string;
@@ -310,6 +311,25 @@ export default function LimeOptionsSheet({
             {/* Owner Delete Lime */}
             {isOwner ? (
               <>
+                {/* Only the author sees how many people their Lime reached. */}
+                <View
+                  accessible
+                  accessibilityLabel={`${reel.views ?? 0} views, ${reel.reach ?? 0} accounts reached`}
+                  style={[styles.optionItem, { backgroundColor: colors.control }]}
+                >
+                  <View style={[styles.iconBox, { backgroundColor: colors.elevated }]}>
+                    <Icon name="eye" size={18} color={colors.accentText} />
+                  </View>
+                  <View style={styles.optionCopy}>
+                    <Text style={[styles.optionTitle, { color: colors.text }]}>
+                      {formatCompactCount(reel.views)} {reel.views === 1 ? 'view' : 'views'}
+                    </Text>
+                    <Text style={[styles.optionSubtitle, { color: colors.mutedText }]}>
+                      {formatCompactCount(reel.reach)} {reel.reach === 1 ? 'account' : 'accounts'} reached
+                    </Text>
+                  </View>
+                </View>
+
                 <TouchableOpacity
                   onPress={() => {
                     onClose();

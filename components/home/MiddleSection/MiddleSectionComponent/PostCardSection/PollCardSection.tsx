@@ -21,6 +21,7 @@ import { linkPresentationService } from '@/lib/services/LinkPresentationService'
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import { useLikeSync } from '@/lib/hooks/useLikeSync';
+import { formatCompactCount } from '@/lib/services/ViewTracker';
 
 type PollCardSectionProps = {
   post: PostItem;
@@ -271,6 +272,18 @@ export default function PollCardSection({ post, isVisible = false, shouldLoadVid
             </TouchableOpacity>
           ) : null}
         </View>
+        {currentUserId && currentUserId === post.userId && typeof post.stats.views === 'number' ? (
+          <View
+            accessible
+            accessibilityLabel={`${post.stats.views} views, ${post.stats.reach ?? 0} accounts reached`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}
+          >
+            <Icon name="eye" size={14} color={colors.mutedText} />
+            <Text style={{ fontSize: 12, color: colors.mutedText }}>
+              {formatCompactCount(post.stats.views)} {post.stats.views === 1 ? 'view' : 'views'} · {formatCompactCount(post.stats.reach)} {(post.stats.reach ?? 0) === 1 ? 'account' : 'accounts'} reached
+            </Text>
+          </View>
+        ) : null}
       </View>
       <PostOptionsSheet visible={optionsVisible} post={post} currentUserId={currentUserId ?? null} onClose={() => setOptionsVisible(false)} onDelete={onPostDelete} onBlock={onAuthorBlocked} onPostUpdate={onPostUpdate} />
       <LikesModal visible={likesVisible} postId={post.id} origin={post.origin} onClose={() => setLikesVisible(false)} />

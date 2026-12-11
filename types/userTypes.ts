@@ -200,6 +200,9 @@ type Reel = {
         shares: number;
         reposts?: number;
     };
+    /** Views are public on Limes; reach (accounts reached) is shown only to the author. */
+    views?: number;
+    reach?: number;
     likes?: string[];
     comments?: Comment[];
     repostedFrom?: {
