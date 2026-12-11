@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-12-11-2",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-11",
+      "notes": [
+        "Sponsored posts from verified local businesses can appear in the Home feed, at most one after every 8 posts, always labelled Sponsored with the business name.",
+        "Each Sponsored post has a menu to hide it, report it, or see why you're seeing it; members under 18 never see them.",
+        "Ourlime Ads lists your Sponsored posts with their status and results, and lets you pause or resume them; you create and edit them on the website during the free pilot.",
+        "The Promoted card on Home is now called Suggested for you, since it shows jobs and Communities rather than paid posts."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-11-1",
       "version": "1.3.2",
       "versionCode": 11,

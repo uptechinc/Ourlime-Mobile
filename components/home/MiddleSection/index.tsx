@@ -26,6 +26,8 @@ import SuggestedUsersSection from '@/components/home/SuggestedUsersSection';
 import ActivityCard from '@/components/home/ActivityCard';
 import GamesFeedCard from '@/components/home/GamesFeedCard';
 import PromotedContentCard from '@/components/home/PromotedContentCard';
+import SponsoredPostCard from '@/components/ads/pilot/SponsoredPostCard';
+import { adPilotService, SPONSORED_MAX_SLOTS, sponsoredSlotAfter, type SponsoredPost } from '@/lib/services/AdPilotService';
 import FriendSearchPanel from '@/components/home/FriendSearchPanel';
 import { SkeletonPostCard } from '@/components/home/SkeletonLoaders';
 import HomeNeedsAttention from '@/components/home/HomeNeedsAttention';
@@ -92,6 +94,7 @@ type FeedRow =
   | { kind: 'error'; message: string }
   | { kind: 'post'; post: PostItem; index: number }
   | { kind: 'promoted' }
+  | { kind: 'sponsored'; post: SponsoredPost }
   | { kind: 'activity' }
   | { kind: 'suggested' }
   | { kind: 'games' }
@@ -99,6 +102,7 @@ type FeedRow =
 
 function rowKey(row: FeedRow): string {
   if (row.kind === 'post') return `post-${row.post.id}`;
+  if (row.kind === 'sponsored') return `sponsored-${row.post.serveId}`;
   if (row.kind === 'error') return ERROR_ID;
   if (row.kind === 'loading') return LOADING_ID;
   if (row.kind === 'empty') return EMPTY_ID;
@@ -199,11 +203,17 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
   // The author's own views never count; the tracker and the recordViews function handle repeats.
   const viewerIdRef = useRef(userProfile.uid);
   viewerIdRef.current = userProfile.uid;
+  const impressedServesRef = useRef(new Set<string>());
   const onImpressionItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
       for (const token of viewableItems) {
         const row = token.item as FeedRow;
         if (row.kind === 'post' && row.post.id && row.post.userId !== viewerIdRef.current) viewTracker().track('post', row.post.id);
+        // Sponsored posts count the same way; the server ignores repeats of one serve.
+        if (row.kind === 'sponsored' && !impressedServesRef.current.has(row.post.serveId)) {
+          impressedServesRef.current.add(row.post.serveId);
+          void adPilotService.recordEvent('impression', row.post);
+        }
       }
     },
   ).current;
@@ -211,6 +221,17 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
     { viewabilityConfig: VIEWABILITY_CONFIG, onViewableItemsChanged },
     { viewabilityConfig: VIEW_IMPRESSION_CONFIG, onViewableItemsChanged: onImpressionItemsChanged },
   ]).current;
+
+  // Advertising pilot: at most one Sponsored post after every 8th post, on the Home feed with no filter. Loaded once
+  // per screen when the feed is long enough; the server decides whether this member sees ads at all.
+  const showsSponsored = activeFeedSource === 'home' && activeFilter === 'All';
+  const [sponsoredPosts, setSponsoredPosts] = useState<SponsoredPost[]>([]);
+  const sponsoredRequestedRef = useRef(false);
+  useEffect(() => {
+    if (!showsSponsored || sponsoredRequestedRef.current || posts.length < 8) return;
+    sponsoredRequestedRef.current = true;
+    void adPilotService.sponsored(SPONSORED_MAX_SLOTS).then(setSponsoredPosts);
+  }, [showsSponsored, posts.length]);
 
   const activeMediaIndex = activeMediaPostId
     ? posts.findIndex((post) => post.id === activeMediaPostId)
@@ -241,6 +262,8 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
           // Website left-column Games card, shown in the feed on mobile.
           if (index === 5) rows.push({ kind: 'games' });
           if (index === suggestedIndexRef.current) rows.push({ kind: 'suggested' });
+          const sponsored = showsSponsored ? sponsoredSlotAfter(index, sponsoredPosts) : null;
+          if (sponsored) rows.push({ kind: 'sponsored', post: sponsored });
           return rows;
         })),
     { kind: 'footer' },
@@ -411,6 +434,9 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
             </View>
           );
         }
+
+        case 'sponsored':
+          return <SponsoredPostCard post={row.post} />;
 
         case 'promoted':
           return <View style={{ marginHorizontal: 16 }}><PromotedContentCard /></View>;

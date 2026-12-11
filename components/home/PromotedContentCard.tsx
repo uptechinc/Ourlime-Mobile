@@ -60,7 +60,7 @@ function PromotedItemRow({ item, gradient, onPress }: PromotedItemRowProps) {
   );
 }
 
-/** Mobile version of the website's right-column "Promoted" card: active jobs and popular communities. */
+/** Mobile version of the website's right-column "Suggested for you" card: active jobs and popular communities. */
 export default function PromotedContentCard() {
   const router = useRouter();
   const [items, setItems] = useState<PromotedContentItem[]>([]);
@@ -116,10 +116,8 @@ export default function PromotedContentCard() {
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
         <Target size={20} color="#ffffff" />
-        <Text style={{ marginLeft: 8, fontSize: 16, fontWeight: '700', color: '#ffffff' }}>Promoted</Text>
-        <View style={{ marginLeft: 'auto', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 8, paddingVertical: 3 }}>
-          <Text style={{ fontSize: 11, color: '#ffffff' }}>Sponsored</Text>
-        </View>
+        {/* Not paid placement: active jobs and popular Communities. "Sponsored" is reserved for real ads. */}
+        <Text style={{ marginLeft: 8, fontSize: 16, fontWeight: '700', color: '#ffffff' }}>Suggested for you</Text>
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -127,7 +125,7 @@ export default function PromotedContentCard() {
           onPress={() => handlePaginate(-1)}
           disabled={pageCount <= 1}
           accessibilityRole="button"
-          accessibilityLabel="Previous promotions"
+          accessibilityLabel="Previous suggestions"
           style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)', opacity: pageCount <= 1 ? 0.4 : 1 }}
         >
           <ChevronLeft size={16} color="#ffffff" />
@@ -141,7 +139,7 @@ export default function PromotedContentCard() {
           onPress={() => handlePaginate(1)}
           disabled={pageCount <= 1}
           accessibilityRole="button"
-          accessibilityLabel="Next promotions"
+          accessibilityLabel="Next suggestions"
           style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)', opacity: pageCount <= 1 ? 0.4 : 1 }}
         >
           <ChevronRight size={16} color="#ffffff" />
@@ -157,7 +155,7 @@ export default function PromotedContentCard() {
       ) : visibleItems.length === 0 ? (
         <View style={{ alignItems: 'center', paddingVertical: 24 }}>
           <Sparkles size={28} color="rgba(255,255,255,0.6)" />
-          <Text style={{ marginTop: 6, fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.85)' }}>No active promotions</Text>
+          <Text style={{ marginTop: 6, fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.85)' }}>Nothing to suggest right now</Text>
         </View>
       ) : (
         visibleItems.map((item, index) => (
