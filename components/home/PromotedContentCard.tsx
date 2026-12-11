@@ -1,172 +1,115 @@
 import { useEffect, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Briefcase, ChevronLeft, ChevronRight, Sparkles, Target, Users } from 'lucide-react-native';
+import { Briefcase, CalendarDays, ChevronRight, Sparkles, Users, type LucideIcon } from 'lucide-react-native';
 import CachedImage from '@/components/ui/CachedImage';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { promotedContentService, type PromotedContentItem } from '@/lib/services/PromotedContentService';
+import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { homeSuggestionsService, type HomeSuggestion, type HomeSuggestionKind } from '@/lib/services/HomeSuggestionsService';
 
-const ITEMS_PER_PAGE = 3;
-const ITEM_GRADIENTS: [string, string][] = [
-  ['#3b82f6', '#06b6d4'],
-  ['#6366f1', '#a855f7'],
-  ['#a855f7', '#ec4899'],
-  ['#ec4899', '#f43f5e'],
-  ['#f97316', '#ef4444'],
-  ['#06b6d4', '#3b82f6'],
-];
+type KindStyle = { label: string; icon: LucideIcon; light: [string, string]; dark: [string, string] };
 
-type PromotedItemRowProps = {
-  item: PromotedContentItem;
-  gradient: [string, string];
-  onPress: () => void;
+// [tile background, icon colour] per kind, light and dark.
+const KIND_STYLES: Record<HomeSuggestionKind, KindStyle> = {
+  community: { label: 'COMMUNITY', icon: Users, light: ['#ecfdf5', '#059669'], dark: ['#053b31', '#6ee7b7'] },
+  event: { label: 'EVENT', icon: CalendarDays, light: ['#f0f9ff', '#0284c7'], dark: ['#0c2a40', '#7dd3fc'] },
+  job: { label: 'JOB', icon: Briefcase, light: ['#fffbeb', '#b45309'], dark: ['#3b2f10', '#fcd34d'] },
 };
 
-function PromotedItemRow({ item, gradient, onPress }: PromotedItemRowProps) {
+/** "Sat, 14 Dec, 7:00 pm", or "Sat, 14 Dec" when the event has a day but no time (kept as YYYY-MM-DD). */
+const formatEventStart = (startsAt: string): string => {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startsAt);
+  if (day) return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return new Date(startsAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+};
+
+function SuggestionRow({ suggestion, onPress }: { suggestion: HomeSuggestion; onPress: () => void }) {
+  const { colors, isDark } = useAppTheme();
   const [imageFailed, setImageFailed] = useState(false);
-  const CategoryIcon = item.category === 'Job' ? Briefcase : Users;
+  const style = KIND_STYLES[suggestion.kind];
+  const [tileBackground, iconColor] = isDark ? style.dark : style.light;
+  const Icon = style.icon;
+  const detail = suggestion.kind === 'event' && suggestion.startsAt ? `${formatEventStart(suggestion.startsAt)} · ${suggestion.detail}` : suggestion.detail;
+
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.7}
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.category}: ${item.title}`}
-      style={{ marginBottom: 10, overflow: 'hidden', borderRadius: 16, backgroundColor: '#ffffff' }}
+      accessibilityRole="link"
+      accessibilityLabel={`${style.label.toLowerCase()}: ${suggestion.title}. ${detail}${suggestion.reason ? `. ${suggestion.reason}` : ''}`}
+      style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
     >
-      <View style={{ height: 96, overflow: 'hidden' }}>
-        <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-        {item.image && !imageFailed ? (
-          <CachedImage uri={item.image} style={{ width: '100%', height: 96, opacity: 0.75 }} contentFit="cover" onError={() => setImageFailed(true)} accessibilityLabel={item.title} />
-        ) : null}
-        <View style={{ position: 'absolute', left: 8, top: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.92)', paddingHorizontal: 8, paddingVertical: 3 }}>
-          <Text style={{ fontSize: 10, fontWeight: '700', color: '#334155' }}>{item.category}</Text>
-        </View>
-        <LinearGradient colors={gradient} style={{ position: 'absolute', right: 8, top: 8, width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}>
-          <CategoryIcon size={16} color="#ffffff" />
-        </LinearGradient>
+      <View style={{ width: 48, height: 48, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: tileBackground }}>
+        {suggestion.image && !imageFailed ? (
+          <CachedImage uri={suggestion.image} style={{ width: 48, height: 48 }} contentFit="cover" onError={() => setImageFailed(true)} accessibilityLabel="" />
+        ) : (
+          <Icon size={20} color={iconColor} />
+        )}
       </View>
-      <View style={{ padding: 12 }}>
-        <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '800', color: gradient[0], marginBottom: 3 }}>{item.title}</Text>
-        <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, color: '#475569', marginBottom: 8 }}>{item.description}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748b' }}>{item.metric}</Text>
-          <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#ffffff' }}>{item.category === 'Job' ? 'Apply' : 'Join'}</Text>
-          </LinearGradient>
-        </View>
+      <View style={{ flex: 1, marginLeft: 12 }}>
+        <Text style={{ fontSize: 10, fontWeight: '600', letterSpacing: 0.6, color: colors.mutedText }}>{style.label}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{suggestion.title}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>{detail}</Text>
+        {suggestion.reason ? <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: colors.accentText }}>{suggestion.reason}</Text> : null}
       </View>
+      <ChevronRight size={16} color={colors.mutedText} />
     </TouchableOpacity>
   );
 }
 
-/** Mobile version of the website's right-column "Suggested for you" card: active jobs and popular communities. */
+/**
+ * "Suggested for you" on Home: Communities, events and jobs picked for this member, each with why.
+ * Not paid placement; "Sponsored" is reserved for real ads in the feed.
+ */
 export default function PromotedContentCard() {
   const router = useRouter();
-  const [items, setItems] = useState<PromotedContentItem[]>([]);
+  const { colors } = useAppTheme();
+  const [items, setItems] = useState<HomeSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [pageStart, setPageStart] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    // async/try-finally rather than Promise.finally, which this app's Promise implementation does not provide.
     const load = async () => {
-      try {
-        const promoted = await promotedContentService.getPromotedContent(6);
-        if (!cancelled) setItems(promoted);
-      } catch (error: unknown) {
-        console.warn('[PromotedContentCard.load] Error:', error instanceof Error ? error.message : 'promotions unavailable');
-        if (!cancelled) setItems([]);
-      } finally {
-        if (!cancelled) setIsLoading(false);
+      const suggestions = await homeSuggestionsService.load(6);
+      if (!cancelled) {
+        setItems(suggestions);
+        setIsLoading(false);
       }
     };
     void load();
     return () => { cancelled = true; };
   }, []);
 
-  const pageCount = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
-  const currentPage = Math.floor(pageStart / ITEMS_PER_PAGE);
-  const visibleItems = items.slice(pageStart, pageStart + ITEMS_PER_PAGE);
-
-  const handlePaginate = (direction: 1 | -1): void => {
-    if (items.length <= ITEMS_PER_PAGE) return;
-    setPageStart((previous) => {
-      const next = previous + direction * ITEMS_PER_PAGE;
-      if (next < 0) return (pageCount - 1) * ITEMS_PER_PAGE;
-      if (next >= items.length) return 0;
-      return next;
-    });
-  };
-
-  const handleOpen = (item: PromotedContentItem): void => {
-    if (item.category === 'Job') router.push({ pathname: '/jobs/[id]', params: { id: item.id } });
+  const handleOpen = (item: HomeSuggestion): void => {
+    if (item.kind === 'job') router.push({ pathname: '/jobs/[id]', params: { id: item.id } });
+    else if (item.kind === 'event') router.push({ pathname: '/events/[id]', params: { id: item.id } });
     else router.push({ pathname: '/communities/[id]', params: { id: item.id } });
   };
 
-  // Nothing promoted and nothing loading: leave the feed uncluttered.
+  // Nothing to suggest: leave the feed uncluttered.
   if (!isLoading && items.length === 0) return null;
 
   return (
-    <LinearGradient
-      colors={['#a855f7', '#ec4899']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ marginBottom: 14, borderRadius: 24, padding: 16, overflow: 'hidden' }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-        <Target size={20} color="#ffffff" />
-        {/* Not paid placement: active jobs and popular Communities. "Sponsored" is reserved for real ads. */}
-        <Text style={{ marginLeft: 8, fontSize: 16, fontWeight: '700', color: '#ffffff' }}>Suggested for you</Text>
+    <View style={{ marginBottom: 14, borderRadius: 24, padding: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+        <Sparkles size={20} color={colors.accent} />
+        <Text accessibilityRole="header" style={{ marginLeft: 8, fontSize: 16, fontWeight: '700', color: colors.text }}>Suggested for you</Text>
       </View>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <TouchableOpacity
-          onPress={() => handlePaginate(-1)}
-          disabled={pageCount <= 1}
-          accessibilityRole="button"
-          accessibilityLabel="Previous suggestions"
-          style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)', opacity: pageCount <= 1 ? 0.4 : 1 }}
-        >
-          <ChevronLeft size={16} color="#ffffff" />
-        </TouchableOpacity>
-        <View style={{ flexDirection: 'row', gap: 4 }} accessibilityLabel={`Promotion page ${currentPage + 1} of ${pageCount}`}>
-          {Array.from({ length: pageCount }).map((_, pageIndex) => (
-            <View key={pageIndex} style={{ height: 4, borderRadius: 2, width: currentPage === pageIndex ? 16 : 4, backgroundColor: currentPage === pageIndex ? '#ffffff' : 'rgba(255,255,255,0.4)' }} />
+      {isLoading ? (
+        <View style={{ gap: 12, paddingVertical: 8 }}>
+          {[0, 1, 2].map((row) => (
+            <View key={row} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Skeleton width={48} height={48} borderRadius={16} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <Skeleton width="70%" height={12} />
+                <Skeleton width="45%" height={10} />
+              </View>
+            </View>
           ))}
         </View>
-        <TouchableOpacity
-          onPress={() => handlePaginate(1)}
-          disabled={pageCount <= 1}
-          accessibilityRole="button"
-          accessibilityLabel="Next suggestions"
-          style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)', opacity: pageCount <= 1 ? 0.4 : 1 }}
-        >
-          <ChevronRight size={16} color="#ffffff" />
-        </TouchableOpacity>
-      </View>
-
-      {isLoading ? (
-        <View style={{ gap: 10, paddingVertical: 6 }}>
-          <Skeleton height={96} borderRadius={16} style={{ backgroundColor: 'rgba(255,255,255,0.25)' }} />
-          <Skeleton width="66%" height={12} style={{ backgroundColor: 'rgba(255,255,255,0.25)' }} />
-          <Skeleton height={96} borderRadius={16} style={{ backgroundColor: 'rgba(255,255,255,0.25)' }} />
-        </View>
-      ) : visibleItems.length === 0 ? (
-        <View style={{ alignItems: 'center', paddingVertical: 24 }}>
-          <Sparkles size={28} color="rgba(255,255,255,0.6)" />
-          <Text style={{ marginTop: 6, fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.85)' }}>Nothing to suggest right now</Text>
-        </View>
       ) : (
-        visibleItems.map((item, index) => (
-          <PromotedItemRow
-            key={`${item.category}-${item.id}`}
-            item={item}
-            gradient={ITEM_GRADIENTS[(pageStart + index) % ITEM_GRADIENTS.length]}
-            onPress={() => handleOpen(item)}
-          />
-        ))
+        items.map((item) => <SuggestionRow key={`${item.kind}-${item.id}`} suggestion={item} onPress={() => handleOpen(item)} />)
       )}
-    </LinearGradient>
+    </View>
   );
 }

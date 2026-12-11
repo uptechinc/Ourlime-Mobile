@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-12-11-3",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-11",
+      "notes": [
+        "Suggested for you on Home now picks Communities, events and jobs for you, such as Communities your friends are in, events they're going to and jobs that match your skills.",
+        "Each suggestion says why it's there, and the card has a cleaner look that matches the rest of Home in light and dark mode."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-11-2",
       "version": "1.3.2",
       "versionCode": 11,
