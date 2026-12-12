@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { extractDomain, openGraphService, type LinkPreviewData } from '@/lib/services/OpenGraphService';
@@ -6,6 +6,8 @@ import { useDeepLinkNavigation } from '@/lib/hooks/useDeepLinkNavigation';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
 import { extractYouTubeVideoId } from '@/components/ui/RichTextContent';
+import { blogPublishingService } from '@/lib/services/BlogPublishingService';
+import BlogLinkPreview from './BlogLinkPreview';
 
 type PostLinkPreviewProps = {
   url: string;
@@ -17,10 +19,15 @@ export default function PostLinkPreview({ url }: PostLinkPreviewProps) {
   const [preview, setPreview] = useState<LinkPreviewData | null>(null);
   // A YouTube video already shows its own player under the post text, so a second preview card would repeat it.
   const isYouTubeVideo = extractYouTubeVideoId(url) !== null;
+  // A link to an Ourlime blog post shows the article card (title, cover, author) instead of the web page preview.
+  const blogKey = blogPublishingService.findLinkedBlogKey(url);
+  const [blogMissing, setBlogMissing] = useState(false);
+  const handleBlogMissing = useCallback(() => setBlogMissing(true), []);
+  const showsBlogCard = blogKey !== null && !blogMissing;
   const [loading, setLoading] = useState(!isYouTubeVideo);
 
   useEffect(() => {
-    if (isYouTubeVideo) return;
+    if (isYouTubeVideo || showsBlogCard) return;
     let active = true;
     setLoading(true);
     void openGraphService.fetchPreview(url).then((result) => {
@@ -31,9 +38,10 @@ export default function PostLinkPreview({ url }: PostLinkPreviewProps) {
     return () => {
       active = false;
     };
-  }, [isYouTubeVideo, url]);
+  }, [isYouTubeVideo, showsBlogCard, url]);
 
   if (isYouTubeVideo) return null;
+  if (blogKey && showsBlogCard) return <BlogLinkPreview blogKey={blogKey} onMissing={handleBlogMissing} />;
 
   const domain = extractDomain(url);
   const isYouTube = domain.includes('youtube') || domain.includes('youtu.be');

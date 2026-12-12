@@ -1,6 +1,63 @@
 export const COURSE_DRAFT_FILE_TYPES = ['video', 'pdf', 'document', 'image'] as const;
 export const COURSE_DRAFT_LESSON_TYPES = ['video', 'text', 'quiz', 'assignment', 'resource'] as const;
 export const COURSE_DRAFT_LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+/**
+ * The language a course is taught in (ISO 639-1 code; stored on courses.language, default 'en'). The list is the
+ * languages Ourlime offers for authoring; the server refuses any other code.
+ */
+export const COURSE_LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'fr', label: 'French' },
+  { code: 'pt', label: 'Portuguese' },
+  { code: 'nl', label: 'Dutch' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'zh', label: 'Chinese' },
+  { code: 'ar', label: 'Arabic' },
+] as const;
+export type CourseLanguageCode = typeof COURSE_LANGUAGES[number]['code'];
+export const DEFAULT_COURSE_LANGUAGE: CourseLanguageCode = 'en';
+/**
+ * Estimated effort: the instructor's estimate of the total hours a learner needs (reading, practice and assessments, not
+ * only video time). Optional; stored on courses.estimatedEffortHours in steps of half an hour.
+ */
+export const COURSE_EFFORT_MIN_HOURS = 0.5;
+export const COURSE_EFFORT_MAX_HOURS = 1000;
+
+/** The code when it is one Ourlime offers, otherwise null. */
+export function readCourseLanguage(value: unknown): CourseLanguageCode | null {
+  const code = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return COURSE_LANGUAGES.find((entry) => entry.code === code)?.code ?? null;
+}
+
+/** "English" for 'en'; an unknown stored value is shown as written, and nothing at all as English. */
+export function courseLanguageLabel(value: unknown): string {
+  const code = readCourseLanguage(value);
+  if (code) return COURSE_LANGUAGES.find((entry) => entry.code === code)?.label ?? 'English';
+  return typeof value === 'string' && value.trim() ? value.trim() : 'English';
+}
+
+/** Why an estimated effort cannot be saved ('' when it can; null and undefined mean "not given"). */
+export function courseEffortProblem(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < COURSE_EFFORT_MIN_HOURS || value > COURSE_EFFORT_MAX_HOURS || Math.round(value * 2) !== value * 2) {
+    return `Estimate the effort in hours, from ${COURSE_EFFORT_MIN_HOURS} to ${COURSE_EFFORT_MAX_HOURS}, in steps of half an hour.`;
+  }
+  return '';
+}
+
+/** Reads what an author typed ("6", "2.5", "") as hours: null for empty, NaN when it is not a number. */
+export function parseCourseEffortInput(text: string): number | null {
+  const trimmed = text.trim().replace(',', '.');
+  if (!trimmed) return null;
+  return /^\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+}
+
+/** "About 6 hours", "About 30 minutes". */
+export function formatCourseEffort(hours: number): string {
+  if (hours < 1) return `About ${Math.round(hours * 60)} minutes`;
+  return `About ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
 
 export type CourseDraftFile = { id: string; path: string; name: string; type: typeof COURSE_DRAFT_FILE_TYPES[number]; size: number };
 export type CourseDraftLesson = {
@@ -41,6 +98,10 @@ export type CourseDraftContent = {
     tags: string[];
     learningObjectives: string[];
     prerequisites: string[];
+    /** ISO 639-1 code from COURSE_LANGUAGES. Missing in drafts saved before the field existed (means English). */
+    language?: CourseLanguageCode;
+    /** Total hours a learner should plan for; null or missing when the instructor gave no estimate. */
+    estimatedEffortHours?: number | null;
   };
   modules: CourseDraftModule[];
   files: CourseDraftFile[];
@@ -53,12 +114,13 @@ export type CourseDraftInput =
   | { action: 'course_draft_discard'; editorId: string; expectedRevision: number };
 
 /** Explicit saves and navigation are infrequent, so compare the serialized data only on leave. A cleared release time
- * (null) is the same as none, because the server stores only set times. */
+ * or effort estimate (null) is the same as none, because the server stores only set values; English is the language a
+ * draft saved before the field existed has. */
 export function sameDraftContent(left: CourseDraftContent, right?: CourseDraftContent | null): boolean {
   const canonical = (value: CourseDraftContent): string => JSON.stringify(value, (_key: string, field: unknown) => {
     if (!field || typeof field !== 'object' || Array.isArray(field)) return field;
     return Object.fromEntries(Object.entries(field)
-      .filter(([name, entry]) => !(name === 'availableFrom' && entry === null))
+      .filter(([name, entry]) => !((name === 'availableFrom' || name === 'estimatedEffortHours') && entry === null) && !(name === 'language' && entry === DEFAULT_COURSE_LANGUAGE))
       .sort(([first], [second]) => first.localeCompare(second)));
   });
   return Boolean(right && canonical(left) === canonical(right));

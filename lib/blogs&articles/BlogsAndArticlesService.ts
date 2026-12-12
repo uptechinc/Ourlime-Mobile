@@ -20,8 +20,14 @@ import { nativeEngagementService } from '@/lib/services/NativeEngagementService'
 import { nativeSessionService } from '@/lib/services/NativeSessionService';
 import { pageAccessService } from '@/lib/services/PageAccessService';
 import { savedService } from '@/lib/services/SavedService';
+import { blogPublishingService } from '@/lib/services/BlogPublishingService';
 import type {
   BlogAuthorSummary,
+  BlogAppDraft,
+  BlogCategoryOption,
+  BlogLinkCard,
+  BlogMyPost,
+  BlogPendingComment,
   BlogCategory,
   BlogComment,
   BlogCommentLikeState,
@@ -58,6 +64,10 @@ export class BlogNotFoundError extends Error {
 }
 
 type LoadedPost = { detail: BlogPostDetail; tagNames: string[]; searchText: string };
+/** A listing candidate read from the post document alone (no subcollections), used to filter, sort and page. */
+type CandidatePost = { id: string; data: DocumentData; createdAt: number; categoryId: string; type: 'blog' | 'article'; tagNames: string[]; tagLabels: string[]; searchText: string };
+/** The most posts one listing reads (newest first); filters, search and sorting work within this window. */
+const BLOG_SCAN_LIMIT = 300;
 type AuthorRecord = BlogAuthorSummary & { identityVerified: boolean };
 
 const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
@@ -77,7 +87,8 @@ export class BlogsAndArticlesService {
   private static instance: BlogsAndArticlesService;
   private readonly postCache = new Map<string, BlogListItem | BlogPostDetail>();
   private readonly authorCache = new Map<string, Promise<AuthorRecord>>();
-  private listCache: { loadedAt: number; ownerId: string | null; posts: Promise<LoadedPost[]> } | null = null;
+  private listCache: { loadedAt: number; ownerId: string | null; posts: Promise<CandidatePost[]> } | null = null;
+  private metricsCache = new Map<string, { loadedAt: number; metrics: Promise<BlogEngagement> }>();
   private cacheOwnerId: string | null = null;
 
   private constructor() {}
@@ -114,58 +125,87 @@ export class BlogsAndArticlesService {
 
   public async listPosts(listQuery: BlogListQuery, page: number): Promise<BlogPage> {
     const viewerId = auth.currentUser?.uid ?? null;
-    let posts = (await this.loadPublishedPosts()).filter((post) => post.detail.status === 'published');
+    let posts = await this.loadPublishedPosts();
 
     if (listQuery.category === 'Saved') {
       if (!viewerId) throw new Error('Please sign in to view your saved blogs.');
       const savedIds = new Set(await savedService.getSavedIds('blog', 1000));
-      posts = posts.filter((post) => savedIds.has(post.detail.id));
+      posts = posts.filter((post) => savedIds.has(post.id));
     } else if (listQuery.category && listQuery.category !== 'All') {
       const category = listQuery.category.toLowerCase();
-      posts = posts.filter((post) => post.detail.categoryId.toLowerCase() === category
-        || post.detail.categories.some((entry) => entry.name.toLowerCase() === category || (entry.slug ?? '').toLowerCase() === category));
+      posts = posts.filter((post) => post.categoryId.toLowerCase() === category);
     }
     if (listQuery.tags.length > 0) {
       const required = listQuery.tags.map((tag) => tag.toLowerCase());
       posts = posts.filter((post) => required.every((tag) => post.tagNames.includes(tag)));
     }
-    if (listQuery.type !== 'all') posts = posts.filter((post) => post.detail.type === listQuery.type);
+    if (listQuery.type !== 'all') posts = posts.filter((post) => post.type === listQuery.type);
     const search = listQuery.search.trim().toLowerCase();
     if (search) posts = posts.filter((post) => post.searchText.includes(search));
 
-    const metrics = (post: LoadedPost) => post.detail.engagement[0];
-    const createdAt = (post: LoadedPost) => contentDateService.toMilliseconds(post.detail.createdAt) ?? 0;
-    const sorted = [...posts].sort((first, second) => {
-      if (listQuery.sort === 'most_liked') return metrics(second).likesCount - metrics(first).likesCount;
-      if (listQuery.sort === 'most_commented') return metrics(second).commentsCount - metrics(first).commentsCount;
-      if (listQuery.sort === 'trending') {
-        const score = (post: LoadedPost) => metrics(post).viewsCount + metrics(post).likesCount * 3 + metrics(post).commentsCount * 5;
-        return score(second) - score(first);
-      }
-      return createdAt(second) - createdAt(first);
-    });
+    let sorted = [...posts].sort((first, second) => second.createdAt - first.createdAt);
+    if (listQuery.sort !== 'newest') {
+      // Engagement totals are read only to sort by them, and only for this bounded window.
+      const metrics = new Map(await Promise.all(sorted.map(async (post) => [post.id, await this.loadMetrics(post.id)] as const)));
+      const read = (post: CandidatePost) => metrics.get(post.id) ?? { likesCount: 0, commentsCount: 0, viewsCount: 0, sharesCount: 0, readTimeAverage: 0 };
+      const score = (post: CandidatePost) => {
+        if (listQuery.sort === 'most_liked') return read(post).likesCount;
+        if (listQuery.sort === 'most_commented') return read(post).commentsCount;
+        return read(post).viewsCount + read(post).likesCount * 3 + read(post).commentsCount * 5;
+      };
+      sorted = sorted.sort((first, second) => score(second) - score(first) || second.createdAt - first.createdAt);
+    }
 
     const tagCounts = new Map<string, number>();
-    sorted.forEach((post) => post.detail.tags.forEach((tag) => tagCounts.set(tag.name, (tagCounts.get(tag.name) ?? 0) + 1)));
+    sorted.forEach((post) => post.tagLabels.forEach((tag) => tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1)));
     const popularTags = [...tagCounts.entries()].sort((first, second) => second[1] - first[1]).slice(0, 10).map(([name]) => name);
 
-    const items = sorted.slice((page - 1) * BLOG_PAGE_SIZE, page * BLOG_PAGE_SIZE).map((post) => this.toListItem(post.detail));
+    // Only the page shown is loaded in full (categories, tags, engagement, author).
+    const pagePosts = await Promise.all(sorted.slice((page - 1) * BLOG_PAGE_SIZE, page * BLOG_PAGE_SIZE).map((post) => this.loadPost(post.id, post.data, false)));
+    const items = pagePosts.map((post) => this.toListItem(post.detail));
     items.forEach((item) => this.cachePost(item));
     return { items, page, total: sorted.length, popularTags };
   }
 
-  /** Loads every visible post with its subcollections once per minute; filtering happens in memory like the web. */
-  private loadPublishedPosts(): Promise<LoadedPost[]> {
+  /** The newest published posts (at most BLOG_SCAN_LIMIT), read once per minute without their subcollections. */
+  private loadPublishedPosts(): Promise<CandidatePost[]> {
     const ownerId = auth.currentUser?.uid ?? null;
     if (this.listCache && this.listCache.ownerId === ownerId && Date.now() - this.listCache.loadedAt < LIST_CACHE_MS) return this.listCache.posts;
     const posts = (async () => {
-      const snapshot = await getDocs(query(collection(db, 'blogsAndArticles'), where('status', '==', 'published')));
-      const visible = snapshot.docs.filter((document) => this.isVisible(document.data()));
-      return Promise.all(visible.map((document) => this.loadPost(document.id, document.data(), false)));
+      const published = query(collection(db, 'blogsAndArticles'), where('status', '==', 'published'), orderBy('createdAt', 'desc'), limitTo(BLOG_SCAN_LIMIT));
+      // Without the (status, createdAt) index the equality filter alone still works.
+      const snapshot = await getDocs(published).catch(() => getDocs(query(collection(db, 'blogsAndArticles'), where('status', '==', 'published'), limitTo(BLOG_SCAN_LIMIT))));
+      return snapshot.docs.filter((document) => this.isVisible(document.data())).map((document) => this.toCandidate(document.id, document.data()));
     })();
     this.listCache = { loadedAt: Date.now(), ownerId, posts };
     posts.catch(() => { if (this.listCache?.posts === posts) this.listCache = null; });
     return posts;
+  }
+
+  private toCandidate(id: string, data: DocumentData): CandidatePost {
+    const tagLabels = Array.isArray(data.tags) ? data.tags.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0) : [];
+    const content = typeof data.content === 'string' ? data.content.replace(/<[^>]*>/g, ' ') : '';
+    const categoryId = text(data.categoryId);
+    return {
+      id, data, categoryId,
+      createdAt: contentDateService.toMilliseconds(data.createdAt) ?? 0,
+      type: data.type === 'article' ? 'article' : 'blog',
+      tagLabels,
+      tagNames: tagLabels.map((tag) => tag.toLowerCase()),
+      searchText: [text(data.title), text(data.excerpt), content, categoryId, ...tagLabels].join(' ').toLowerCase(),
+    };
+  }
+
+  private loadMetrics(postId: string): Promise<BlogEngagement> {
+    const cached = this.metricsCache.get(postId);
+    if (cached && Date.now() - cached.loadedAt < LIST_CACHE_MS) return cached.metrics;
+    const metrics = getDoc(doc(db, 'blogsAndArticles', postId, 'engagement', 'metrics')).then((snapshot) => {
+      const data = snapshot.data() ?? {};
+      return { likesCount: count(data.likesCount), sharesCount: count(data.sharesCount), commentsCount: count(data.commentsCount), viewsCount: count(data.viewsCount), readTimeAverage: count(data.readTimeAverage) };
+    }).catch(() => ({ likesCount: 0, sharesCount: 0, commentsCount: 0, viewsCount: 0, readTimeAverage: 0 }));
+    this.metricsCache.set(postId, { loadedAt: Date.now(), metrics });
+    if (this.metricsCache.size > 400) this.metricsCache.delete(this.metricsCache.keys().next().value ?? '');
+    return metrics;
   }
 
   private isVisible(data: DocumentData): boolean {
@@ -225,6 +265,13 @@ export class BlogsAndArticlesService {
       updatedAt: updatedMs ? new Date(updatedMs).toISOString() : undefined,
       status: this.readStatus(data.status),
       isTrending: Boolean(data.flags && typeof data.flags === 'object' && (data.flags as { trending?: unknown }).trending === true),
+      coverImageAlt: text(data.coverImageAlt),
+      coverImageCaption: text(data.coverImageCaption),
+      commentMode: blogPublishingService.readCommentMode(data.commentMode),
+      licence: blogPublishingService.readLicence(data.licence),
+      corrections: blogPublishingService.readCorrections(data.corrections),
+      scheduledAtMs: contentDateService.toMilliseconds(data.scheduledAt),
+      publishedAtMs: contentDateService.toMilliseconds(data.publishedAt),
     };
     const plainContent = typeof content === 'string' ? content.replace(/<[^>]*>/g, ' ') : '';
     const searchText = [detail.title, detail.excerpt, plainContent, author.name, categoryId, ...tags.map((tag) => tag.name)].join(' ').toLowerCase();
@@ -273,14 +320,51 @@ export class BlogsAndArticlesService {
 
   // ── Detail (web: GET /api/blogs&articles/{id}) ──
 
-  public async getPostDetail(postId: string): Promise<BlogPostDetail> {
-    const snapshot = await getDoc(doc(db, 'blogsAndArticles', postId));
-    const data = snapshot.exists() ? snapshot.data() : null;
+  /** A post by its id (app links, notifications) or by its slug (website links /blogs/{slug}). */
+  public async getPostDetail(postKey: string): Promise<BlogPostDetail> {
+    let postId = postKey;
+    let data: DocumentData | null = null;
+    const snapshot = await getDoc(doc(db, 'blogsAndArticles', postKey)).catch(() => null);
+    if (snapshot?.exists()) data = snapshot.data();
+    else if (blogPublishingService.isSlugShaped(postKey)) {
+      const bySlug = await getDocs(query(collection(db, 'blogsAndArticles'), where('status', '==', 'published'), where('slug', '==', postKey), limitTo(1))).catch(() => null);
+      const match = bySlug?.docs[0];
+      if (match) { postId = match.id; data = match.data(); }
+    }
     const isOwner = Boolean(data && auth.currentUser?.uid && data.userId === auth.currentUser.uid);
     if (!data || !this.isVisible(data) || (data.status !== 'published' && !isOwner)) throw new BlogNotFoundError();
     const { detail } = await this.loadPost(postId, data, true);
     this.cachePost(detail);
     return detail;
+  }
+
+  /** A small card for a blog linked in a feed post (web: GET /api/blogs&articles/{id}/preview). Null when not public. */
+  public async getPreview(postKey: string): Promise<BlogLinkCard | null> {
+    try {
+      let postId = postKey;
+      let data: DocumentData | null = null;
+      const snapshot = await getDoc(doc(db, 'blogsAndArticles', postKey)).catch(() => null);
+      if (snapshot?.exists()) data = snapshot.data();
+      else if (blogPublishingService.isSlugShaped(postKey)) {
+        const bySlug = await getDocs(query(collection(db, 'blogsAndArticles'), where('status', '==', 'published'), where('slug', '==', postKey), limitTo(1)));
+        const match = bySlug.docs[0];
+        if (match) { postId = match.id; data = match.data(); }
+      }
+      if (!data || data.status !== 'published' || !this.isVisible(data)) return null;
+      const author = await this.resolveAuthor(text(data.userId));
+      return {
+        id: postId,
+        title: text(data.title),
+        excerpt: text(data.excerpt),
+        coverImage: text(data.coverImage),
+        coverImageAlt: text(data.coverImageAlt),
+        readTime: count(data.readTime),
+        authorName: author.name,
+      };
+    } catch (previewError: unknown) {
+      console.error('[BlogsAndArticlesService.getPreview] Error:', previewError instanceof Error ? previewError.message : previewError);
+      return null;
+    }
   }
 
   // ── Owner actions (web: PATCH / DELETE /api/blogs&articles/{id}) ──
@@ -421,13 +505,31 @@ export class BlogsAndArticlesService {
     }));
   }
 
-  /** A comment, or a reply to commentId, through mutateEngagement (it also moves the comment total). */
-  public async addComment(postId: string, commentText: string, commentId?: string): Promise<void> {
+  /**
+   * A comment, or a reply to commentId, through mutateEngagement (it also moves the comment total). pending is true
+   * when the author approves comments first; closed posts are refused by the server.
+   */
+  public async addComment(postId: string, commentText: string, commentId?: string): Promise<{ pending: boolean }> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in.');
     const body = sanitizePlainText(commentText, 2000);
     if (!body) throw new Error('Comment cannot be empty.');
-    await nativeEngagementService.mutate(userId, { kind: 'blog', targetId: postId, action: 'comment', text: body, ...(commentId ? { parentId: commentId } : {}) });
+    const result = await nativeEngagementService.mutate(userId, { kind: 'blog', targetId: postId, action: 'comment', text: body, ...(commentId ? { parentId: commentId } : {}) });
+    return { pending: result.pending === true };
+  }
+
+  /** The author's queue of comments awaiting approval (reviewBlogComments callable). */
+  public async getPendingComments(postId: string): Promise<BlogPendingComment[]> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in.');
+    const result = await this.callServer<{ pending?: BlogPendingComment[] }>(userId, 'reviewBlogComments', { postId, action: 'list' });
+    return result.pending ?? [];
+  }
+
+  public async decidePendingComment(postId: string, pendingId: string, decision: 'approve' | 'reject'): Promise<void> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in.');
+    await this.callServer<{ ok?: true }>(userId, 'reviewBlogComments', { postId, pendingId, action: decision });
   }
 
   /** The comment's author removes it (the server keeps the comment total in step). */
@@ -451,7 +553,10 @@ export class BlogsAndArticlesService {
   // ── Editor ──
 
   public createDraft(): BlogEditorDraft {
-    return { title: '', type: 'blog', excerpt: '', content: '', coverImage: '', categoryId: '', tags: [], sources: [] };
+    return {
+      title: '', type: 'blog', excerpt: '', content: '', coverImage: '', categoryId: '', tags: [], sources: [],
+      coverImageAlt: '', coverImageCaption: '', commentMode: 'open', licence: 'all_rights_reserved', publishMode: 'now', scheduledAtMs: null, correctionNote: '',
+    };
   }
 
   /** Converts a loaded post into editor state (web: CreateBlogModal initialData). */
@@ -462,6 +567,13 @@ export class BlogsAndArticlesService {
       excerpt: post.excerpt,
       content: typeof post.content === 'string' ? post.content : '',
       coverImage: post.coverImage,
+      coverImageAlt: post.coverImageAlt ?? '',
+      coverImageCaption: post.coverImageCaption ?? '',
+      commentMode: post.commentMode ?? 'open',
+      licence: post.licence ?? 'all_rights_reserved',
+      publishMode: post.status === 'scheduled' ? 'schedule' : 'now',
+      scheduledAtMs: post.scheduledAtMs ?? null,
+      correctionNote: '',
       categoryId: post.categoryId,
       tags: post.tags.map((tag) => tag.name).filter(Boolean),
       sources: (post.sources ?? []).map((source) => ({
@@ -506,36 +618,29 @@ export class BlogsAndArticlesService {
     await AsyncStorage.removeItem(this.draftKey(userId, editBlogId));
   }
 
-  /** Uploads to the same Storage folder as the web editor (blog-covers/). */
+  /** Uploads to the author's own Storage folder, like the web editor (blogs/{uid}/covers/). */
   public async uploadCoverImage(localUri: string): Promise<string> {
-    if (!auth.currentUser) throw new Error('Please sign in to upload a cover image.');
+    const uploaderId = auth.currentUser?.uid;
+    if (!uploaderId) throw new Error('Please sign in to upload a cover image.');
     const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
     const image = await manipulateAsync(localUri, [{ resize: { width: 1600 } }], { compress: 0.85, format: SaveFormat.JPEG });
     const blob = await (await fetch(image.uri)).blob();
     if (blob.size >= 5 * 1024 * 1024) throw new Error('Image size must be less than 5MB.');
-    const storageReference = ref(storage, `blog-covers/${Date.now()}.jpg`);
+    const storageReference = ref(storage, `blogs/${uploaderId}/covers/${Date.now()}.jpg`);
     await uploadBytes(storageReference, blob, { contentType: 'image/jpeg' });
     return getDownloadURL(storageReference);
   }
 
   /**
-   * Web editor submit: creates a post (web POST route + createPost) or edits one (PATCH route),
-   * with status 'published' (verification + disclaimer required) or 'draft'.
+   * The editor's submit, through the saveBlogPost callable: the same checks, fields and error codes as the website's
+   * POST and PATCH /api/blogs&articles routes. Drafts, scheduled and published posts all live in blogsAndArticles,
+   * so a draft saved here can be resumed on the website and the other way round.
    */
   public async submitPost(draft: BlogEditorDraft, status: BlogSubmitStatus, disclaimerAccepted: boolean, editBlogId?: string): Promise<BlogSubmitResult> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to publish.');
-    if (status === 'published' && !disclaimerAccepted) throw new Error('Accept the current Author Publishing Disclaimer before publishing.');
-    if (editBlogId) {
-      await this.updatePost(editBlogId, {
-        title: draft.title, excerpt: draft.excerpt, content: draft.content, coverImage: draft.coverImage,
-        categoryId: draft.categoryId, tags: draft.tags, status, disclaimerAcceptance: { accepted: disclaimerAccepted },
-      });
-      await this.clearDraft(userId, editBlogId);
-      return { postId: editBlogId, slug: '', readTime: 0 };
-    }
-
-    if (status === 'published') await this.assertCanPublish(userId);
+    const goesLive = status === 'published' || status === 'scheduled';
+    if (goesLive && !disclaimerAccepted) throw new Error('Accept the current Author Publishing Disclaimer before publishing.');
     const title = sanitizePlainText(draft.title, 180);
     const excerpt = sanitizePlainText(draft.excerpt, 500);
     const content = sanitizeBlogHtml(draft.content);
@@ -546,27 +651,94 @@ export class BlogsAndArticlesService {
     const sources = draft.sources.filter((source) => source.url.trim());
     if (sources.some((source) => !isSafeExternalUrl(source.url) || !Number.isFinite(Date.parse(source.publishDate)))) throw new Error('Every source must use a valid HTTP or HTTPS URL and date.');
     if (draft.coverImage && !/^https:\/\//i.test(draft.coverImage)) throw new Error('The cover image link is not valid.');
-    const readTime = blogContentService.readTime(content);
-
-    // New posts are published by the publishContentDraft callable from a saved account draft; "Save draft" keeps
-    // the post as that account draft (it appears under Drafts) until it is published.
-    const saved = await contentDraftService.create(userId, 'blog', {
-      title, type: draft.type, excerpt, content, coverImage: draft.coverImage, categoryId, readTime, tags,
-      sources: sources.map((source) => ({
-        title: sanitizePlainText(source.title, 200), url: source.url.trim(), author: sanitizePlainText(source.author, 120),
-        publishDate: source.publishDate, type: sanitizePlainText(source.type, 50), citation: sanitizePlainText(source.citation, 500), isVerified: false,
-      })),
-    });
-    const synced = await contentDraftService.sync(userId);
-    if (status === 'draft') {
-      await this.clearDraft(userId);
-      return { postId: saved.id, slug: '', readTime };
+    if (goesLive) {
+      const altProblem = blogPublishingService.getAltTextProblem(draft.coverImage, draft.coverImageAlt, content);
+      if (altProblem) throw new Error(altProblem);
     }
-    if (synced.conflicts > 0) throw new Error('Your draft changed on another device. Review it under Drafts before publishing.');
-    const receipt = await contentDraftService.publish(saved, { disclaimerAccepted });
-    await this.clearDraft(userId);
+    if (status === 'scheduled' && !draft.scheduledAtMs) throw new Error('Choose when to publish.');
+    const result = await this.callServer<{ id: string; status: BlogSubmitStatus; slug: string }>(userId, 'saveBlogPost', {
+      ...(editBlogId ? { postId: editBlogId } : { type: draft.type, sources: sources.map((source) => ({
+        title: sanitizePlainText(source.title, 200), url: source.url.trim(), author: sanitizePlainText(source.author, 120),
+        publishDate: source.publishDate, type: sanitizePlainText(source.type, 50), citation: sanitizePlainText(source.citation, 500),
+      })) }),
+      status, title, excerpt, content, categoryId, tags,
+      coverImage: draft.coverImage, coverImageAlt: draft.coverImageAlt, coverImageCaption: draft.coverImageCaption,
+      commentMode: draft.commentMode, licence: draft.licence,
+      ...(status === 'scheduled' ? { scheduledAt: draft.scheduledAtMs } : {}),
+      ...(draft.correctionNote.trim() ? { correctionNote: draft.correctionNote.trim() } : {}),
+      disclaimerAccepted,
+    });
+    await this.clearDraft(userId, editBlogId);
+    if (editBlogId) this.postCache.delete(editBlogId);
     this.invalidateList();
-    return { postId: receipt.destinationId, slug: '', readTime };
+    return { postId: result.id, slug: result.slug, readTime: blogContentService.readTime(content) };
+  }
+
+  // ── My posts (web /blogs/my-posts) ──
+
+  /** The author's own posts with their counters (one metrics read per post, at most 100 posts). */
+  public async listMyPosts(): Promise<BlogMyPost[]> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in.');
+    const snapshot = await getDocs(query(collection(db, 'blogsAndArticles'), where('userId', '==', userId), limitTo(100)));
+    const posts = await Promise.all(snapshot.docs.map(async (entry): Promise<BlogMyPost | null> => {
+      const data = entry.data();
+      if (!this.isVisible(data)) return null;
+      const metrics = (await getDoc(doc(db, 'blogsAndArticles', entry.id, 'engagement', 'metrics')).catch(() => null))?.data() ?? {};
+      return {
+        id: entry.id, title: text(data.title) || 'Untitled draft', slug: text(data.slug), status: this.readStatus(data.status), coverImage: text(data.coverImage),
+        createdAtMs: contentDateService.toMilliseconds(data.createdAt), updatedAtMs: contentDateService.toMilliseconds(data.updatedAt),
+        scheduledAtMs: contentDateService.toMilliseconds(data.scheduledAt),
+        viewsCount: count(metrics.viewsCount), likesCount: count(metrics.likesCount), commentsCount: count(metrics.commentsCount),
+      };
+    }));
+    return posts.filter((post): post is BlogMyPost => post !== null)
+      .sort((first, second) => (second.updatedAtMs ?? second.createdAtMs ?? 0) - (first.updatedAtMs ?? first.createdAtMs ?? 0));
+  }
+
+  /** Older app account drafts that are not in the shared drafts yet (see adoptAppDraft). */
+  public async listAppDrafts(): Promise<BlogAppDraft[]> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) return [];
+    await contentDraftService.sync(userId).catch(() => undefined);
+    const drafts = await contentDraftService.list(userId);
+    return drafts.flatMap((draft): BlogAppDraft[] => (draft.kind === 'blog' ? [{ id: draft.id, title: draft.payload.title || draft.name || 'Untitled draft', lastSavedAt: draft.lastSavedAt }] : []));
+  }
+
+  /** Moves an app account draft into the shared drafts (blogsAndArticles), so either platform can resume it. */
+  public async adoptAppDraft(draftId: string): Promise<string> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in.');
+    await contentDraftService.sync(userId);
+    const result = await this.callServer<{ id: string }>(userId, 'adoptAppBlogDraft', { draftId });
+    // The account draft now carries a receipt; syncing takes it off this device's draft list.
+    await contentDraftService.sync(userId).catch(() => undefined);
+    this.invalidateList();
+    return result.id;
+  }
+
+  /** Turns a scheduled post back into a draft (web: Cancel schedule). */
+  public async cancelSchedule(postId: string): Promise<void> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in.');
+    await this.callServer<{ id: string }>(userId, 'saveBlogPost', { postId, status: 'draft' });
+    this.postCache.delete(postId);
+    this.invalidateList();
+  }
+
+  /** Categories admins manage (blogCategories); the built-in list until any exist. */
+  public async getCategories(fallback: BlogCategoryOption[]): Promise<BlogCategoryOption[]> {
+    try {
+      const snapshot = await getDocs(collection(db, 'blogCategories'));
+      const categories = snapshot.docs
+        .map((entry) => ({ id: entry.id, label: text(entry.data().name), isActive: entry.data().isActive !== false, order: count(entry.data().order) }))
+        .filter((entry) => entry.isActive && entry.label)
+        .sort((first, second) => first.order - second.order || first.label.localeCompare(second.label));
+      return categories.length > 0 ? categories.map(({ id, label }) => ({ id, label })) : fallback;
+    } catch (categoryError: unknown) {
+      console.error('[BlogsAndArticlesService.getCategories] Error:', categoryError instanceof Error ? categoryError.message : categoryError);
+      return fallback;
+    }
   }
 
   // ── Mapping ──

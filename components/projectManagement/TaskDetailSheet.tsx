@@ -22,7 +22,9 @@ import { projectService } from '@/lib/services/ProjectService';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectOperationsService } from '@/lib/services/ProjectOperationsService';
 import { projectScheduleRules } from '@/lib/services/ProjectScheduleRules';
-import type { ActiveTaskTimer, Milestone, ProjectRecord, ProjectTimeEntry, Status, Task, TaskFieldUpdate, TeamMember } from '@/lib/types/project';
+import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
+import { useProjectTaskThread } from '@/lib/hooks/useProjectTaskThread';
+import type { ActiveTaskTimer, Comment, Milestone, ProjectRecord, ProjectTimeEntry, Status, Task, TaskAuditLogEntry, TaskFieldUpdate, TeamMember } from '@/lib/types/project';
 
 type TaskDetailSheetProps = {
   task: Task | null;
@@ -48,11 +50,13 @@ const TABS: { id: DetailTab; label: string; Icon: typeof FileText }[] = [
   { id: 'time', label: 'Time', Icon: Clock }, { id: 'activity', label: 'History', Icon: History },
 ];
 const RECURRENCE_UNITS = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' } as const;
-const STATUSES: Status[] = ['todo', 'in-progress', 'done'];
+const STATUSES: Status[] = ['todo', 'in-progress', 'blocked', 'done', 'cancelled'];
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const NO_COMMENTS: Comment[] = [];
+const NO_AUDIT: TaskAuditLogEntry[] = [];
 
 /** Website TaskDetailModal: edit the task, subtasks, comments with @mentions, timer and time log, files and history. */
-export default function TaskDetailSheet({ task, project, teamMembers, milestones, tasks, currentUserId, canWrite, writeBlockedReason, activeTimer, onClose, onOpenTask }: TaskDetailSheetProps) {
+export default function TaskDetailSheet({ task, project, teamMembers, milestones, tasks, currentUserId, canWrite: canWriteProject, writeBlockedReason: projectBlockedReason, activeTimer, onClose, onOpenTask }: TaskDetailSheetProps) {
   const { colors } = useAppTheme();
   const { openingKey, openFile } = useProjectFileOpener(project.id);
   const [tab, setTab] = useState<DetailTab>('details');
@@ -97,8 +101,18 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
     return newComment.slice(lastAt + 1).toLowerCase();
   }, [newComment]);
   const mentionSuggestions = mentionQuery === null ? [] : teamMembers.filter((member) => member.membershipStatus !== 'pending' && member.name.toLowerCase().includes(mentionQuery)).slice(0, 6);
+  // Wave 2: comments and history are paged subcollections, merged with the task's legacy arrays.
+  const commentThread = useProjectTaskThread<Comment>('comments', project.id, taskId, task?.comments ?? NO_COMMENTS, tab === 'comments');
+  const historyThread = useProjectTaskThread<TaskAuditLogEntry>('audit', project.id, taskId, task?.auditLog ?? NO_AUDIT, tab === 'activity');
 
   if (!task) return null;
+  // Wave 2 permission matrix: contributors change only their own or assigned tasks, assign only themselves and never
+  // archive or delete; anyone who can work on tasks may comment.
+  const canWrite = canWriteProject && projectPermissions.canEditTask(project.role, currentUserId, task);
+  const canComment = canWriteProject && projectPermissions.can(project.role, 'task.comment');
+  const canArchive = canWriteProject && projectPermissions.can(project.role, 'task.delete');
+  const canAssignOthers = projectPermissions.can(project.role, 'task.assign_any');
+  const writeBlockedReason = canWriteProject && !canWrite ? 'As a contributor you can change only the tasks you created or are assigned to.' : projectBlockedReason;
   // Only your own time: older entries kept inside the task plus your entries in the time log.
   const ownLegacy = task.timeEntries.filter((entry) => entry.userId === currentUserId);
   const totalMinutes = taskMinutes({ ...task, timeEntries: ownLegacy }) + ownTime.reduce((sum, entry) => sum + entry.minutes, 0);
@@ -127,11 +141,11 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
     : dependencies.some((dependency) => dependency.status !== 'done' && !dependency.dueDate) ? { conflict: false, text: 'A task it waits on has no due date, so when this can start is unknown.' } : null;
   const assignedIds = [...new Set([task.assignee, ...(task.assignees ?? [])].filter(Boolean))];
   const acceptedMembers = teamMembers.filter((member) => member.isOwner || member.membershipStatus !== 'pending');
-  const tabCount = (tab: DetailTab): number | null => (tab === 'subtasks' ? task.subTasks.length : tab === 'comments' ? task.comments.length : tab === 'files' ? task.attachments.length : null);
+  const tabCount = (tab: DetailTab): number | null => (tab === 'subtasks' ? task.subTasks.length : tab === 'comments' ? task.commentCount ?? task.comments.length : tab === 'files' ? task.attachments.length : null);
 
   /** Runs one change at a time and reports failures (website runTaskMutation). */
-  const run = async (key: string, action: () => Promise<void>, success?: string): Promise<boolean> => {
-    if (!canWrite) { toast.error(writeBlockedReason); return false; }
+  const run = async (key: string, action: () => Promise<void>, success?: string, allowed = canWrite): Promise<boolean> => {
+    if (!allowed) { toast.error(writeBlockedReason); return false; }
     if (busy) return false;
     setBusy(key);
     try {
@@ -176,12 +190,12 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
     const content = newComment.trim();
     if (!content) return;
     const mentions = mentionIds.filter((id) => content.includes(`@${memberById.get(id)?.name ?? ''}`));
-    if (await run('comment', () => projectService.addComment(project.id, task.id, content, mentions))) { setNewComment(''); setMentionIds([]); }
+    if (await run('comment', () => projectService.addComment(project.id, task.id, content, mentions), undefined, canComment)) { setNewComment(''); setMentionIds([]); commentThread.refresh(); }
   };
   const handleSaveComment = async (commentId: string): Promise<void> => {
     const content = editingCommentText.trim();
     if (!content) return;
-    if (await run(`edit:${commentId}`, () => projectService.editComment(project.id, task.id, commentId, content))) setEditingCommentId(null);
+    if (await run(`edit:${commentId}`, () => projectService.editComment(project.id, task.id, commentId, content), undefined, canComment)) { setEditingCommentId(null); commentThread.refresh(); }
   };
   const handleLogMinutes = async (): Promise<void> => {
     const minutes = Number(minutesInput);
@@ -208,9 +222,9 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
     setConfirm(null);
     if (!pending) return;
     if (pending.kind === 'task') {
-      if (await run('delete', () => projectService.deleteTask(project.id, task.id), 'Task deleted')) onClose();
+      if (await run('delete', () => projectService.deleteTask(project.id, task.id), 'Task deleted', canArchive)) onClose();
     } else if (pending.kind === 'comment') {
-      await run(`delete:${pending.id}`, () => projectService.deleteComment(project.id, task.id, pending.id), 'Comment deleted');
+      if (await run(`delete:${pending.id}`, () => projectService.deleteComment(project.id, task.id, pending.id), 'Comment deleted', canComment)) commentThread.refresh();
     } else {
       await run(`attachment:${pending.id}`, () => projectService.deleteAttachment(project.id, task.id, pending.id), 'Attachment deleted');
     }
@@ -323,7 +337,7 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
                     {acceptedMembers.map((member) => {
                       const selected = task.assignedToAll || assignedIds.includes(member.id);
                       return (
-                        <TouchableOpacity key={member.id} disabled={!canWrite || busy !== null} onPress={() => handleToggleAssignee(member.id)} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={member.id === currentUserId ? 'Me' : member.name} style={[chip(selected), { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6 }]}>
+                        <TouchableOpacity key={member.id} disabled={!canWrite || busy !== null || (!canAssignOthers && member.id !== currentUserId)} onPress={() => handleToggleAssignee(member.id)} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={member.id === currentUserId ? 'Me' : member.name} style={[chip(selected), { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6 }]}>
                           <UserAvatar userId={member.id} profileImage={member.avatar} firstName={member.name} size={22} />
                           <Text style={{ color: selected ? '#ffffff' : colors.secondaryText, fontSize: 13, fontWeight: '700' }}>{member.id === currentUserId ? 'Me' : member.name}</Text>
                         </TouchableOpacity>
@@ -451,7 +465,8 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
 
             {tab === 'comments' ? (
               <>
-                {task.comments.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>No comments yet.</Text> : task.comments.map((comment) => {
+                {commentThread.error ? <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontSize: 13 }}>{commentThread.error}</Text> : null}
+                {commentThread.entries.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>{commentThread.loading ? 'Loading comments…' : 'No comments yet.'}</Text> : commentThread.entries.map((comment) => {
                   const authorId = comment.userId || comment.author;
                   const author = memberById.get(authorId);
                   const isMine = authorId === currentUserId;
@@ -474,7 +489,7 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
                         ) : (
                           <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>{renderCommentText(comment.content)}</Text>
                         )}
-                        {isMine && canWrite && editingCommentId !== comment.id ? (
+                        {isMine && canComment && editingCommentId !== comment.id ? (
                           <View style={{ flexDirection: 'row', gap: 14 }}>
                             <TouchableOpacity onPress={() => { setEditingCommentId(comment.id); setEditingCommentText(comment.content); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Pencil size={11} color={colors.mutedText} /><Text style={{ color: colors.mutedText, fontSize: 11, fontWeight: '700' }}>Edit</Text></TouchableOpacity>
                             <TouchableOpacity onPress={() => setConfirm({ kind: 'comment', id: comment.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Trash2 size={11} color={colors.destructiveText} /><Text style={{ color: colors.destructiveText, fontSize: 11, fontWeight: '700' }}>Delete</Text></TouchableOpacity>
@@ -484,7 +499,12 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
                     </View>
                   );
                 })}
-                {canWrite ? (
+                {commentThread.hasMore ? (
+                  <TouchableOpacity disabled={commentThread.loading} onPress={commentThread.loadMore} accessibilityRole="button" accessibilityLabel="Load older comments" style={{ alignSelf: 'center', minHeight: 40, justifyContent: 'center', paddingHorizontal: 14 }}>
+                    <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '800' }}>{commentThread.loading ? 'Loading…' : 'Load older comments'}</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {canComment ? (
                   <View style={{ gap: 6 }}>
                     {mentionSuggestions.length > 0 ? (
                       <View style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
@@ -572,8 +592,7 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
             ) : null}
 
             {tab === 'activity' ? (
-              (task.auditLog ?? []).length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>No activity yet.</Text> : [...(task.auditLog ?? [])]
-                .sort((first, second) => new Date(second.timestamp).getTime() - new Date(first.timestamp).getTime())
+              historyThread.entries.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>{historyThread.loading ? 'Loading history…' : historyThread.error || 'No activity yet.'}</Text> : <>{historyThread.entries
                 .map((entry) => {
                   const member = memberById.get(entry.userId);
                   return (
@@ -586,7 +605,12 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
                       </View>
                     </View>
                   );
-                })
+                })}
+                {historyThread.hasMore ? (
+                  <TouchableOpacity disabled={historyThread.loading} onPress={historyThread.loadMore} accessibilityRole="button" accessibilityLabel="Load older history" style={{ alignSelf: 'center', minHeight: 40, justifyContent: 'center', paddingHorizontal: 14 }}>
+                    <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '800' }}>{historyThread.loading ? 'Loading…' : 'Load older history'}</Text>
+                  </TouchableOpacity>
+                ) : null}</>
             ) : null}
           </ScrollView>
         </KeyboardSafeView>
@@ -598,8 +622,10 @@ export default function TaskDetailSheet({ task, project, teamMembers, milestones
               <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 12, fontWeight: '800', marginBottom: 6 }}>{task.title}</Text>
               {[
                 { key: 'duplicate', label: 'Duplicate', Icon: Copy, danger: false, onPress: () => void run('duplicate', () => projectService.duplicateTask(project, teamMembers, task), 'Task duplicated') },
-                { key: 'archive', label: 'Archive', Icon: Archive, danger: false, onPress: () => void run('archive', () => projectService.archiveTask(project.id, task.id), 'Task archived').then((done) => { if (done) onClose(); }) },
-                { key: 'delete', label: 'Delete', Icon: Trash2, danger: true, onPress: () => setConfirm({ kind: 'task', id: task.id }) },
+                ...(canArchive ? [
+                  { key: 'archive', label: 'Archive', Icon: Archive, danger: false, onPress: () => void run('archive', () => projectService.archiveTask(project.id, task.id), 'Task archived', canArchive).then((done) => { if (done) onClose(); }) },
+                  { key: 'delete', label: 'Delete', Icon: Trash2, danger: true, onPress: () => setConfirm({ kind: 'task', id: task.id }) },
+                ] : []),
               ].map((item) => (
                 <TouchableOpacity key={item.key} onPress={() => { setMenuOpen(false); item.onPress(); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 }}>
                   <item.Icon size={18} color={item.danger ? colors.destructive : colors.text} />

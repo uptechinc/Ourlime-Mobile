@@ -11,6 +11,7 @@ import UserAvatar from '@/components/ui/UserAvatar';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { FileTypeIcon } from '@/components/projectManagement/ProjectFilesPanel';
 import { PRIORITY_OPTIONS, STATUS_LABELS, formatFileSize, toCalendarString } from '@/components/projectManagement/projectFormat';
+import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type {
   Milestone, PickedTaskFile, Priority, ProjectRecord, Status, Task, TaskTemplate, TeamMember,
 } from '@/lib/types/project';
@@ -31,7 +32,7 @@ type CreateTaskSheetProps = {
   onCreated: () => void;
 };
 
-const STATUSES: Status[] = ['todo', 'in-progress', 'done'];
+const STATUSES: Status[] = ['todo', 'in-progress', 'blocked', 'done'];
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /**
@@ -67,7 +68,9 @@ export default function CreateTaskSheet({ visible, project, currentUserId, teamM
   // One id per form, so a retried create after a dropped connection is the same task (the callable is idempotent).
   const pendingTaskIdRef = useRef<string | null>(null);
 
-  const assignableMembers = teamMembers.filter((member) => member.isOwner || member.membershipStatus !== 'pending' || member.id === currentUserId);
+  // Wave 2: contributors (no task.assign_any) assign tasks only to themselves.
+  const canAssignOthers = projectPermissions.can(project.role, 'task.assign_any');
+  const assignableMembers = teamMembers.filter((member) => (canAssignOthers || member.id === currentUserId) && (member.isOwner || member.membershipStatus !== 'pending' || member.id === currentUserId));
 
   const resetForm = (): void => {
     setTitle(''); setDescription(''); setPriority('medium'); setStatus('todo'); setAssignees([currentUserId]); setAssignedToAll(false);
@@ -245,13 +248,13 @@ export default function CreateTaskSheet({ visible, project, currentUserId, teamM
 
             <View style={section}>
               <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>Assignee</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              {canAssignOthers ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>Assign to all team members</Text>
                   {assignedToAll ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>{assignableMembers.length} member{assignableMembers.length !== 1 ? 's' : ''} will be assigned</Text> : null}
                 </View>
                 <Switch value={assignedToAll} onValueChange={setAssignedToAll} trackColor={{ true: colors.accent, false: colors.border }} />
-              </View>
+              </View> : <Text style={{ color: colors.mutedText, fontSize: 12 }}>As a contributor you can assign tasks only to yourself.</Text>}
               {!assignedToAll ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {assignableMembers.map((member) => {
@@ -265,7 +268,7 @@ export default function CreateTaskSheet({ visible, project, currentUserId, teamM
                   })}
                 </View>
               ) : null}
-              {!assignedToAll && assignees.length === 0 && project.automationRules['1'] !== false ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>Nobody picked: the task goes to the project owner (you can change this on the Team tab).</Text> : null}
+              {!assignedToAll && assignees.length === 0 && canAssignOthers && project.automationRules['1'] !== false ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>Nobody picked: the task goes to the project owner (you can change this on the Team tab).</Text> : null}
             </View>
 
             <View style={section}>

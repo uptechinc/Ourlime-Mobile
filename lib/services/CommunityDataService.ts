@@ -25,6 +25,7 @@ import {
   type QueryDocumentSnapshot,
   type QuerySnapshot,
 } from 'firebase/firestore';
+import { pollVoteErrorMessage, pollVoteService } from './PollVoteService';
 import { auth, db } from '@/lib/firebaseConfig';
 import { sharedDocumentReader } from './SharedDocumentReader';
 import { notificationHelpers } from '@/lib/helpers/notificationHelpers';
@@ -50,6 +51,7 @@ import type {
   CreateCommunityInput,
   UpdateCommunityInput,
 } from '@/lib/types/community';
+import { isCommunityHidden } from '@/lib/communityPermissions';
 
 /** Mirrors Ourlime-Web lib/communities/serverAccess.ts. */
 export type CommunityAccess = {
@@ -356,6 +358,7 @@ export class CommunityDataService {
         creatorUserName: creator.userName,
         creatorProfilePicture: creator.profilePicture,
         isPrivate,
+        isHidden: readString(data.visibility) === 'hidden',
         isVerified: data.isVerified === true,
         verifiedMembersOnly: data.verifiedMembersOnly === true,
         postingPermission,
@@ -380,9 +383,14 @@ export class CommunityDataService {
     });
 
     const categoryNames = new Map([...categoryDocuments].map(([categoryId, category]) => [categoryId, readString(category.name) || readString(category.type)] as [string, string]));
-    const hydrated = cards.map((card) => ({ ...card, categoryName: card.categoryId ? categoryNames.get(card.categoryId) ?? '' : '' }));
+    // Hidden Communities stay out of listings, search and Community of the Week; their members, a direct link
+    // (identifier) and the owner still reach them (lib/communityPermissions.ts isCommunityHidden).
+    const hiddenIds = new Set(sourceDocuments.filter((document) => isCommunityHidden(document.data() ?? {})).map((document) => document.id));
+    const hydrated = cards
+      .map((card) => ({ ...card, categoryName: card.categoryId ? categoryNames.get(card.categoryId) ?? '' : '' }))
+      .filter((card) => Boolean(identifier) || !hiddenIds.has(card.id) || card.membershipState === 'member' || card.membershipState === 'owner');
     const weekScore = (card: CommunityCardModel) => card.likeCount * 3 + card.memberCount * 2 + card.postCount * 5;
-    const communityOfTheWeek = [...hydrated].sort((first, second) => weekScore(second) - weekScore(first))[0] ?? null;
+    const communityOfTheWeek = [...hydrated].filter((card) => !hiddenIds.has(card.id)).sort((first, second) => weekScore(second) - weekScore(first))[0] ?? null;
     return { cards: hydrated, communityOfTheWeek };
   }
 
@@ -577,6 +585,8 @@ export class CommunityDataService {
     if (updates.imageUrl !== undefined) { updateData.imageUrl = updates.imageUrl || null; updateData.bannerImageUrl = updates.imageUrl || null; }
     if (updates.categoryId !== undefined) updateData.categoryId = updates.categoryId || null;
     if (typeof updates.isPrivate === 'boolean') updateData.isPrivate = updates.isPrivate;
+    // Making the Community public also ends Hidden (lib/communityPermissions.ts communityVisibility).
+    if (updates.isPrivate === false) updateData.visibility = 'public';
     if (typeof updates.verifiedMembersOnly === 'boolean') updateData.verifiedMembersOnly = updates.verifiedMembersOnly;
     if (updates.postingPermission) updateData.postingPermission = updates.postingPermission;
     if (updates.rules) updateData.rules = updates.rules.map((rule) => rule.trim()).filter(Boolean).slice(0, 20);
@@ -618,6 +628,8 @@ export class CommunityDataService {
     references.set(`communityVariant/${id}`, doc(db, 'communityVariant', id));
     references.set(`communityVariantMembershipAndLikeCount/${id}`, doc(db, 'communityVariantMembershipAndLikeCount', id));
     const byField = async (collectionName: string, field: string, value: string) => (await getDocs(query(collection(db, collectionName), where(field, '==', value)))).docs;
+    // Post media and likes are read one post at a time: the rules check each post's Community, which a batched `in` query cannot prove.
+    const byEach = async (collectionName: string, field: string, values: string[]) => (await Promise.all(values.map((value) => byField(collectionName, field, value)))).flat();
     const byValues = async (collectionName: string, field: string, values: string[]) => (await Promise.all(chunk(values).map((ids) => getDocs(query(collection(db, collectionName), where(field, 'in', ids)))))).flatMap((snapshot) => snapshot.docs);
     const [memberships, requests, bans, posts, events, polls, reports] = await Promise.all([
       byField('communityVariantMembership', 'communityVariantId', id), byField('communityRequests', 'communityVariantId', id),
@@ -628,13 +640,15 @@ export class CommunityDataService {
     const postIds = posts.map((post) => post.id);
     const eventIds = events.map((event) => event.id);
     const [postMedia, postLikes, postComments, eventAttendees, eventComments] = await Promise.all([
-      byValues('communityVariantDetailsSummary', 'communityVariantDetailsId', postIds), byValues('communityVariantDetailsLikes', 'postId', postIds),
+      byEach('communityVariantDetailsSummary', 'communityVariantDetailsId', postIds), byEach('communityVariantDetailsLikes', 'postId', postIds),
       byValues('communityVariantDetailsComments', 'communityVariantDetailsId', postIds), byValues('eventAttendees', 'eventId', eventIds),
       byValues('eventVariantComments', 'eventId', eventIds),
     ]);
     [postMedia, postLikes, postComments, eventAttendees, eventComments].forEach(add);
     postIds.forEach((postId) => references.set(`communityVariantDetailsCounter/${postId}`, doc(db, 'communityVariantDetailsCounter', postId)));
     add(await byValues('communityVariantDetailsCommentsReplies', 'communityVariantDetailsCommentsId', postComments.map((comment) => comment.id)));
+    // Workspace records (workflowData), resource files and upload records are server-only; the purgeCommunityWorkspace
+    // Cloud Function removes them when the Community document is deleted.
     const allReferences = [...references.values()];
     for (let index = 0; index < allReferences.length; index += WRITE_BATCH_LIMIT) {
       const batch = writeBatch(db);
@@ -966,15 +980,34 @@ export class CommunityDataService {
     const polls = await getDocs(query(collection(db, 'polls'), where('communityId', '==', access.communityId)));
     const viewerRole = access.viewerId ? await this.viewerRoleIn(access.communityId, access.viewerId) : 'none';
     const now = Date.now();
-    const items = polls.docs.filter((document) => !isModerationHidden(document.data())).map((document): CommunityPoll => {
+    const visible = polls.docs.filter((document) => !isModerationHidden(document.data()));
+    const toIndexes = (selection: unknown): number[] => (Array.isArray(selection) ? selection.map(Number) : selection === undefined || selection === null ? [] : [Number(selection)]).filter((index) => Number.isInteger(index) && index >= 0);
+    // Answers are private records written by castPollVote (polls/{id}/responses/{uid}): each member reads their own,
+    // and only a poll's creator reads everyone's.
+    const viewerId = access.viewerId;
+    const [ownAnswers, creatorSheets] = await Promise.all([
+      Promise.all(visible.map(async (document) => {
+        if (!viewerId) return [document.id, [] as number[]] as const;
+        const response = await getDoc(doc(db, 'polls', document.id, 'responses', viewerId)).catch(() => null);
+        return [document.id, toIndexes(response?.data()?.optionIndexes)] as const;
+      })),
+      Promise.all(visible.filter((document) => viewerId && document.data().createdBy === viewerId).map(async (document) => {
+        const responses = await getDocs(query(collection(db, 'polls', document.id, 'responses'), limit(500))).catch(() => null);
+        return [document.id, (responses?.docs ?? []).map((response) => ({ userId: response.id, userName: readString(response.data().userName), optionIndexes: toIndexes(response.data().optionIndexes) }))] as const;
+      })),
+    ]);
+    const ownByPoll = new Map(ownAnswers);
+    const sheetByPoll = new Map(creatorSheets);
+    const items = visible.map((document): CommunityPoll => {
       const data = document.data();
+      // Polls not yet migrated still carry the older maps on the document.
       const responses = data.responses && typeof data.responses === 'object' ? data.responses as { [userId: string]: unknown } : {};
       const responseUserNames = data.responseUserNames && typeof data.responseUserNames === 'object' ? data.responseUserNames as { [userId: string]: unknown } : {};
-      const toIndexes = (selection: unknown): number[] => (Array.isArray(selection) ? selection.map(Number) : selection === undefined || selection === null ? [] : [Number(selection)]).filter((index) => Number.isInteger(index) && index >= 0);
-      const selected = access.viewerId ? responses[access.viewerId] : undefined;
-      const selectedIndexes = toIndexes(selected);
+      const own = ownByPoll.get(document.id) ?? [];
+      const selectedIndexes = own.length ? own : toIndexes(viewerId ? responses[viewerId] : undefined);
       // Web PollResponses: only the poll's creator sees who chose what.
-      const isCreator = Boolean(access.viewerId && data.createdBy === access.viewerId);
+      const isCreator = Boolean(viewerId && data.createdBy === viewerId);
+      const legacySheet = Object.entries(responses).map(([userId, selection]) => ({ userId, userName: readString(responseUserNames[userId]), optionIndexes: toIndexes(selection) }));
       const options: DocumentData[] = Array.isArray(data.options) ? data.options : [];
       const expiresAtMs = readTimestampMs(data.endTime) || readTimestampMs(data.expiresAt);
       const votes = (option: DocumentData) => Math.max(0, Math.trunc(readNonNegativeNumber(option.votes) ?? 0));
@@ -990,7 +1023,7 @@ export class CommunityDataService {
         totalVotes: options.reduce((total, option) => total + votes(option), 0),
         allowMultiple: data.allowMultiple === true,
         responses: isCreator
-          ? Object.entries(responses).map(([userId, selection]) => ({ userId, userName: readString(responseUserNames[userId]), optionIndexes: toIndexes(selection) })).filter((response) => response.optionIndexes.length > 0)
+          ? [...(sheetByPoll.get(document.id) ?? []), ...legacySheet.filter((entry) => !(sheetByPoll.get(document.id) ?? []).some((record) => record.userId === entry.userId))].filter((response) => response.optionIndexes.length > 0)
           : [],
         permissions: {
           canVote: Boolean(access.viewerId && (!expiresAtMs || expiresAtMs > now)),
@@ -1019,39 +1052,16 @@ export class CommunityDataService {
     return poll.id;
   }
 
+  /** Votes through the castPollVote function, which checks membership and the voting window on the server. */
   public async votePoll(communityId: string, pollId: string, optionIndex: number): Promise<void> {
-    const viewerId = this.requireViewerId();
+    this.requireViewerId();
     const access = await this.requireAccess(communityId);
     if (!access.hasAccess) throw new Error('Community access required.');
-    const pollRef = doc(db, 'polls', pollId);
-    const viewer = await sharedDocumentReader.read(doc(db, 'users', viewerId)).catch(() => null);
-    const viewerUserName = readString(viewer?.data()?.userName);
-    await runTransaction(db, async (transaction) => {
-      const poll = await transaction.get(pollRef);
-      if (!poll.exists() || poll.data().communityId !== access.communityId) throw new Error('Poll option not found.');
-      const data = poll.data();
-      const expiresAtMs = readTimestampMs(data.endTime) || readTimestampMs(data.expiresAt);
-      if (expiresAtMs && expiresAtMs <= Date.now()) throw new Error('This poll has expired.');
-      const options: { option: string; votes: number }[] = (Array.isArray(data.options) ? data.options : []).map((option: DocumentData) => ({ option: readString(option.option) || readString(option.text), votes: Math.max(0, Math.trunc(readNonNegativeNumber(option.votes) ?? 0)) }));
-      if (!options[optionIndex]) throw new Error('Poll option not found.');
-      const responses = data.responses && typeof data.responses === 'object' ? { ...(data.responses as { [userId: string]: string | string[] }) } : {};
-      const previous = responses[viewerId];
-      const previousIndexes = Array.isArray(previous) ? previous.map(Number) : previous === undefined ? [] : [Number(previous)];
-      if (data.allowMultiple === true) {
-        const nextIndexes = previousIndexes.includes(optionIndex) ? previousIndexes.filter((index) => index !== optionIndex) : [...previousIndexes, optionIndex];
-        previousIndexes.forEach((index) => { if (options[index]) options[index].votes = Math.max(0, options[index].votes - 1); });
-        nextIndexes.forEach((index) => { if (options[index]) options[index].votes += 1; });
-        responses[viewerId] = nextIndexes.map(String);
-      } else {
-        if (previousIndexes.length > 0) throw new Error('You have already voted in this poll.');
-        options[optionIndex].votes += 1;
-        responses[viewerId] = String(optionIndex);
-      }
-      // Web PollList records the voter's username so the creator's "View responses" can name them.
-      const responseUserNames = data.responseUserNames && typeof data.responseUserNames === 'object' ? { ...(data.responseUserNames as { [userId: string]: string }) } : {};
-      if (viewerUserName) responseUserNames[viewerId] = viewerUserName;
-      transaction.update(pollRef, { options, responses, responseUserNames, updatedAt: serverTimestamp() });
-    });
+    try {
+      await pollVoteService.castCommunity(pollId, optionIndex);
+    } catch (error: unknown) {
+      throw new Error(pollVoteErrorMessage(error));
+    }
   }
 
   public async deletePoll(communityId: string, pollId: string): Promise<void> {

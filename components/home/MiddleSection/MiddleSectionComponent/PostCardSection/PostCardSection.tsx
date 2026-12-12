@@ -32,6 +32,8 @@ type PostCardSectionProps = {
   shouldLoadVideo?: boolean;
   isProfileRepost?: boolean;
   canModerateCommunityPost?: boolean;
+  /** Set on a private or hidden Community's page: the post is seen by its members, not the public. */
+  communityAudience?: 'private' | 'hidden';
   onCommentClick: (postId: string) => void;
   onPostDelete: (postId: string) => void;
   onAuthorBlocked: (userId: string) => void;
@@ -52,7 +54,7 @@ const formatTimestamp = (createdAt: string): string => {
   return createdDate.toLocaleDateString();
 };
 
-export default function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isProfileRepost = false, canModerateCommunityPost = false, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate, onRepostRemoved }: PostCardSectionProps) {
+export default function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isProfileRepost = false, canModerateCommunityPost = false, communityAudience, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate, onRepostRemoved }: PostCardSectionProps) {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const { activeUserId: currentUserId } = useAppData();
@@ -289,7 +291,12 @@ export default function PostCardSection({ post, isVisible = false, shouldLoadVid
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                 <Text style={{ color: colors.mutedText, fontSize: 13 }}>@{post.user.userName} · {formatTimestamp(post.createdAt)}</Text>
-                <Icon name={post.visibility === 'private' ? 'lock' : post.visibility === 'friends' ? 'users' : 'globe'} size={12} color={colors.icon} style={{ marginLeft: 5 }} />
+                {communityAudience ? (
+                  <Icon name={communityAudience === 'hidden' ? 'eye-off' : 'lock'} size={12} color={colors.icon} style={{ marginLeft: 5 }}
+                    accessible accessibilityLabel={communityAudience === 'hidden' ? 'Visible to members of this hidden community' : 'Visible to members of this private community'} />
+                ) : (
+                  <Icon name={post.visibility === 'private' ? 'lock' : post.visibility === 'friends' ? 'users' : 'globe'} size={12} color={colors.icon} style={{ marginLeft: 5 }} />
+                )}
               </View>
             </View>
           </TouchableOpacity>

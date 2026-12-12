@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import FeedPollBody from '@/components/polls/FeedPollBody';
 import { Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,31 +36,9 @@ type PollCardSectionProps = {
 
 const postService = PostService.getInstance();
 
-const getTimeRemaining = (nowMs: number, endTime?: string, createdAt?: string, pollDuration?: number): string => {
-  let targetMs: number | null = null;
-  if (endTime) {
-    targetMs = new Date(endTime).getTime();
-  }
-  if ((!targetMs || isNaN(targetMs)) && createdAt) {
-    const durationHours = typeof pollDuration === 'number' && pollDuration > 0 ? pollDuration : 24;
-    targetMs = new Date(createdAt).getTime() + durationHours * 3600 * 1000;
-  }
-  if (!targetMs || isNaN(targetMs)) return 'Active poll';
-  const difference = targetMs - nowMs;
-  if (difference <= 0) return 'Poll ended';
-  const days = Math.floor(difference / (24 * 3600 * 1000));
-  const hours = Math.floor((difference % (24 * 3600 * 1000)) / 3_600_000);
-  const minutes = Math.floor((difference % 3_600_000) / 60_000);
-  const seconds = Math.floor((difference % 60_000) / 1000);
-  if (days > 0) return `${days}d ${hours}h remaining`;
-  if (hours > 0) return `${hours}h ${minutes}m remaining`;
-  if (minutes > 0) return `${minutes}m ${seconds}s remaining`;
-  return `${seconds}s remaining`;
-};
-
 export default function PollCardSection({ post, isVisible = false, shouldLoadVideo = true, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate }: PollCardSectionProps) {
   const router = useRouter();
-  const { isDark, colors } = useAppTheme();
+  const { colors } = useAppTheme();
   const { activeUserId: currentUserId } = useAppData();
   const postUrl = findFirstUrl(`${post.caption} ${post.description}`);
   const locationPresentation = useMemo(
@@ -90,23 +69,7 @@ export default function PollCardSection({ post, isVisible = false, shouldLoadVid
   const [likesVisible, setLikesVisible] = useState(false);
   const [shareVisible, setShareVisible] = useState(false);
   const [feedback, setFeedback] = useState<{ title: string; message: string } | null>(null);
-  const [selectedOptionId, setSelectedOptionId] = useState(currentUserId ? post.pollVotes?.[currentUserId] : undefined);
-  const [voteCounts, setVoteCounts] = useState<Record<string, number>>(
-    Object.fromEntries((post.pollOptions ?? []).map((option) => [option.id, option.votes]))
-  );
-
   const nowMs = useCountdownTicker(isVisible);
-
-  useEffect(() => {
-    setSelectedOptionId(currentUserId ? post.pollVotes?.[currentUserId] : undefined);
-  }, [currentUserId, post.pollVotes]);
-
-  const timeRemaining = useMemo(
-    () => getTimeRemaining(nowMs, post.pollEndTime, post.createdAt, post.pollDuration),
-    [post.pollEndTime, post.createdAt, post.pollDuration, nowMs]
-  );
-  const pollEnded = timeRemaining === 'Poll ended';
-  const totalVotes = useMemo(() => Object.values(voteCounts).reduce((total, votes) => total + votes, 0), [voteCounts]);
 
   const handleNavigateProfile = () => {
     if (post.user.userName) {
@@ -119,32 +82,6 @@ export default function PollCardSection({ post, isVisible = false, shouldLoadVid
     if (!currentUserId) return setFeedback({ title: 'Sign in required', message: 'Sign in to like posts.' });
     if (source === 'doubleTap') likeFromDoubleTap();
     else toggleLike();
-  };
-
-  const handleVote = async (optionId: string) => {
-    if (!currentUserId) return setFeedback({ title: 'Sign in required', message: 'Sign in to vote in polls.' });
-    if (pollEnded || selectedOptionId === optionId) return;
-    const previousOptionId = selectedOptionId;
-    setSelectedOptionId(optionId);
-    setVoteCounts((current) => ({
-      ...current,
-      ...(previousOptionId ? { [previousOptionId]: Math.max(0, (current[previousOptionId] ?? 1) - 1) } : {}),
-      [optionId]: (current[optionId] ?? 0) + 1,
-    }));
-    try {
-      const result = await postService.voteOnPoll(post.id, currentUserId, optionId);
-      setSelectedOptionId(result.selectedOptionId);
-      setVoteCounts(result.counts);
-      onPostUpdate({ ...post, pollVotes: { ...(post.pollVotes ?? {}), [currentUserId]: result.selectedOptionId } });
-    } catch (error: unknown) {
-      setSelectedOptionId(previousOptionId);
-      setVoteCounts((current) => ({
-        ...current,
-        [optionId]: Math.max(0, (current[optionId] ?? 1) - 1),
-        ...(previousOptionId ? { [previousOptionId]: (current[previousOptionId] ?? 0) + 1 } : {}),
-      }));
-      console.error('[PollCardSection.handleVote]', error);
-    }
   };
 
   const handleShared = async (): Promise<void> => {
@@ -199,26 +136,8 @@ export default function PollCardSection({ post, isVisible = false, shouldLoadVid
       ) : null}
 
       <View style={{ paddingHorizontal: 16 }}>
-        <View style={{ marginTop: 16 }}>
-          {(post.pollOptions ?? []).map((option) => {
-            const votes = voteCounts[option.id] ?? 0;
-            const percentage = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
-            const isSelected = selectedOptionId === option.id;
-            return (
-              <TouchableOpacity key={option.id} onPress={() => void handleVote(option.id)} disabled={pollEnded} style={{ marginBottom: 10, padding: 14, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: isSelected ? '#10b981' : colors.border, backgroundColor: colors.elevated }}>
-                <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${percentage}%`, backgroundColor: isDark ? '#065f46' : '#d1fae5' }} />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ color: colors.text, fontWeight: isSelected ? '700' : '600' }}>{option.text}</Text>
-                  <Text style={{ color: colors.mutedText, fontSize: 13 }}>{percentage}% · {votes}</Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
-          <Text style={{ color: colors.mutedText, fontSize: 13 }}>{totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}</Text>
-          <Text style={{ color: pollEnded ? '#c64d53' : '#059669', fontSize: 13, fontWeight: '600' }}>{timeRemaining}</Text>
-        </View>
+        <FeedPollBody post={post} currentUserId={currentUserId ?? null} nowMs={nowMs} onPostUpdate={onPostUpdate}
+          onFeedback={(title, message) => setFeedback({ title, message })} />
         {post.hashtags.length > 0 ? <Text style={{ marginTop: 12, color: '#059669', fontWeight: '600' }}>{post.hashtags.map((tag) => `#${tag}`).join(' ')}</Text> : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingTop: 13, borderTopWidth: 1, borderTopColor: colors.border }}>

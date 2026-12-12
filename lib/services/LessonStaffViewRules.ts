@@ -7,6 +7,8 @@
  * lesson_body_preview (read only, course staff only), so the lesson screen loads held-back bodies through it there.
  */
 
+import { canLearning, isLearningAdministratorRecord } from '@/lib/utils/learningPermissions';
+
 export type LessonViewerRole = 'owner' | 'admin' | 'assistant' | 'learner';
 export type LessonStaffSignals = {
   userId: string | null | undefined;
@@ -25,11 +27,13 @@ export const LEARNER_VIEW: LessonStaffView = { role: 'learner', staff: false, st
 export function lessonStaffView(signals: LessonStaffSignals): LessonStaffView {
   const userId = signals.userId ?? '';
   if (!userId) return { ...LEARNER_VIEW, staffPreview: signals.staffPreview };
-  const role: LessonViewerRole = signals.instructorId === userId ? 'owner'
-    : signals.admin ? 'admin'
-      : signals.assistantCohortIds.some((cohortId) => cohortId.length > 0) ? 'assistant'
-        : 'learner';
-  return { role, staff: role !== 'learner', staffPreview: signals.staffPreview };
+  // Who may see held-back lessons is the shared learning permission course.view_staff; the role only names how.
+  const staff = canLearning('course.view_staff', { uid: userId, platformAdmin: signals.admin, verifiedInstructor: false }, { courseOwnerId: signals.instructorId ?? '', assistantCohortIds: signals.assistantCohortIds });
+  const role: LessonViewerRole = !staff ? 'learner'
+    : signals.instructorId === userId ? 'owner'
+      : signals.admin ? 'admin'
+        : 'assistant';
+  return { role, staff, staffPreview: signals.staffPreview };
 }
 
 export function earlyLessonMode(view: LessonStaffView, released: boolean): EarlyLessonMode {
@@ -52,7 +56,7 @@ export function heldBodyAction(view: LessonStaffView, released: boolean): Lesson
 }
 
 export function isAdministratorRecord(profile: Source | undefined): boolean {
-  return profile?.isAdmin === true || profile?.role === 'admin' || profile?.accountType === 'admin';
+  return isLearningAdministratorRecord(profile);
 }
 
 export function readAssistantCohortIds(record: Source | undefined, userId: string): string[] {

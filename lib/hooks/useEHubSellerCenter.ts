@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_EHUB_PRODUCT, EMPTY_EHUB_STORE, eHubSellerService } from '@/lib/services/EHubSellerService';
 import { EHUB_NEW_STORE_ID } from '@/lib/types/ehubSeller';
 import type {
-  EHubDraft, EHubDraftType, EHubImageScope, EHubManagedStore, EHubProductDraftPayload, EHubPublicationState, EHubSellerProduct,
+  EHubDraft, EHubDraftType, EHubImageScope, EHubManagedStore, EHubOwnerStoreStatus, EHubProductDraftPayload, EHubPublicationState, EHubSellerProduct,
   EHubSellerWorkspace, EHubStoreDraftPayload,
 } from '@/lib/types/ehubSeller';
 import { withCleanup } from '@/lib/utils/withCleanup';
@@ -202,10 +202,13 @@ export function useEHubSellerCenter(ownerId: string | null) {
     }
   };
 
-  const publishStore = (sellerAgreementAccepted: boolean, providerDeclarationAccepted: boolean): Promise<boolean> => runAction(async () => {
+  /** businessId: which of the owner's businesses a new storefront belongs to (left out: their primary business). */
+  const publishStore = (sellerAgreementAccepted: boolean, providerDeclarationAccepted: boolean, businessId?: string): Promise<boolean> => runAction(async () => {
     await finishDraft('storefront');
     const isNewStore = selectedStoreId.current === EHUB_NEW_STORE_ID;
-    const savedStore = await eHubSellerService.saveStore({ ...storeForm, storeId: selectedStoreId.current ?? undefined, sellerAgreementAccepted, providerDeclarationAccepted });
+    const savedStore = await eHubSellerService.saveStore({
+      ...storeForm, storeId: selectedStoreId.current ?? undefined, ...(isNewStore && businessId ? { businessId } : {}), sellerAgreementAccepted, providerDeclarationAccepted,
+    });
     await loadWorkspace(savedStore.id, isNewStore);
     setNotice({ tone: 'success', text: isNewStore ? `${savedStore.storeName} is published. Add its products under Products.` : 'Storefront published successfully.' });
   }, 'Unable to publish storefront.');
@@ -230,18 +233,27 @@ export function useEHubSellerCenter(ownerId: string | null) {
   };
 
   const saveProduct = (publicationState: EHubPublicationState): Promise<boolean> => runAction(async () => {
-    await eHubSellerService.saveProduct({ ...productForm, storeId: selectedStoreId.current ?? undefined, publicationState });
+    const saved = await eHubSellerService.saveProduct({ ...productForm, storeId: selectedStoreId.current ?? undefined, publicationState });
     await finishDraft('product');
     await loadWorkspace();
     setProductForm(EMPTY_EHUB_PRODUCT);
-    setNotice({ tone: 'success', text: publicationState === 'published' ? 'Product published.' : 'Product saved as unpublished.' });
+    setNotice({ tone: 'success', text: describeProductSave(saved, publicationState, 'Product saved as unpublished.') });
   }, 'Unable to save product.');
 
   const setProductState = (product: EHubSellerProduct, publicationState: EHubPublicationState): Promise<boolean> => runAction(async () => {
-    await eHubSellerService.setPublicationState(product, publicationState);
+    const saved = await eHubSellerService.setPublicationState(product, publicationState);
     await loadWorkspace();
-    setNotice({ tone: 'success', text: publicationState === 'published' ? 'Product published.' : 'Product unpublished.' });
+    setNotice({ tone: 'success', text: describeProductSave(saved, publicationState, product.listingReview?.status === 'pending' ? 'Review withdrawn. The product stays unpublished.' : 'Product unpublished.') });
   }, 'Unable to update product.');
+
+  /** Owner: pause, resume, archive or restore the selected storefront. */
+  const setStoreStatus = (status: EHubOwnerStoreStatus): Promise<boolean> => runAction(async () => {
+    const storeId = selectedStoreId.current;
+    if (!storeId || storeId === EHUB_NEW_STORE_ID) throw new Error('Choose a storefront first.');
+    await eHubSellerService.setStoreStatus({ storeId, status });
+    await loadWorkspace();
+    setNotice({ tone: 'success', text: status === 'paused' ? 'Storefront paused. It is hidden from E-Hub until you resume it.' : status === 'archived' ? 'Storefront archived. Restore it to edit or reopen it.' : 'Storefront is open again.' });
+  }, 'Unable to change the storefront status.');
 
   const deleteProduct = (product: EHubSellerProduct): Promise<boolean> => runAction(async () => {
     await eHubSellerService.deleteProduct(product.id);
@@ -286,9 +298,17 @@ export function useEHubSellerCenter(ownerId: string | null) {
   return {
     workspace, isLoading, isRefreshing, loadError, refresh,
     storeForm, productForm, saveStatus, lastSavedAt, isWorking, isUploading, notice, setNotice,
-    updateStoreForm, updateProductForm, uploadImage, publishStore, selectStore, openOwnSellerCenter, updateManagedStores, saveProduct, setProductState, deleteProduct,
+    updateStoreForm, updateProductForm, uploadImage, publishStore, selectStore, openOwnSellerCenter, updateManagedStores, saveProduct, setProductState, setStoreStatus, deleteProduct,
     startNewProduct, editProduct, resumeDraft, deleteDraft, restoreDraft,
   };
 }
 
 export type EHubSellerCenter = ReturnType<typeof useEHubSellerCenter>;
+
+/** A regulated listing asked to be published stays unpublished until Ourlime staff approve it (older servers send no review). */
+function describeProductSave(saved: EHubSellerProduct, requested: EHubPublicationState, hiddenText: string): string {
+  if (requested === 'published' && saved.publicationState !== 'published' && saved.listingReview?.status === 'pending') {
+    return `Sent for review: ${saved.listingReview.regulatedCategory} listings are published once Ourlime staff approve them.`;
+  }
+  return requested === 'published' ? 'Product published.' : hiddenText;
+}

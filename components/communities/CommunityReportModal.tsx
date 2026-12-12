@@ -117,7 +117,7 @@ export default function CommunityReportModal({
 				onDismiss={handleClose}
 				handleColor={colors.border}
 				disabled={submitting}
-				accessibilityLabel="Swipe down to close community report"
+				accessibilityLabel={`Swipe down to close: ${title}`}
 				style={{ flex: 1, backgroundColor: colors.canvas }}
 			>
 				<SafeAreaView
@@ -161,7 +161,7 @@ export default function CommunityReportModal({
 							</Text>
 						</View>
 						<TouchableOpacity
-							accessibilityLabel="Close report"
+							accessibilityLabel={`Close: ${title}`}
 							onPress={handleClose}
 							style={{ padding: 8 }}
 						>

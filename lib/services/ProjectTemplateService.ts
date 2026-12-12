@@ -48,6 +48,8 @@ export type ProjectFromTemplateInput = {
   includeStarter: boolean;
   /** Day the starter plan's dates count from ('YYYY-MM-DD'), normally today. */
   startDate: string;
+  /** New projects start active, or as a draft (Wave 2). */
+  status?: 'active' | 'draft';
 };
 
 export type ProjectFromTemplateResult = { projectId: string; template: ProjectTemplate; starter: ProjectStarterResult | null };
@@ -195,6 +197,7 @@ export class ProjectTemplateService {
     onProgress?.('project', 0, 1);
     const projectId = await projectService.createProject({
       name: input.name, description: input.description, color: input.color, ...(input.dueDate ? { dueDate: input.dueDate } : {}),
+      ...(input.status === 'draft' ? { status: 'draft' as const } : {}),
     });
     if (!input.includeStarter || !this.hasStarterContent(template)) return { projectId, template, starter: null };
     const plan = this.plan(template, input.startDate);

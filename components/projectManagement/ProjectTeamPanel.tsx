@@ -6,6 +6,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import UserAvatar from '@/components/ui/UserAvatar';
 import ProjectActionSheet from '@/components/projectManagement/ProjectActionSheet';
 import { ROLE_LABELS } from '@/components/projectManagement/ProjectCard';
+import { PROJECT_ASSIGNABLE_ROLES, PROJECT_ROLE_COPY, projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import { ProjectButton, ProjectIconButton, ProjectPill, ProjectSection, ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { ProjectEmailInvitation, ProjectRecord, ProjectRole, TeamMember } from '@/lib/types/project';
@@ -42,13 +43,14 @@ export default function ProjectTeamPanel({ project, teamMembers, currentUserId, 
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
   const [togglingRule, setTogglingRule] = useState(false);
   const isOwner = project.role === 'owner';
-  const canManage = isOwner || project.role === 'admin';
+  const canManage = projectPermissions.can(project.role, 'project.manage_members');
   const isActive = project.status === 'active';
 
   const accepted = teamMembers.filter((member) => member.isOwner || member.membershipStatus !== 'pending')
     .sort((first, second) => Number(second.isOwner) - Number(first.isOwner) || first.name.localeCompare(second.name));
   const pending = teamMembers.filter((member) => !member.isOwner && member.membershipStatus === 'pending');
-  const roleChoices: ProjectRole[] = isOwner ? ['admin', 'member', 'viewer'] : ['member', 'viewer'];
+  // Wave 2 roles: the owner gives any role; an admin gives any role but admin.
+  const roleChoices: ProjectRole[] = PROJECT_ASSIGNABLE_ROLES.filter((role) => isOwner || role !== 'admin');
 
   const run = async (operation: () => Promise<void>, success: string): Promise<void> => {
     if (busy) return;
@@ -102,7 +104,7 @@ export default function ProjectTeamPanel({ project, teamMembers, currentUserId, 
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text numberOfLines={1} style={styles.memberName}>{member.name}{member.id === currentUserId ? ' (you)' : ''}</Text>
           <View style={styles.inline}>
-            {member.isOwner ? <Crown size={13} color="#b45309" /> : member.role === 'admin' ? <Shield size={13} color={colors.secondaryText} /> : null}
+            {member.isOwner ? <Crown size={13} color="#b45309" /> : projectPermissions.leads(member.role) ? <Shield size={13} color={colors.secondaryText} /> : null}
             <Text style={styles.memberRole}>{roleLabel}</Text>
             {isPending ? <ProjectPill label={member.inviteExpired ? 'Expired' : 'Invited'} tone={member.inviteExpired ? 'danger' : 'warning'} /> : null}
           </View>
@@ -189,7 +191,7 @@ export default function ProjectTeamPanel({ project, teamMembers, currentUserId, 
         </> : null}
         {menuMember && !menuIsPending ? <>
           {roleChoices.filter((role) => role !== menuMember.role).map((role) => (
-            <ProjectSheetRow key={role} label={`Make ${ROLE_LABELS[role].toLowerCase()}`} icon={<Shield size={18} color={colors.icon} />} onPress={() => { const member = menuMember; void run(() => onChangeRole(member, role), `${member.name} is now ${role === 'admin' ? 'an' : 'a'} ${role}`); }} />
+            <ProjectSheetRow key={role} label={`Make ${ROLE_LABELS[role].toLowerCase()}`} detail={PROJECT_ROLE_COPY[role].description} icon={<Shield size={18} color={colors.icon} />} onPress={() => { const member = menuMember; void run(() => onChangeRole(member, role), `${member.name} is now ${role === 'admin' ? 'an' : 'a'} ${ROLE_LABELS[role].toLowerCase()}`); }} />
           ))}
           {isOwner ? <ProjectSheetRow label="Transfer ownership" detail="You become an admin" icon={<Crown size={18} color="#b45309" />} onPress={() => setPendingAction({ kind: 'transfer', member: menuMember })} /> : null}
           <ProjectSheetRow label="Remove from project" tone="danger" icon={<UserMinus size={18} color={colors.destructive} />} onPress={() => setPendingAction({ kind: 'remove', member: menuMember })} />

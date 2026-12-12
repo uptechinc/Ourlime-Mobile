@@ -73,6 +73,10 @@ export type NewCourse = {
   course: {
     title: string; shortDescription: string; description: string; category: string; subcategory: string; level: CourseLevel; price: number;
     tags: string[]; prerequisites: string[]; learningObjectives: string[];
+    /** ISO 639-1 code (lib/types/courseDraft COURSE_LANGUAGES); the server defaults to English. */
+    language?: string;
+    /** The instructor's estimate of total learner hours (optional). */
+    estimatedEffortHours?: number;
   };
   thumbnail: StagedCourseFile | null;
   modules: { title: string; description: string; lessons: NewCourseLesson[] }[];

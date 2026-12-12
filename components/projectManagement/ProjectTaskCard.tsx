@@ -85,7 +85,7 @@ export default function ProjectTaskCard({ task, today, memberById, milestoneName
             </View>
           )}
           {task.subTasks.length > 0 ? <View style={styles.inline}><ListChecks size={13} color={colors.mutedText} /><Text style={styles.meta}>{checklistDone}/{task.subTasks.length}</Text></View> : null}
-          {task.comments.length > 0 ? <View style={styles.inline}><MessageCircle size={13} color={colors.mutedText} /><Text style={styles.meta}>{task.comments.length}</Text></View> : null}
+          {(task.commentCount ?? task.comments.length) > 0 ? <View style={styles.inline}><MessageCircle size={13} color={colors.mutedText} /><Text style={styles.meta}>{task.commentCount ?? task.comments.length}</Text></View> : null}
           {task.attachments.length > 0 ? <View style={styles.inline}><Paperclip size={13} color={colors.mutedText} /><Text style={styles.meta}>{task.attachments.length}</Text></View> : null}
           {milestoneName ? <View style={[styles.inline, styles.shrink]}><Flag size={13} color={colors.mutedText} /><Text numberOfLines={1} style={[styles.meta, styles.shrink]}>{milestoneName}</Text></View> : null}
         </View>

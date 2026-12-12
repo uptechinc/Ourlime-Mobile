@@ -17,6 +17,8 @@ type CommunityEventsWorkspaceProps = {
   canCreate: boolean;
   /** Bumped by the community header's "Host event" to open the event form. */
   createRequestKey: number;
+  /** Called once a create request has opened the form, so a later remount does not open it again. */
+  onCreateRequestHandled: () => void;
   onRetry: () => void;
   /** Opens the full event form for this community (the website's community page uses the same form). */
   onHost: () => void;
@@ -29,7 +31,7 @@ type CommunityEventsWorkspaceProps = {
 };
 
 /** A community's events: hosting and editing open the full event form; cards keep attend, like, comments and share. */
-export default function CommunityEventsWorkspace({ resource, canCreate, createRequestKey, onRetry, onHost, onEdit, onToggleAttendance, onDelete, onReport, onOpenEvent, onShareEvent }: CommunityEventsWorkspaceProps) {
+export default function CommunityEventsWorkspace({ resource, canCreate, createRequestKey, onCreateRequestHandled, onRetry, onHost, onEdit, onToggleAttendance, onDelete, onReport, onOpenEvent, onShareEvent }: CommunityEventsWorkspaceProps) {
   const { colors } = useAppTheme();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -48,8 +50,11 @@ export default function CommunityEventsWorkspace({ resource, canCreate, createRe
     // Re-read when the events reload (pull to refresh, after an edit) so totals stay current.
   }, [eventIdsKey, resource.updatedAt]);
   useEffect(() => {
-    if (createRequestKey > 0 && canCreate) onHost();
-    // Only a new request opens the form; onHost changes identity on every parent render.
+    if (createRequestKey > 0 && canCreate) {
+      onHost();
+      onCreateRequestHandled();
+    }
+    // Only a new request opens the form; onHost and onCreateRequestHandled change identity on every parent render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canCreate, createRequestKey]);
   const handleToggleLike = async (eventId: string): Promise<void> => {

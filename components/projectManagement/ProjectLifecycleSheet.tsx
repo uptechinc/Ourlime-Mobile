@@ -29,7 +29,7 @@ type ProjectLifecycleSheetProps = {
 };
 
 const KIND_ICON: { [kind in ProjectTransitionKind]: typeof Archive } = {
-  cancel: CircleX, pause: PauseCircle, resume: PlayCircle, complete: CheckCircle2, archive: Archive, restore: ArchiveRestore, reopen: RotateCcw,
+  launch: PlayCircle, cancel: CircleX, pause: PauseCircle, resume: PlayCircle, complete: CheckCircle2, archive: Archive, restore: ArchiveRestore, reopen: RotateCcw,
 };
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 const EMPTY_OUTCOME: ProjectOutcomeInput = { summary: '', beneficiaries: '', results: '', lessons: '' };

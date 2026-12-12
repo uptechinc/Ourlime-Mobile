@@ -29,6 +29,8 @@ type ProjectTasksPanelProps = {
   onChangeFilters: (filters: TaskFilters) => void;
   onOpenTask: (task: Task) => void;
   onMoveTask: (task: Task, status: Status) => void;
+  /** Whether this person may move this task (ProjectPermissionMatrix: contributors only their own or assigned tasks). */
+  canMoveTask?: (task: Task) => boolean;
   onCreateTask: (status?: Status) => void;
 };
 
@@ -52,7 +54,7 @@ const COLUMN_GAP = 12;
 const TASK_CARD_PAGE_SIZE = 30;
 
 /** Tasks as a list grouped by status, or as a board of swipeable columns. Moving uses a "Move to…" sheet, not drag. */
-export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, currentUserId, canWrite, busyTaskId, activeTimerTaskId, view, onChangeView, filters, onChangeFilters, onOpenTask, onMoveTask, onCreateTask }: ProjectTasksPanelProps) {
+export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, currentUserId, canWrite, busyTaskId, activeTimerTaskId, view, onChangeView, filters, onChangeFilters, onOpenTask, onMoveTask, canMoveTask = () => true, onCreateTask }: ProjectTasksPanelProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
@@ -94,7 +96,7 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
     onChangeFilters({ ...filters, due, status, priority, assigneeId, milestoneId: milestoneValue === NO_MILESTONE ? '' : milestoneValue });
   };
 
-  const handleToggleDone = (task: Task): void => onMoveTask(task, task.status === 'done' ? 'todo' : 'done');
+  const handleToggleDone = (task: Task): void => { if (canMoveTask(task)) onMoveTask(task, task.status === 'done' ? 'todo' : 'done'); };
 
   const scrollToColumn = (status: Status): void => {
     setBoardColumn(status);
@@ -115,7 +117,7 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
       memberById={memberById}
       milestoneName={task.milestoneId ? milestoneNames.get(task.milestoneId) : undefined}
       blockedByCount={projectInsightRules.blockers(task, tasksById).length}
-      canWrite={canWrite}
+      canWrite={canWrite && canMoveTask(task)}
       isBusy={busyTaskId === task.id}
       isTimerRunning={activeTimerTaskId === task.id}
       variant={variant}
@@ -187,8 +189,9 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
         <View style={{ gap: 18 }}>
           {TASK_STATUS_ORDER.map((status) => {
             const items = grouped[status];
-            const isDoneGroup = status === 'done';
-            if (items.length === 0 && (isDoneGroup || filters.quick !== 'all')) return null;
+            // Done and cancelled work folds away; an empty Blocked or Cancelled group is not shown at all.
+            const isDoneGroup = status === 'done' || status === 'cancelled';
+            if (items.length === 0 && (isDoneGroup || status === 'blocked' || filters.quick !== 'all')) return null;
             const collapsed = isDoneGroup && !showDone && !hasAnyFilter && items.length > 0;
             return (
               <View key={status} style={{ gap: 8 }}>
@@ -197,7 +200,7 @@ export default function ProjectTasksPanel({ tasks, milestones, acceptedMembers, 
                   <Text style={styles.groupCount}>{items.length}</Text>
                   <View style={{ flex: 1 }} />
                   {isDoneGroup && !hasAnyFilter ? (
-                    <Pressable onPress={() => setShowDone((current) => !current)} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={showDone ? 'Hide done tasks' : 'Show done tasks'} style={styles.groupToggle}>
+                    <Pressable onPress={() => setShowDone((current) => !current)} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={showDone ? `Hide ${STATUS_LABELS[status].toLowerCase()} tasks` : `Show ${STATUS_LABELS[status].toLowerCase()} tasks`} style={styles.groupToggle}>
                       <Text style={styles.addText}>{showDone ? 'Hide' : 'Show'}</Text>
                       {showDone ? <ChevronUp size={16} color={colors.accentText} /> : <ChevronDown size={16} color={colors.accentText} />}
                     </Pressable>

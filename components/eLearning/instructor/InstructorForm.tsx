@@ -52,15 +52,18 @@ type FormFieldProps = {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   /** Hides the "(optional)" suffix on fields that are neither required nor optional (e.g. a prefilled number). */
   hideOptional?: boolean;
+  /** Always shows "length/maxLength" (otherwise it appears only near the limit). */
+  showCount?: boolean;
 };
 
-export function FormField({ label, value, onChange, multiline, hint, error, placeholder, keyboardType, required, maxLength, minLength, autoCapitalize, hideOptional }: FormFieldProps) {
+export function FormField({ label, value, onChange, multiline, hint, error, placeholder, keyboardType, required, maxLength, minLength, autoCapitalize, hideOptional, showCount }: FormFieldProps) {
   const { colors } = useAppTheme();
   const styles = useInstructorFormStyles();
   const length = value.trim().length;
+  const lengthCount = maxLength && (showCount || length > maxLength * 0.8) ? `${length}/${maxLength}` : null;
   const counter = minLength && length < minLength
-    ? `${minLength - length} more ${minLength - length === 1 ? 'character' : 'characters'} needed`
-    : maxLength && length > maxLength * 0.8 ? `${length}/${maxLength}` : null;
+    ? `${minLength - length} more ${minLength - length === 1 ? 'character' : 'characters'} needed${showCount && lengthCount ? ` · ${lengthCount}` : ''}`
+    : lengthCount;
   return (
     <View style={styles.field}>
       {required || hideOptional ? <Text style={styles.label}>{label}{required ? <Text style={styles.required}> *</Text> : null}</Text> : <FieldLabel label={label} />}

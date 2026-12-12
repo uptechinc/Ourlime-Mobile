@@ -314,6 +314,11 @@ export default function BlogsScreen() {
           <TouchableOpacity onPress={() => void handleWritePress()} disabled={isCheckingAccess} style={styles.shareCardButton}>
             <Text style={styles.shareCardButtonText}>Start Writing</Text>
           </TouchableOpacity>
+          {activeUserId ? (
+            <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/blogs/my-posts')} style={[styles.shareCardButton, { marginTop: 8, backgroundColor: 'transparent', borderWidth: 1, borderColor: '#ffffff' }]}>
+              <Text style={[styles.shareCardButtonText, { color: '#ffffff' }]}>My posts & drafts</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </ScrollView>
 

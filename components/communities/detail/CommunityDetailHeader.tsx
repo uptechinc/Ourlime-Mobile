@@ -1,8 +1,9 @@
-import { CalendarDays, Edit3, Flag, Heart, Lock, Settings2, Share2, ShieldCheck, Trash2, Users } from 'lucide-react-native';
+import { CalendarDays, Edit3, EyeOff, Flag, Heart, Lock, Settings2, Share2, ShieldCheck, Trash2, Users } from 'lucide-react-native';
 import { ActivityIndicator, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import CachedImage from '@/components/ui/CachedImage';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { CommunityCardModel } from '@/lib/types/community';
+import type { CommunityVisibility } from '@/lib/communityPermissions';
 
 type CommunityDetailHeaderProps = {
   community: CommunityCardModel;
@@ -16,6 +17,8 @@ type CommunityDetailHeaderProps = {
   onDashboard: () => void;
   /** Web "Delete Community": shown to the owner and Ourlime administrators. */
   onDelete: () => void;
+  /** Live visibility from the workspace overview (reflects a change made in Settings); falls back to the card. */
+  visibility?: CommunityVisibility;
 };
 
 const membershipLabel = (community: CommunityCardModel): string => {
@@ -27,7 +30,9 @@ const membershipLabel = (community: CommunityCardModel): string => {
   return community.isPrivate ? 'Request access' : 'Join community';
 };
 
-export default function CommunityDetailHeader({ community, busyAction, onMembershipAction, onLeave, onLike, onShare, onReport, onEdit, onDashboard, onDelete }: CommunityDetailHeaderProps) {
+export default function CommunityDetailHeader({ community, busyAction, onMembershipAction, onLeave, onLike, onShare, onReport, onEdit, onDashboard, onDelete, visibility }: CommunityDetailHeaderProps) {
+  const resolvedVisibility: CommunityVisibility = visibility ?? (community.isHidden ? 'hidden' : community.isPrivate ? 'private' : 'public');
+  const isRestricted = resolvedVisibility !== 'public';
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
   const isNarrow = width < 390;
@@ -61,10 +66,10 @@ export default function CommunityDetailHeader({ community, busyAction, onMembers
                   <Text style={{ color: colors.secondaryText, fontSize: 10, fontWeight: '900', textTransform: 'uppercase' }}>{community.categoryName}</Text>
                 </View>
               ) : null}
-              <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, backgroundColor: community.isPrivate ? colors.warningSurface : colors.successSurface }}>
-                <Lock size={11} color={community.isPrivate ? colors.warningText : colors.successText} />
-                <Text style={{ marginLeft: 4, color: community.isPrivate ? colors.warningText : colors.successText, fontSize: 10, fontWeight: '900' }}>
-                  {community.isPrivate ? 'PRIVATE' : 'PUBLIC'}
+              <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, backgroundColor: isRestricted ? colors.warningSurface : colors.successSurface }}>
+                {resolvedVisibility === 'hidden' ? <EyeOff size={11} color={colors.warningText} /> : <Lock size={11} color={isRestricted ? colors.warningText : colors.successText} />}
+                <Text style={{ marginLeft: 4, color: isRestricted ? colors.warningText : colors.successText, fontSize: 10, fontWeight: '900' }}>
+                  {resolvedVisibility === 'hidden' ? 'HIDDEN' : resolvedVisibility === 'private' ? 'PRIVATE' : 'PUBLIC'}
                 </Text>
               </View>
               {community.verifiedMembersOnly ? (

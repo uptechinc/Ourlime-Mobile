@@ -1,6 +1,6 @@
 import type { ProjectActivityEvent } from '@/lib/types/project';
 
-const STATUS_LABELS: { [status: string]: string } = { active: 'active', 'on-hold': 'paused', completed: 'completed', archived: 'archived', cancelled: 'cancelled' };
+const STATUS_LABELS: { [status: string]: string } = { draft: 'draft', active: 'active', paused: 'paused', 'on-hold': 'paused', completed: 'completed', archived: 'archived', cancelled: 'cancelled' };
 const statusLabel = (value: string): string => STATUS_LABELS[value] ?? (value ? value.replace(/[-_]+/g, ' ') : 'another status');
 const roleLabel = (value: string): string => value || 'member';
 const quoted = (title: string): string => (title ? `"${title}"` : 'a milestone');

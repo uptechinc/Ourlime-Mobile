@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import PollSettingsForm from '@/components/polls/PollSettingsForm';
+import PollDraftsBar from '@/components/polls/PollDraftsBar';
+import { pollDraftService } from '@/lib/services/PollDraftService';
+import { PollSettingsService, pollSettingsService } from '@/lib/services/PollSettingsService';
+import type { PollSettingsDraft } from '@/lib/types/polls';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   ActivityIndicator,
@@ -53,8 +58,6 @@ import {
 
 type DraftPollOption = { id: string; text: string };
 type TextSelection = { start: number; end: number };
-type PollDurationChoice = { label: string; hours: number | 'custom' };
-type CustomPollUnit = 'seconds' | 'minutes' | 'hours' | 'days';
 type ComposerFeedback = { title: string; message: string };
 type CreatePostModalProps = {
   setTogglePostForm: Dispatch<SetStateAction<boolean>>;
@@ -68,17 +71,6 @@ type CreatePostModalProps = {
 const mediaService = PostMediaService.getInstance();
 const relationshipService = RelationshipService.getInstance();
 const emojis = ['😀', '😂', '😍', '🥳', '😎', '🤔', '😢', '😡', '👍', '👏', '🙏', '❤️', '🔥', '🎉', '🇹🇹', '🌴', '⚽', '🎵', '🍋', '✨'];
-const pollDurations: PollDurationChoice[] = [
-  { label: '5m', hours: 5 / 60 },
-  { label: '15m', hours: 15 / 60 },
-  { label: '30m', hours: 0.5 },
-  { label: '1h', hours: 1 },
-  { label: '24h', hours: 24 },
-  { label: '2d', hours: 48 },
-  { label: '3d', hours: 72 },
-  { label: '1w', hours: 168 },
-  { label: 'Custom', hours: 'custom' },
-];
 
 const normalizeHashtag = (value: string): string => value.trim().replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '').toLowerCase();
 
@@ -99,9 +91,10 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
   const [composerFeedback, setComposerFeedback] = useState<ComposerFeedback | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [pollDurationChoice, setPollDurationChoice] = useState<number | 'custom'>(24);
-  const [customPollDuration, setCustomPollDuration] = useState('1');
-  const [customPollUnit, setCustomPollUnit] = useState<CustomPollUnit>('hours');
+  // Schedule, result release, anonymity and multiple choice (same settings as the website's poll creator).
+  const [pollSettings, setPollSettings] = useState<PollSettingsDraft>(PollSettingsService.DEFAULTS);
+  // A poll draft (users/{uid}/pollDrafts), shared with the website's poll creator.
+  const [pollDraftId, setPollDraftId] = useState<string | null>(null);
   const [pollOptions, setPollOptions] = useState<DraftPollOption[]>([{ id: '1', text: '' }, { id: '2', text: '' }]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [friends, setFriends] = useState<RelationshipUser[]>([]);
@@ -397,14 +390,13 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
 
   const swipeDismiss = useSwipeDismiss({ visible: true, onDismiss: handleClose, disabled: isSubmitting, shouldDismiss: shouldDismissComposer });
 
-  const getPollDurationHours = (): number => {
-    if (pollDurationChoice !== 'custom') return pollDurationChoice;
-    const value = Math.max(1, Number(customPollDuration) || 1);
-    return customPollUnit === 'seconds' ? value / 3600 : customPollUnit === 'minutes' ? value / 60 : customPollUnit === 'days' ? value * 24 : value;
-  };
-
   const handleSubmit = () => {
     if (isPostDisabled) return;
+    const pollSettingsProblem = postType === 'poll' ? pollSettingsService.validate(pollSettings) : null;
+    if (pollSettingsProblem) {
+      setComposerFeedback({ title: 'Check the poll settings', message: pollSettingsProblem });
+      return;
+    }
     if (!postAuthorizationService.canCreatePost(userProfile)) {
       setComposerFeedback({ title: 'Verification required', message: POST_VERIFICATION_REQUIRED_MESSAGE });
       return;
@@ -431,12 +423,18 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
         mentions,
         friendReferences: mentions.map((mention) => `@${mention}`),
         pollOptions: postType === 'poll' ? validPollOptions : undefined,
-        pollDuration: postType === 'poll' ? getPollDurationHours() : undefined,
+        pollDuration: postType === 'poll' ? pollSettings.durationHours : undefined,
+        pollSettings: postType === 'poll' ? pollSettings : undefined,
         location: postType === 'regular' ? location : undefined,
         communityId,
         communityName,
         },
       });
+      if (postType === 'poll' && pollDraftId) {
+        void pollDraftService.remove(userProfile.uid, pollDraftId).catch((error: unknown) => {
+          console.warn('[CreatePostModal.removePollDraft]', error instanceof Error ? error.message : 'Could not delete the poll draft');
+        });
+      }
       if (canUseDrafts && openedDraftId) {
         void creationDraftService.remove(userProfile.uid, openedDraftId).catch((error: unknown) => {
           console.warn('[CreatePostModal.removeDraft]', error instanceof Error ? error.message : 'Could not delete the draft');
@@ -592,6 +590,26 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
 
             {postType === 'poll' ? (
               <View style={{ marginTop: 18 }}>
+                {!communityId ? (
+                  <View style={{ marginBottom: 14 }}>
+                    <PollDraftsBar
+                      uid={userProfile.uid}
+                      kind="feed"
+                      draftId={pollDraftId}
+                      onDraftIdChange={setPollDraftId}
+                      buildDraft={() => ({
+                        kind: 'feed', communityId: '', question: caption, options: pollOptions.map((option) => option.text), settings: pollSettings,
+                        pollType: 'single', questions: [], research: { enabled: false, consentText: '', breakdownQuestionIndex: null },
+                        audience: 'members', audienceEventId: '', template: '',
+                      })}
+                      onResume={(draft) => {
+                        setCaption(draft.question);
+                        setPollOptions((draft.options.length >= 2 ? draft.options : [...draft.options, '', ''].slice(0, 2)).map((text, index) => ({ id: `${Date.now()}-${index}`, text })));
+                        setPollSettings(draft.settings);
+                      }}
+                    />
+                  </View>
+                ) : null}
                 <Text style={{ marginBottom: 10, color: colors.text, fontWeight: '700' }}>Poll options</Text>
                 {pollOptions.map((option, index) => (
                   <View key={option.id} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
@@ -599,17 +617,10 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
                     {index > 1 ? <TouchableOpacity onPress={() => setPollOptions((current) => current.filter((item) => item.id !== option.id))} style={{ padding: 10 }}><Icon name="trash-2" size={19} color={colors.destructive} /></TouchableOpacity> : null}
                   </View>
                 ))}
-                {pollOptions.length < 4 ? <TouchableOpacity onPress={() => setPollOptions((current) => [...current, { id: `${Date.now()}`, text: '' }])} style={{ paddingVertical: 10 }}><Text style={{ color: colors.accentText, fontWeight: '700' }}>+ Add option</Text></TouchableOpacity> : null}
-                <Text style={{ marginTop: 8, marginBottom: 8, color: colors.secondaryText }}>Poll duration</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                  {pollDurations.map((choice) => <TouchableOpacity key={choice.label} onPress={() => setPollDurationChoice(choice.hours)} style={{ marginRight: 7, marginBottom: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, backgroundColor: pollDurationChoice === choice.hours ? colors.selectedControl : colors.control }}><Text style={{ color: pollDurationChoice === choice.hours ? colors.selectedText : colors.secondaryText }}>{choice.label}</Text></TouchableOpacity>)}
+                {pollOptions.length < 10 ? <TouchableOpacity onPress={() => setPollOptions((current) => [...current, { id: `${Date.now()}`, text: '' }])} style={{ paddingVertical: 10 }}><Text style={{ color: colors.accentText, fontWeight: '700' }}>+ Add option</Text></TouchableOpacity> : null}
+                <View style={{ marginTop: 8 }}>
+                  <PollSettingsForm value={pollSettings} onChange={setPollSettings} />
                 </View>
-                {pollDurationChoice === 'custom' ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 7 }}>
-                    <TextInput value={customPollDuration} onChangeText={(value) => setCustomPollDuration(value.replace(/\D/g, ''))} keyboardType="number-pad" style={{ width: 78, padding: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
-                    {(['seconds', 'minutes', 'hours', 'days'] as const).map((unit) => <TouchableOpacity key={unit} onPress={() => setCustomPollUnit(unit)} style={{ marginLeft: 5, paddingHorizontal: 7, paddingVertical: 10, borderRadius: 12, backgroundColor: customPollUnit === unit ? colors.selectedControl : colors.control }}><Text style={{ color: customPollUnit === unit ? colors.selectedText : colors.secondaryText, fontSize: 10 }}>{unit}</Text></TouchableOpacity>)}
-                  </View>
-                ) : null}
                 <View style={{ marginTop: 16 }}>
                   <Text style={{ marginBottom: 8, color: colors.secondaryText }}>Poll image (optional)</Text>
                   {media[0] ? <View style={{ alignSelf: 'flex-start' }}><Image source={{ uri: media[0].uri }} style={{ width: 130, height: 96, borderRadius: 12 }} /><TouchableOpacity onPress={() => setMedia([])} style={{ position: 'absolute', right: 4, top: 4, width: 25, height: 25, borderRadius: 13, backgroundColor: '#111827cc', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={15} color="#ffffff" /></TouchableOpacity></View> : <TouchableOpacity onPress={() => void handlePickMedia()} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 13, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.accent, borderRadius: 13, backgroundColor: colors.successSurface }}><Icon name="image" size={18} color={colors.accent} /><Text style={{ marginLeft: 8, color: colors.successText, fontWeight: '700' }}>Add poll image</Text></TouchableOpacity>}

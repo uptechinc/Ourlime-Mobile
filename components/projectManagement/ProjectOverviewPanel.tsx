@@ -62,7 +62,10 @@ export default function ProjectOverviewPanel({ project, tasks, milestones, accep
   const milestoneProgress = nextMilestone ? projectInsightRules.milestoneProgress(nextMilestone.id, tasks) : null;
   const milestoneDue = nextMilestone ? projectInsightRules.dueLabel(nextMilestone.dueDate, today) : null;
   const projectDue = projectInsightRules.dueLabel(project.dueDate, today, project.status === 'completed');
-  const nextActions = projectInsightRules.nextActions({ tasks, milestones, memberCount: acceptedMembers.length, canManage, canWrite, hasPurpose: Boolean(project.description.trim()), userId: currentUserId, today });
+  // A draft cannot be completed; its status shortcut is "Start project" (below) instead of "wrap up".
+  const isDraft = project.status === 'draft';
+  const nextActions = projectInsightRules.nextActions({ tasks, milestones, memberCount: acceptedMembers.length, canManage, canWrite, hasPurpose: Boolean(project.description.trim()), userId: currentUserId, today })
+    .filter((action) => !isDraft || action.id !== 'wrap_up');
   const counts = TASK_STATUS_ORDER.map((status) => ({ status, count: tasks.filter((task) => task.status === status).length }));
   const doneCount = counts.find((entry) => entry.status === 'done')?.count ?? 0;
   const progress = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : project.progress;
@@ -97,6 +100,7 @@ export default function ProjectOverviewPanel({ project, tasks, milestones, accep
           {projectDue ? <View style={styles.inline}><CalendarDays size={14} color={colors.mutedText} /><Text style={styles.fact}>Target: <Text style={styles.factStrong}>{projectInsightRules.shortDate(project.dueDate, today)}</Text></Text></View> : null}
         </View>
         {canManage && !project.description ? <ProjectButton label="Add a purpose" variant="secondary" isCompact onPress={onEditDetails} /> : null}
+        {canManage && isDraft ? <ProjectButton label="Start project" isCompact onPress={onChangeStatus} accessibilityHint="Moves this draft to active so the team can see it as running work" /> : null}
         <LearningContextChip projectId={project.id} />
       </ProjectSection>
 

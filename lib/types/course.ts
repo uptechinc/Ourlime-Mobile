@@ -34,6 +34,8 @@ export type Course = {
   featured?: boolean;
   difficulty?: number; // 1-5 scale
   language?: string;
+  /** The instructor's estimate of total learner hours (optional; courses.estimatedEffortHours). */
+  estimatedEffortHours?: number;
   /** The instructor requires learners to join a class (cohort) when they enroll. */
   cohortRequired?: boolean;
   /** The current published version (missing on courses published before versions: version 1). */
@@ -439,6 +441,11 @@ export type LearningPath = {
   courses: { courseId: string; title: string; image: string; available: boolean }[];
   progress: { steps: LearningPathStep[]; completedCount: number; availableCount: number; percent: number; nextCourseId: string | null; nextReason: string } | null;
 };
+export type LearningPathLevel = 'beginner' | 'intermediate' | 'advanced' | 'mixed';
+/** What an author sends to save a path (manageLearning save_learning_path). */
+export type LearningPathInput = { title: string; description: string; level: LearningPathLevel; courseIds: string[] };
+/** An author's own path, in every state (manageLearning learning_paths with mine: true; no learner progress). */
+export type ManagedLearningPath = Omit<LearningPath, 'progress'> & { ownerId: string; status: 'published' | 'archived'; updatedAt: string | null };
 export type CourseSuggestion = { courseId: string; title: string; image: string; category: string; instructorName: string; reasons: string[] };
 export type CertificateStatus = 'valid' | 'revoked';
 /** name: the display-safe name (a minor's is "First L."); short: "First L."; hidden: no name on the public check. */

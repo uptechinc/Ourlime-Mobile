@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Text, TouchableOpacity, View } from 'react-native';
 import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,10 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 /**
  * Same as the website's preview pill: admins, testers and developers can open pages that are switched off
  * for everyone else, so this reminds them the page isn't public. × hides it for that page until the app restarts.
+ * It floats over page content, so it also hides itself after a few seconds instead of covering rows for good.
  */
+const AUTO_HIDE_MS = 6000;
+
 export default function PagePreviewNotice() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -25,6 +28,14 @@ export default function PagePreviewNotice() {
     && decision.canAccess
     && decision.status !== 'enabled'
     && !pageAccessService.isPublicRoute(route);
+  const isShown = isPreviewingHiddenPage && !dismissedRoutes.includes(route);
+
+  useEffect(() => {
+    if (!isShown) return;
+    const timer = setTimeout(() => setDismissedRoutes((routes) => (routes.includes(route) ? routes : [...routes, route])), AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [isShown, route]);
+
   if (!isPreviewingHiddenPage || dismissedRoutes.includes(route)) return null;
 
   const handleDismiss = (): void => {

@@ -169,7 +169,9 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 
 		try {
 			const updates: PostEditPayload = {};
-			if (caption.trim() !== post.caption) updates.caption = caption.trim();
+			// A poll's question is locked once anyone has voted (the server and rules refuse the change too).
+			const questionLocked = post.type === 'poll' && ((post.pollTotal ?? 0) > 0 || Object.keys(post.pollVotes ?? {}).length > 0);
+			if (!questionLocked && caption.trim() !== post.caption) updates.caption = caption.trim();
 			if (description.trim() !== post.description) updates.description = description.trim();
 			if (visibility !== post.visibility) updates.visibility = visibility;
 
@@ -218,6 +220,7 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 	}, [isSaving, caption, description, visibility, hashtags, mentions, location, post, onSaved, onClose]);
 
 	const isPoll = post.type === 'poll';
+	const isPollQuestionLocked = isPoll && ((post.pollTotal ?? 0) > 0 || Object.keys(post.pollVotes ?? {}).length > 0);
 
 	if (!visible) return null;
 
@@ -284,6 +287,7 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 									ref={captionInputRef}
 									value={caption}
 									onChangeText={setCaption}
+									editable={!isPollQuestionLocked}
 									maxLength={2200}
 									multiline
 									placeholder={isPoll ? 'Ask your question...' : 'Write something...'}
@@ -303,6 +307,11 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 								<Text style={{ alignSelf: 'flex-end', marginTop: 4, fontSize: 11, color: colors.mutedText }}>
 									{caption.length}/2200
 								</Text>
+								{isPollQuestionLocked ? (
+									<Text style={{ marginTop: 4, fontSize: 12, color: colors.mutedText }}>
+										This poll already has votes, so its question can no longer be edited.
+									</Text>
+								) : null}
 							</View>
 
 							{/* Description (non-poll only) */}

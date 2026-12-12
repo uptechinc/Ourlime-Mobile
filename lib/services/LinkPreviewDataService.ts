@@ -512,7 +512,11 @@ export class LinkPreviewDataService {
     }).slice(0, 4);
     if (options.length === 0) return undefined;
     const endTime = readString(post.pollEndTime);
-    return { options, totalVotes: isObject(post.pollVotes) ? Object.keys(post.pollVotes).length : 0, ended: Boolean(endTime && Date.parse(endTime) <= Date.now()) };
+    // pollTotal is kept by castPollVote; posts not yet migrated still carry the older voter map.
+    const totalVotes = typeof post.pollTotal === 'number' && post.pollTotal >= 0
+      ? Math.trunc(post.pollTotal)
+      : isObject(post.pollVotes) ? Object.keys(post.pollVotes).length : 0;
+    return { options, totalVotes, ended: Boolean(endTime && Date.parse(endTime) <= Date.now()) };
   }
 
   private normalizeEvent(post: DocumentData): SharedPostEventSummary | undefined {

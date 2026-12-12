@@ -71,6 +71,8 @@ const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
 		title: 'Commerce',
 		links: [
 			{ id: 'seller-review', title: 'Seller review', description: 'Seller verification applications', icon: 'shopping-cart', route: '/admin/seller-review' as Href },
+			{ id: 'ehub-listing-reviews', title: 'E-Hub listing review', description: 'Approve listings in regulated categories', icon: 'shield', route: '/admin/ehub/listing-reviews' as Href },
+			{ id: 'ehub-reports', title: 'E-Hub reports', description: 'Reported products, storefronts and providers', icon: 'flag', route: '/admin/ehub/reports' as Href },
 			{ id: 'products', title: 'Products', description: 'Market listings and status', icon: 'shopping-bag', route: '/admin/products' },
 			{ id: 'categories', title: 'Categories', description: 'Market categories', icon: 'tag', route: '/admin/categories' },
 			{ id: 'couriers', title: 'Couriers', description: 'Courier registrations', icon: 'truck', route: '/admin/couriers' },

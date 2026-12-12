@@ -8,6 +8,8 @@ import CustomModal from '@/components/ui/CustomModal';
 import { ProjectButton } from '@/components/projectManagement/ProjectUiParts';
 import ProjectModulesSection from '@/components/projectManagement/ProjectModulesSection';
 import ProjectAutomationsPanel from '@/components/projectManagement/ProjectAutomationsPanel';
+import ProjectContextSection from '@/components/projectManagement/ProjectContextSection';
+import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectRecord } from '@/lib/types/project';
 
 type ProjectSettingsExtrasProps = {
@@ -25,8 +27,9 @@ export default function ProjectSettingsExtras({ project, onDelete, onModulesChan
   const { colors } = useAppTheme();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const canManage = project.role === 'owner' || project.role === 'admin';
-  const isOwner = project.role === 'owner';
+  // Settings (status, modules, who the project is for) stay with the owner and admins (project.edit).
+  const canManage = projectPermissions.can(project.role, 'project.edit');
+  const isOwner = projectPermissions.can(project.role, 'project.delete');
 
   const handleDelete = async (): Promise<void> => {
     if (deleting) return;
@@ -47,6 +50,8 @@ export default function ProjectSettingsExtras({ project, onDelete, onModulesChan
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Users size={16} color={colors.accentText} /><Text style={{ color: colors.mutedText, fontSize: 13, flex: 1 }}>Invite people and change roles on the project&apos;s Team tab.</Text></View>
         </View>
       ) : null}
+
+      {canManage ? <ProjectContextSection project={project} onChanged={onModulesChanged} /> : null}
 
       <ProjectModulesSection projectId={project.id} modules={project.modules} canManage={canManage} onChanged={onModulesChanged} />
 

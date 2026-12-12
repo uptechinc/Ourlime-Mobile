@@ -62,15 +62,10 @@ import PrerequisiteCoursesCard from '@/components/eLearning/course/PrerequisiteC
 import { learningDepthService } from '@/lib/services/LearningDepthService';
 import { prerequisiteBlockMessage } from '@/lib/services/LearningDepthRules';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
+import { courseLanguageLabel, formatCourseEffort } from '@/lib/types/courseDraft';
 
-const LANGUAGE_NAMES: { [code: string]: string } = { en: 'English', es: 'Spanish', fr: 'French', pt: 'Portuguese', hi: 'Hindi', zh: 'Chinese' };
-
-/** "en" or "EN" reads as "English"; full names pass through. */
-function readLanguageName(language: string | undefined): string {
-  const trimmed = language?.trim() ?? '';
-  if (!trimmed) return 'English';
-  return LANGUAGE_NAMES[trimmed.toLowerCase()] ?? trimmed;
-}
+/** "en" or "EN" reads as "English"; full names pass through (the authoring list, shared with the website). */
+const readLanguageName = (language: string | undefined): string => courseLanguageLabel(language);
 
 type CourseTab = 'home' | 'overview' | 'syllabus' | 'work' | 'reviews' | 'instructor';
 type DialogState = { visible: boolean; type: 'error' | 'warning' | 'info' | 'success'; title: string; message: string };
@@ -450,6 +445,7 @@ export default function CourseDetailScreen() {
 
                     <View style={styles.factsGrid}>
                       {[
+                        ...(course.estimatedEffortHours ? [{ label: 'Effort', value: formatCourseEffort(course.estimatedEffortHours) }] : []),
                         ...(course.duration > 0 ? [{ label: 'Duration', value: pluralize(course.duration, 'hour', 'hours') }] : []),
                         { label: 'Language', value: readLanguageName(course.language) },
                         { label: 'Updated', value: formatDate(course.updatedAt as string | undefined, 'Recently') },

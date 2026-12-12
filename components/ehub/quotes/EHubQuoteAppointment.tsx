@@ -5,6 +5,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import CustomModal from '@/components/ui/CustomModal';
 import EHubAppointmentResolution from '@/components/ehub/quotes/EHubAppointmentResolution';
+import EHubAppointmentEventLink from '@/components/ehub/quotes/EHubAppointmentEventLink';
+import { EHUB_DEFAULT_TIME_ZONE, getEHubTimeZoneLabel } from '@/lib/utils/ehubTimeZone';
 import DateTimeField from '@/components/ui/DateTimeField';
 import { SellerButton, SellerField } from '@/components/ehub/EHubSellerFormParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
@@ -13,9 +15,9 @@ import type { EHubQuoteCommand } from '@/lib/hooks/ehub/useEHubQuotes';
 import { buildAppointmentCalendar } from '@/lib/utils/eHubAppointmentCalendar';
 import { EHUB_APPOINTMENT_DURATIONS, type EHubAppointmentDecision, type EHubAppointmentOutcome, type EHubAppointmentDuration, type EHubQuoteDetail } from '@/lib/types/ehubQuotes';
 
-type EHubQuoteAppointmentProps = { quote: EHubQuoteDetail; isBusy: boolean; onSubmit: (command: EHubQuoteCommand) => Promise<void> };
+type EHubQuoteAppointmentProps = { quote: EHubQuoteDetail; isBusy: boolean; onSubmit: (command: EHubQuoteCommand) => Promise<void>; onChanged?: () => void };
 
-export default function EHubQuoteAppointment({ quote, isBusy, onSubmit }: EHubQuoteAppointmentProps) {
+export default function EHubQuoteAppointment({ quote, isBusy, onSubmit, onChanged }: EHubQuoteAppointmentProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [editing, setEditing] = useState(false);
@@ -26,6 +28,9 @@ export default function EHubQuoteAppointment({ quote, isBusy, onSubmit }: EHubQu
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const { revision = 0, confirmed, proposal, cancelled } = quote.appointment ?? {};
+  // Days, times and hours are the provider's local time (Trinidad and Tobago unless they chose another zone).
+  const timeZone = quote.providerTimeZone ?? EHUB_DEFAULT_TIME_ZONE;
+  const zoneLabel = timeZone === EHUB_DEFAULT_TIME_ZONE ? 'Trinidad and Tobago' : getEHubTimeZoneLabel(timeZone);
   const now = Date.now();
   const activeBooking = confirmed && confirmed.startsAt > now;
   const canRecordOutcome = Boolean(confirmed && !cancelled && confirmed.startsAt + confirmed.duration * 60_000 <= now);
@@ -33,7 +38,7 @@ export default function EHubQuoteAppointment({ quote, isBusy, onSubmit }: EHubQu
   const outcomesFrozen = Boolean(quote.appointmentResolution);
   const expiredProposal = proposal && proposal.startsAt <= now;
   const canPropose = !confirmed || activeBooking;
-  const proposalFits = proposal ? proposedTimeFits(proposal, quote.providerHours, quote.providerClosedDates, quote.providerDateHours) : false;
+  const proposalFits = proposal ? proposedTimeFits(proposal, quote.providerHours, quote.providerClosedDates, quote.providerDateHours, timeZone) : false;
   const fitsHours = Boolean(date && fitsProviderAvailability(localCalendarDay(date), time, duration, quote.providerHours, quote.providerClosedDates, quote.providerDateHours));
   const recordOutcome = (outcome: EHubAppointmentOutcome | null) => onSubmit({
     action: 'record_appointment_outcome', quoteId: quote.id, expectedAppointmentRevision: revision,
@@ -63,10 +68,10 @@ export default function EHubQuoteAppointment({ quote, isBusy, onSubmit }: EHubQu
   return (
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.heading}>Service appointment</Text>
-      {quote.providerHours ? <Text style={styles.body}>{quote.providerHours.length ? `Provider hours (Trinidad and Tobago time)\n${formatProviderHours(quote.providerHours).join('\n')}` : quote.providerDateHours?.length ? 'Appointments are available only during the special hours below.' : 'The provider has paused new appointments.'}</Text> : null}
+      {quote.providerHours ? <Text style={styles.body}>{quote.providerHours.length ? `Provider hours (${zoneLabel} time)\n${formatProviderHours(quote.providerHours).join('\n')}` : quote.providerDateHours?.length ? 'Appointments are available only during the special hours below.' : 'The provider has paused new appointments.'}</Text> : null}
       {quote.providerDateHours?.length ? <Text style={styles.body}>{'Special appointment hours\n'}{quote.providerDateHours.map(({ date, start, end }) => `${date} · ${formatEHubHour(start)}–${formatEHubHour(end)}`).join('\n')}</Text> : null}
       {quote.providerClosedDates?.length ? <Text style={styles.body}>Closed dates · {quote.providerClosedDates.join(', ')}</Text> : null}
-      {confirmed ? <Text style={styles.strong}>{activeBooking ? 'Confirmed' : 'Started at'} · {formatEHubAppointment(confirmed.startsAt, confirmed.duration)}</Text> : null}
+      {confirmed ? <Text style={styles.strong}>{activeBooking ? 'Confirmed' : 'Started at'} · {formatEHubAppointment(confirmed.startsAt, confirmed.duration, timeZone)}</Text> : null}
       {cancelled ? <Text style={styles.body}>Appointment cancelled.</Text> : null}
       {canRecordOutcome ? (
         <View style={styles.proposal}>
@@ -84,7 +89,7 @@ export default function EHubQuoteAppointment({ quote, isBusy, onSubmit }: EHubQu
       ) : null}
       {proposal ? (
         <View style={styles.proposal}>
-          <Text style={styles.strong}>{expiredProposal ? 'Proposal expired' : proposal.by === quote.role ? 'You proposed' : 'New time proposed'} · {formatEHubAppointment(proposal.startsAt, proposal.duration)}</Text>
+          <Text style={styles.strong}>{expiredProposal ? 'Proposal expired' : proposal.by === quote.role ? 'You proposed' : 'New time proposed'} · {formatEHubAppointment(proposal.startsAt, proposal.duration, timeZone)}</Text>
           {!expiredProposal && !proposalFits ? <Text style={styles.body}>The provider’s availability changed. Suggest a different time.</Text> : null}
           {activeBooking ? <Text style={styles.body}>The confirmed time stays in place until a new time is confirmed.</Text> : null}
           <View style={styles.actions}>
@@ -101,9 +106,10 @@ export default function EHubQuoteAppointment({ quote, isBusy, onSubmit }: EHubQu
       </View>
       {activeBooking ? <Text style={styles.body}>If the appointment changes, update any copy in your calendar.</Text> : null}
       {exportError ? <Text accessibilityRole="alert" style={styles.body}>{exportError}</Text> : null}
+      {onChanged ? <EHubAppointmentEventLink quote={quote} onChanged={onChanged} /> : null}
       {canPropose && editing ? (
         <View style={styles.form}>
-          <Text style={styles.body}>Use Trinidad and Tobago time. We’ll check availability when you send the proposal. The other participant must confirm to book it.</Text>
+          <Text style={styles.body}>Use {zoneLabel} time, the provider’s time zone. We’ll check availability when you send the proposal. The other participant must confirm to book it.</Text>
           <DateTimeField label="Appointment date" mode="date" placeholder="Choose a date" value={date} onChange={setDate} required />
           <SellerField label="Start time" required>
             <View style={styles.picker}>

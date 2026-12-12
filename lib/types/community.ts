@@ -1,10 +1,13 @@
+import type { CommunityPollView, PollAudience, PollLifecycle, ResultsVisibility } from '@/lib/types/polls';
+
 export type CommunityDirectoryScope = 'all' | 'joined' | 'friends' | 'new' | 'created';
 export type CommunityDirectoryVisibility = 'all' | 'public' | 'private';
 export type CommunityDirectorySort = 'popular' | 'newest' | 'active' | 'trending';
 export type CommunityDirectoryViewMode = 'grid' | 'list';
 export type CommunityMemberRole = 'owner' | 'admin' | 'moderator' | 'member' | 'none';
 export type CommunityMembershipState = 'owner' | 'member' | 'pending' | 'declined' | 'banned' | 'none';
-export type CommunityTab = 'posts' | 'events' | 'polls' | 'projects' | 'learning' | 'about' | 'members';
+export type CommunityTab = 'posts' | 'events' | 'polls' | 'projects' | 'learning' | 'about' | 'members'
+  | 'noticeboard' | 'discussions' | 'calendar' | 'resources' | 'forms' | 'committees' | 'search';
 
 export type CommunityPersonPreview = {
   userId: string;
@@ -54,6 +57,8 @@ export type CommunityCardModel = {
   creatorUserName: string;
   creatorProfilePicture: string | null;
   isPrivate: boolean;
+  /** Visibility "hidden": not listed or searchable, reachable by invite or link (also private). */
+  isHidden: boolean;
   isVerified: boolean;
   verifiedMembersOnly: boolean;
   postingPermission: 'everyone' | 'members' | 'admins' | 'owner';
@@ -189,7 +194,24 @@ export type CommunityPoll = {
   allowMultiple: boolean;
   /** Who chose which options; filled only for the poll's creator (web PollResponses). */
   responses: CommunityPollResponse[];
-  permissions: { canVote: boolean; canDelete: boolean };
+  permissions: { canVote: boolean; canDelete: boolean; canManage?: boolean; canExport?: boolean };
+  /** Lifecycle, result release, anonymity, audience and consultation data (listCommunityPolls; see lib/types/polls.ts). */
+  pollType?: CommunityPollView['pollType'];
+  questions?: CommunityPollView['questions'];
+  opensAt?: string | null;
+  closesAt?: string | null;
+  lifecycle?: PollLifecycle;
+  voterCount?: number;
+  resultsVisibility?: ResultsVisibility;
+  resultsVisible?: boolean;
+  anonymous?: boolean;
+  audience?: PollAudience;
+  audienceLabel?: string;
+  eligible?: boolean;
+  ineligibleReason?: string | null;
+  research?: CommunityPollView['research'];
+  hasResponded?: boolean;
+  breakdown?: CommunityPollView['breakdown'];
 };
 
 export type CommunityDashboardData = {

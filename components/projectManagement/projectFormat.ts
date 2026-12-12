@@ -27,7 +27,7 @@ export function parseCalendarString(value: string | null | undefined): Date | nu
   return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
 }
 
-export const STATUS_LABELS: { [status in Status]: string } = { todo: 'To Do', 'in-progress': 'In Progress', done: 'Done' };
+export const STATUS_LABELS: { [status in Status]: string } = { todo: 'To Do', 'in-progress': 'In Progress', blocked: 'Blocked', done: 'Done', cancelled: 'Cancelled' };
 
 export const PRIORITY_OPTIONS: { value: Priority; label: string; color: string }[] = [
   { value: 'low', label: 'Low', color: '#64748b' },
@@ -41,7 +41,7 @@ export function priorityColor(priority: Priority): string {
 }
 
 export function statusColor(status: Status): string {
-  return status === 'done' ? '#10b981' : status === 'in-progress' ? '#3b82f6' : '#64748b';
+  return status === 'done' ? '#10b981' : status === 'in-progress' ? '#3b82f6' : status === 'blocked' ? '#dc2626' : status === 'cancelled' ? '#94a3b8' : '#64748b';
 }
 
 export function taskMinutes(task: Task): number {

@@ -39,7 +39,11 @@ export type EHubQuoteProvider = { providerId: string; providerName: string; serv
 
 export const EHUB_APPOINTMENT_DURATIONS = [30, 60, 90, 120] as const;
 export type EHubAppointmentDuration = typeof EHUB_APPOINTMENT_DURATIONS[number];
-export type EHubAppointmentSlot = { startsAt: number; duration: EHubAppointmentDuration };
+/**
+ * bufferBefore and bufferAfter: minutes kept free on the provider's calendar around the appointment, copied from the
+ * provider's availability when the time is proposed or confirmed (older records have none).
+ */
+export type EHubAppointmentSlot = { startsAt: number; duration: EHubAppointmentDuration; bufferBefore?: number; bufferAfter?: number };
 export type EHubAppointment = {
   revision: number;
   proposal: (EHubAppointmentSlot & { by: 'buyer' | 'provider' }) | null;
@@ -56,10 +60,18 @@ export const EHUB_CLOSED_DATE_LIMIT = 30;
 export const EHUB_DATE_HOURS_LIMIT = 30;
 export const EHUB_MAX_APPOINTMENT_CAPACITY = 5;
 export type EHubDateHours = { date: string; start: number; end: number };
-export type EHubProviderAvailability = { revision: number; enabled: boolean; hours: EHubAvailableDay[]; closedDates?: string[]; dateHours?: EHubDateHours[]; capacity?: number; publishWeeklyHours?: boolean; allowDateDiscovery?: boolean };
+/** bufferBeforeMinutes, bufferAfterMinutes and timeZone: shared/ehubTimeZone.ts (none: no buffers, Trinidad and Tobago time). */
+export type EHubProviderAvailability = {
+  revision: number; enabled: boolean; hours: EHubAvailableDay[]; closedDates?: string[]; dateHours?: EHubDateHours[]; capacity?: number;
+  publishWeeklyHours?: boolean; allowDateDiscovery?: boolean; bufferBeforeMinutes?: number; bufferAfterMinutes?: number; timeZone?: string;
+};
 export type EHubAvailabilityInput =
   | { action: 'get_availability'; providerId: string }
-  | { action: 'save_availability'; providerId: string; expectedRevision: number; enabled: boolean; hours: EHubAvailableDay[]; closedDates?: string[]; dateHours?: EHubDateHours[]; capacity?: number; publishWeeklyHours?: boolean; allowDateDiscovery?: boolean };
+  | {
+    action: 'save_availability'; providerId: string; expectedRevision: number; enabled: boolean; hours: EHubAvailableDay[]; closedDates?: string[];
+    dateHours?: EHubDateHours[]; capacity?: number; publishWeeklyHours?: boolean; allowDateDiscovery?: boolean;
+    bufferBeforeMinutes?: number; bufferAfterMinutes?: number; timeZone?: string;
+  };
 
 export type EHubQuoteInput =
   | EHubAvailabilityInput
@@ -75,11 +87,23 @@ export type EHubQuoteInput =
   | { action: 'decide_appointment'; quoteId: string; operationId: string; expectedRevision: number; decision: EHubAppointmentDecision }
   | { action: 'record_appointment_outcome'; quoteId: string; operationId: string; expectedAppointmentRevision: number; expectedOutcomeRevision: number; outcome: EHubAppointmentOutcome | null }
   | { action: 'create_project'; quoteId: string; expectedRevision: number }
+  | EHubAppointmentEventInput
   | ({ action: 'create'; operationId: string } & EHubQuoteRequestFields)
   | ({ action: 'create_group'; operationId: string; providerIds: string[] } & Omit<EHubQuoteRequestFields, 'providerId'>)
   | ({ action: 'respond'; quoteId: string; operationId: string; expectedRevision: number } & EHubQuoteResponseFields)
   | { action: 'accept'; quoteId: string; operationId: string; expectedRevision: number }
   | { action: 'close'; quoteId: string; operationId: string };
+
+/**
+ * Links the caller's confirmed appointment to one of their own Ourlime events: create a private draft event for it,
+ * attach an event they organise, or remove the link (the event itself is kept).
+ */
+export type EHubAppointmentEventInput =
+  | { action: 'link_appointment_event'; quoteId: string; mode: 'create' }
+  | { action: 'link_appointment_event'; quoteId: string; mode: 'attach'; eventId: string }
+  | { action: 'link_appointment_event'; quoteId: string; mode: 'remove' };
+/** The caller's own event link. stale: the booking moved or was cancelled after the event was linked. */
+export type EHubAppointmentEventLink = { eventId: string; linkedStartsAt: number; stale: boolean };
 
 export type EHubQuoteSummary = {
   id: string;
@@ -124,6 +148,10 @@ export type EHubQuoteDetail = EHubQuoteSummary & {
   appointmentResolution?: EHubAppointmentResolutionView;
   /** Present only while the resolution flag is enabled and this participant may open one now. */
   appointmentResolutionDeadline?: number;
+  /** The provider's time zone for appointment days and times (none: Trinidad and Tobago time). */
+  providerTimeZone?: string;
+  /** The caller's own Ourlime event for this appointment. */
+  appointmentEvent?: EHubAppointmentEventLink;
 };
 
 export type EHubQuotePage = { items: EHubQuoteSummary[]; cursor: string | null };
@@ -235,5 +263,5 @@ export const COARSE_AVAILABILITY_DAYS = 14;
 export type EHubCoarseDayStatus = 'open' | 'limited' | 'full' | 'closed';
 export type EHubCoarseAvailability = { days: { date: string; status: EHubCoarseDayStatus }[]; generatedAt: number };
 
-export type EHubQuoteResult = EHubSellerQuoteInsights | EHubProviderAvailability | EHubQuotePage | EHubQuoteDetail | EHubQuoteProvider | EHubQuoteComparison | { quoteId: string } | { projectId: string } | EHubQuoteFileDownload
+export type EHubQuoteResult = EHubSellerQuoteInsights | EHubProviderAvailability | EHubQuotePage | EHubQuoteDetail | EHubQuoteProvider | EHubQuoteComparison | { quoteId: string } | { projectId: string } | { eventId: string | null } | EHubQuoteFileDownload
   | EHubOpenQuoteRequestPage | EHubOwnOpenQuoteRequestPage | { requestId: string } | EHubOpenRequestProviders | EHubAdminAppointmentResolutionPage;

@@ -305,6 +305,13 @@ export class NotificationDestinationRegistry {
 				data
 			);
 		}
+		// Community workspace notifications (functions/src/CommunityWorkspaceModules.ts): open the Community on the named tab.
+		if (type === 'community_notice' || type === 'community_discussion_reply' || type === 'community_committee_added') {
+			const link = (data.path || data.actionUrl || '').match(/^\/communities\/([A-Za-z0-9_-]+)(?:\?tab=([a-z]+))?$/);
+			if (link) {
+				return this.navigate({ pathname: '/communities/[id]', params: { id: link[1], ...(link[2] ? { tab: link[2] } : {}) } }, fallbackRoute, data);
+			}
+		}
 		if (type === 'project_update') {
 			const path = data.path || data.actionUrl || '';
 			const taskLink = path.match(/^\/projectManagement\/([A-Za-z0-9_-]+)\?tab=tasks&task=([A-Za-z0-9_-]+)$/);

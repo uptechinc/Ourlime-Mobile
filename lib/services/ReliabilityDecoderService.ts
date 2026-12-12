@@ -57,7 +57,7 @@ export class ReliabilityDecoderService {
   }
   public task(value: unknown): TaskDraftPayload {
     const draft = this.object(value);
-    if (!['todo', 'in-progress', 'done'].includes(this.string(draft.status))) throw new Error('Invalid task status.');
+    if (!['todo', 'in-progress', 'blocked', 'done', 'cancelled'].includes(this.string(draft.status))) throw new Error('Invalid task status.');
     if (!['low', 'medium', 'high', 'urgent'].includes(this.string(draft.priority))) throw new Error('Invalid task priority.');
     return { title: this.string(draft.title), description: this.string(draft.description), status: draft.status as TaskDraftPayload['status'], priority: draft.priority as TaskDraftPayload['priority'],
       assignee: this.string(draft.assignee), assignees: this.strings(draft.assignees), dueDate: draft.dueDate === null ? null : this.string(draft.dueDate), estimatedTime: this.number(draft.estimatedTime), tags: this.strings(draft.tags) };

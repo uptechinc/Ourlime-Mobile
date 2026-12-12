@@ -35,6 +35,9 @@ import { PROJECT_TIMER_DOCUMENT, projectTimerRules } from './ProjectTimerRules';
 import { projectModuleRules } from './ProjectModuleRules';
 import { projectScheduleRules } from './ProjectScheduleRules';
 import { projectInviteExpiryRules } from './ProjectInviteExpiryRules';
+import { projectLifecycleRules } from './ProjectLifecycleRules';
+import { projectPermissions } from './ProjectPermissionMatrix';
+import { projectTaskStatusRules } from './ProjectTaskStatusRules';
 import { accountLifecycleVisibilityService } from '@/lib/services/AccountLifecycleVisibilityService';
 import type {
   ActiveTaskTimer,
@@ -101,6 +104,8 @@ type ProjectDocument = {
   communityLink?: unknown;
   modules?: unknown;
   latestOutcomeId?: unknown;
+  context?: unknown;
+  organizationName?: unknown;
   teamMembers?: Record<string, { role?: unknown; membershipStatus?: unknown; invitedByName?: unknown; inviteExpiresAt?: unknown }>;
   memberUids?: string[];
 };
@@ -163,10 +168,11 @@ export class ProjectService {
     if (context.mutationInFlight) return { allowed: false, reason: 'Another project change is still being saved.' };
     if (action === 'create_project') return { allowed: true };
     if (!project) return { allowed: false, reason: 'This project is not available.' };
-    if (project.status !== 'active') return { allowed: false, reason: 'This project is read-only until an owner or admin reopens it.' };
+    if (!projectLifecycleRules.isWritable(project.status)) return { allowed: false, reason: 'This project is read-only until an owner or admin reopens it.' };
     if (project.membershipStatus !== 'accepted') return { allowed: false, reason: 'Accept the project invitation before making changes.' };
-    if (action === 'invite' && project.role !== 'owner' && project.role !== 'admin') return { allowed: false, reason: 'Only project owners and admins can invite members.' };
-    if (project.role === 'viewer') return { allowed: false, reason: 'Viewers cannot change project content.' };
+    if (action === 'invite' && !projectPermissions.can(project.role, 'project.manage_members')) return { allowed: false, reason: 'Only project owners and admins can invite members.' };
+    if (action === 'create_task' && !projectPermissions.can(project.role, 'task.create')) return { allowed: false, reason: 'Viewers cannot change project content.' };
+    if (action !== 'create_task' && !projectPermissions.can(project.role, 'task.edit_own')) return { allowed: false, reason: 'Viewers cannot change project content.' };
     return { allowed: true };
   }
 
@@ -180,7 +186,7 @@ export class ProjectService {
     if (typeof draft.title !== 'string' || typeof draft.description !== 'string') return null;
     return { title: draft.title, description: draft.description,
       priority: draft.priority === 'high' || draft.priority === 'low' ? draft.priority : 'medium',
-      status: draft.status === 'done' || draft.status === 'in-progress' ? draft.status : 'todo',
+      status: projectTaskStatusRules.read(draft.status),
       assignee: this.requireUserId() };
   }
   public async clearTaskDraft(projectId: string): Promise<void> {
@@ -263,7 +269,7 @@ export class ProjectService {
     const fields = { name: input.name.trim(), description: input.description.trim() };
     if (!fields.name) throw new Error('Project name is required.');
 
-    const identity = JSON.stringify([ownerId, fields.name, fields.description]);
+    const identity = JSON.stringify([ownerId, fields.name, fields.description, input.status === 'draft' ? 'draft' : 'active']);
     const existing = this.projectCreations.get(identity);
     if (existing) return await existing;
 
@@ -288,7 +294,7 @@ export class ProjectService {
     const extras: ProjectSettingsUpdate = {
       ...(input.color ? { color: input.color } : {}),
       ...(input.dueDate ? { dueDate: input.dueDate } : {}),
-      // New projects always start active; a status change is a separate, recorded transition.
+      // New projects start active or as a draft (sent with create); later status changes are recorded transitions.
       ...(input.visibility ? { visibility: input.visibility } : {}),
       ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
     };
@@ -304,7 +310,7 @@ export class ProjectService {
   private async createProjectPending(ownerId: string, input: CreateProjectInput, identity: string, onProjectId: (projectId: string) => void): Promise<string> {
     pageAccessService.assertMutation('/projectManagement');
     await nativeSessionService.ensure(ownerId);
-    const fields = { name: input.name.trim(), description: input.description.trim() };
+    const fields = { name: input.name.trim(), description: input.description.trim(), ...(input.status === 'draft' ? { status: 'draft' as const } : {}) };
     if (!fields.name) throw new Error('Project name is required.');
     const key = `create-project:${identity}`;
     const previous = await durableWorkService.read(ownerId, 'mutation', key, (value) => {
@@ -609,8 +615,9 @@ export class ProjectService {
    * mutateProjectTask "create". Applies the "Auto-assign to team lead" automation (rule 1) like the website.
    */
   public async createFullTask(project: ProjectRecord, teamMembers: TeamMember[], taskId: string, fields: FullTaskInput, files: PickedTaskFile[] = [], subTasks: { title: string }[] = [], onUploaded?: (fileName: string) => void): Promise<void> {
-    if (project.role === 'viewer') throw new Error('Viewers cannot create tasks.');
-    const autoAssign = project.automationRules['1'] !== false;
+    if (!projectPermissions.can(project.role, 'task.create')) throw new Error('Viewers cannot create tasks.');
+    // Contributors may assign only themselves (Wave 2), so a task they leave unassigned stays unassigned.
+    const autoAssign = project.automationRules['1'] !== false && projectPermissions.can(project.role, 'task.assign_any');
     const hasAssignee = Boolean(fields.assignee) || fields.assignees.length > 0 || fields.assignedToAll;
     let effective = fields;
     if (autoAssign && !hasAssignee) {
@@ -924,7 +931,7 @@ export class ProjectService {
       const invitation = reliabilityDecoder.object(entry);
       const id = this.readString(invitation.id); const email = this.readString(invitation.email);
       if (!id || !email) return [];
-      const role = invitation.role === 'admin' || invitation.role === 'viewer' ? invitation.role : 'member';
+      const role = projectPermissions.isAssignableRole(invitation.role) ? invitation.role : 'member';
       return [{ id, email, role, status: invitation.status === 'expired' ? 'expired' : 'pending', expiresAt: this.readString(invitation.expiresAt) }];
     });
   }
@@ -945,7 +952,7 @@ export class ProjectService {
   public async transferOwnership(projectId: string, newOwnerId: string): Promise<void> {
     await this.membershipMutation({ action: 'transfer', projectId, targetId: newOwnerId });
   }
-  private async membershipMutation(input: { action: 'claim' | 'email_invites' | 'accept' | 'decline' | 'invite' | 'cancel' | 'resend' | 'role' | 'remove' | 'leave' | 'transfer' | 'create' | 'delete_project' | 'settings' | 'transition'; fields?: { name: string; description: string }; projectId?: string; targetId?: string; recipient?: string; role?: ProjectRole; planTier?: ProjectPlanTier; automationRules?: { [ruleId: string]: boolean }; operationId?: string; expectedStatus?: ProjectStatus; toStatus?: ProjectStatus; reason?: string; outcome?: ProjectOutcomeInput }): Promise<{ claimed?: unknown; invitations?: unknown }> {
+  private async membershipMutation(input: { action: 'claim' | 'email_invites' | 'accept' | 'decline' | 'invite' | 'cancel' | 'resend' | 'role' | 'remove' | 'leave' | 'transfer' | 'create' | 'delete_project' | 'settings' | 'transition'; fields?: { name: string; description: string; status?: 'active' | 'draft' }; projectId?: string; targetId?: string; recipient?: string; role?: ProjectRole; planTier?: ProjectPlanTier; automationRules?: { [ruleId: string]: boolean }; operationId?: string; expectedStatus?: ProjectStatus; toStatus?: ProjectStatus; reason?: string; outcome?: ProjectOutcomeInput }): Promise<{ claimed?: unknown; invitations?: unknown }> {
     pageAccessService.assertMutation('/projectManagement');
     const ownerId = this.requireUserId();
     await nativeSessionService.ensure(ownerId);
@@ -961,7 +968,7 @@ export class ProjectService {
       id: snapshot.id || this.readString(data.id),
       title: this.readString(data.title) || 'Untitled task',
       description: this.readString(data.description),
-      status: data.status === 'done' || data.status === 'in-progress' ? data.status : 'todo',
+      status: projectTaskStatusRules.read(data.status),
       priority: data.priority === 'urgent' || data.priority === 'high' || data.priority === 'low' ? data.priority : 'medium',
       assignee: this.readString(data.assignee),
       assignees: Array.isArray(data.assignees) ? data.assignees.map((id) => this.readString(id)).filter(Boolean) : [],
@@ -983,6 +990,7 @@ export class ProjectService {
       tags: Array.isArray(data.tags) ? data.tags.map((tag) => this.readString(tag)).filter(Boolean) : [],
       progress: this.readNumber(data.progress, 0),
       archived: data.archived === true,
+      ...(typeof data.commentCount === 'number' && Number.isSafeInteger(data.commentCount) && data.commentCount >= 0 ? { commentCount: data.commentCount } : {}),
       auditLog: Array.isArray(data.auditLog) ? data.auditLog.flatMap((entry): TaskAuditLogEntry[] => {
         if (!entry || typeof entry !== 'object') return [];
         const record = entry as Record<string, unknown>;
@@ -1057,6 +1065,8 @@ export class ProjectService {
       communityLink: this.mapCommunityLink(data.communityLink),
       modules: projectModuleRules.read(data.modules),
       latestOutcomeId: this.readString(data.latestOutcomeId),
+      context: data.context === 'personal' || data.context === 'organization' || data.context === 'public' ? data.context : data.visibility === 'public' ? 'public' : 'personal',
+      organizationName: data.context === 'organization' ? this.readString(data.organizationName).slice(0, 120) : '',
     };
   }
 
@@ -1115,14 +1125,13 @@ export class ProjectService {
 
   /** An unknown stored role never grants more than read access (same as the website). */
   private readRole(value: unknown): ProjectRole {
-    return value === 'owner' || value === 'admin' || value === 'member' || value === 'viewer' ? value : 'viewer';
+    return projectPermissions.isRole(value) ? value : 'viewer';
   }
 
   /** An unknown status reads as archived, which every screen treats as read-only (same as the website). */
   private readStatus(value: unknown): ProjectStatus {
-    if (value === 'active' || value === 'completed' || value === 'on-hold' || value === 'archived' || value === 'cancelled') return value;
-    if (value === 'on_hold') return 'on-hold';
-    return 'archived';
+    // Wave 2: the legacy 'on-hold' reads as 'paused' (ProjectLifecycleRules.read).
+    return projectLifecycleRules.read(value) ?? 'archived';
   }
 
   /** An entry saved without a status is accepted for the owner and a pending invitation for anyone else (server rule). */

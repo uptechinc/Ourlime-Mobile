@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { BadgeCheck, ChevronRight, Info, Package, RotateCcw, ShieldCheck, Star, Store, Truck } from 'lucide-react-native';
+import { BadgeCheck, ChevronRight, Flag, Info, Package, RotateCcw, ShieldCheck, Star, Store, Truck } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -17,6 +17,7 @@ import { EHubEmptyState, EHubNotice, formatEHubPrice, useEHubLayout } from '@/co
 import { EHubProductDetailSkeleton } from '@/components/ehub/EHubSkeletons';
 import SellerCouriersPanel from '@/components/market/couriers/SellerCouriersPanel';
 import ProductGallery from '@/components/ehub/productDetail/ProductGallery';
+import { useEHubReport } from '@/components/ehub/useEHubReport';
 import EHubProductReviewsSection from '@/components/ehub/ratings/EHubProductReviewsSection';
 import { RatingStars } from '@/components/reviews/RatingStars';
 import { ratingDisplayFor, type EHubProductRatingAggregate, type RatingPublicDisplay } from '@/lib/types/ratings';
@@ -44,6 +45,7 @@ export default function EHubProductDetailScreen() {
   const layout = useEHubLayout();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { profile } = usePageAccess();
+  const { openReport, reportModal } = useEHubReport(profile?.uid ?? null);
   const scrollRef = useRef<ScrollView | null>(null);
   const reviewsOffset = useRef(0);
   // The reviews section's latest aggregate, so the rating line follows a new or deleted review.
@@ -272,6 +274,16 @@ export default function EHubProductDetailScreen() {
               <Pressable accessibilityRole="link" onPress={() => router.push(getEHubTermsRoute('buyer') as Href)} style={styles.termsLink}><Text style={styles.link}>Read E-Hub buyer terms and payment limitations</Text></Pressable>
             </ProductDetailSection>
           </View>
+          {/* Kept outside the collapsed policies so buyers can find it without opening that section. */}
+          {isWide ? <View style={styles.sectionGap} /> : null}
+          <View style={[styles.reportRow, isWide ? styles.wideCard : null]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Report this product"
+              onPress={() => openReport({ kind: 'ehub_product', id: product.id, title: product.title, description: product.description, category: product.category, imageUrl: product.imageUrl ?? null })}
+              style={styles.reportButton}>
+              <Flag size={16} color={colors.mutedText} />
+              <Text style={styles.reportLink}>Report this product</Text>
+            </Pressable>
+          </View>
 
           <ProductRail title="More from this seller" products={detail.moreFromSeller} cardWidth={railCardWidth} onOpen={handleOpenProduct} />
           <ProductRail title="You may also like" products={detail.relatedProducts} cardWidth={railCardWidth} onOpen={handleOpenProduct} />
@@ -280,6 +292,7 @@ export default function EHubProductDetailScreen() {
       {isWide ? null : <ProductTopBar title={product.title} isSolid={isHeaderSolid} isFloating saveTarget={{ type: 'ehub_product', itemId: product.id, snapshot: { title: product.title, thumbnail: product.imageUrl ?? null } }} onBack={() => router.back()} onShare={handleShare} onOpenCart={() => setIsCartOpen(true)} />}
       <ProductBottomBar price={currentPrice} originalPrice={originalPrice} isAvailable={isAvailable} isAdded={added.isFlashing} onAddToCart={handleAddToCart} onMessage={handleEnquire} />
       {cartSheet}
+      {reportModal}
     </View>
   );
 }
@@ -321,6 +334,9 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   strong: { color: colors.text, fontWeight: '800' },
   termsLink: { minHeight: 44, justifyContent: 'center' },
   link: { color: colors.accentText, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
+  reportLink: { color: colors.mutedText, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
+  reportRow: { paddingHorizontal: PRODUCT_DETAIL_GUTTER, paddingVertical: 4, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  reportButton: { alignSelf: 'flex-start', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   wideBody: { alignSelf: 'center', paddingHorizontal: PRODUCT_DETAIL_GUTTER, paddingTop: 16 },
   wideTop: { flexDirection: 'row', alignItems: 'flex-start', gap: PRODUCT_DETAIL_GUTTER },
   wideColumn: { flex: 1, minWidth: 0, gap: 8 },

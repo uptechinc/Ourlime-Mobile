@@ -108,9 +108,11 @@ export class ProjectExportService {
   /** Website exportProjectSummaryToPdf: the same summary page, shared as an HTML file to print or save as PDF. */
   public async exportProjectSummary(project: ProjectRecord, tasks: Task[], teamMembers: TeamMember[], milestones: Milestone[], canShare: () => boolean = () => true): Promise<void> {
     const names = this.memberNames(teamMembers);
-    const totalTasks = tasks.length;
+    // Cancelled tasks are not work to do: they leave the total and the completion rate (Wave 2).
+    const totalTasks = tasks.filter((task) => task.status !== 'cancelled').length;
     const completed = tasks.filter((task) => task.status === 'done').length;
     const inProgress = tasks.filter((task) => task.status === 'in-progress').length;
+    const blocked = tasks.filter((task) => task.status === 'blocked').length;
     const todo = tasks.filter((task) => task.status === 'todo').length;
     const totalMinutes = tasks.reduce((sum, task) => sum + task.timeEntries.reduce((taskSum, entry) => taskSum + (entry.duration || 0), 0), 0);
     const percentDone = totalTasks > 0 ? Math.round((completed / totalTasks) * 100) : 0;
@@ -124,7 +126,7 @@ export class ProjectExportService {
 <style>body{font-family:-apple-system,Roboto,sans-serif;color:#111827;padding:20px;line-height:1.5}h1{font-size:22px;margin-bottom:4px;color:#03a84e}.meta{color:#6b7280;font-size:14px;margin-bottom:20px}.stats-grid{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}.stat-box{flex:1;min-width:120px;border:1px solid #e5e7eb;border-radius:8px;padding:12px 16px;background:#f9fafb}.stat-val{font-size:20px;font-weight:bold}.stat-lbl{font-size:12px;color:#6b7280;text-transform:uppercase}table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}th{text-align:left;padding:8px;background:#f3f4f6;border-bottom:2px solid #d1d5db;font-size:12px;text-transform:uppercase;color:#4b5563}h2{font-size:18px;margin-top:24px;border-bottom:1px solid #e5e7eb;padding-bottom:4px}</style></head>
 <body><h1>${escapeProjectHtml(project.name)}</h1><div class="meta">Exported on ${new Date().toLocaleDateString()} | Plan: ${project.planTier === 'premium' ? 'Premium' : 'Free'}</div>
 <p style="color:#4b5563">${escapeProjectHtml(project.description || 'No description provided.')}</p>
-<div class="stats-grid">${stat(String(totalTasks), 'Total Tasks')}${stat(`${percentDone}%`, 'Completion Rate')}${stat(`${todo} / ${inProgress} / ${completed}`, 'To Do / In Progress / Done')}${stat(`${(totalMinutes / 60).toFixed(1)}h`, 'Time Logged')}</div>
+<div class="stats-grid">${stat(String(totalTasks), 'Total Tasks')}${stat(`${percentDone}%`, 'Completion Rate')}${stat(`${todo} / ${inProgress} / ${blocked} / ${completed}`, 'To Do / In Progress / Blocked / Done')}${stat(`${(totalMinutes / 60).toFixed(1)}h`, 'Time Logged')}</div>
 <h2>Milestones</h2><table><thead><tr><th>Milestone</th><th>Due Date</th><th>Status</th></tr></thead><tbody>${milestoneRows}</tbody></table>
 <h2>Tasks</h2><table><thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Assignees</th><th>Due Date</th></tr></thead><tbody>${taskRows}</tbody></table>
 </body></html>`;

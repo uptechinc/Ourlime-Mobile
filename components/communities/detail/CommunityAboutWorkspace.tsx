@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, Globe2, Lock, MessageSquareText, Share2, ShieldCheck, Users } from 'lucide-react-native';
+import { CalendarDays, CheckCircle2, EyeOff, Globe2, Lock, MessageSquareText, Share2, ShieldCheck, Users } from 'lucide-react-native';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { CommunityDetailResource, CommunityPersonPreview } from '@/lib/types/community';
@@ -11,7 +11,7 @@ export default function CommunityAboutWorkspace({ detail, onOpenProfile, onInvit
   const { community, rules } = detail;
   const rows = [
     { label: 'Category', value: community.categoryName || 'Uncategorized', icon: Globe2 },
-    { label: 'Privacy', value: community.isPrivate ? 'Private community' : 'Public community', icon: community.isPrivate ? Lock : Globe2 },
+    { label: 'Privacy', value: community.isHidden ? 'Hidden community' : community.isPrivate ? 'Private community' : 'Public community', icon: community.isHidden ? EyeOff : community.isPrivate ? Lock : Globe2 },
     { label: 'Verification policy', value: community.verifiedMembersOnly ? 'Verified members only' : 'Verification is not required', icon: ShieldCheck },
     { label: 'Posting permission', value: community.postingPermission, icon: MessageSquareText },
     { label: 'Created', value: community.createdAt ? new Date(community.createdAt).toLocaleDateString() : 'Unavailable', icon: CalendarDays },

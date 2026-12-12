@@ -8,6 +8,7 @@ import { EHUB_PRODUCT_CONDITIONS, getEHubProductConditionLabel, type EHubPublica
 import { Picker } from '@react-native-picker/picker';
 import { EHubChip, formatEHubPrice } from '@/components/ehub/EHubParts';
 import { getEHubCurrentPrice } from '@/lib/services/EHubCommerceService';
+import { findEHubRegulatedCategory } from '@/lib/utils/ehubRegulatedCategories';
 import {
   SellerButton, SellerChipField, SellerField, SellerImageField, SellerNumberField, SellerSaveIndicator, SellerStepHeader, SellerTextField, SellerToggleRow, formatSavedTime,
 } from '@/components/ehub/EHubSellerFormParts';
@@ -20,6 +21,8 @@ type ProductsProps = {
   isTablet: boolean;
   /** Opens straight into the editor (a resumed draft may have no title yet). */
   startEditing?: boolean;
+  /** False for storefront staff: they create and edit unpublished listings; a manager or the owner publishes them. */
+  canPublish?: boolean;
   onPreview: (productId: string) => void;
   onRequestStateChange: (product: EHubSellerProduct, state: EHubPublicationState) => void;
   /** Left out for storefront managers, who publish and hide products but cannot delete them. */
@@ -27,23 +30,23 @@ type ProductsProps = {
 };
 
 /** The website's Products section: the owner's catalog, and a six-step editor for new and existing products. */
-export default function EHubSellerProducts({ center, isTablet, startEditing, onPreview, onRequestStateChange, onRequestDelete }: ProductsProps) {
+export default function EHubSellerProducts({ center, isTablet, startEditing, canPublish = true, onPreview, onRequestStateChange, onRequestDelete }: ProductsProps) {
   const { productForm: form } = center;
   const [isEditing, setIsEditing] = useState(Boolean(startEditing || form.productId || form.title));
   useEffect(() => { if (form.productId || form.title) setIsEditing(true); }, [form.productId, form.title]);
 
   if (!isEditing) {
-    return <ProductList products={center.workspace?.products ?? []} isWorking={center.isWorking} isTablet={isTablet}
+    return <ProductList products={center.workspace?.products ?? []} isWorking={center.isWorking} isTablet={isTablet} canPublish={canPublish}
       onNew={() => { center.startNewProduct(); setIsEditing(true); }}
       onEdit={(product) => { center.editProduct(product); setIsEditing(true); }}
       onPreview={onPreview} onRequestStateChange={onRequestStateChange} onRequestDelete={onRequestDelete} />;
   }
-  return <ProductEditor center={center} isTablet={isTablet} onClose={() => setIsEditing(false)} />;
+  return <ProductEditor center={center} isTablet={isTablet} canPublishListings={canPublish} onClose={() => setIsEditing(false)} />;
 }
 
 type ProductListProps = Omit<ProductsProps, 'center' | 'startEditing'> & { products: EHubSellerProduct[]; isWorking: boolean; onNew: () => void; onEdit: (product: EHubSellerProduct) => void };
 
-function ProductList({ products, isWorking, isTablet, onNew, onEdit, onPreview, onRequestStateChange, onRequestDelete }: ProductListProps) {
+function ProductList({ products, isWorking, isTablet, canPublish = true, onNew, onEdit, onPreview, onRequestStateChange, onRequestDelete }: ProductListProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [filter, setFilter] = useState<ProductFilter>('all');
@@ -67,6 +70,9 @@ function ProductList({ products, isWorking, isTablet, onNew, onEdit, onPreview, 
       <Text style={styles.muted}>Create a draft and publish when every required detail is ready.</Text>
     </View> : <View style={styles.list}>{visibleProducts.map((product) => {
       const isPublished = product.publicationState === 'published';
+      const review = product.listingReview?.status === 'pending' || product.listingReview?.status === 'rejected' ? product.listingReview : null;
+      // Staff edit unpublished listings only (the server refuses the rest).
+      const canEdit = canPublish || !isPublished;
       return <View key={product.id} style={[styles.row, isTablet ? styles.rowTablet : null]}>
         <View style={[styles.rowMain, isTablet ? styles.flex : null]}>
           <View style={styles.thumb}>{product.imageUrl ? <CachedImage uri={product.imageUrl} style={styles.fill} accessibilityLabel={product.title} /> : <ImagePlus size={20} color={colors.mutedText} />}</View>
@@ -77,13 +83,17 @@ function ProductList({ products, isWorking, isTablet, onNew, onEdit, onPreview, 
               <Text style={styles.price}>{formatEHubPrice(getEHubCurrentPrice(product.price, product.salePrice))}</Text>
               <Text style={styles.small}>{product.inventory} in stock</Text>
               <Text style={[styles.status, isPublished ? styles.statusPublished : null]}>{isPublished ? 'Published' : 'Unpublished'}</Text>
+              {review ? <Text style={[styles.status, review.status === 'pending' ? styles.statusReview : styles.statusRejected]}>{review.status === 'pending' ? 'In review' : 'Not approved'}</Text> : null}
             </View>
+            {review?.status === 'rejected' && review.reason ? <Text style={styles.reviewReason}>Ourlime staff: {review.reason}</Text> : null}
           </View>
         </View>
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${product.title}`} onPress={() => onEdit(product)} style={styles.iconButton}><FilePenLine size={17} color={colors.text} /></Pressable>
+          {canEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${product.title}`} onPress={() => onEdit(product)} style={styles.iconButton}><FilePenLine size={17} color={colors.text} /></Pressable> : null}
           {isPublished ? <Pressable accessibilityRole="link" accessibilityLabel={`Preview ${product.title}`} onPress={() => onPreview(product.id)} style={styles.iconButton}><Eye size={17} color={colors.text} /></Pressable> : null}
-          <SellerButton compact variant="secondary" label={isPublished ? 'Unpublish' : 'Publish'} disabled={isWorking} onPress={() => onRequestStateChange(product, isPublished ? 'hidden' : 'published')} />
+          {canPublish ? <SellerButton compact variant="secondary" disabled={isWorking}
+            label={isPublished ? 'Unpublish' : review?.status === 'pending' ? 'Withdraw review' : findEHubRegulatedCategory(product.category) && product.listingReview?.status !== 'approved' ? 'Send for review' : 'Publish'}
+            onPress={() => onRequestStateChange(product, isPublished || review?.status === 'pending' ? 'hidden' : 'published')} /> : null}
           {onRequestDelete ? <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${product.title}`} onPress={() => onRequestDelete(product)} style={[styles.iconButton, styles.iconDanger]}><Trash2 size={17} color={colors.destructiveText} /></Pressable> : null}
         </View>
       </View>;
@@ -91,14 +101,18 @@ function ProductList({ products, isWorking, isTablet, onNew, onEdit, onPreview, 
   </View>;
 }
 
-type ProductEditorProps = { center: EHubSellerCenter; isTablet: boolean; onClose: () => void };
+type ProductEditorProps = { center: EHubSellerCenter; isTablet: boolean; canPublishListings: boolean; onClose: () => void };
 
-function ProductEditor({ center, isTablet, onClose }: ProductEditorProps) {
+function ProductEditor({ center, isTablet, canPublishListings, onClose }: ProductEditorProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [step, setStep] = useState(0);
   const { productForm: form, updateProductForm: onChange } = center;
   const canPublish = Boolean(center.workspace?.store) && !center.workspace?.eligibility.reason;
+  const existing = center.workspace?.products.find((product) => product.id === form.productId);
+  const regulatedCategory = findEHubRegulatedCategory(form.category);
+  // Already approved for this regulated category: publishing does not go back to review.
+  const regulated = regulatedCategory && !(existing?.listingReview?.status === 'approved' && existing.listingReview.regulatedCategory === regulatedCategory.label) ? regulatedCategory : null;
   const isComplete = form.title.trim().length >= 2 && form.description.trim().length >= 20 && Boolean(form.category.trim());
   const completedSteps = [
     isComplete,
@@ -166,9 +180,11 @@ function ProductEditor({ center, isTablet, onClose }: ProductEditorProps) {
           </View>
         </View>
         {!canPublish ? <Text style={styles.warning}>An eligible storefront is required to save a catalog listing. You can resume your draft from Drafts.</Text> : null}
+        {regulated && canPublishListings ? <Text style={styles.note}>{regulated.label} listings are checked by Ourlime staff before they appear in E-Hub. Sending it keeps it unpublished until approved.</Text> : null}
+        {!canPublishListings ? <Text style={styles.note}>As staff you save listings unpublished. A manager or the owner publishes them.</Text> : null}
         <View style={[styles.grid, isTablet ? styles.gridRow : null]}>
           <View style={isTablet ? styles.flex : null}><SellerButton label="Save unpublished" variant="secondary" icon={<Save size={17} color={colors.text} />} disabled={center.isWorking || center.isUploading || !canPublish || !isComplete} onPress={() => void handleSave('hidden')} /></View>
-          <View style={isTablet ? styles.flex : null}><SellerButton label="Publish product" icon={<Upload size={17} color="#ffffff" />} isLoading={center.isWorking} disabled={!canPublish || !isComplete || center.isUploading} onPress={() => void handleSave('published')} /></View>
+          {canPublishListings ? <View style={isTablet ? styles.flex : null}><SellerButton label={regulated ? 'Send for review' : 'Publish product'} icon={<Upload size={17} color="#ffffff" />} isLoading={center.isWorking} disabled={!canPublish || !isComplete || center.isUploading} onPress={() => void handleSave('published')} /></View> : null}
         </View>
       </> : null}
     </View>
@@ -203,6 +219,10 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   price: { color: colors.text, fontSize: 14, fontWeight: '900' },
   status: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden', backgroundColor: colors.control, color: colors.secondaryText, fontSize: 11, fontWeight: '800' },
   statusPublished: { backgroundColor: colors.successSurface, color: colors.successText },
+  statusReview: { backgroundColor: colors.warningSurface, color: colors.warningText },
+  statusRejected: { backgroundColor: colors.destructiveSurface, color: colors.destructiveText },
+  reviewReason: { marginTop: 4, color: colors.destructiveText, fontSize: 12, lineHeight: 17 },
+  note: { padding: 14, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.control, color: colors.secondaryText, fontSize: 13, lineHeight: 19 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 11, borderWidth: 1, borderColor: colors.border },
   iconDanger: { borderColor: colors.destructive, backgroundColor: colors.destructiveSurface },

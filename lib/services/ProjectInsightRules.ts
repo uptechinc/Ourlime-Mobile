@@ -53,7 +53,8 @@ export type NextActionInput = {
   today: string;
 };
 
-export const TASK_STATUS_ORDER: readonly Status[] = ['todo', 'in-progress', 'done'];
+/** Board columns, one per status (Wave 2 adds blocked and cancelled). */
+export const TASK_STATUS_ORDER: readonly Status[] = ['todo', 'in-progress', 'blocked', 'done', 'cancelled'];
 const PRIORITY_RANK: { [priority in Priority]: number } = { urgent: 0, high: 1, medium: 2, low: 3 };
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MAX_NEXT_ACTIONS = 3;
@@ -75,8 +76,9 @@ export class ProjectInsightRules {
     return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
   }
 
+  /** Done and cancelled tasks are finished: never overdue and never blocking. */
   public isOpen(task: Task): boolean {
-    return task.status !== 'done';
+    return task.status !== 'done' && task.status !== 'cancelled';
   }
 
   public isOverdue(task: Task, today: string): boolean {
@@ -139,7 +141,8 @@ export class ProjectInsightRules {
   }
 
   public milestoneProgress(milestoneId: string, tasks: readonly Task[]): { done: number; total: number; percent: number } {
-    const linked = tasks.filter((task) => task.milestoneId === milestoneId);
+    // Cancelled tasks are not work to do, so they leave the milestone's count.
+    const linked = tasks.filter((task) => task.milestoneId === milestoneId && task.status !== 'cancelled');
     const done = linked.filter((task) => task.status === 'done').length;
     return { done, total: linked.length, percent: linked.length > 0 ? Math.round((done / linked.length) * 100) : 0 };
   }
@@ -152,7 +155,7 @@ export class ProjectInsightRules {
       openTasks: open.length,
       overdueTasks: open.filter((task) => this.isOverdue(task, today)).length,
       myOpenTasks: open.filter((task) => this.isAssignedTo(task, userId)).length,
-      blockedTasks: open.filter((task) => this.blockers(task, tasksById).length > 0).length,
+      blockedTasks: open.filter((task) => task.status === 'blocked' || this.blockers(task, tasksById).length > 0).length,
       nextMilestone: next ? { id: next.id, name: next.name, dueDate: next.dueDate } : null,
     };
   }
@@ -217,7 +220,9 @@ export class ProjectInsightRules {
     return {
       todo: sorted.filter((task) => task.status === 'todo'),
       'in-progress': sorted.filter((task) => task.status === 'in-progress'),
+      blocked: sorted.filter((task) => task.status === 'blocked'),
       done: sorted.filter((task) => task.status === 'done'),
+      cancelled: sorted.filter((task) => task.status === 'cancelled'),
     };
   }
 

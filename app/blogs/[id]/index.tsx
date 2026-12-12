@@ -44,6 +44,8 @@ import BlogAuthorCard from '@/components/blog/BlogAuthorCard';
 import BlogEngagementBar from '@/components/blog/BlogEngagementBar';
 import SaveButton from '@/components/ui/SaveButton';
 import BlogCommentsSection from '@/components/blog/BlogCommentsSection';
+import BlogPendingComments from '@/components/blog/BlogPendingComments';
+import { BLOG_LICENCE_LABELS } from '@/lib/services/BlogPublishingService';
 import BlogDetailSkeleton from '@/components/blog/BlogDetailSkeleton';
 import CreateBlogModal from '@/components/blogs/CreateBlogModal';
 import AdminDeletionModal from '@/components/moderation/AdminDeletionModal';
@@ -237,7 +239,11 @@ export default function BlogDetailScreen() {
     if (!canMutate || !currentUserId || !blog) throw new Error('Commenting is unavailable.');
     setCommentSubmitting(true);
     try {
-      await blogService.addComment(blog.id, text, replyToCommentId);
+      const { pending } = await blogService.addComment(blog.id, text, replyToCommentId);
+      if (pending) {
+        setDialogState({ visible: true, type: 'success', title: 'Comment sent for approval', message: 'The author approves comments on this post before they appear.', confirmText: 'OK' });
+        return;
+      }
       await reloadComments().catch(() => setCommentsError('Your comment was sent. Tap to refresh the discussion.'));
     } catch (commentError: unknown) {
       // Surfaces BLOG_COMMENT_RATE_LIMIT (429) and BLOG_COMMENTING_DISABLED messages from the API.
@@ -332,7 +338,13 @@ export default function BlogDetailScreen() {
 
   const categoryNotice = blog?.categoryId ? getCategoryNotice(blog.categoryId) : null;
   const viewsCount = blog?.engagement[0]?.viewsCount ?? 0;
-  const publishedLabel = blog?.createdAt ? new Date(String(blog.createdAt)).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+  const publishedMs = blog?.publishedAtMs ?? (blog?.createdAt ? Date.parse(String(blog.createdAt)) : NaN);
+  const updatedMs = blog?.updatedAt ? Date.parse(String(blog.updatedAt)) : NaN;
+  const dateLabel = (milliseconds: number) => new Date(milliseconds).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  // An edit more than a day after publishing shows its date (web: "Updated ..."), so readers know the text changed.
+  const publishedLabel = Number.isFinite(publishedMs)
+    ? `${dateLabel(publishedMs)}${blog?.status === 'published' && Number.isFinite(updatedMs) && updatedMs - publishedMs > 24 * 60 * 60 * 1000 ? ` · Updated ${dateLabel(updatedMs)}` : ''}`
+    : '';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
@@ -399,7 +411,10 @@ export default function BlogDetailScreen() {
           {blog.status !== 'published' ? (
             <View style={[styles.statusBanner, { backgroundColor: colors.warningSurface }]}>
               <Text style={[styles.statusBannerText, { color: colors.warningText }]}>
-                {blog.status === 'archived' ? 'This post is archived and hidden from readers.' : blog.status === 'draft' ? 'Draft — only you can see this post.' : `Status: ${blog.status}`}
+                {blog.status === 'archived' ? 'This post is archived and hidden from readers.'
+                  : blog.status === 'draft' ? 'Draft — only you can see this post.'
+                    : blog.status === 'scheduled' ? `Scheduled — goes live ${blog.scheduledAtMs ? new Date(blog.scheduledAtMs).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'soon'}.`
+                      : `Status: ${blog.status}`}
               </Text>
             </View>
           ) : null}
@@ -466,7 +481,10 @@ export default function BlogDetailScreen() {
             </View>
 
             {blog.coverImage && blog.coverImage !== failedCoverImage ? (
-              <Image source={{ uri: blog.coverImage }} style={styles.coverImage} resizeMode="cover" accessibilityLabel={`${stripHtml(blog.title)} cover image`} onError={() => setFailedCoverImage(blog.coverImage)} />
+              <View style={styles.coverFigure}>
+                <Image source={{ uri: blog.coverImage }} style={styles.coverImage} resizeMode="cover" accessibilityLabel={blog.coverImageAlt || `${stripHtml(blog.title)} cover image`} onError={() => setFailedCoverImage(blog.coverImage)} />
+                {blog.coverImageCaption ? <Text style={[styles.coverCaption, { color: colors.mutedText }]}>{blog.coverImageCaption}</Text> : null}
+              </View>
             ) : null}
 
             {blog.tags.length > 0 ? (
@@ -480,6 +498,19 @@ export default function BlogDetailScreen() {
             ) : null}
 
             <RichBlogContent content={blog.content} />
+
+            {blog.corrections && blog.corrections.length > 0 ? (
+              <View style={[styles.correctionsBox, { backgroundColor: colors.warningSurface }]} accessibilityRole="summary">
+                <Text style={[styles.correctionsTitle, { color: colors.warningText }]}>Corrections</Text>
+                {blog.corrections.map((correction) => (
+                  <Text key={correction.createdAtMs} style={[styles.correctionText, { color: colors.text }]}>
+                    {new Date(correction.createdAtMs).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}: {correction.note}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            <Text style={[styles.licenceText, { color: colors.mutedText }]}>Licence: {BLOG_LICENCE_LABELS[blog.licence ?? 'all_rights_reserved']}</Text>
 
             {blog.sources && blog.sources.length > 0 ? (
               <View style={[styles.sourcesContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -527,10 +558,16 @@ export default function BlogDetailScreen() {
                   <Text style={{ color: colors.destructive }}>{commentsError}</Text>
                 </TouchableOpacity>
               ) : null}
+              {isOwner && blog.commentMode === 'approval' ? <BlogPendingComments postId={blog.id} onApproved={() => void reloadComments().catch(() => undefined)} /> : null}
+              {blog.commentMode === 'closed' ? (
+                <Text style={[styles.commentModeNote, { color: colors.mutedText }]}>Comments are closed on this post.</Text>
+              ) : blog.commentMode === 'approval' && !isOwner ? (
+                <Text style={[styles.commentModeNote, { color: colors.mutedText }]}>The author approves comments before they appear.</Text>
+              ) : null}
               <BlogCommentsSection
                 key={`${currentUserId}:${blogId}`}
                 composerRef={composerRef}
-                canMutate={canMutate && Boolean(currentUserId)}
+                canMutate={canMutate && Boolean(currentUserId) && blog.commentMode !== 'closed'}
                 blogOwnerId={blog.userId}
                 comments={comments}
                 submitting={commentSubmitting}
@@ -614,7 +651,14 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: 60 },
   statusBanner: { paddingHorizontal: 20, paddingVertical: 10 },
   statusBannerText: { fontSize: 13, fontWeight: '700' },
-  coverImage: { width: '100%', aspectRatio: 1200 / 630, borderRadius: 16, marginBottom: 16 },
+  coverFigure: { marginBottom: 16 },
+  coverImage: { width: '100%', aspectRatio: 1200 / 630, borderRadius: 16 },
+  coverCaption: { fontSize: 12, marginTop: 6, textAlign: 'center', fontStyle: 'italic' },
+  correctionsBox: { borderRadius: 12, padding: 12, marginTop: 16, gap: 4 },
+  correctionsTitle: { fontSize: 13, fontWeight: '800' },
+  correctionText: { fontSize: 13, lineHeight: 19 },
+  licenceText: { fontSize: 12, marginTop: 12 },
+  commentModeNote: { fontSize: 13, paddingHorizontal: 4, paddingVertical: 8 },
   articleBody: { paddingHorizontal: 20, paddingTop: 18 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   categoryBadge: { backgroundColor: '#10b981', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },

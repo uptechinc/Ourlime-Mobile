@@ -2,12 +2,18 @@
 // /api/ehub/seller routes. Keep the agreement versions in step with the website: the server rejects a store save
 // that does not accept the current version.
 import type { EHubCatalogProduct } from '@/lib/types/ehubDiscovery';
+import type { EHubListingReviewStatus } from '@/lib/utils/ehubRegulatedCategories';
+import type { EHubStoreAction, EHubStoreMemberRole, EHubStoreRole } from '@/lib/utils/ehubStoreRoles';
 
 export const EHUB_SELLER_AGREEMENT_VERSION = '2026-10-03';
 export const EHUB_PROVIDER_DECLARATION_VERSION = '2026-10-03';
 
 /** Most storefronts one owner can run under their business account (the server enforces it too). */
 export const EHUB_MAX_STORES_PER_OWNER = 10;
+/** Most businesses one member can own; each storefront belongs to one of them (the oldest is their primary business). */
+export const EHUB_MAX_BUSINESSES_PER_OWNER = 5;
+/** One of the owner's active businesses, for choosing which one a new storefront belongs to. */
+export type EHubOwnedBusiness = { id: string; name: string };
 /** Stands for a storefront that is still being set up and has no id yet ("New storefront"). */
 export const EHUB_NEW_STORE_ID = 'new';
 
@@ -26,11 +32,17 @@ export type EHubStoreManagerPermission = (typeof EHUB_STORE_MANAGER_PERMISSIONS)
 export const EHUB_STORE_MANAGER_OPTIONAL_PERMISSIONS = ['listing.delete', 'enquiry.read'] as const satisfies readonly EHubStoreManagerPermission[];
 export type EHubStoreManagerStatus = 'invited' | 'active';
 /** set_permissions and accept_agreement exist only under delegation policy v2. */
-export type EHubStoreManagerAction = 'invite' | 'accept' | 'decline' | 'revoke' | 'leave' | 'set_permissions' | 'accept_agreement';
+export type EHubStoreManagerAction = 'invite' | 'accept' | 'decline' | 'revoke' | 'leave' | 'set_permissions' | 'accept_agreement' | 'set_role';
 /** Whose Seller Center this is: the storefront's owner, or a member managing it for the owner. */
 export type EHubSellerRole = 'owner' | 'manager';
 
-export type EHubStoreStatus = 'active' | 'suspended';
+/**
+ * active: public. paused (owner): hidden from E-Hub and closed to orders until resumed; listings can still be edited.
+ * archived (owner): the same, and read only until restored. suspended: taken down by Ourlime staff.
+ */
+export type EHubStoreStatus = 'active' | 'suspended' | 'paused' | 'archived';
+export type EHubOwnerStoreStatus = 'active' | 'paused' | 'archived';
+export type EHubStoreStatusRequest = { storeId: string; status: EHubOwnerStoreStatus };
 export type EHubPublicationState = 'published' | 'hidden';
 export type EHubDraftType = 'storefront' | 'product';
 export type EHubDraftStatus = 'active' | 'deleted';
@@ -125,7 +137,38 @@ export type EHubStore = {
 };
 
 /** A product in the owner's own catalog, published or hidden: the public product plus its owner. */
-export type EHubSellerProduct = EHubCatalogProduct & { ownerId: string };
+export type EHubSellerProduct = EHubCatalogProduct & { ownerId: string; listingReview?: EHubListingReview | null };
+
+/** A regulated listing's staff review, as its seller sees it (older servers send none). */
+export type EHubListingReview = {
+  status: EHubListingReviewStatus;
+  regulatedCategory: string;
+  reason: string | null;
+  requestedAt: string | null;
+  reviewedAt: string | null;
+};
+
+/** One listing in the administrators' review queue (/api/admin/ehub/listing-reviews). */
+export type EHubAdminListingReviewItem = {
+  productId: string;
+  title: string;
+  description: string;
+  category: string;
+  regulatedCategory: string;
+  imageUrl: string | null;
+  price: number;
+  currency: 'TTD';
+  storeId: string;
+  storeName: string;
+  ownerId: string;
+  ownerName: string;
+  status: EHubListingReviewStatus;
+  reason: string | null;
+  requestedAt: string | null;
+  reviewedAt: string | null;
+};
+export type EHubAdminListingReviewPage = { items: EHubAdminListingReviewItem[]; nextCursor: string | null };
+export type EHubAdminListingReviewDecision = { productId: string; decision: 'approve' | 'reject'; reason?: string };
 
 export type EHubSellerWorkspace = {
   eligibility: {
@@ -150,6 +193,12 @@ export type EHubSellerWorkspace = {
   managedStores?: EHubManagedStore[];
   /** Delegation policy v2 only: true while this manager must accept the current seller agreement before acting. */
   managerAgreementRequired?: boolean;
+  /** The owner's active businesses, primary first (older servers and managers: none). */
+  businesses?: EHubOwnedBusiness[];
+  /** The caller's role in the selected storefront (older servers send none: owner or manager from role). */
+  storeRole?: EHubStoreRole;
+  /** What the caller may do in the selected storefront (lib/utils/ehubStoreRoles.ts); older servers send none. */
+  allowedActions?: EHubStoreAction[];
 };
 
 export type EHubStoreSummary = {
@@ -170,7 +219,8 @@ export type EHubDraftInput = {
   clientUpdatedAt: number;
 };
 
-export type EHubStoreInput = EHubStoreDraftPayload & { storeId?: string; sellerAgreementAccepted: boolean; providerDeclarationAccepted: boolean };
+/** businessId: a new storefront's business when the owner has several; left out, their primary business. */
+export type EHubStoreInput = EHubStoreDraftPayload & { storeId?: string; businessId?: string; sellerAgreementAccepted: boolean; providerDeclarationAccepted: boolean };
 export type EHubProductInput = EHubProductDraftPayload & { storeId?: string; publicationState: EHubPublicationState };
 
 /** A member invited to manage, or managing, one storefront, as its owner sees them. */
@@ -179,6 +229,8 @@ export type EHubStoreManager = {
   managerId: string;
   displayName: string;
   userName: string | null;
+  /** Older servers send none: a manager. */
+  role?: EHubStoreMemberRole;
   permissions: EHubStoreManagerPermission[];
   status: EHubStoreManagerStatus;
   invitedAt: string;
@@ -193,6 +245,7 @@ export type EHubManagedStore = {
   storeName: string;
   logoUrl: string | null;
   ownerName: string;
+  role?: EHubStoreMemberRole;
   permissions: EHubStoreManagerPermission[];
   status: EHubStoreManagerStatus;
   invitedAt: string;
@@ -206,6 +259,8 @@ export type EHubStoreManagerRequest = {
   storeId: string;
   userName?: string;
   managerId?: string;
+  /** invite and set_role: manager (default) or staff. */
+  role?: EHubStoreMemberRole;
   /** set_permissions (policy v2): the optional permissions to hold; listing.publish is always kept. */
   permissions?: EHubStoreManagerPermission[];
   /** accept and accept_agreement under policy v2: the manager accepts the current seller agreement themselves. */
@@ -249,12 +304,22 @@ export type EHubStorefrontTransfer = {
   decisionNote: string | null;
   /** Whether the recipient must also accept the Provider Declaration (a storefront offers services). */
   needsProviderDeclaration: boolean;
+  /**
+   * Where the storefronts go once accepted: one of the recipient's own businesses (its name is shown), or null when
+   * the business moves across as a new business of theirs. Unset until the recipient accepts.
+   */
+  targetBusinessId?: string | null;
+  targetBusinessName?: string | null;
 };
 
 export type EHubTransferRequest = {
   action: EHubTransferAction;
   /** start: the recipient's Ourlime username. */
   userName?: string;
+  /** start: which of the owner's businesses moves (left out: their primary business). */
+  businessId?: string;
+  /** accept: one of the recipient's active businesses to receive the storefronts; left out or null, a new business. */
+  targetBusinessId?: string | null;
   /** cancel, accept, decline: the transfer. */
   transferId?: string;
   /** accept: the recipient accepts the current seller agreement (and declaration when needed). */
@@ -266,6 +331,10 @@ export type EHubTransferRequest = {
 export type EHubTransferOverview = {
   outgoing: EHubStorefrontTransfer | null;
   incoming: EHubStorefrontTransfer[];
+  /** The caller's active businesses, primary first: what an owner can transfer and where a recipient can receive. */
+  businesses?: EHubOwnedBusiness[];
+  /** Whether the caller may still take on a new business (fewer than EHUB_MAX_BUSINESSES_PER_OWNER). */
+  canAddBusiness?: boolean;
 };
 
 /** An administrator's view: the parties' ids and the current reasons the transfer cannot complete. */

@@ -24,11 +24,15 @@ export class BusinessAccountService {
     return eHubService.request<BusinessAccount | null>('GET', '/api/business-account', { allowEmpty: true }).then((account) => account ?? null);
   }
 
-  /** Same request as the website's "Request Business Account" button, with the name the member typed (if any). */
-  public async requestAccount(businessName: string): Promise<void> {
+  /**
+   * Same request as the website's "Request Business Account" button, with the name the member typed (if any).
+   * additional: another business for a member who already owns one (each storefront belongs to one business).
+   */
+  public async requestAccount(businessName: string, additional = false): Promise<void> {
     await eHubService.request<null>('POST', '/api/business-account', {
       allowEmpty: true,
       body: {
+        ...(additional ? { additional: true } : {}),
         businessName: businessName.trim().slice(0, 200) || DEFAULT_BUSINESS_NAME,
         description: '', established: '', location: '',
         contact: { email: auth.currentUser?.email ?? '', phone: '', website: '' },

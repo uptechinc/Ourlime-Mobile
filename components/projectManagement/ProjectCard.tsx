@@ -7,6 +7,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import type { ProjectDirectoryPulse } from '@/lib/services/ProjectPulseService';
 import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
+import { PROJECT_ROLE_COPY, PROJECT_ROLE_IDS } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectRecord, ProjectRole } from '@/lib/types/project';
 
 type ProjectCardProps = {
@@ -21,7 +22,7 @@ type ProjectCardProps = {
   onMenu?: (project: ProjectRecord) => void;
 };
 
-export const ROLE_LABELS: { [role in ProjectRole]: string } = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' };
+export const ROLE_LABELS: { [role in ProjectRole]: string } = Object.fromEntries(PROJECT_ROLE_IDS.map((role) => [role, PROJECT_ROLE_COPY[role].label])) as { [role in ProjectRole]: string };
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 const toTime = (value: Date | string | undefined): number => (value ? new Date(value).getTime() || 0 : 0);
 
@@ -48,7 +49,7 @@ export default function ProjectCard({ project, pulse, isFocused = false, isOpeni
   const tasksLine = project.totalTasks > 0 ? `${project.completedTasks} of ${plural(project.totalTasks, 'task', 'tasks')} done` : 'No tasks yet';
   const nextMilestone = pulse?.nextMilestone ?? null;
   const milestoneDue = nextMilestone ? projectInsightRules.dueLabel(nextMilestone.dueDate, today) : null;
-  const projectDue = project.status === 'active' || project.status === 'on-hold' ? projectInsightRules.dueLabel(project.dueDate, today) : null;
+  const projectDue = project.status === 'active' || project.status === 'paused' ? projectInsightRules.dueLabel(project.dueDate, today) : null;
   const overdue = pulse?.overdueTasks ?? 0;
   const mine = pulse?.myOpenTasks ?? 0;
   const qualifier = pulse?.taskScanCapped ? 'At least ' : '';

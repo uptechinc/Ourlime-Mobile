@@ -42,7 +42,7 @@ export default function ProjectWorkloadPanel({ projectId, currentUserId, active,
         dueHours: estimatedHoursDue(assigned, { start, end }),
         loggedMinutes: assigned.reduce((sum, task) => sum + taskMinutes(task), 0),
         done: assigned.filter((task) => task.status === 'done').length,
-        active: assigned.filter((task) => task.status === 'in-progress').length,
+        active: assigned.filter((task) => task.status === 'in-progress' || task.status === 'blocked').length,
       };
     });
   }, [tasks, teamMembers, start, end]);

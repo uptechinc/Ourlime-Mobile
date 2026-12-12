@@ -7,6 +7,9 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useEHubAvailability } from '@/lib/hooks/ehub/useEHubAvailability';
 import { EHUB_CLOSED_DATE_LIMIT, EHUB_DATE_HOURS_LIMIT, EHUB_MAX_APPOINTMENT_CAPACITY, EHUB_WEEKDAYS } from '@/lib/types/ehubQuotes';
 import { EHUB_APPOINTMENT_TIMES, formatEHubHour, formatProviderHours, localCalendarDay } from '@/lib/utils/eHubAppointmentDisplay';
+import { EHUB_APPOINTMENT_BUFFER_OPTIONS, EHUB_DEFAULT_TIME_ZONE, EHUB_PROVIDER_TIME_ZONES, getEHubTimeZoneLabel, readEHubBufferMinutes } from '@/lib/utils/ehubTimeZone';
+
+const formatBuffer = (minutes: number): string => (minutes === 0 ? 'None' : minutes < 60 ? `${minutes} minutes` : minutes === 60 ? '1 hour' : `${minutes / 60} hours`);
 
 export default function EHubProviderAvailability({ providerId }: { providerId: string }) {
   const { colors } = useAppTheme();
@@ -28,7 +31,7 @@ export default function EHubProviderAvailability({ providerId }: { providerId: s
   return (
     <View style={{ gap: 10, padding: 16, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
       <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>Appointment availability</Text>
-      <Text style={{ color: colors.secondaryText }}>These weekly hours apply to your service storefronts in Trinidad and Tobago time. Confirmed appointments keep their times.</Text>
+      <Text style={{ color: colors.secondaryText }}>These weekly hours apply to your service storefronts in {getEHubTimeZoneLabel(draft?.timeZone)} time. Confirmed appointments keep their times.</Text>
       {error ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: colors.destructiveText }}>{error}</Text>
         <SellerButton variant="secondary" label="Reload hours" onPress={availability.refresh} /></View> : null}
       {!draft && !error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.secondaryText }}>Loading availability…</Text> : null}
@@ -56,6 +59,28 @@ export default function EHubProviderAvailability({ providerId }: { providerId: s
           </Picker>
         </SellerField>
         <Text style={{ color: colors.secondaryText }}>Set the number of appointments your team can handle at once across your service storefronts.</Text>
+        <SellerField label="Time zone">
+          <Picker accessibilityLabel="Time zone" enabled={!busy} selectedValue={draft.timeZone ?? EHUB_DEFAULT_TIME_ZONE} style={{ color: colors.text }} dropdownIconColor={colors.text}
+            onValueChange={(timeZone: string) => availability.setBookingRules({ timeZone })}>
+            {EHUB_PROVIDER_TIME_ZONES.some((zone) => zone.id === (draft.timeZone ?? EHUB_DEFAULT_TIME_ZONE)) ? null
+              : <Picker.Item label={getEHubTimeZoneLabel(draft.timeZone)} value={draft.timeZone} color={colors.text} />}
+            {EHUB_PROVIDER_TIME_ZONES.map((zone) => <Picker.Item key={zone.id} label={zone.label} value={zone.id} color={colors.text} />)}
+          </Picker>
+        </SellerField>
+        <Text style={{ color: colors.secondaryText }}>Your hours, and the times clients pick, are read in this time zone.</Text>
+        <SellerField label="Free time before each appointment">
+          <Picker accessibilityLabel="Free time before each appointment" enabled={!busy} selectedValue={readEHubBufferMinutes(draft.bufferBeforeMinutes)} style={{ color: colors.text }} dropdownIconColor={colors.text}
+            onValueChange={(bufferBeforeMinutes: number) => availability.setBookingRules({ bufferBeforeMinutes })}>
+            {EHUB_APPOINTMENT_BUFFER_OPTIONS.map((minutes) => <Picker.Item key={minutes} label={formatBuffer(minutes)} value={minutes} color={colors.text} />)}
+          </Picker>
+        </SellerField>
+        <SellerField label="Free time after each appointment">
+          <Picker accessibilityLabel="Free time after each appointment" enabled={!busy} selectedValue={readEHubBufferMinutes(draft.bufferAfterMinutes)} style={{ color: colors.text }} dropdownIconColor={colors.text}
+            onValueChange={(bufferAfterMinutes: number) => availability.setBookingRules({ bufferAfterMinutes })}>
+            {EHUB_APPOINTMENT_BUFFER_OPTIONS.map((minutes) => <Picker.Item key={minutes} label={formatBuffer(minutes)} value={minutes} color={colors.text} />)}
+          </Picker>
+        </SellerField>
+        <Text style={{ color: colors.secondaryText }}>Kept free on your calendar around each new booking for travel or set-up. Booked appointments keep the buffers they were confirmed with.</Text>
         <SellerField label="Day to edit">
           <Picker accessibilityLabel="Day to edit" enabled={!busy} selectedValue={weekday} onValueChange={setWeekday} style={{ color: colors.text }} dropdownIconColor={colors.text}>
             {EHUB_WEEKDAYS.map((label, index) => <Picker.Item key={label} label={label} value={index} color={colors.text} />)}

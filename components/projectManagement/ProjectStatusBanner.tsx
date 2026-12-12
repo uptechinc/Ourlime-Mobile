@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Archive, ArchiveRestore, CheckCircle2, CircleX, PauseCircle, PlayCircle, RotateCcw } from 'lucide-react-native';
+import { Archive, ArchiveRestore, CheckCircle2, CircleX, PauseCircle, PencilRuler, PlayCircle, RotateCcw } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { ProjectStatus } from '@/lib/types/project';
 import CancellationRequestNotice from '@/components/projectManagement/CancellationRequestNotice';
@@ -17,7 +17,8 @@ type ProjectStatusBannerProps = {
 };
 
 const COPY: { [status in Exclude<ProjectStatus, 'active'>]: { label: string; detail: string; action: string; Icon: typeof Archive; ActionIcon: typeof Archive } } = {
-  'on-hold': { label: 'Paused', detail: 'Tasks and milestones are read-only until the project resumes.', action: 'Resume project', Icon: PauseCircle, ActionIcon: PlayCircle },
+  draft: { label: 'Draft', detail: 'The team can plan tasks and milestones. Start the project when you are ready to begin.', action: 'Start project', Icon: PencilRuler, ActionIcon: PlayCircle },
+  paused: { label: 'Paused', detail: 'Tasks and milestones are read-only until the project resumes.', action: 'Resume project', Icon: PauseCircle, ActionIcon: PlayCircle },
   completed: { label: 'Completed', detail: 'This project is finished and read-only.', action: 'Reopen project', Icon: CheckCircle2, ActionIcon: RotateCcw },
   cancelled: { label: 'Cancelled', detail: 'Project work is read-only until a manager reopens it.', action: 'Reopen project', Icon: CircleX, ActionIcon: RotateCcw },
   archived: { label: 'Archived', detail: 'This project is read-only. Nothing was deleted.', action: 'Restore project', Icon: Archive, ActionIcon: ArchiveRestore },
@@ -30,8 +31,9 @@ export default function ProjectStatusBanner({ status, changedAt, changedByName, 
   const request = projectId ? <CancellationRequestNotice projectId={projectId} status={status} canManage={canManage} /> : null;
   if (status === 'active') return request;
   const copy = COPY[status];
-  const tone = status === 'on-hold'
+  const tone = status === 'paused'
     ? { surface: colors.warningSurface, text: colors.warningText }
+    : status === 'draft' ? { surface: colors.control, text: colors.text }
     : status === 'completed' ? { surface: colors.successSurface, text: colors.successText }
       : status === 'cancelled' ? { surface: colors.destructiveSurface, text: colors.destructiveText } : { surface: colors.control, text: colors.secondaryText };
   const day = changedAt ? changedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';

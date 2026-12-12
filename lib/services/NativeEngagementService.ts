@@ -25,7 +25,7 @@ export type DiscussionComment = {
 };
 export type DiscussionPage = { comments: DiscussionComment[]; cursor: string | null };
 type EngagementInput = { kind: 'blog' | 'product'; targetId: string; action: 'like' | 'bookmark' | 'view' | 'comment' | 'delete_comment' | 'report' | 'comment_like'; active?: boolean; parentId?: string; text?: string; commentId?: string };
-export type EngagementResult = { active?: boolean; id?: string; count?: number };
+export type EngagementResult = { active?: boolean; id?: string; count?: number; pending?: boolean };
 
 export class NativeEngagementService {
   private static instance: NativeEngagementService;

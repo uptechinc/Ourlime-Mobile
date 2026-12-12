@@ -17,7 +17,7 @@ export const REPORT_REASONS = {
 
 export type ReportReasonCategory = keyof typeof REPORT_REASONS;
 export const CHILD_SAFETY_REASON_CATEGORY: ReportReasonCategory = 'child_safety';
-export type ReportContentType = 'post' | 'advertisement' | 'user' | 'community' | 'lime' | 'event' | 'marketplace_listing' | 'market_product' | 'course' | 'blog' | 'blog_comment' | 'comment' | 'reply' | 'message' | 'conversation' | 'media' | 'job' | 'event_comment' | 'other';
+export type ReportContentType = 'post' | 'advertisement' | 'user' | 'community' | 'lime' | 'event' | 'marketplace_listing' | 'market_product' | 'course' | 'blog' | 'blog_comment' | 'comment' | 'reply' | 'message' | 'conversation' | 'media' | 'job' | 'event_comment' | 'ehub_store' | 'ehub_product' | 'ehub_provider' | 'other';
 
 export type SubmitReportInput = {
   targetId: string;
@@ -35,6 +35,8 @@ export type SubmitReportInput = {
   immediateDanger?: ChildSafetyDangerAnswer;
   goodFaithAcknowledged?: boolean;
   allowContact?: boolean;
+  /** What the reporter saw, for listings the app cannot read directly (E-Hub stores, products, providers). */
+  listingSnapshot?: { title: string; description?: string; category?: string | null; imageUrl?: string | null };
 };
 export type ReportEvidenceDraft = { uri: string; fileName: string; mimeType?: string; fileSize?: number };
 
@@ -147,10 +149,13 @@ export class ModerationService {
       const commentData = comment.data();
       if (!blog.exists() || blog.data().status !== 'published' || !commentData || commentData.isDeleted) throw new Error('Reported comment was not found');
       const replies: DocumentData[] = Array.isArray(commentData.replies) ? commentData.replies : [];
-      const target = replyId ? replies.find((reply) => reply.id === replyId && !reply.isDeleted) : commentData;
+      // Replies are stored under comments/{id}/replies; older ones are embedded in the comment.
+      const stored = replyId ? await getDoc(doc(db, 'blogsAndArticles', blogId, 'comments', commentId, 'replies', replyId)).catch(() => null) : null;
+      const reply = stored?.exists() ? { ...stored.data(), id: stored.id } : replies.find((item) => item.id === replyId);
+      const target = replyId ? (reply && !reply.isDeleted ? reply : undefined) : commentData;
       if (!target) throw new Error('Reported reply was not found');
       const authorId = text(target.userId) || null;
-      return { reportedUserId: authorId, targetSnapshot: { content: text(target.text).slice(0, 4000), blogId, commentId, replyId: replyId || null, authorId } };
+      return { reportedUserId: authorId, targetSnapshot: { content: text(target.text || target.content).slice(0, 4000), blogId, commentId, replyId: replyId || null, authorId } };
     }
     if (contentType === 'comment' || contentType === 'reply') {
       const target = await getDoc(doc(db, contentType === 'reply' ? 'feedsPostCommentsReplies' : 'feedsPostComments', input.targetId));
@@ -170,6 +175,12 @@ export class ModerationService {
       const community = await getDoc(doc(db, 'communityVariant', input.targetId));
       const data = community.data();
       return { reportedUserId: input.reportedUserId ?? null, targetSnapshot: data ? { name: text(data.name || data.title), description: text(data.description).slice(0, 4000), avatar: data.avatar || data.icon || null, category: data.category || null } : null };
+    }
+    if (contentType === 'ehub_store' || contentType === 'ehub_product' || contentType === 'ehub_provider') {
+      // E-Hub records are server-only; the reporter's view of the listing goes with the report.
+      const seen = input.listingSnapshot;
+      if (input.reportedUserId && input.reportedUserId === auth.currentUser?.uid) throw new Error('You cannot report your own listing');
+      return { reportedUserId: input.reportedUserId ?? null, targetSnapshot: seen ? { kind: contentType, title: seen.title.slice(0, 500), description: text(seen.description).slice(0, 4000), category: seen.category ?? null, imageUrl: seen.imageUrl ?? null, authorId: input.reportedUserId ?? null } : null };
     }
     return { reportedUserId: input.reportedUserId ?? null, targetSnapshot: null };
   }
@@ -191,13 +202,15 @@ export class ModerationService {
     if (contentType === 'market_product') return `/market/${targetId}`;
     if (contentType === 'course') return `/eLearning?courseId=${targetId}`;
     if (contentType === 'blog') return `/blogs/${targetId}`;
+    if (contentType === 'ehub_product') return `/ehub/products/${targetId}`;
+    if (contentType === 'ehub_store' || contentType === 'ehub_provider') return `/ehub/providers/${targetId}`;
     return `/post/${targetId}`;
   }
 
   private getChildSafetyTargetType(contentType: ReportContentType): ChildSafetyTargetType {
     if (contentType === 'user') return 'profile';
     if (contentType === 'event') return 'event';
-    if (contentType === 'marketplace_listing' || contentType === 'market_product') return 'marketplace_listing';
+    if (contentType === 'marketplace_listing' || contentType === 'market_product' || contentType.startsWith('ehub_')) return 'marketplace_listing';
     if (contentType === 'course') return 'course';
     if (contentType === 'blog') return 'blog';
     if (contentType === 'comment' || contentType === 'blog_comment') return 'comment';

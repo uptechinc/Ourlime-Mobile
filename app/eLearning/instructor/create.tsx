@@ -20,8 +20,8 @@ import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useCourseFileLibrary } from '@/lib/hooks/useCourseFileLibrary';
 import { useCourseDraft } from '@/lib/hooks/useCourseDraft';
 import { buildCourseDraft, getDraftFileUrl, restoreCourseFiles, restoreCourseModules, type CourseEditorLesson, type CourseEditorModule } from '@/lib/helpers/courseDraftEditor';
-import { sameDraftContent, type CourseDraftContent, type CourseDraftFile } from '@/lib/types/courseDraft';
-import { missingVideoTranscripts } from '@/lib/helpers/courseAccessibility';
+import { COURSE_LANGUAGES, courseEffortProblem, courseLanguageLabel, DEFAULT_COURSE_LANGUAGE, formatCourseEffort, parseCourseEffortInput, readCourseLanguage, sameDraftContent, type CourseDraftContent, type CourseDraftFile, type CourseLanguageCode } from '@/lib/types/courseDraft';
+import { courseAccessibilityChecklist } from '@/lib/helpers/courseAccessibility';
 import { COURSE_STARTER_TEMPLATES } from '@/lib/helpers/courseStarterTemplates';
 import { formatCourseFileSize } from '@/lib/helpers/courseFiles';
 import { COURSE_MAIN_CATEGORIES, getSubcategories } from '@/lib/constants/courseCategories';
@@ -43,7 +43,7 @@ type PickedFile = { uri: string; name: string; mimeType?: string; size?: number 
 type LessonDraft = CourseEditorLesson;
 type ModuleDraft = CourseEditorModule;
 type Gate = 'loading' | 'allowed' | 'denied' | 'error';
-type BasicsField = 'title' | 'shortDescription' | 'description' | 'objectives' | 'price';
+type BasicsField = 'title' | 'shortDescription' | 'description' | 'objectives' | 'price' | 'effort';
 /** A curriculum problem, tied to the module or lesson card it belongs to so it can show there. */
 type CurriculumIssue = { key: string; message: string };
 type LessonRemoval = { moduleKey: string; lessonKey: string };
@@ -101,6 +101,9 @@ function CourseCreateEditor() {
   const [subcategory, setSubcategory] = useState(getSubcategories(DEFAULT_CATEGORY)[0] ?? '');
   const [level, setLevel] = useState<CourseLevel>('beginner');
   const [price, setPrice] = useState('0');
+  const [language, setLanguage] = useState<CourseLanguageCode>(DEFAULT_COURSE_LANGUAGE);
+  /** The effort estimate as typed (hours; empty when not given). */
+  const [effort, setEffort] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [objectives, setObjectives] = useState<string[]>([]);
   const [prerequisites, setPrerequisites] = useState<string[]>([]);
@@ -144,6 +147,8 @@ function CourseCreateEditor() {
     setSubcategory(saved?.course.subcategory ?? getSubcategories(DEFAULT_CATEGORY)[0] ?? '');
     setLevel(saved?.course.level ?? 'beginner');
     setPrice(String(saved?.course.price ?? 0));
+    setLanguage(readCourseLanguage(saved?.course.language) ?? DEFAULT_COURSE_LANGUAGE);
+    setEffort(typeof saved?.course.estimatedEffortHours === 'number' ? String(saved.course.estimatedEffortHours) : '');
     setTags(saved?.course.tags ?? []);
     setObjectives(saved?.course.learningObjectives ?? []);
     setPrerequisites(saved?.course.prerequisites ?? []);
@@ -161,9 +166,12 @@ function CourseCreateEditor() {
     setShowMissing(false);
   };
   const draft = useCourseDraft(gate === 'allowed' ? activeUserId ?? undefined : undefined, handleRestoreDraft);
+  const effortHours = parseCourseEffortInput(effort) ?? Number.NaN;
   const draftFields: CourseDraftContent['course'] = {
     title, shortDescription, description, category, subcategory, level, price: Number(price || '0'), tags,
-    learningObjectives: objectives, prerequisites,
+    learningObjectives: objectives, prerequisites, language,
+    // Always sent (null when empty or not a number yet) so a cleared estimate clears the saved one.
+    estimatedEffortHours: Number.isFinite(effortHours) ? effortHours : null,
   };
   const uploadPending = library.files.some((file) => file.status === 'uploading');
   const handleSaveDraft = () => {
@@ -204,7 +212,7 @@ function CourseCreateEditor() {
 
   // Check the saved snapshot only when leaving so typing does not serialize the curriculum.
   const hasWork = Boolean(draft.state?.draft || title || shortDescription || description || cover || stagedCover || library.files.length
-    || tags.length || objectives.length || prerequisites.length || price !== '0' || modules.length !== 1
+    || tags.length || objectives.length || prerequisites.length || price !== '0' || effort !== '' || language !== DEFAULT_COURSE_LANGUAGE || modules.length !== 1
     || modules.some((courseModule) => courseModule.description || courseModule.title !== 'Module 1' || courseModule.lessons.length !== 1
       || courseModule.lessons.some((lesson) => lesson.title || lesson.content || lesson.kind !== 'text')));
   const shouldConfirmLeave = gate === 'allowed' && !result && hasWork;
@@ -287,6 +295,8 @@ function CourseCreateEditor() {
     if (cleanList(objectives).length === 0) found.objectives = 'Add at least one learning objective.';
     const priceValue = Number(price || '0');
     if (!Number.isFinite(priceValue) || priceValue < 0 || priceValue > 100000) found.price = 'Enter a price from 0 to 100000 (0 for a free course).';
+    const effortProblem = courseEffortProblem(parseCourseEffortInput(effort));
+    if (effortProblem) found.effort = effortProblem;
     return found;
   };
   const basicsMissing = (): string[] => Object.values(basicsErrors()).filter((message): message is string => Boolean(message));
@@ -348,6 +358,8 @@ function CourseCreateEditor() {
     { label: 'Category', value: subcategory ? `${category} · ${subcategory}` : category },
     { label: 'Level', value: LEVELS.find((item) => item.value === level)?.label ?? level },
     { label: 'Price', value: Number(price || '0') > 0 ? `$${Number(price).toFixed(2)}` : 'Free' },
+    { label: 'Language', value: courseLanguageLabel(language) },
+    { label: 'Effort', value: Number.isFinite(effortHours) ? formatCourseEffort(effortHours) : 'Not given' },
     { label: 'Modules', value: String(modules.length) },
     { label: 'Lessons', value: String(totalLessons) },
     { label: 'Duration', value: formatMinutes(totalMinutes) },
@@ -405,7 +417,8 @@ function CourseCreateEditor() {
         course: {
           title: title.trim(), shortDescription: shortDescription.trim(), description: description.trim(), category, subcategory, level,
           price: Math.round(Number(price || '0') * 100) / 100, tags: tags.length > 0 ? tags : [category], prerequisites: cleanList(prerequisites),
-          learningObjectives: cleanList(objectives),
+          learningObjectives: cleanList(objectives), language,
+          ...(Number.isFinite(effortHours) ? { estimatedEffortHours: effortHours } : {}),
         },
         thumbnail,
         modules: builtModules,
@@ -498,7 +511,7 @@ function CourseCreateEditor() {
             {step === 1 ? (
               <>
                 <FormSection title="Course details" description="What learners see first in the catalog.">
-                  <FormField label="Course title" required value={title} onChange={setTitle} placeholder="e.g. Financial Literacy Basics" hint="At least 4 characters." maxLength={200} minLength={4} error={fieldErrors.title} />
+                  <FormField label="Course title" required value={title} onChange={setTitle} placeholder="e.g. Financial Literacy Basics" hint="4–200 characters." maxLength={200} minLength={4} showCount error={fieldErrors.title} />
                   <FormField label="Short description" required value={shortDescription} onChange={setShortDescription} placeholder="One-line course summary" hint="A one-line summary, 10–300 characters." maxLength={300} minLength={10} error={fieldErrors.shortDescription} />
                   <FormField label="Detailed description" required value={description} onChange={setDescription} multiline placeholder="Describe the course in detail" hint="What will learners learn? Who is it for?" minLength={50} error={fieldErrors.description} />
                 </FormSection>
@@ -507,6 +520,9 @@ function CourseCreateEditor() {
                   <ChoiceChips label="Category" required single options={COURSE_MAIN_CATEGORIES} selected={category ? [category] : []} onToggle={handleSelectCategory} />
                   {subcategories.length > 0 ? <ChoiceChips label="Subcategory" single options={subcategories} selected={subcategory ? [subcategory] : []} onToggle={setSubcategory} /> : null}
                   <Segmented label="Level" options={LEVELS} value={level} onChange={setLevel} />
+                  <ChoiceChips label="Language" single options={COURSE_LANGUAGES.map((entry) => entry.label)} selected={[courseLanguageLabel(language)]}
+                    onToggle={(label) => setLanguage(COURSE_LANGUAGES.find((entry) => entry.label === label)?.code ?? DEFAULT_COURSE_LANGUAGE)} hint="The language the lessons are taught in." />
+                  <FormField label="Estimated effort (hours)" value={effort} onChange={(value) => setEffort(value.replace(/[^0-9.,]/g, ''))} keyboardType="decimal-pad" placeholder="e.g. 6" hint="Total time a learner should plan for, including practice." maxLength={6} error={fieldErrors.effort} />
                 </FormSection>
 
                 <FormSection title="Price and thumbnail">
@@ -736,7 +752,13 @@ function CourseCreateEditor() {
                     title: entry.title.trim() || (entry.kind === 'module' ? 'Untitled module' : 'Untitled lesson'),
                     detail: `${entry.kind === 'module' ? 'Module' : `Lesson in ${entry.moduleTitle.trim() || 'a module'}`} · Opens ${formatReleaseTime(entry.opensAt)}${entry.followsModule ? ', with its module' : ''}`,
                   }))}
-                  missingTranscripts={missingVideoTranscripts(modules.map((module) => ({ lessons: module.lessons.map((lesson) => ({ ...lesson, type: lesson.sourceType ?? lesson.kind })) }))).length}
+                  accessibilityChecks={courseAccessibilityChecklist(modules.map((courseModule) => ({
+                    title: courseModule.title,
+                    lessons: courseModule.lessons.map((lesson) => ({
+                      title: lesson.title, type: lesson.sourceType ?? lesson.kind, transcript: lesson.transcript, content: lesson.content, description: lesson.description,
+                      attachedFileType: library.files.find((file) => file.id === lesson.fileId)?.kind ?? null,
+                    })),
+                  })))}
                   onEditCurriculum={() => goToStep(3)} />
                 <ErrorList errors={errors} />
                 {submitError ? (

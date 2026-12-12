@@ -827,6 +827,7 @@ export class CourseService {
       enrolledStudents: this.integer(data.enrolledStudents), status, isPublic: data.isPublic !== false, tags: this.textList(data.tags),
       prerequisites: this.textList(data.prerequisites), prerequisiteCourses: readPrerequisiteLinks(data.prerequisiteCourses), learningObjectives: this.textList(data.learningObjectives), featured: data.featured === true,
       difficulty: this.integer(data.difficulty), language: this.optionalText(data.language), cohortRequired: data.cohortRequired === true,
+      ...(this.number(data.estimatedEffortHours) > 0 ? { estimatedEffortHours: this.number(data.estimatedEffortHours) } : {}),
       ...(typeof data.version === 'number' && Number.isInteger(data.version) && data.version >= 1 ? { version: data.version } : {}),
       ...(this.text(data.versionChangeNote) ? { versionChangeNote: this.text(data.versionChangeNote) } : {}),
       createdAt: this.timestamp(data.createdAt), updatedAt: this.timestamp(data.updatedAt) };

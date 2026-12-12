@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindo
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
-import { AlertCircle, BookOpen, ClipboardCheck, ClipboardList, Clock, Eye, EyeOff, GraduationCap, HelpCircle, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { AlertCircle, BookOpen, ChevronRight, ClipboardCheck, ClipboardList, Clock, Eye, EyeOff, GraduationCap, HelpCircle, Plus, Route, Send, ShieldCheck, Trash2 } from 'lucide-react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { InstructorDashboardSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseRating, ELearningButton, ELearningEmptyState, ELearningHeader, ELearningHeaderButton, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
@@ -13,6 +13,8 @@ import { pluralize } from '@/components/eLearning/course/workspaceHelpers';
 import { courseStage, courseStagePresentation } from '@/components/eLearning/instructor/courseStatus';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
+import { usePageAccess } from '@/lib/contexts/PageAccessContext';
+import { canLearning } from '@/lib/utils/learningPermissions';
 import { instructorService, type InstructorCourse, type InstructorSettableStatus, type InstructorStatus } from '@/lib/services/InstructorService';
 
 const CONTENT_MAX_WIDTH = 900;
@@ -30,6 +32,7 @@ export default function InstructorDashboardScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
+  const { authorization } = usePageAccess();
   const { width } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [status, setStatus] = useState<InstructorStatus | null>(null);
@@ -135,6 +138,8 @@ export default function InstructorDashboardScreen() {
   const totalWaiting = waitingCounts.size > 0 ? [...waitingCounts.values()].reduce((sum, count) => sum + count, 0) : null;
   const needsAttention = courses.filter((course) => courseStage(course) === 'declined').length;
   const isInstructor = status === 'pending' || status === 'verified' || status === 'declined';
+  // Learning paths: verified instructors and administrators (shared learning permission path.create).
+  const canAuthorPaths = Boolean(activeUserId) && canLearning('path.create', { uid: activeUserId ?? '', platformAdmin: authorization.isAdmin, verifiedInstructor: status === 'verified' });
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
@@ -214,6 +219,17 @@ export default function InstructorDashboardScreen() {
                 <NeedsAttention items={courses.filter((course) => (waitingCounts.get(course.id) ?? 0) > 0)
                   .sort((first, second) => (waitingCounts.get(second.id) ?? 0) - (waitingCounts.get(first.id) ?? 0))
                   .map((course) => ({ id: course.id, title: course.title, detail: `${pluralize(waitingCounts.get(course.id) ?? 0, 'submission', 'submissions')} awaiting feedback`, href: `/eLearning/instructor/grading/${courseQuery(course)}` as Href }))} />
+
+                {canAuthorPaths ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Learning paths. Put published courses in a suggested order" onPress={() => router.push('/eLearning/instructor/paths' as Href)} android_ripple={RIPPLE} style={styles.linkRow}>
+                    <View style={styles.linkIcon}><Route size={20} color={colors.accentText} /></View>
+                    <View style={styles.flexText}>
+                      <Text style={styles.linkTitle}>Learning paths</Text>
+                      <Text style={styles.muted}>Put published courses in a suggested order for learners.</Text>
+                    </View>
+                    <ChevronRight size={20} color={colors.mutedText} />
+                  </Pressable>
+                ) : null}
 
                 <View style={styles.coursesHeader}>
                   <Text accessibilityRole="header" style={[styles.sectionTitle, styles.flexText]}>My courses</Text>
@@ -407,5 +423,8 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   declinedHint: { color: colors.destructiveText, fontSize: 12, lineHeight: 17 },
   pendingNote: { minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, backgroundColor: colors.warningSurface },
   pendingText: { flex: 1, color: colors.warningText, fontSize: 13, fontWeight: '700' },
+  linkRow: { minHeight: 64, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  linkIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.successSurface },
+  linkTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
   deleteButton: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
 });

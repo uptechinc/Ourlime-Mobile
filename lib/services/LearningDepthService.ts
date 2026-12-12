@@ -6,6 +6,7 @@ import {
   decodeCertificate,
   decodeEligibility,
   decodeLearningPath,
+  decodeManagedLearningPath,
   decodePrerequisiteStatus,
   decodeProfileCertificate,
   decodePublicCertificate,
@@ -18,6 +19,8 @@ import type {
   CertificateNameDisplay,
   CourseSuggestion,
   LearningPath,
+  LearningPathInput,
+  ManagedLearningPath,
   PrerequisiteStatus,
   ProfileCertificate,
   PublicCertificate,
@@ -41,6 +44,31 @@ export class LearningDepthService {
   public async getPaths(): Promise<LearningPath[]> {
     const result = await this.call<{ paths?: unknown[] }>({ action: 'learning_paths' });
     return (result.paths ?? []).map(decodeLearningPath).filter((path): path is LearningPath => path !== null);
+  }
+
+  // ── Path authoring (verified instructors and administrators; the website's /eLearning/instructor/paths) ──
+
+  /** The caller's own paths in every state, newest first. */
+  public async getMyPaths(): Promise<ManagedLearningPath[]> {
+    const result = await this.call<{ paths?: unknown[] }>({ action: 'learning_paths', mine: true });
+    return (result.paths ?? []).map(decodeManagedLearningPath).filter((path): path is ManagedLearningPath => path !== null);
+  }
+
+  /** Creates a path (operationId keeps a retried save from making two) or saves changes to one (pathId). */
+  public async savePath(input: LearningPathInput, pathId: string | null, operationId: string): Promise<ManagedLearningPath> {
+    const request = pathId ? { action: 'save_learning_path', pathId, ...input } : { action: 'save_learning_path', operationId, ...input };
+    return this.readPath((await this.call<{ path?: unknown }>(request)).path);
+  }
+
+  /** Hides a path from the catalog, or shows it again (restore). Nobody's enrollments change. */
+  public async archivePath(pathId: string, restore: boolean): Promise<ManagedLearningPath> {
+    return this.readPath((await this.call<{ path?: unknown }>({ action: 'archive_learning_path', pathId, restore })).path);
+  }
+
+  private readPath(value: unknown): ManagedLearningPath {
+    const path = decodeManagedLearningPath(value);
+    if (!path) throw new Error('The learning path could not be read back.');
+    return path;
   }
 
   public async getSuggestions(): Promise<CourseSuggestion[]> {

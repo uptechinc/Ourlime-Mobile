@@ -19,6 +19,7 @@ import EHubSellerStorefront, { STOREFRONT_SERVICES_STEP } from '@/components/ehu
 import EHubSellerProducts from '@/components/ehub/EHubSellerProducts';
 import EHubSellerDrafts from '@/components/ehub/EHubSellerDrafts';
 import EHubSellerStoreSwitcher from '@/components/ehub/EHubSellerStoreSwitcher';
+import { EHubStoreStatusBanner, EHubStoreStatusPanel } from '@/components/ehub/EHubStoreStatusPanel';
 import { EHubManagedStoresPanel, EHubManagerOverview, EHubStoreManagersPanel } from '@/components/ehub/EHubSellerManagers';
 import { EHubCredentialsPanel } from '@/components/ehub/credentials/EHubCredentialsPanel';
 import { EHubIncomingTransfersPanel, EHubStorefrontTransferPanel } from '@/components/ehub/transfer/EHubStorefrontTransferPanel';
@@ -28,12 +29,20 @@ import { EHubSellerQuoteInsights } from '@/components/ehub/quotes/EHubSellerQuot
 import EHubProviderAvailability from '@/components/ehub/quotes/EHubProviderAvailability';
 import { EHUB_PROVIDER_DECLARATION_VERSION } from '@/lib/types/ehubSeller';
 import { EHUB_NEW_STORE_ID } from '@/lib/types/ehubSeller';
+import { findEHubRegulatedCategory } from '@/lib/utils/ehubRegulatedCategories';
 
 type SellerSection = 'overview' | 'storefront' | 'products' | 'drafts' | 'settings';
 type Confirmation =
   | { kind: 'deleteProduct'; product: EHubSellerProduct }
   | { kind: 'productState'; product: EHubSellerProduct; state: EHubPublicationState }
   | { kind: 'deleteDraft'; draft: EHubDraft; permanent: boolean };
+
+/** A regulated listing waits for staff approval unless it was already approved for the same regulated category. */
+function needsListingReview(product: EHubSellerProduct): boolean {
+  const regulated = findEHubRegulatedCategory(product.category);
+  if (!regulated) return false;
+  return !(product.listingReview?.status === 'approved' && product.listingReview.regulatedCategory === regulated.label);
+}
 
 const SECTIONS: SellerSection[] = ['overview', 'storefront', 'products', 'drafts', 'settings'];
 
@@ -76,6 +85,9 @@ export default function EHubSellerCenterScreen() {
   const publishedProducts = workspace?.products.filter((product) => product.publicationState === 'published') ?? [];
   // A member managing someone else's storefront works on its products and their own drafts only.
   const isManager = workspace?.role === 'manager';
+  // Staff (the store role matrix) edit hidden listings only; older servers send no allowedActions.
+  const canPublishListings = !workspace?.allowedActions || workspace.allowedActions.includes('listing.publish');
+  const canDeleteListings = workspace?.allowedActions ? workspace.allowedActions.includes('listing.delete') : !isManager || Boolean(workspace?.permissions?.includes('listing.delete'));
 
   const handleSectionChange = (nextSection: SellerSection) => {
     if (nextSection === 'products') { setProductsStartEditing(false); setProductsKey((key) => key + 1); }
@@ -139,8 +151,12 @@ export default function EHubSellerCenterScreen() {
     ? { type: 'danger' as const, title: 'Delete this product?', message: 'This removes the product from your E-Hub catalog. This action cannot be undone.', confirmText: 'Delete product' }
     : confirmation?.kind === 'productState'
       ? confirmation.state === 'published'
-        ? { type: 'info' as const, title: 'Publish this product?', message: 'Buyers will see it in the E-Hub catalog and on your storefront.', confirmText: 'Publish' }
-        : { type: 'warning' as const, title: 'Unpublish this product?', message: 'It leaves the public catalog. You can publish it again at any time.', confirmText: 'Unpublish' }
+        ? needsListingReview(confirmation.product)
+          ? { type: 'info' as const, title: 'Send this product for review?', message: `${findEHubRegulatedCategory(confirmation.product.category)?.label ?? 'Regulated'} listings are checked by Ourlime staff first. It is published once approved.`, confirmText: 'Send for review' }
+          : { type: 'info' as const, title: 'Publish this product?', message: 'Buyers will see it in the E-Hub catalog and on your storefront.', confirmText: 'Publish' }
+        : confirmation.product.listingReview?.status === 'pending'
+          ? { type: 'warning' as const, title: 'Withdraw from review?', message: 'The product stays unpublished and leaves the review queue. You can send it again later.', confirmText: 'Withdraw' }
+          : { type: 'warning' as const, title: 'Unpublish this product?', message: 'It leaves the public catalog. You can publish it again at any time.', confirmText: 'Unpublish' }
       : confirmation?.kind === 'deleteDraft' && confirmation.permanent
         ? { type: 'danger' as const, title: 'Permanently delete draft?', message: 'This draft will be permanently removed and cannot be recovered.', confirmText: 'Delete permanently' }
         : { type: 'warning' as const, title: 'Move draft to Recently Deleted?', message: 'You can restore this draft for 30 days before it is eligible for permanent removal.', confirmText: 'Delete draft' };
@@ -192,12 +208,15 @@ export default function EHubSellerCenterScreen() {
                 onOpen={(storeId) => void handleSelectStore(storeId)} onChanged={center.updateManagedStores} /> : null}
               {/* Business transfers offered to this member (EHUB_STOREFRONT_TRANSFER; renders nothing while it is off). */}
               {!center.isLoading && workspace ? <EHubIncomingTransfersPanel /> : null}
+              {/* In the owner's Settings the status panel says the same thing (with the Restore/Resume button), so the banner steps aside there. */}
+              {!center.isLoading && workspace?.store && workspace.selectedStoreId === workspace.store.id && !(section === 'settings' && !isManager)
+                ? <EHubStoreStatusBanner status={workspace.store.status} isManager={isManager} /> : null}
               {center.isLoading ? <EHubSellerSectionSkeleton section={section} /> : <>
                 {section === 'overview' && isManager && workspace?.store ? <EHubManagerOverview store={workspace.store} publishedCount={publishedProducts.length} draftCount={activeDrafts.length}
                   isWorking={center.isWorking} onManageProducts={() => handleSectionChange('products')}
                   onViewStorefront={() => router.push(`/ehub/providers/${encodeURIComponent(workspace.store?.providerId || workspace.store?.businessId || '')}` as Href)}
                   onBackToOwnSellerCenter={() => { void center.openOwnSellerCenter().then((opened) => { if (opened) setSection('overview'); }); }}
-                  permissions={workspace.permissions ?? []} agreementRequired={workspace.managerAgreementRequired === true} onAgreementAccepted={() => void center.refresh()} /> : null}
+                  role={workspace.storeRole === 'staff' ? 'staff' : 'manager'} permissions={workspace.permissions ?? []} agreementRequired={workspace.managerAgreementRequired === true} onAgreementAccepted={() => void center.refresh()} /> : null}
                 {section === 'overview' && !isManager ? <View style={styles.section}>
                   <View style={styles.top}>
                     <View style={styles.flex}>
@@ -225,15 +244,17 @@ export default function EHubSellerCenterScreen() {
                   </View>
                 </View> : null}
                 {section === 'storefront' && !isManager ? <EHubSellerStorefront key={`${workspace?.selectedStoreId ?? 'first'}_${storefrontKey}`} initialStep={storefrontStep} center={center} isTablet={layout.isTablet} onPublished={() => setSection('overview')} /> : null}
-                {section === 'products' ? <EHubSellerProducts key={productsKey} center={center} isTablet={layout.isTablet} startEditing={productsStartEditing}
+                {section === 'products' ? <EHubSellerProducts key={productsKey} center={center} isTablet={layout.isTablet} startEditing={productsStartEditing} canPublish={canPublishListings}
                   onPreview={(productId) => router.push(`/ehub/products/${encodeURIComponent(productId)}` as Href)}
                   onRequestStateChange={(product, state) => setConfirmation({ kind: 'productState', product, state })}
-                  onRequestDelete={isManager && !workspace?.permissions?.includes('listing.delete') ? undefined : (product) => setConfirmation({ kind: 'deleteProduct', product })} /> : null}
+                  onRequestDelete={canDeleteListings ? (product) => setConfirmation({ kind: 'deleteProduct', product }) : undefined} /> : null}
                 {section === 'drafts' ? <EHubSellerDrafts activeDrafts={activeDrafts} deletedDrafts={deletedDrafts} isWorking={center.isWorking} onResume={handleResumeDraft}
                   onRequestDelete={(draft, permanent) => setConfirmation({ kind: 'deleteDraft', draft, permanent })} onRestore={(draft) => void center.restoreDraft(draft)} /> : null}
                 {section === 'settings' && !isManager && workspace?.store?.status === 'active' && workspace.store.services.length > 0
                   && workspace.store.providerDeclarationVersion === EHUB_PROVIDER_DECLARATION_VERSION
                   ? <EHubProviderAvailability key={`availability:${workspace.store.id}`} providerId={workspace.store.id} /> : null}
+                {section === 'settings' && !isManager && workspace?.store && workspace.selectedStoreId === workspace.store.id
+                  ? <EHubStoreStatusPanel store={workspace.store} isWorking={center.isWorking} onChange={center.setStoreStatus} /> : null}
                 {section === 'settings' && !isManager && workspace?.store && workspace.selectedStoreId === workspace.store.id
                   ? <EHubStoreManagersPanel key={`managers:${workspace.store.id}`} storeId={workspace.store.id} /> : null}
                 {section === 'settings' && !isManager ? <View style={styles.card}>

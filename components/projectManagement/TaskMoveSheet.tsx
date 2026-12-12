@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, Circle, CircleDot, ExternalLink } from 'lucide-react-native';
+import { Ban, Check, CheckCircle2, Circle, CircleDot, ExternalLink, OctagonAlert } from 'lucide-react-native';
 import { View } from 'react-native';
 import ProjectActionSheet from '@/components/projectManagement/ProjectActionSheet';
 import { ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
@@ -17,13 +17,16 @@ type TaskMoveSheetProps = {
 const STATUS_DETAIL: { [status in Status]: string } = {
   todo: 'Not started yet',
   'in-progress': 'Someone is working on it',
+  blocked: 'Waiting on something outside the task',
   done: 'Finished',
+  cancelled: 'No longer needed (left out of progress)',
 };
 
 /** The accessible alternative to dragging a card between board columns: pick the column from a list. */
 export default function TaskMoveSheet({ task, onClose, onMove, onOpen }: TaskMoveSheetProps) {
   const { colors } = useAppTheme();
-  const iconFor = (status: Status) => (status === 'done' ? <CheckCircle2 size={18} color={colors.icon} /> : status === 'in-progress' ? <CircleDot size={18} color={colors.icon} /> : <Circle size={18} color={colors.icon} />);
+  const iconFor = (status: Status) => (status === 'done' ? <CheckCircle2 size={18} color={colors.icon} /> : status === 'in-progress' ? <CircleDot size={18} color={colors.icon} />
+    : status === 'blocked' ? <OctagonAlert size={18} color={colors.icon} /> : status === 'cancelled' ? <Ban size={18} color={colors.icon} /> : <Circle size={18} color={colors.icon} />);
   return (
     <ProjectActionSheet visible={task !== null} title="Move to…" subtitle={task?.title} onClose={onClose}>
       {task ? <>

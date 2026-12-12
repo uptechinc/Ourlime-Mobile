@@ -5,7 +5,7 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Archive, BarChart3, Clock, Download, Eye, FileText, FolderKanban, FolderOpen, Layers, LogOut, MoreHorizontal, Package, Pencil, Scale, Sparkles, Timer, Users,
+  Archive, BarChart3, Building2, CalendarDays, Clock, Download, Eye, FileText, FolderKanban, FolderOpen, Globe2, Layers, LogOut, MoreHorizontal, Package, Pencil, Scale, Sparkles, Timer, Users,
 } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
@@ -42,6 +42,10 @@ import ProjectContributionRequestsPanel from '@/components/projectManagement/Pro
 import ProjectClientsPanel from '@/components/projectManagement/ProjectClientsPanel';
 import ProjectReportPanel from '@/components/projectManagement/ProjectReportPanel';
 import ProjectOutcomeCard from '@/components/projectManagement/ProjectOutcomeCard';
+import { ProjectOptionChips } from '@/components/projectManagement/ProjectFormParts';
+import ProjectLinksPanel from '@/components/projectManagement/ProjectLinksPanel';
+import ProjectCalendarPanel from '@/components/projectManagement/ProjectCalendarPanel';
+import { PROJECT_ASSIGNABLE_ROLES, PROJECT_ROLE_COPY, projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import { projectModuleRules } from '@/lib/services/ProjectModuleRules';
 import { projectOperationsService } from '@/lib/services/ProjectOperationsService';
 import { settleAll } from '@/lib/utils/settleAll';
@@ -66,14 +70,14 @@ import type {
   ProjectTeamMember, Status, Task, TeamMember,
 } from '@/lib/types/project';
 
-type ModuleView = 'files' | 'timeline' | 'workload' | 'timesheets' | 'deliverables' | 'registers' | 'clients' | 'report';
+type ModuleView = 'files' | 'calendar' | 'timeline' | 'workload' | 'timesheets' | 'deliverables' | 'registers' | 'clients' | 'report';
 type CreateTaskTarget = { status?: Status; milestoneId?: string };
 
 const SECTIONS: { value: ProjectSectionId; label: string }[] = [
   { value: 'overview', label: 'Overview' }, { value: 'tasks', label: 'Tasks' }, { value: 'milestones', label: 'Milestones' }, { value: 'team', label: 'Team' },
 ];
 const MODULE_TITLES: { [module in ModuleView]: string } = {
-  files: 'Files', timeline: 'Timeline', workload: 'Workload', timesheets: 'Time log', deliverables: 'Deliverables', registers: 'Risks and decisions', clients: 'Clients and reviewers', report: 'Project report',
+  files: 'Files', calendar: 'Calendar', timeline: 'Timeline', workload: 'Workload', timesheets: 'Time log', deliverables: 'Deliverables', registers: 'Risks and decisions', clients: 'Clients and reviewers', report: 'Project report',
 };
 
 // Same messages as the website's project page error states.
@@ -125,7 +129,9 @@ function ProjectBoardContent() {
   const inviteCapability = projectService.getMutationCapability('invite', project, { signedIn: Boolean(activeUserId), sessionReady: mutationReady, pageCanMutate });
   const canWrite = writeCapability.allowed;
   const canInvite = inviteCapability.allowed;
-  const canManageSettings = project?.role === 'owner' || project?.role === 'admin';
+  // Wave 2 permission matrix: settings and status belong to the owner and admins; links to owner, admin and project manager.
+  const canManageSettings = projectPermissions.can(project?.role, 'project.edit');
+  const canManageLinks = canWrite && projectPermissions.can(project?.role, 'link.manage');
 
   // Email invitations (pending and expired) for owners and admins, loaded with the Team section.
   const [emailInvitations, setEmailInvitations] = useState<ProjectEmailInvitation[]>([]);
@@ -310,6 +316,7 @@ function ProjectBoardContent() {
   const handleMoveTask = async (task: Task, nextStatus: Status): Promise<void> => {
     if (!writeCapability.allowed) { setFeedback({ title: 'Task update unavailable', message: writeCapability.reason, type: 'warning' }); return; }
     if (statusBusyTaskId) return;
+    if (!projectPermissions.canEditTask(project?.role, currentUserId, task)) { setFeedback({ title: 'Task update unavailable', message: 'Contributors can move only the tasks they created or are assigned to.', type: 'warning' }); return; }
     setStatusBusyTaskId(task.id);
     try {
       await projectService.updateTaskStatus(projectId, task.id, nextStatus);
@@ -503,6 +510,8 @@ function ProjectBoardContent() {
                 <View style={styles.pills}>
                   <ProjectPill label={projectLifecycleRules.label(project.status)} tone={projectStatusTone(project.status)} />
                   <ProjectPill label={project.isOwner ? 'Owner' : ROLE_LABELS[project.role]} tone="neutral" />
+                  {project.context === 'organization' && project.organizationName ? <ProjectPill label={project.organizationName} tone="info" icon={<Building2 size={12} color={colors.text} />} /> : null}
+                  {project.context === 'public' ? <ProjectPill label="Public" tone="info" icon={<Globe2 size={12} color={colors.text} />} /> : null}
                 </View>
               </View>
             </View>
@@ -542,7 +551,7 @@ function ProjectBoardContent() {
 
         <View style={styles.sectionBody}>
           {workspaceSyncNotice}
-          {section === 'overview' && canManageSettings ? <ProjectBudgetPanel key={`budget:${currentUserId}:${projectId}`} projectId={projectId} active={project.status === 'active'} /> : null}
+          {section === 'overview' && canManageSettings ? <ProjectBudgetPanel key={`budget:${currentUserId}:${projectId}`} projectId={projectId} active={projectLifecycleRules.isWritable(project.status)} /> : null}
           {section === 'overview' && showWorkspaceTasks ? (
             <ProjectOverviewPanel
               project={project}
@@ -551,7 +560,7 @@ function ProjectBoardContent() {
               acceptedMembers={acceptedMembers}
               pendingCount={pendingInvites.length}
               currentUserId={currentUserId}
-              canManage={canManageSettings && project.status === 'active'}
+              canManage={canManageSettings && projectLifecycleRules.isWritable(project.status)}
               canWrite={canWrite}
               onOpenTask={handleOpenTask}
               onShowTasks={handleShowTasks}
@@ -560,7 +569,7 @@ function ProjectBoardContent() {
               onInvite={handleOpenInvite}
               onEditDetails={() => setSettingsOpen(true)}
               onAddMilestone={handleAddMilestone}
-              onChangeStatus={() => setLifecycleSheet({ initialTarget: project.status === 'active' ? 'completed' : null })}
+              onChangeStatus={() => setLifecycleSheet({ initialTarget: project.status === 'active' ? 'completed' : project.status === 'draft' ? 'active' : null })}
               activity={(
                 <ProjectActivityPanel
                   projectId={projectId}
@@ -575,6 +584,7 @@ function ProjectBoardContent() {
                     <ProjectOutcomeCard projectId={projectId} outcomeId={project.latestOutcomeId} nameOf={(uid) => (uid === currentUserId ? 'you' : teamMembers.find((member) => member.id === uid)?.name ?? 'a former member')} currentUserId={currentUserId} teamMembers={teamMembers} canManage={canManageSettings} projectStatus={project.status} />
                   ) : null}
                   <ProjectCommunityLinkCard project={project} canManage={canManageSettings} />
+                  <ProjectLinksPanel key={`links:${currentUserId}:${projectId}`} projectId={projectId} tasks={tasks} canManage={canManageLinks} />
                 </>
               )}
             />
@@ -605,6 +615,7 @@ function ProjectBoardContent() {
                 onChangeFilters={setTaskFilters}
                 onOpenTask={handleOpenTask}
                 onMoveTask={(task, status) => void handleMoveTask(task, status)}
+                canMoveTask={(task) => projectPermissions.canEditTask(project?.role, currentUserId, task)}
                 onCreateTask={(status) => handleOpenCreateTask(status ? { status } : {})}
               /> : null}
             </View>
@@ -652,6 +663,8 @@ function ProjectBoardContent() {
       <ProjectActionSheet visible={moreOpen} title={project.name} subtitle={`${projectLifecycleRules.label(project.status)} · ${plural(taskCount, 'task', 'tasks')}`} onClose={() => setMoreOpen(false)}>
         {canManageSettings ? <ProjectSheetRow label="Project status…" detail="Pause, complete, archive or restore" icon={<Archive size={18} color={colors.icon} />} onPress={closeMoreThen(() => setLifecycleSheet({ initialTarget: null }))} /> : null}
         <ProjectSheetRow label={canManageSettings ? 'Edit details' : 'Project details'} detail="Name, purpose, colour, target date and tags" icon={<Pencil size={18} color={colors.icon} />} onPress={closeMoreThen(() => setSettingsOpen(true))} />
+        {project.context === 'public' ? <ProjectSheetRow label="Public page" detail="The read-only summary anyone with the link sees" icon={<Globe2 size={18} color={colors.icon} />} onPress={closeMoreThen(() => router.push({ pathname: '/projectManagement/[id]/public', params: { id: projectId } }))} /> : null}
+        <ProjectSheetRow label="Calendar" detail="Task due dates and milestones by month" icon={<CalendarDays size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('calendar'))} />
         <ProjectSheetRow label="Files" detail={fileCount > 0 ? `${plural(fileCount, 'file', 'files')} attached to tasks` : 'Files attached to tasks'} icon={<FileText size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('files'))} />
         {modules.deliverables ? <ProjectSheetRow label="Deliverables" detail={deliverables.length > 0 ? `${plural(deliverables.length, 'deliverable', 'deliverables')}, with review and sign-off` : 'What each milestone hands over, with sign-off'} icon={<Package size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('deliverables'))} /> : null}
         {modules.registers ? <ProjectSheetRow label="Risks and decisions" detail="Risks, issues, the decision log and change requests" icon={<Scale size={18} color={colors.icon} />} onPress={closeMoreThen(() => setModuleView('registers'))} /> : null}
@@ -679,8 +692,9 @@ function ProjectBoardContent() {
             </View>
           </View>
         ) : null}
+        {showWorkspaceTasks && moduleView === 'calendar' ? <ProjectCalendarPanel tasks={tasks} milestones={milestones} onOpenTask={handleOpenTask} /> : null}
         {showWorkspaceTasks && moduleView === 'timeline' ? <ProjectTimelinePanel tasks={liveTasks} matchingTasks={matchingTasks} milestones={milestones} deliverables={modules.deliverables ? deliverables : []} onSelectTask={handleOpenTask} /> : null}
-        {tasksLoaded && moduleView === 'workload' ? <ProjectWorkloadPanel key={`${currentUserId}:${projectId}`} projectId={projectId} currentUserId={currentUserId} active={project.status === 'active'} tasks={liveTasks} matchingTasks={matchingTasks} teamMembers={acceptedMembers} onSelectTask={handleOpenTask} /> : null}
+        {tasksLoaded && moduleView === 'workload' ? <ProjectWorkloadPanel key={`${currentUserId}:${projectId}`} projectId={projectId} currentUserId={currentUserId} active={projectLifecycleRules.isWritable(project.status)} tasks={liveTasks} matchingTasks={matchingTasks} teamMembers={acceptedMembers} onSelectTask={handleOpenTask} /> : null}
         {tasksLoaded && moduleView === 'timesheets' ? <ProjectTimesheetsPanel project={project} tasks={tasks} teamMembers={teamMembers} currentUserId={currentUserId} canManage={canManageSettings} canLog={canWrite} /> : null}
         {milestonesLoaded && moduleView === 'deliverables' ? (
           <ProjectDeliverablesPanel
@@ -762,13 +776,13 @@ function ProjectBoardContent() {
                 <View style={styles.dividerLine} />
               </View>
               <TextInput value={inviteRecipient} onChangeText={setInviteRecipient} placeholder="name@example.com or username" autoCapitalize="none" autoCorrect={false} placeholderTextColor={colors.mutedText} accessibilityLabel="Email or username" style={styles.modalInput} />
-              <Text style={styles.label}>Their role</Text>
-              <ProjectSegmented
-                accessibilityLabel="Role"
+              <ProjectOptionChips
+                label="Their role"
                 value={inviteRole}
                 onChange={setInviteRole}
-                options={(project.isOwner ? (['member', 'admin', 'viewer'] as const) : (['member', 'viewer'] as const)).map((role) => ({ value: role, label: ROLE_LABELS[role] }))}
+                options={PROJECT_ASSIGNABLE_ROLES.filter((role) => project.isOwner || role !== 'admin').map((role) => ({ value: role, label: ROLE_LABELS[role] }))}
               />
+              <Text style={styles.muted}>{PROJECT_ROLE_COPY[inviteRole === 'owner' ? 'member' : inviteRole].description}</Text>
               <View style={styles.modalActions}>
                 <ProjectButton label="Cancel" variant="secondary" onPress={() => setInviteOpen(false)} isDisabled={inviting} style={{ flex: 1 }} />
                 <ProjectButton label="Send invite" busyLabel="Sending…" isBusy={inviting} isDisabled={!inviteRecipient.trim()} onPress={() => void handleSendInvite()} style={{ flex: 1 }} />

@@ -12,6 +12,8 @@
  * A copy of the website's functions/src/ProjectScheduleRules.ts, which the server uses to store each task's schedule;
  * keep the two in step.
  */
+/** Done and cancelled work no longer blocks a dependent and is never overdue. */
+const closedStatus = (status: string): boolean => status === 'done' || status === 'cancelled';
 export type TaskSchedule = { waitingOn: string[]; predecessorDue: { [taskId: string]: string }; earliestStart: string | null; conflict: boolean };
 export type SchedulePredecessor = { id: string; status: string; dueDate: string | null; available: boolean };
 export type ScheduleTask = { id: string; status: string; startDate: string | null; dueDate: string | null; dependencies: string[]; archived: boolean };
@@ -59,7 +61,7 @@ export class ProjectScheduleRules {
     const predecessorDue: { [taskId: string]: string } = {};
     for (const predecessor of predecessors.slice(0, DEPENDENCY_LIMIT)) {
       if (!predecessor.available) continue;
-      if (predecessor.status !== 'done') waitingOn.push(predecessor.id);
+      if (!closedStatus(predecessor.status)) waitingOn.push(predecessor.id);
       const due = day(predecessor.dueDate);
       if (due) predecessorDue[predecessor.id] = due;
     }
@@ -73,7 +75,7 @@ export class ProjectScheduleRules {
     const predecessorDue = { ...current.predecessorDue };
     delete predecessorDue[predecessor.id];
     if (predecessor.available) {
-      if (predecessor.status !== 'done') waitingOn.push(predecessor.id);
+      if (!closedStatus(predecessor.status)) waitingOn.push(predecessor.id);
       const due = day(predecessor.dueDate);
       if (due) predecessorDue[predecessor.id] = due;
     }
@@ -121,9 +123,9 @@ export class ProjectScheduleRules {
       for (const dependencyId of task.dependencies.slice(0, DEPENDENCY_LIMIT)) {
         const dependency = byId.get(dependencyId);
         if (!dependency) { missing.push(dependencyId); continue; }
-        if (dependency.status !== 'done') waitingOn.push(dependencyId);
+        if (!closedStatus(dependency.status)) waitingOn.push(dependencyId);
         const due = day(dependency.dueDate);
-        if (!due) { if (dependency.status !== 'done') unknown.push(dependencyId); continue; }
+        if (!due) { if (!closedStatus(dependency.status)) unknown.push(dependencyId); continue; }
         if (earliestStart === null || due > earliestStart) { earliestStart = due; drivingTaskId = dependencyId; }
       }
       const conflict = earliestStart !== null && start !== null && (start < earliestStart || (end !== null && end < earliestStart));
@@ -132,10 +134,10 @@ export class ProjectScheduleRules {
       if (unknown.length) reasons.push({ kind: 'unknown_dependency_date', taskIds: unknown });
       if (missing.length) reasons.push({ kind: 'missing_dependency', taskIds: missing });
       if (conflict && drivingTaskId && earliestStart) reasons.push({ kind: 'conflict', taskId: drivingTaskId, date: earliestStart });
-      if (task.status !== 'done' && end && end < today) reasons.push({ kind: 'overdue', date: end });
+      if (!closedStatus(task.status) && end && end < today) reasons.push({ kind: 'overdue', date: end });
       plans[task.id] = { id: task.id, start, end, earliestStart, drivingTaskId, waitingOn, conflict, critical: false, reasons };
     }
-    const openEnds = [...byId.values()].filter((task) => task.status !== 'done' && plans[task.id].end).map((task) => ({ id: task.id, end: plans[task.id].end as string }));
+    const openEnds = [...byId.values()].filter((task) => !closedStatus(task.status) && plans[task.id].end).map((task) => ({ id: task.id, end: plans[task.id].end as string }));
     const milestoneEnds = milestones.filter((milestone) => !milestone.completed).map((milestone) => day(milestone.dueDate)).filter((date): date is string => Boolean(date));
     const latestFinish = latest([...openEnds.map((entry) => entry.end), ...milestoneEnds]);
     const criticalChain: string[] = [];

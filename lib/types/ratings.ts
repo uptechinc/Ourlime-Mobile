@@ -58,14 +58,14 @@ export const REVIEW_INELIGIBLE_MESSAGES: { [key in ReviewIneligibleReason]: stri
   SIGN_IN_REQUIRED: 'Sign in to leave a rating.',
   ACCOUNT_RESTRICTED: 'Your account cannot leave ratings right now.',
   OWN_LISTING: 'You cannot rate your own business or products.',
-  NO_INTERACTION: 'Contact this provider first, then you can rate them.',
+  NO_INTERACTION: 'You can rate this provider after a completed appointment or an order request.',
   CATEGORY_RESTRICTED: 'Ratings are not open for this category yet.',
   NOT_FOUND: 'This provider or product is no longer available.',
 };
 /** CATEGORY_RESTRICTED for a member who already rated: while ratings are paused they can delete but not edit. */
 export const CATEGORY_PAUSED_EDIT_MESSAGE = 'Ratings for this category are paused, so ratings cannot be changed. You can still delete yours.';
 /** The product wording of NO_INTERACTION. */
-export const PRODUCT_NO_INTERACTION_MESSAGE = 'Send this store an order request or enquiry first, then you can rate its products.';
+export const PRODUCT_NO_INTERACTION_MESSAGE = 'Send this store an order request first, then you can rate its products.';
 
 // ── Documents as stored in Firestore (timestamps are Firestore Timestamps) ──
 

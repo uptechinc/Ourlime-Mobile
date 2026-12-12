@@ -23,17 +23,22 @@ export class ProjectPulseService {
   private readonly cache = new Map<string, CachedPulse>();
   private readonly inFlight = new Map<string, Promise<ProjectDirectoryPulse | null>>();
 
-  private constructor() {}
+  private constructor(private readonly source: Pick<typeof projectService, 'fetchDirectoryInputs'> = projectService) {}
 
   public static getInstance(): ProjectPulseService {
     if (!ProjectPulseService.instance) ProjectPulseService.instance = new ProjectPulseService();
     return ProjectPulseService.instance;
   }
 
+  /** A separate instance reading through the given project service (tests, where module mocks are shared across files). */
+  public static withSource(source: Pick<typeof projectService, 'fetchDirectoryInputs'>): ProjectPulseService {
+    return new ProjectPulseService(source);
+  }
+
   /** Projects whose cards get a pulse: accepted membership, still open, most recently active first, capped. */
   public eligible(projects: readonly ProjectRecord[]): ProjectRecord[] {
     return projects
-      .filter((project) => project.membershipStatus === 'accepted' && (project.status === 'active' || project.status === 'on-hold'))
+      .filter((project) => project.membershipStatus === 'accepted' && (project.status === 'draft' || project.status === 'active' || project.status === 'paused'))
       .slice(0, MAX_PULSE_PROJECTS);
   }
 
@@ -65,7 +70,7 @@ export class ProjectPulseService {
     const request = (async (): Promise<ProjectDirectoryPulse | null> => {
       try {
         const { tasks, overdueCandidates, milestones, taskScanCapped, milestoneScanCapped } =
-          await projectService.fetchDirectoryInputs(project.id, viewerId, today);
+          await this.source.fetchDirectoryInputs(project.id, viewerId, today);
         const overdue = new Set([...tasks, ...overdueCandidates].filter((task) => projectInsightRules.isOverdue(task, today)).map((task) => task.id));
         const milestone = projectInsightRules.nextMilestone(milestones);
         const pulse = {

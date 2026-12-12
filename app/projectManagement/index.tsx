@@ -14,6 +14,7 @@ import ProjectActionSheet from '@/components/projectManagement/ProjectActionShee
 import ProjectTaskSearch from '@/components/projectManagement/ProjectTaskSearch';
 import MySharedHoursSheet from '@/components/projectManagement/MySharedHoursSheet';
 import ProjectCard, { ROLE_LABELS } from '@/components/projectManagement/ProjectCard';
+import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import SessionRetryBanner from '@/components/projectManagement/SessionRetryBanner';
 import ProjectReviewAccessSection from '@/components/projectManagement/ProjectReviewAccessSection';
 import { NeedsAttention } from '@/components/ui/NeedsAttention';
@@ -37,9 +38,9 @@ type RoleFilter = ProjectRole | 'all';
 type SortKey = 'activity' | 'name' | 'progress' | 'created';
 type SortChoice = `${SortKey}-${'asc' | 'desc'}`;
 
-/** "Open" is active and paused work; archived projects stay out of the default list (audit §10). */
+/** "Open" is draft, active and paused work; archived projects stay out of the default list (audit §10). */
 const STATUS_FILTERS: { value: StatusFilter; label: string; matches: (status: ProjectStatus) => boolean }[] = [
-  { value: 'open', label: 'Open', matches: (status) => status === 'active' || status === 'on-hold' },
+  { value: 'open', label: 'Open', matches: (status) => status === 'draft' || status === 'active' || status === 'paused' },
   { value: 'completed', label: 'Completed', matches: (status) => status === 'completed' },
   { value: 'archived', label: 'Archived', matches: (status) => status === 'archived' },
   { value: 'cancelled', label: 'Cancelled', matches: (status) => status === 'cancelled' },
@@ -193,7 +194,7 @@ export default function ProjectManagementScreen() {
     if (result.starter && result.starter.failed > 0) {
       toast.error(`Project created. ${result.starter.created} of ${result.starter.total} starter items were added; add the rest from the project.`);
     } else {
-      toast.success('Project created');
+      toast.success(values.status === 'draft' ? 'Draft saved. Start the project when you are ready.' : 'Project created');
     }
     void refreshProjects();
     setOpeningProjectId(result.projectId);
@@ -284,7 +285,7 @@ export default function ProjectManagementScreen() {
         {showList ? <NeedsAttention items={acceptedProjects.flatMap((project) => {
           const pulse = pulses.get(project.id);
           const count = pulse?.overdueTasks ?? 0;
-          return count > 0 && (project.status === 'active' || project.status === 'on-hold') ? [{
+          return count > 0 && (project.status === 'active' || project.status === 'paused') ? [{
             id: project.id, title: project.name, count, detail: `${pulse?.taskScanCapped ? 'At least ' : ''}${plural(count, 'overdue task', 'overdue tasks')}`,
             href: { pathname: '/projectManagement/[id]' as const, params: { id: project.id } },
           }] : [];
@@ -369,7 +370,7 @@ export default function ProjectManagementScreen() {
                 isOpening={openingProjectId === project.id || workingProjectId === project.id}
                 isDisabled={openingProjectId !== null}
                 onOpen={handleOpenProject}
-                onMenu={project.isOwner || project.role === 'admin' ? setMenuProject : undefined}
+                onMenu={project.isOwner || projectPermissions.can(project.role, 'project.edit') ? setMenuProject : undefined}
               />
             ))}
           </View>

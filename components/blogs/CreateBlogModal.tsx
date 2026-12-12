@@ -24,7 +24,8 @@ import RichTextEditor from '@/components/blogs/RichTextEditor';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import RichBlogContent from '@/components/blog/RichBlogContent';
 import { stripHtml } from '@/lib/utils/htmlUtils';
-import type { BlogEditorDraft, BlogEditorSource, BlogPostDetail, BlogSubmitStatus } from '@/lib/types/blog';
+import { BLOG_COMMENT_MODE_LABELS, BLOG_COMMENT_MODES, BLOG_LICENCE_LABELS, BLOG_LICENCES, blogPublishingService } from '@/lib/services/BlogPublishingService';
+import type { BlogCategoryOption, BlogEditorDraft, BlogEditorSource, BlogPostDetail, BlogSubmitStatus } from '@/lib/types/blog';
 
 type CreateBlogModalProps = {
   isOpen: boolean;
@@ -36,7 +37,7 @@ type CreateBlogModalProps = {
   initialData?: BlogPostDetail;
 };
 
-type EditorField = 'title' | 'excerpt' | 'content' | 'categoryId' | 'coverImage';
+type EditorField = 'title' | 'excerpt' | 'content' | 'categoryId' | 'coverImage' | 'coverImageAlt' | 'scheduledAtMs';
 
 type NoticeState = { type: 'success' | 'error'; title: string; message: string } | null;
 
@@ -51,12 +52,14 @@ const STEPS = [
   { id: 'publish', label: 'Review', icon: Eye },
 ] as const;
 
-const CATEGORIES = [
+const CATEGORIES: BlogCategoryOption[] = [
   { id: 'technology', label: 'Technology' }, { id: 'lifestyle', label: 'Lifestyle' }, { id: 'business', label: 'Business' },
   { id: 'health', label: 'Health' }, { id: 'education', label: 'Education' }, { id: 'travel', label: 'Travel' },
   { id: 'food', label: 'Food' }, { id: 'fashion', label: 'Fashion' }, { id: 'wellness', label: 'Wellness' },
   { id: 'marketing', label: 'Marketing' }, { id: 'finance', label: 'Finance' }, { id: 'design', label: 'Design' },
-] as const;
+];
+const MIN_SCHEDULE_AHEAD_MS = 5 * 60 * 1000;
+const MAX_SCHEDULE_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
 
 const POPULAR_TAGS = ['Technology', 'Wellness', 'Sustainability', 'Marketing', 'Finance', 'Productivity', 'Innovation', 'Mental Health', 'Remote Work', 'Artificial Intelligence', 'Design', 'Startup', 'Education', 'Health', 'Lifestyle'];
 const MAX_TAGS = 5;
@@ -74,6 +77,8 @@ function countWords(text: string): number {
 export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, editBlogId, initialData }: CreateBlogModalProps) {
   const { colors, isDark } = useAppTheme();
   const [currentStep, setCurrentStep] = useState(0);
+  // The furthest step the author has reached; any step up to it can be reopened from the stepper.
+  const [furthestStep, setFurthestStep] = useState(0);
   const [formData, setFormData] = useState<BlogEditorDraft>(() => blogService.createDraft());
   const [errors, setErrors] = useState<Partial<Record<EditorField, string>>>({});
   const [tagInput, setTagInput] = useState('');
@@ -84,6 +89,10 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
   const [datePickerIndex, setDatePickerIndex] = useState<number | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
   const [isDraftReady, setIsDraftReady] = useState(false);
+  const [categories, setCategories] = useState<BlogCategoryOption[]>(CATEGORIES);
+  const [isSchedulePickerOpen, setIsSchedulePickerOpen] = useState(false);
+  // Correction notes are for posts readers have already seen (web: isEditingPublished).
+  const isEditingPublished = Boolean(editBlogId && initialData?.status === 'published');
   const scrollRef = useRef<ScrollView>(null);
 
   const contentText = useMemo(() => stripHtml(formData.content), [formData.content]);
@@ -95,7 +104,7 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
   useEffect(() => {
     if (!isOpen) {
       setIsDraftReady(false);
-      setCurrentStep(0); setErrors({}); setDisclaimerAccepted(false); setTagInput('');
+      setCurrentStep(0); setFurthestStep(0); setErrors({}); setDisclaimerAccepted(false); setTagInput('');
       return;
     }
     let cancelled = false;
@@ -111,6 +120,14 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
     });
     return () => { cancelled = true; };
   }, [editBlogId, initialData, isOpen, userId]);
+
+  // Admins manage the category list (web: GET /api/blogs&articles/categories).
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    void blogService.getCategories(CATEGORIES).then((loaded) => { if (active) setCategories(loaded); });
+    return () => { active = false; };
+  }, [isOpen]);
 
   // Autosave 3s after the last edit, matching the web editor.
   useEffect(() => {
@@ -129,15 +146,34 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
     if (field in errors) setErrors((previous) => { const next = { ...previous }; delete next[field as EditorField]; return next; });
   };
 
-  const validate = useCallback((): boolean => {
+  /** Returns the problems found (empty when the post can go live) and shows them beside their fields. */
+  const validate = useCallback((): Partial<Record<EditorField, string>> => {
     const nextErrors: Partial<Record<EditorField, string>> = {};
     if (!formData.title.trim()) nextErrors.title = 'Title is required';
     if (!formData.excerpt.trim()) nextErrors.excerpt = 'Excerpt is required';
     if (!contentText.trim()) nextErrors.content = 'Content is required';
     if (!formData.categoryId) nextErrors.categoryId = 'Category is required';
+    const altProblem = blogPublishingService.getAltTextProblem(formData.coverImage, formData.coverImageAlt, formData.content);
+    if (altProblem) nextErrors.coverImageAlt = altProblem;
+    if (formData.publishMode === 'schedule') {
+      const scheduledAtMs = formData.scheduledAtMs ?? 0;
+      if (!formData.scheduledAtMs) nextErrors.scheduledAtMs = 'Choose when to publish.';
+      else if (scheduledAtMs < Date.now() + MIN_SCHEDULE_AHEAD_MS) nextErrors.scheduledAtMs = 'Schedule the post at least five minutes ahead.';
+      else if (scheduledAtMs > Date.now() + MAX_SCHEDULE_AHEAD_MS) nextErrors.scheduledAtMs = 'A post can be scheduled at most a year ahead.';
+    }
     setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+    return nextErrors;
   }, [contentText, formData]);
+
+  /** The editor step that holds each validated field, so a blocked publish can take the author there. */
+  const stepForField = (field: EditorField): number => {
+    if (field === 'content') return 1;
+    if (field === 'categoryId') return 2;
+    if (field === 'scheduledAtMs') return STEPS.length - 1;
+    // Alt text: the cover's field is on Basics; images inside the post are on Content.
+    if (field === 'coverImageAlt') return formData.coverImage && !formData.coverImageAlt.trim() ? 0 : 1;
+    return 0;
+  };
 
   const canProceed = (step: number): boolean => {
     if (step === 0) return formData.title.trim().length > 0;
@@ -148,8 +184,12 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
 
   const goToStep = (step: number) => {
     setCurrentStep(step);
+    setFurthestStep((furthest) => Math.max(furthest, step));
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
+
+  /** A step can be opened from the stepper once reached, as long as every step before it is still complete. */
+  const canOpenStep = (step: number): boolean => step <= furthestStep && Array.from({ length: step }, (_, index) => index).every((index) => canProceed(index));
 
   const handleNext = () => { if (currentStep < STEPS.length - 1 && canProceed(currentStep)) goToStep(currentStep + 1); };
   const handleBack = () => { if (currentStep > 0) goToStep(currentStep - 1); };
@@ -206,9 +246,17 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
 
   const handleSubmit = async (status: BlogSubmitStatus) => {
     if (isBusy) return;
-    if (status === 'published') {
-      if (!validate()) {
-        setNotice({ type: 'error', title: 'Missing details', message: 'Title, excerpt, content, and category are required before publishing.' });
+    if (status === 'published' || status === 'scheduled') {
+      const problems = validate();
+      const fields = (Object.keys(problems) as EditorField[]).sort((first, second) => stepForField(first) - stepForField(second));
+      if (fields.length) {
+        const firstStep = stepForField(fields[0]);
+        goToStep(firstStep);
+        setNotice({
+          type: 'error',
+          title: 'Missing details',
+          message: `${fields.map((field) => `• ${problems[field]}`).join('\n')}${firstStep === currentStep ? '' : `\n\nTaking you to ${STEPS[firstStep].label}.`}`,
+        });
         return;
       }
       if (!disclaimerAccepted) {
@@ -221,10 +269,16 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
       await blogService.submitPost(formData, status, disclaimerAccepted, editBlogId);
       setFormData(blogService.createDraft());
       onSuccess?.();
-      setNotice({ type: 'success', title: status === 'published' ? 'Published!' : 'Draft saved', message: status === 'published' ? 'Your post is now live.' : 'Your draft was saved to your account.' });
+      setNotice({
+        type: 'success',
+        title: status === 'published' ? 'Published!' : status === 'scheduled' ? 'Scheduled' : 'Draft saved',
+        message: status === 'published' ? 'Your post is now live.'
+          : status === 'scheduled' ? `Your post goes live ${new Date(formData.scheduledAtMs ?? Date.now()).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
+            : 'Your draft was saved. Resume it from My posts on the app or the website.',
+      });
     } catch (error: unknown) {
       console.error('[CreateBlogModal.handleSubmit] Error:', error instanceof Error ? error.message : error);
-      setNotice({ type: 'error', title: status === 'published' ? 'Publish failed' : 'Save failed', message: error instanceof Error ? error.message : 'Something went wrong. Your draft is still available.' });
+      setNotice({ type: 'error', title: status !== 'draft' ? 'Publish failed' : 'Save failed', message: error instanceof Error ? error.message : 'Something went wrong. Your draft is still available.' });
     } finally {
       setSubmittingStatus(null);
     }
@@ -251,7 +305,7 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
           const isActive = index === currentStep;
           const isDone = index < currentStep;
           return (
-            <Pressable key={step.id} disabled={index > currentStep} onPress={() => goToStep(index)} style={[styles.progressStep, index > currentStep && { opacity: 0.45 }]} accessibilityLabel={`Step ${index + 1}: ${step.label}`}>
+            <Pressable key={step.id} disabled={!canOpenStep(index)} onPress={() => goToStep(index)} style={[styles.progressStep, !canOpenStep(index) && { opacity: 0.45 }]} accessibilityLabel={`Step ${index + 1}: ${step.label}`} accessibilityState={{ disabled: !canOpenStep(index), selected: isActive }}>
               <View style={[styles.progressDot, { backgroundColor: isDone || isActive ? '#10b981' : colors.control }]}>
                 {isDone ? <Check size={12} color="#ffffff" strokeWidth={3} /> : <StepIcon size={12} color={isActive ? '#ffffff' : colors.mutedText} />}
               </View>
@@ -298,6 +352,30 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
         </Pressable>
       )}
       {renderError('coverImage')}
+      {formData.coverImage ? (
+        <View style={{ gap: 8, marginTop: 12 }}>
+          <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>Describe the cover (alt text, required to publish)</Text>
+          <TextInput
+            placeholder="e.g. A volunteer planting a tree in a community garden"
+            placeholderTextColor={colors.mutedText}
+            value={formData.coverImageAlt}
+            maxLength={250}
+            onChangeText={(value) => updateField('coverImageAlt', value)}
+            style={inputStyle}
+            accessibilityLabel="Cover image alt text"
+          />
+          {renderError('coverImageAlt')}
+          <TextInput
+            placeholder="Caption (optional)"
+            placeholderTextColor={colors.mutedText}
+            value={formData.coverImageCaption}
+            maxLength={300}
+            onChangeText={(value) => updateField('coverImageCaption', value)}
+            style={inputStyle}
+            accessibilityLabel="Cover image caption"
+          />
+        </View>
+      ) : null}
 
       <View style={styles.fieldHeader}>
         <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>Excerpt</Text>
@@ -354,7 +432,7 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
     <View style={styles.stepBody}>
       <Text style={[styles.fieldLabel, { color: colors.mutedText, marginBottom: 10 }]}>Category</Text>
       <View style={styles.chipWrap}>
-        {CATEGORIES.map((category) => {
+        {categories.map((category) => {
           const isSelected = formData.categoryId === category.id;
           return (
             <Pressable key={category.id} onPress={() => updateField('categoryId', category.id)} style={[styles.chip, { borderColor: isSelected ? '#10b981' : colors.border, backgroundColor: isSelected ? '#10b981' : colors.surface }]}>
@@ -460,6 +538,72 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
     formData.sources.length === 0 && 'No sources cited: Consider adding references for credibility.',
   ].filter((warning): warning is string => Boolean(warning));
 
+  const renderChoice = (label: string, isSelected: boolean, onPress: () => void) => (
+    <Pressable key={label} onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: isSelected }} style={[styles.chip, { borderColor: isSelected ? '#10b981' : colors.border, backgroundColor: isSelected ? '#10b981' : colors.surface }]}>
+      <Text style={[styles.chipText, { color: isSelected ? '#ffffff' : colors.text }]}>{label}</Text>
+    </Pressable>
+  );
+
+  // Web Review step "Publishing options": when, who may comment, licence, and a correction note for live posts.
+  const renderPublishingOptions = () => (
+    <View style={[styles.previewCard, { backgroundColor: colors.surface, borderColor: colors.border, padding: 16, gap: 12, marginTop: 20 }]}>
+      <Text style={[styles.stepTitle, { color: colors.text, fontSize: 17 }]}>Publishing options</Text>
+      {!isEditingPublished ? (
+        <>
+          <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>When</Text>
+          <View style={styles.chipWrap}>
+            {renderChoice('Publish now', formData.publishMode === 'now', () => updateField('publishMode', 'now'))}
+            {renderChoice('Schedule', formData.publishMode === 'schedule', () => { updateField('publishMode', 'schedule'); if (!formData.scheduledAtMs) setIsSchedulePickerOpen(true); })}
+          </View>
+          {formData.publishMode === 'schedule' ? (
+            <Pressable onPress={() => setIsSchedulePickerOpen(true)} style={[styles.lineInput, { borderColor: colors.border, justifyContent: 'center' }]} accessibilityRole="button" accessibilityLabel="Choose the publish time">
+              <Text style={{ color: formData.scheduledAtMs ? colors.text : colors.mutedText }}>
+                {formData.scheduledAtMs ? new Date(formData.scheduledAtMs).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Choose date and time'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {renderError('scheduledAtMs')}
+        </>
+      ) : null}
+      <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>Comments</Text>
+      <View style={styles.chipWrap}>
+        {BLOG_COMMENT_MODES.map((mode) => renderChoice(BLOG_COMMENT_MODE_LABELS[mode], formData.commentMode === mode, () => updateField('commentMode', mode)))}
+      </View>
+      <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>Licence</Text>
+      <View style={styles.chipWrap}>
+        {BLOG_LICENCES.map((licence) => renderChoice(BLOG_LICENCE_LABELS[licence], formData.licence === licence, () => updateField('licence', licence)))}
+      </View>
+      {isEditingPublished ? (
+        <>
+          <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>Correction note (optional)</Text>
+          <TextInput
+            placeholder="What changed, e.g. Corrected the event date to 12 May."
+            placeholderTextColor={colors.mutedText}
+            value={formData.correctionNote}
+            maxLength={600}
+            multiline
+            onChangeText={(value) => updateField('correctionNote', value)}
+            style={[styles.lineInput, { color: colors.text, borderColor: colors.border, minHeight: 70 }]}
+            accessibilityLabel="Correction note"
+          />
+          <Text style={[styles.fieldHint, { color: colors.mutedText }]}>Readers see correction notes under the article. Fix typos without one.</Text>
+        </>
+      ) : null}
+      {isSchedulePickerOpen ? (
+        <DateTimePickerSheet
+          visible
+          title="Publish at"
+          mode="datetime"
+          value={formData.scheduledAtMs ? new Date(formData.scheduledAtMs) : new Date(Date.now() + 60 * 60 * 1000)}
+          minimumDate={new Date()}
+          maximumDate={new Date(Date.now() + MAX_SCHEDULE_AHEAD_MS)}
+          onConfirm={(date) => { updateField('scheduledAtMs', date.getTime()); setIsSchedulePickerOpen(false); }}
+          onClose={() => setIsSchedulePickerOpen(false)}
+        />
+      ) : null}
+    </View>
+  );
+
   const renderReview = () => (
     <View style={styles.stepBody}>
       {reviewWarnings.length > 0 ? (
@@ -472,15 +616,18 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
       <Text style={[styles.stepTitle, { color: colors.text }]}>Final Preview</Text>
       <Text style={[styles.stepSubtitle, { color: colors.mutedText }]}>This is how your post will look when published.</Text>
       <View style={[styles.previewCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        {formData.coverImage ? <Image source={{ uri: formData.coverImage }} style={styles.coverImage} contentFit="cover" /> : null}
+        {formData.coverImage ? <Image source={{ uri: formData.coverImage }} style={styles.coverImage} contentFit="cover" accessibilityLabel={formData.coverImageAlt || undefined} /> : null}
+        {formData.coverImage && formData.coverImageCaption ? <Text style={[styles.fieldHint, { color: colors.mutedText, textAlign: 'center', marginTop: 6 }]}>{formData.coverImageCaption}</Text> : null}
         <View style={{ padding: 18, gap: 12 }}>
-          <Text style={[styles.previewMeta, { color: '#10b981' }]}>{(CATEGORIES.find((category) => category.id === formData.categoryId)?.label ?? 'Uncategorized').toUpperCase()} · {readingTime} MIN READ · {formData.type.toUpperCase()}</Text>
+          <Text style={[styles.previewMeta, { color: '#10b981' }]}>{(categories.find((category) => category.id === formData.categoryId)?.label ?? 'Uncategorized').toUpperCase()} · {readingTime} MIN READ · {formData.type.toUpperCase()}</Text>
           <Text style={[styles.previewTitle, { color: colors.text }]}>{formData.title || 'Untitled Post'}</Text>
           {formData.excerpt ? <Text style={[styles.previewExcerpt, { color: colors.mutedText, borderColor: '#10b981' }]}>{formData.excerpt}</Text> : null}
           {contentText ? <RichBlogContent content={formData.content} /> : <Text style={[styles.previewBody, { color: colors.mutedText }]}>No content written yet.</Text>}
           {formData.tags.length > 0 ? <View style={styles.chipWrap}>{formData.tags.map((tag) => <Text key={tag} style={[styles.previewTag, { backgroundColor: colors.control, color: colors.secondaryText }]}>#{tag}</Text>)}</View> : null}
         </View>
       </View>
+
+      {renderPublishingOptions()}
 
       <View style={[styles.disclaimerBox, { backgroundColor: colors.warningSurface, borderColor: isDark ? '#78350f' : '#fde68a' }]}>
         <View style={[styles.row, { alignItems: 'flex-start' }]}>
@@ -513,6 +660,8 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
   };
 
   const isLastStep = currentStep === STEPS.length - 1;
+  const liveStatus: BlogSubmitStatus = !isEditingPublished && formData.publishMode === 'schedule' ? 'scheduled' : 'published';
+  const liveLabel = liveStatus === 'scheduled' ? 'Schedule' : editBlogId ? 'Update Post' : 'Publish Now';
   const primaryDisabled = isLastStep ? !disclaimerAccepted || isBusy : !canProceed(currentStep);
 
   return (
@@ -546,12 +695,12 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
                 {submittingStatus === 'draft' ? <ActivityIndicator size="small" color={colors.mutedText} /> : <Save size={18} color={colors.mutedText} />}
               </Pressable>
               <Pressable
-                onPress={() => isLastStep ? void handleSubmit('published') : handleNext()}
+                onPress={() => isLastStep ? void handleSubmit(liveStatus) : handleNext()}
                 disabled={primaryDisabled}
                 style={[styles.footerButton, { backgroundColor: '#10b981', opacity: primaryDisabled ? 0.5 : 1 }]}
               >
-                {submittingStatus === 'published' ? <ActivityIndicator size="small" color="#ffffff" /> : isLastStep ? <Sparkles size={18} color="#ffffff" /> : null}
-                <Text style={[styles.footerButtonText, { color: '#ffffff' }]}>{isLastStep ? (editBlogId ? 'Update Post' : 'Publish Now') : 'Next Step'}</Text>
+                {submittingStatus === 'published' || submittingStatus === 'scheduled' ? <ActivityIndicator size="small" color="#ffffff" /> : isLastStep ? <Sparkles size={18} color="#ffffff" /> : null}
+                <Text style={[styles.footerButtonText, { color: '#ffffff' }]}>{isLastStep ? liveLabel : 'Next Step'}</Text>
                 {!isLastStep ? <ArrowRight size={18} color="#ffffff" /> : null}
               </Pressable>
             </View>

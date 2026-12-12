@@ -1,3 +1,4 @@
+import type { BlogCommentMode, BlogCorrectionNote, BlogLicence } from '@/lib/services/BlogPublishingService';
 export type BlogSource = {
   title: string;
   url: string;
@@ -124,7 +125,22 @@ export type BlogPostDetail = {
   contentLabels?: BlogContentLabel[];
   /** blogsAndArticles/{id}.flags.trending (set by moderation; the web list shows these under "Trending Now"). */
   isTrending?: boolean;
+  coverImageAlt?: string;
+  coverImageCaption?: string;
+  commentMode?: BlogCommentMode;
+  licence?: BlogLicence;
+  /** Visible "Correction" notes the author added after publishing. */
+  corrections?: BlogCorrectionNote[];
+  scheduledAtMs?: number | null;
+  /** When the post first went live (older posts: unset, createdAt is used). */
+  publishedAtMs?: number | null;
 };
+
+/** A blog linked in a feed post, shown as a card under the post text. */
+export type BlogLinkCard = { id: string; title: string; excerpt: string; coverImage: string; coverImageAlt: string; readTime: number; authorName: string };
+
+/** A comment held for the author's approval (comment setting "approval"). */
+export type BlogPendingComment = { id: string; userId: string; text: string; parentId: string | null; authorName: string; createdAtMs: number | null };
 
 export type BlogSortOption = 'newest' | 'most_liked' | 'most_commented' | 'trending';
 export type BlogTypeFilter = 'all' | BlogPostType;
@@ -187,8 +203,31 @@ export type BlogEditorDraft = {
   categoryId: string;
   tags: string[];
   sources: BlogEditorSource[];
+  /** Describes the cover for screen readers; required before the post goes live. */
+  coverImageAlt: string;
+  coverImageCaption: string;
+  commentMode: BlogCommentMode;
+  licence: BlogLicence;
+  /** 'schedule' publishes at scheduledAtMs (5 minutes to a year ahead) instead of now. */
+  publishMode: 'now' | 'schedule';
+  scheduledAtMs: number | null;
+  /** Shown to readers as a correction; only for a post that is already published. */
+  correctionNote: string;
 };
 
-export type BlogSubmitStatus = 'published' | 'draft';
+export type BlogSubmitStatus = 'published' | 'draft' | 'scheduled';
+
+/** One of the author's posts on "My posts" (web /blogs/my-posts), with its counters. */
+export type BlogMyPost = {
+  id: string; title: string; slug: string; status: BlogPublicationStatus; coverImage: string;
+  createdAtMs: number | null; updatedAtMs: number | null; scheduledAtMs: number | null;
+  viewsCount: number; likesCount: number; commentsCount: number;
+};
+
+/** An older app account draft (users/{uid}/contentDrafts) that has not moved to the shared drafts yet. */
+export type BlogAppDraft = { id: string; title: string; lastSavedAt: string };
+
+/** A category authors can file under (managed by admins in blogCategories). */
+export type BlogCategoryOption = { id: string; label: string };
 
 export type BlogSubmitResult = { postId: string; slug: string; readTime: number };

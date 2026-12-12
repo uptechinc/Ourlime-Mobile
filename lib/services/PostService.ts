@@ -14,6 +14,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -36,6 +37,11 @@ import type { PageResult } from '@/lib/types/serviceResults';
 import { postAuthorizationService } from '@/lib/services/PostAuthorizationService';
 import { accountLifecycleVisibilityService } from './AccountLifecycleVisibilityService';
 import { postCounterService } from './PostCounterService';
+import { communityWorkspaceService } from './CommunityWorkspaceService';
+import type { CommunityPostExtras } from '@/lib/types/communityWorkspace';
+import { pollVoteService } from './PollVoteService';
+import { PollSettingsService, pollSettingsService } from './PollSettingsService';
+import type { FeedPollSettings, PollSettingsDraft } from '@/lib/types/polls';
 
 export type PostMediaType = 'image' | 'video';
 export type PostType = 'regular' | 'poll' | 'event';
@@ -129,6 +135,10 @@ export type PostItem = {
   pollEndTime?: string;
   pollOptions?: PollOption[];
   pollVotes?: Record<string, string>;
+  /** Voters so far (public on every poll, even when totals are released later). */
+  pollTotal?: number;
+  /** Schedule, result release, anonymity and multiple choice (feedPosts poll fields). */
+  pollSettings?: FeedPollSettings;
   location?: PostLocation;
   repostedFrom?: RepostedFrom;
   repostedByViewer?: boolean;
@@ -173,6 +183,8 @@ export type CreatePostInput = {
   friendReferences: string[];
   pollOptions?: { id: string; text: string }[];
   pollDuration?: number;
+  /** Poll settings from PollSettingsForm; pollDuration is taken from it when given. */
+  pollSettings?: PollSettingsDraft;
   location?: PostLocation;
   signal?: AbortSignal;
   onUploadProgress?: (progress: MediaUploadProgress) => void;
@@ -268,15 +280,21 @@ export class PostService {
       .filter((document) => document.data.hidden !== true && document.data.isHidden !== true && document.data.moderationVisibility !== 'hidden')
       .sort((left, right) => timestampMillis(right.data.createdAt) - timestampMillis(left.data.createdAt));
     const postIds = documents.map((document) => document.id);
-    const [mediaDocuments, viewerLikes, counters, users, legacyCounts, commentCounts] = await Promise.all([
-      this.getDocumentsByField('communityVariantDetailsSummary', 'communityVariantDetailsId', postIds),
-      viewerId ? getDocs(query(collection(db, 'communityVariantDetailsLikes'), where('userId', '==', viewerId))) : Promise.resolve(null),
-      Promise.all(postIds.map((postId) => getDoc(doc(db, 'communityVariantDetailsCounter', postId)).catch(() => null))),
+    const [extras, users, legacyCounts, commentCounts] = await Promise.all([
+      this.loadCommunityPostExtras(postIds),
       this.loadUserCards(documents.map((document) => readString(document.data.userId))),
       postCounterService.loadLegacyCommunityCounts(postIds),
       postCounterService.countComments(postIds),
     ]);
-    const mediaByPost = new Map<string, PostMedia[]>();
+    // Direct reads only when the server call is unavailable (see loadCommunityPostExtras).
+    const [mediaDocuments, viewerLikes, counters] = extras
+      ? [[], null, postIds.map(() => null)] as const
+      : await Promise.all([
+        this.getDocumentsByField('communityVariantDetailsSummary', 'communityVariantDetailsId', postIds),
+        viewerId ? getDocs(query(collection(db, 'communityVariantDetailsLikes'), where('userId', '==', viewerId))) : Promise.resolve(null),
+        Promise.all(postIds.map((postId) => getDoc(doc(db, 'communityVariantDetailsCounter', postId)).catch(() => null))),
+      ]);
+    const mediaByPost = new Map<string, PostMedia[]>(extras ? [...extras.entries()].map(([postId, entry]) => [postId, this.communityExtrasMedia(entry)]) : []);
     mediaDocuments.forEach((document) => {
       const postId = readString(document.data.communityVariantDetailsId);
       const typeUrl = readString(document.data.typeUrl);
@@ -290,11 +308,14 @@ export class PostService {
         thumbnailUrl: readString(document.data.thumbnailUrl) || undefined,
       }]);
     });
-    const likedPostIds = new Set((viewerLikes?.docs ?? []).map((like) => readString(like.data().postId)));
+    const likedPostIds = extras
+      ? new Set([...extras.entries()].filter(([, entry]) => entry.likedByViewer).map(([postId]) => postId))
+      : new Set((viewerLikes?.docs ?? []).map((like) => readString(like.data().postId)));
     const posts = documents.map((document, index) => {
       const userId = readString(document.data.userId);
-      const likeCount = Math.max(0, Number(counters[index]?.data()?.likeCount) || 0);
-      const { commentCount, shareCount } = postCounterService.mergeCommunityCounts(counters[index]?.data(), legacyCounts.get(document.id), commentCounts.get(document.id));
+      const counterData = extras ? this.communityExtrasCounter(extras.get(document.id)) : counters[index]?.data();
+      const likeCount = Math.max(0, Number(counterData?.likeCount) || 0);
+      const { commentCount, shareCount } = postCounterService.mergeCommunityCounts(counterData, legacyCounts.get(document.id), commentCounts.get(document.id));
       return this.mapPost(
         { id: document.id, data: { ...document.data, communityId: access.communityId, communityName: readString(access.communityData.title) } },
         users.get(userId) ?? this.emptyUser(userId),
@@ -401,21 +422,27 @@ export class PostService {
 
       const postIds = rawDocuments.map((d) => d.id);
       const uniqueCommunityIds = [...new Set(rawDocuments.map((d) => readString(d.data.communityVariantId) || readString(d.data.communityId)).filter(Boolean))];
-      const [mediaDocuments, likeDocuments, counters, communityDocuments, legacyCounts, commentCounts] = await Promise.all([
-        this.getDocumentsByField('communityVariantDetailsSummary', 'communityVariantDetailsId', postIds),
-        viewerId ? this.getDocumentsByField('communityVariantDetailsLikes', 'postId', postIds) : Promise.resolve([]),
-        Promise.all(postIds.map((postId) => getDoc(doc(db, 'communityVariantDetailsCounter', postId)))),
+      const [extras, communityDocuments, legacyCounts, commentCounts] = await Promise.all([
+        this.loadCommunityPostExtras(postIds),
         Promise.all(uniqueCommunityIds.map((cId) => getDoc(doc(db, 'communityVariant', cId)))),
         postCounterService.loadLegacyCommunityCounts(postIds),
         postCounterService.countComments(postIds),
       ]);
+      // Direct reads only when the server call is unavailable (see loadCommunityPostExtras).
+      const [mediaDocuments, likeDocuments, counters] = extras
+        ? [[], [], []] as const
+        : await Promise.all([
+          this.getDocumentsByField('communityVariantDetailsSummary', 'communityVariantDetailsId', postIds),
+          viewerId ? this.getDocumentsByField('communityVariantDetailsLikes', 'postId', postIds) : Promise.resolve([]),
+          Promise.all(postIds.map((postId) => getDoc(doc(db, 'communityVariantDetailsCounter', postId)))),
+        ]);
 
       const communityMap = new Map<string, UnknownRecord>();
       communityDocuments.forEach((cd) => {
         if (cd.exists()) communityMap.set(cd.id, cd.data() as UnknownRecord);
       });
 
-      const mediaByPost = new Map<string, PostMedia[]>();
+      const mediaByPost = new Map<string, PostMedia[]>(extras ? [...extras.entries()].map(([postId, entry]) => [postId, this.communityExtrasMedia(entry)]) : []);
       mediaDocuments.forEach((document) => {
         const postId = readString(document.data.communityVariantDetailsId);
         const typeUrl = readString(document.data.typeUrl);
@@ -435,7 +462,9 @@ export class PostService {
         mediaByPost.set(postId, items);
       });
 
-      const likedUsersByPost = new Map<string, string[]>();
+      const likedUsersByPost = new Map<string, string[]>(extras && viewerId
+        ? [...extras.entries()].filter(([, entry]) => entry.likedByViewer).map(([postId]) => [postId, [viewerId]])
+        : []);
       likeDocuments.forEach((document) => {
         const postId = readString(document.data.postId);
         const userId = readString(document.data.userId);
@@ -462,7 +491,9 @@ export class PostService {
       const pageDocuments = filteredDocuments.slice(0, fetchLimit);
       const usersMap = await this.loadUserCards(pageDocuments.map((document) => readString(document.data.userId)));
       // Counters were fetched for every raw post; look them up by post id (the page is filtered, so indexes differ).
-      const countersByPost = new Map(counters.filter((counterSnap) => counterSnap.exists()).map((counterSnap) => [counterSnap.id, counterSnap.data() as UnknownRecord]));
+      const countersByPost = extras
+        ? new Map([...extras.entries()].map(([postId, entry]) => [postId, this.communityExtrasCounter(entry)]))
+        : new Map(counters.filter((counterSnap) => counterSnap.exists()).map((counterSnap) => [counterSnap.id, counterSnap.data() as UnknownRecord]));
       const posts = pageDocuments.map((document) => {
         const userId = readString(document.data.userId);
         const counter = countersByPost.get(document.id) ?? {};
@@ -795,8 +826,9 @@ export class PostService {
       stage = 'post-persistence';
       input.onStage?.('publishing');
       this.logger.info('PostService', 'create:persist:start', { draftId, mediaCount: media.length });
-      const pollDuration = input.type === 'poll' ? input.pollDuration ?? 24 : undefined;
-      const pollEndTime = pollDuration ? new Date(Date.now() + pollDuration * 60 * 60 * 1000).toISOString() : undefined;
+      const pollDuration = input.type === 'poll' ? input.pollSettings?.durationHours ?? input.pollDuration ?? 24 : undefined;
+      const pollSchedule = pollDuration ? pollSettingsService.schedule({ ...(input.pollSettings ?? PollSettingsService.DEFAULTS), durationHours: pollDuration }) : null;
+      const pollEndTime = pollSchedule ? new Date(pollSchedule.closesAt).toISOString() : undefined;
       const pollOptions = input.type === 'poll'
         ? (input.pollOptions ?? []).map((option) => ({ ...option, votes: 0 }))
         : undefined;
@@ -918,6 +950,7 @@ export class PostService {
         pollDuration: pollDuration ?? 1,
         pollEndTime: pollEndTime ?? null,
         pollVotes: {},
+        ...this.pollSettingFields(input.pollSettings, pollEndTime),
       } : {}),
     };
 
@@ -977,6 +1010,7 @@ export class PostService {
       pollDuration,
       pollEndTime,
       pollVotes: {},
+      ...(input.type === 'poll' ? { pollTotal: 0, pollSettings: this.draftPollSettings(input.pollSettings, pollEndTime) } : {}),
       location: input.location,
     };
   }
@@ -1054,17 +1088,25 @@ export class PostService {
         }
         const postDoc = { id: snap.id, data };
         const userId = readString(data.userId);
+        const communityExtras = isCommunity ? (await this.loadCommunityPostExtras([postId]))?.get(postId) ?? null : null;
         const [userCards, mediaDocs, countDocs, likeDocs] = await Promise.all([
           this.loadUserCards([userId]),
-          isCommunity
-            ? this.getDocumentsByField('communityVariantDetailsSummary', 'communityVariantDetailsId', [postId])
-            : this.getDocumentsByField('feedsPostSummary', 'feedsPostId', [postId]),
-          isCommunity
-            ? this.getDocumentsByField('communityVariantDetailsCounter', '__name__', [postId])
-            : this.getDocumentsByField('likesCount', 'feedsPostId', [postId]),
-          isCommunity
-            ? this.getDocumentsByField('communityVariantDetailsLikes', 'postId', [postId])
-            : this.getDocumentsByField('feedsPostLikeCount', 'feedsPostId', [postId]),
+          // Community posts read media, totals and the viewer's like on the server (private Communities' rules).
+          communityExtras
+            ? Promise.resolve(this.communityExtrasMedia(communityExtras).map((media) => ({ id: media.id, data: { ...media } as UnknownRecord })))
+            : isCommunity
+              ? this.getDocumentsByField('communityVariantDetailsSummary', 'communityVariantDetailsId', [postId])
+              : this.getDocumentsByField('feedsPostSummary', 'feedsPostId', [postId]),
+          communityExtras
+            ? Promise.resolve([{ id: postId, data: this.communityExtrasCounter(communityExtras) }])
+            : isCommunity
+              ? this.getDocumentsByField('communityVariantDetailsCounter', '__name__', [postId])
+              : this.getDocumentsByField('likesCount', 'feedsPostId', [postId]),
+          communityExtras
+            ? Promise.resolve(communityExtras.likedByViewer && auth.currentUser ? [{ id: `${postId}_${auth.currentUser.uid}`, data: { likes: true, userId: auth.currentUser.uid } as UnknownRecord }] : [])
+            : isCommunity
+              ? this.getDocumentsByField('communityVariantDetailsLikes', 'postId', [postId])
+              : this.getDocumentsByField('feedsPostLikeCount', 'feedsPostId', [postId]),
         ]);
         const userCard = userCards.get(userId) ?? this.emptyUser(userId);
         const mediaItems = mediaDocs.map((d) => ({
@@ -1265,30 +1307,48 @@ export class PostService {
     };
   }
 
-  public async voteOnPoll(postId: string, userId: string, optionId: string): Promise<{ selectedOptionId: string; counts: Record<string, number>; total: number }> {
-    const postRef = doc(db, 'feedPosts', postId);
-    const snap = await getDoc(postRef);
-    if (!snap.exists()) throw new Error('Poll not found');
-    const postData = (snap.data() || {}) as Record<string, unknown>;
-    if (postData.type !== 'poll') throw new Error('Post is not a poll');
-    const pollEndTime = postData.pollEndTime ? new Date(readString(postData.pollEndTime)).getTime() : null;
-    if (pollEndTime !== null && !isNaN(pollEndTime) && pollEndTime <= Date.now()) {
-      throw new Error('This poll has ended');
-    }
-    const currentVotes = isRecord(postData.pollVotes) ? { ...postData.pollVotes } : {};
-    currentVotes[userId] = optionId;
-    await updateDoc(postRef, { pollVotes: currentVotes });
-    const counts = Object.values(currentVotes).reduce<Record<string, number>>((acc, val) => {
-      const k = String(val);
-      acc[k] = (acc[k] || 0) + 1;
-      return acc;
-    }, {});
-    this.logger.success('PostService', 'poll-vote-firestore', { postId, userId, optionId });
+  /** Poll schedule and policy fields for a new feed poll (validated by validNewPollSettings in firestore.rules). */
+  private pollSettingFields(settings: PollSettingsDraft | undefined, pollEndTime: string | undefined): Record<string, unknown> {
+    const value = settings ?? PollSettingsService.DEFAULTS;
+    const schedule = pollSettingsService.schedule(value);
     return {
-      selectedOptionId: optionId,
-      counts,
-      total: Object.keys(currentVotes).length,
+      opensAt: schedule.opensAt ? Timestamp.fromMillis(schedule.opensAt) : null,
+      closesAt: Timestamp.fromMillis(pollEndTime ? Date.parse(pollEndTime) : schedule.closesAt),
+      closeNotified: false,
+      resultsVisibility: value.resultsVisibility,
+      anonymous: value.anonymous,
+      allowMultiple: value.allowMultiple,
     };
+  }
+
+  private draftPollSettings(settings: PollSettingsDraft | undefined, pollEndTime: string | undefined): FeedPollSettings {
+    const value = settings ?? PollSettingsService.DEFAULTS;
+    const opensAt = pollSettingsService.schedule(value).opensAt;
+    return {
+      opensAt: opensAt ? new Date(opensAt).toISOString() : null, closesAt: pollEndTime ?? null, closedAt: null, archivedAt: null,
+      resultsVisibility: value.resultsVisibility, anonymous: value.anonymous, allowMultiple: value.allowMultiple,
+    };
+  }
+
+  private readPollSettings(record: Record<string, unknown>): FeedPollSettings {
+    const optionalDate = (value: unknown): string | null => (value ? readDate(value) : null);
+    const policy = record.resultsVisibility;
+    return {
+      opensAt: optionalDate(record.opensAt),
+      closesAt: optionalDate(record.closesAt) ?? optionalDate(record.pollEndTime),
+      closedAt: optionalDate(record.closedAt),
+      archivedAt: optionalDate(record.archivedAt),
+      resultsVisibility: policy === 'after_vote' || policy === 'after_close' ? policy : 'always',
+      anonymous: record.anonymous === true,
+      allowMultiple: record.allowMultiple === true,
+    };
+  }
+
+  /** Votes through the castPollVote function; `userId` is kept for callers, the server uses the signed-in account. */
+  public async voteOnPoll(postId: string, userId: string, optionId: string): Promise<{ selectedOptionId: string; selectedOptionIds: string[]; counts: Record<string, number>; total: number; resultsHidden: boolean }> {
+    const result = await pollVoteService.castFeed(postId, optionId);
+    this.logger.success('PostService', 'poll-vote', { postId, userId, optionId });
+    return result;
   }
 
   public async recordShare(postId: string): Promise<{ path: string; shareCount: number }> {
@@ -1454,6 +1514,46 @@ export class PostService {
     const snapshot = await getDocs(query(collection(db, 'likesCount'), where('feedsPostId', '==', postId)));
     const picked = pickLikeCounter(snapshot.docs.map((document) => ({ id: document.id, data: document.data() })), postId);
     return picked ? doc(db, 'likesCount', picked.id) : null;
+  }
+
+  /**
+   * Media, totals and the viewer's like for Community posts, read by the manageCommunityWorkspace function. The
+   * rules only let members read a private Community's post media, likes and counters, which batched `in` queries
+   * cannot prove, so the app asks the server. Null when the call fails (signed out, offline, or the function not
+   * yet deployed); callers then fall back to the direct reads.
+   */
+  private async loadCommunityPostExtras(postIds: string[]): Promise<Map<string, CommunityPostExtras> | null> {
+    if (!auth.currentUser || postIds.length === 0) return null;
+    try {
+      return await communityWorkspaceService.loadPostExtras(postIds);
+    } catch (error: unknown) {
+      console.error('[PostService.loadCommunityPostExtras] Error:', error instanceof Error ? error.message : 'Unknown error');
+      return null;
+    }
+  }
+
+  private communityExtrasMedia(extras: CommunityPostExtras): PostMedia[] {
+    return extras.media.map((media) => ({
+      id: media.id,
+      type: media.type === 'video' ? 'video' : 'image',
+      typeUrl: media.typeUrl,
+      fileName: media.fileName,
+      displayOrder: media.displayOrder ?? undefined,
+      thumbnailUrl: media.thumbnailUrl ?? undefined,
+      trimStartSeconds: media.trimStartSeconds ?? undefined,
+      trimEndSeconds: media.trimEndSeconds ?? undefined,
+      durationSeconds: media.durationSeconds ?? undefined,
+    }));
+  }
+
+  /** The counter-document shape the merge helpers expect, from the server's totals. */
+  private communityExtrasCounter(extras: CommunityPostExtras | undefined): UnknownRecord {
+    if (!extras) return {};
+    return {
+      likeCount: extras.likeCount,
+      ...(extras.commentCount === null ? {} : { commentCount: extras.commentCount }),
+      ...(extras.shareCount === null ? {} : { shareCount: extras.shareCount }),
+    };
   }
 
   private async getDocumentsByField(collectionName: string, field: string, values: string[]): Promise<DataDocument[]> {
@@ -1653,10 +1753,13 @@ export class PostService {
     const pollVotes = isRecord(record.pollVotes)
       ? Object.fromEntries(Object.entries(record.pollVotes).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
       : {};
-    const voteTotals = Object.values(pollVotes).reduce<Record<string, number>>((totals, optionId) => {
-      totals[optionId] = (totals[optionId] ?? 0) + 1;
-      return totals;
-    }, {});
+    // castPollVote keeps totals in pollCounts; posts not yet migrated still carry the older voter map.
+    const voteTotals = isRecord(record.pollCounts)
+      ? Object.fromEntries(Object.entries(record.pollCounts).map(([optionId, value]) => [optionId, readNumber(value)]))
+      : Object.values(pollVotes).reduce<Record<string, number>>((totals, optionId) => {
+        totals[optionId] = (totals[optionId] ?? 0) + 1;
+        return totals;
+      }, {});
     const pollOptions = Array.isArray(record.pollOptions)
       ? record.pollOptions.flatMap((value, index): PollOption[] => {
           if (!isRecord(value)) return [];
@@ -1702,6 +1805,7 @@ export class PostService {
       pollEndTime: record.pollEndTime ? readDate(record.pollEndTime) : undefined,
       pollOptions,
       pollVotes,
+      ...(record.type === 'poll' ? { pollTotal: readNumber(record.pollTotal), pollSettings: this.readPollSettings(record) } : {}),
       communityId: readString(record.communityId)
         || readString(record.communityVariantId)
         || readString(record.community_id)

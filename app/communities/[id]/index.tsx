@@ -69,6 +69,19 @@ import { CommunityProjectApprovals } from '@/components/communities/detail/Commu
 import CommunityDashboardSheet from '@/components/communities/detail/CommunityDashboardSheet';
 import EditCommunityModal from '@/components/communities/detail/EditCommunityModal';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import { useCommunityWorkspaceOverview } from '@/lib/hooks/useCommunityWorkspace';
+import { COMMUNITY_MODULE_IDS, COMMUNITY_MODULE_LABELS, communityModuleViewAction, type CommunityModuleId } from '@/lib/communityPermissions';
+import type { CommunityCalendarEntry, CommunitySearchKind, CommunitySearchResult } from '@/lib/types/communityWorkspace';
+import CommunityNoticeboardWorkspace from '@/components/communities/workspace/CommunityNoticeboardWorkspace';
+import CommunityDiscussionsWorkspace from '@/components/communities/workspace/CommunityDiscussionsWorkspace';
+import CommunityCalendarWorkspace from '@/components/communities/workspace/CommunityCalendarWorkspace';
+import CommunityFormsWorkspace from '@/components/communities/workspace/CommunityFormsWorkspace';
+import CommunityResourcesWorkspace from '@/components/communities/workspace/CommunityResourcesWorkspace';
+import CommunityCommitteesWorkspace from '@/components/communities/workspace/CommunityCommitteesWorkspace';
+import CommunityDirectoryWorkspace from '@/components/communities/workspace/CommunityDirectoryWorkspace';
+import CommunitySearchWorkspace from '@/components/communities/workspace/CommunitySearchWorkspace';
+import CommunityWorkspaceSettings from '@/components/communities/workspace/CommunityWorkspaceSettings';
+import CommunityPostReactions, { useCommunityReactions } from '@/components/communities/workspace/CommunityPostReactions';
 import CommunityMemberActionSheet from '@/components/communities/detail/CommunityMemberActionSheet';
 import CommunityDetailSkeleton from '@/components/communities/detail/CommunityDetailSkeleton';
 import { SkeletonPostCard } from '@/components/home/SkeletonLoaders';
@@ -122,6 +135,12 @@ const EMPTY_DASHBOARD: ResourceState<CommunityDashboardData> = {
 	error: null,
 };
 
+const TAB_OF_MODULE: { [moduleId in CommunityModuleId]: CommunityTab } = {
+	feed: 'posts', noticeboard: 'noticeboard', discussions: 'discussions', events: 'events', calendar: 'calendar', polls: 'polls',
+	resources: 'resources', forms: 'forms', committees: 'committees', members: 'members', projects: 'projects', learning: 'learning',
+};
+const TAB_TARGETS: CommunityTab[] = ['projects', 'learning', 'noticeboard', 'discussions', 'calendar', 'resources', 'forms', 'committees', 'events', 'polls', 'members', 'about', 'search'];
+
 export default function CommunityDetailScreen() {
 	const router = useRouter();
 	const params = useLocalSearchParams<{ id: string; dashboard?: string; tab?: string }>();
@@ -165,6 +184,19 @@ export default function CommunityDetailScreen() {
 		) ?? EMPTY_DASHBOARD;
 	const [profile, setProfile] = useState<UserProfile | null>(null);
 	const [activeTab, setActiveTab] = useState<CommunityTab>('posts');
+	const { overview: workspace, setOverview: setWorkspace } = useCommunityWorkspaceOverview(
+		communityId,
+		Boolean(viewerId && community?.permissions.canView)
+	);
+	const workspaceLabel = (moduleId: CommunityModuleId): string =>
+		workspace?.moduleLabels[moduleId]?.trim() || COMMUNITY_MODULE_LABELS[moduleId];
+	const communityVisibility = workspace?.visibility ?? (community?.isHidden ? 'hidden' : community?.isPrivate ? 'private' : 'public');
+	const communityAudience = communityVisibility === 'public' ? undefined : communityVisibility;
+	const reactions = useCommunityReactions(
+		communityId,
+		posts.map((post) => post.id),
+		Boolean(workspace && activeTab === 'posts')
+	);
 	const [proposalSource, setProposalSource] = useState<{ postId: string; communityId: string; authorId: string } | null>(null);
 	// authorId is the signed-in member starting the task; postAuthorId wrote the discussion (consent needed when different).
 	const [taskSource, setTaskSource] = useState<{ postId: string; communityId: string; authorId: string; postAuthorId: string } | null>(null);
@@ -214,9 +246,9 @@ export default function CommunityDetailScreen() {
 		setDashboardVisible(true);
 	}, [communityId, dashboardTarget]);
 
-	// tab=projects (a project link request notice) opens the Projects tab once per Community.
+	// tab=… (a notification or a shared link, e.g. tab=noticeboard) opens that tab once per Community.
 	const handledTabTargetRef = useRef('');
-	const tabTarget = params.tab === 'projects' || params.tab === 'learning' ? params.tab : undefined;
+	const tabTarget = TAB_TARGETS.find((tab) => tab === params.tab);
 	useEffect(() => {
 		if (!communityId || !tabTarget || handledTabTargetRef.current === `${communityId}:${tabTarget}`) return;
 		handledTabTargetRef.current = `${communityId}:${tabTarget}`;
@@ -225,7 +257,7 @@ export default function CommunityDetailScreen() {
 
 	useEffect(() => {
 		if (!communityId || !community?.permissions.canView) return;
-		if (activeTab === 'members') void loadMembers();
+		if (activeTab === 'members' || activeTab === 'committees') void loadMembers();
 		if (activeTab === 'events') void loadEvents();
 		if (activeTab === 'polls') void loadPolls();
 	}, [
@@ -698,15 +730,45 @@ export default function CommunityDetailScreen() {
 		else router.navigate('/communities');
 	};
 
-	const tabs: { value: CommunityTab; label: string }[] = [
-		{ value: 'posts', label: 'Posts' },
-		{ value: 'events', label: 'Events' },
-		{ value: 'polls', label: 'Polls' },
-		{ value: 'projects', label: 'Projects' },
-		{ value: 'learning', label: 'Learning' },
-		{ value: 'about', label: 'About' },
-		{ value: 'members', label: 'Members' },
+	// Tabs follow the Community's enabled modules, custom labels and the viewer's permissions
+	// (lib/communityPermissions.ts, checked on the server by manageCommunityWorkspace). Until that loads, the
+	// classic tabs show. Members and About always stay: they hold membership management and Community details.
+	const tabs: { value: CommunityTab; label: string }[] = workspace
+		? [
+			...COMMUNITY_MODULE_IDS
+				.filter((moduleId) => moduleId !== 'members' && workspace.modules[moduleId] && workspace.permissions[communityModuleViewAction(moduleId)])
+				.map((moduleId) => ({ value: TAB_OF_MODULE[moduleId], label: workspaceLabel(moduleId) })),
+			...(workspace.permissions['search.use'] ? [{ value: 'search' as const, label: 'Search' }] : []),
+			{ value: 'about', label: 'About' },
+			{ value: 'members', label: workspace.modules.members ? workspaceLabel('members') : 'Members' },
+		]
+		: [
+			{ value: 'posts', label: 'Posts' },
+			{ value: 'events', label: 'Events' },
+			{ value: 'polls', label: 'Polls' },
+			{ value: 'projects', label: 'Projects' },
+			{ value: 'learning', label: 'Learning' },
+			{ value: 'about', label: 'About' },
+			{ value: 'members', label: 'Members' },
+		];
+	const visibleTab: CommunityTab = tabs.some((tab) => tab.value === activeTab) ? activeTab : 'posts';
+	const searchKinds: CommunitySearchKind[] = [
+		'posts', 'members',
+		...(workspace?.modules.events ? ['events' as const] : []),
+		...(workspace?.permissions['discussion.view'] ? ['discussions' as const] : []),
+		...(workspace?.permissions['resource.view'] ? ['resources' as const] : []),
 	];
+	const openProfileByUserName = (username: string) => router.push({ pathname: '/profile/[username]', params: { username } });
+	const openCalendarEntry = (entry: CommunityCalendarEntry): void => {
+		if (entry.kind === 'event') router.push({ pathname: '/events/[id]', params: { id: entry.sourceId } });
+		else setActiveTab(entry.kind === 'notice' ? 'noticeboard' : 'forms');
+	};
+	const openSearchResult = (result: CommunitySearchResult): void => {
+		if (result.kind === 'posts') { setActiveTab('posts'); setActivePostId(result.id); return; }
+		if (result.kind === 'members') { openProfileByUserName(result.userName || result.snippet.replace(/^@/, '') || result.id); return; }
+		if (result.kind === 'events') { router.push({ pathname: '/events/[id]', params: { id: result.id } }); return; }
+		setActiveTab(result.kind);
+	};
 
 	const initialLoading =
 		!detail.data && (detail.status === 'idle' || detail.status === 'hydrating');
@@ -837,6 +899,7 @@ export default function CommunityDetailScreen() {
 				>
 					<CommunityDetailHeader
 						community={community}
+						visibility={workspace?.visibility}
 						busyAction={busy}
 						onMembershipAction={() => void handleMembershipAction()}
 						onLeave={() =>
@@ -933,13 +996,15 @@ export default function CommunityDetailScreen() {
 									<TouchableOpacity
 										key={tab.value}
 										onPress={() => setActiveTab(tab.value)}
+										accessibilityRole="tab"
+										accessibilityState={{ selected: visibleTab === tab.value }}
 										style={{
 											marginHorizontal: 4,
 											paddingHorizontal: 15,
 											paddingVertical: 9,
 											borderRadius: 999,
 											backgroundColor:
-												activeTab === tab.value
+												visibleTab === tab.value
 													? colors.selectedControl
 													: colors.control,
 										}}
@@ -947,7 +1012,7 @@ export default function CommunityDetailScreen() {
 										<Text
 											style={{
 												color:
-													activeTab === tab.value
+													visibleTab === tab.value
 														? colors.selectedText
 														: colors.secondaryText,
 												fontWeight: '900',
@@ -1075,7 +1140,7 @@ export default function CommunityDetailScreen() {
 								</ScrollView>
 							) : null}
 
-							{activeTab === 'posts' ? (
+							{visibleTab === 'posts' ? (
 								<View style={{ paddingTop: 13 }}>
 									{postResource.data === null &&
 									(postResource.status === 'idle' ||
@@ -1127,6 +1192,7 @@ export default function CommunityDetailScreen() {
 													canModerateCommunityPost={
 														community.permissions.canModerate
 													}
+													communityAudience={communityAudience}
 													onCommentClick={setActivePostId}
 													onPostDelete={handlePostDelete}
 													onAuthorBlocked={(blockedUserId) =>
@@ -1136,6 +1202,13 @@ export default function CommunityDetailScreen() {
 													}
 													onPostUpdate={handlePostUpdate}
 												/>
+												{workspace ? (
+													<CommunityPostReactions
+														summary={reactions.summaries[post.id]}
+														canReact={workspace.permissions['post.react']}
+														onReact={(reaction) => reactions.react(post.id, reaction)}
+													/>
+												) : null}
 												{viewerId && (community.membershipState === 'owner' || community.membershipState === 'member') && post.userId === viewerId && post.visibility === 'public' ? (
 													<View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
 														<TouchableOpacity accessibilityRole="button" onPress={() => {
@@ -1186,11 +1259,12 @@ export default function CommunityDetailScreen() {
 									)}
 								</View>
 							) : null}
-							{activeTab === 'events' ? (
+							{visibleTab === 'events' ? (
 								<CommunityEventsWorkspace
 									resource={events}
 									canCreate={community.permissions.canHostEvent}
 									createRequestKey={eventCreateRequestKey}
+									onCreateRequestHandled={() => setEventCreateRequestKey(0)}
 									onRetry={() => void loadEvents(true)}
 									onHost={() => setEventFormTarget({ mode: 'create' })}
 									onEdit={(event) => setEventFormTarget({ mode: 'edit', event })}
@@ -1214,25 +1288,19 @@ export default function CommunityDetailScreen() {
 									}}
 								/>
 							) : null}
-							{activeTab === 'polls' ? (
+							{visibleTab === 'polls' ? (
 								<CommunityPollsWorkspace
 									resource={polls}
+									communityId={community.id}
 									viewerId={viewerId}
 									canCreate={community.permissions.canCreatePoll}
 									createRequestKey={pollCreateRequestKey}
+									onCreateRequestHandled={() => setPollCreateRequestKey(0)}
 									onRetry={() => void loadPolls(true)}
-									onCreate={async (
-										question,
-										options,
-										durationHours,
-										allowMultiple
-									) =>
+									onCreate={async (draft) =>
 										detailService.createPoll(viewerId, {
 											communityId: community.id,
-											question,
-											options,
-											durationHours,
-											allowMultiple,
+											...draft,
 										})
 									}
 									onVote={(pollId, optionIndex) =>
@@ -1254,7 +1322,7 @@ export default function CommunityDetailScreen() {
 									onReport={(poll) => setReportTarget({ kind: 'poll', poll })}
 								/>
 							) : null}
-							{activeTab === 'projects' ? (
+							{visibleTab === 'projects' ? (
 								<View style={{ gap: 12 }}>
 									<CommunityProjectProposals key={`${community.id}:${viewerId}`} communityId={community.id}
 										initialSourcePostId={initialSourcePostId} onClearSource={() => setProposalSource(null)} />
@@ -1264,10 +1332,10 @@ export default function CommunityDetailScreen() {
 									{viewerId ? <CommunityContributionRequests key={`contributions:${community.id}:${viewerId}`} communityId={community.id} refreshKey={projectsRefreshKey} /> : null}
 								</View>
 							) : null}
-							{activeTab === 'learning' ? (
+							{visibleTab === 'learning' ? (
 								<CommunityLearningWorkspace key={`${community.id}:${viewerId}`} communityId={community.id} />
 							) : null}
-							{activeTab === 'about' ? (
+							{visibleTab === 'about' ? (
 								<CommunityAboutWorkspace
 									detail={detailData}
 									onOpenProfile={(person) =>
@@ -1279,7 +1347,41 @@ export default function CommunityDetailScreen() {
 									onInvite={handleShare}
 								/>
 							) : null}
-							{activeTab === 'members' ? (
+							{visibleTab === 'about' && workspace ? (
+								<CommunityWorkspaceSettings communityId={community.id} overview={workspace} onOverviewChange={setWorkspace} />
+							) : null}
+							{visibleTab === 'noticeboard' && workspace ? (
+								<CommunityNoticeboardWorkspace communityId={community.id} title={workspaceLabel('noticeboard')} currentUserId={viewerId}
+									canCreate={workspace.permissions['notice.create']} canAcknowledge={workspace.permissions['notice.acknowledge']}
+									canViewAcknowledgements={workspace.permissions['notice.viewAcknowledgements']} />
+							) : null}
+							{visibleTab === 'discussions' && workspace ? (
+								<CommunityDiscussionsWorkspace communityId={community.id} title={workspaceLabel('discussions')}
+									canCreate={workspace.permissions['discussion.create']} canReply={workspace.permissions['discussion.reply']}
+									canModerate={workspace.permissions['discussion.moderate']} />
+							) : null}
+							{visibleTab === 'calendar' && workspace ? (
+								<CommunityCalendarWorkspace communityId={community.id} title={workspaceLabel('calendar')} onOpenEntry={openCalendarEntry} />
+							) : null}
+							{visibleTab === 'resources' && workspace ? (
+								<CommunityResourcesWorkspace communityId={community.id} title={workspaceLabel('resources')} currentUserId={viewerId}
+									canUpload={workspace.permissions['resource.upload']} canManage={workspace.permissions['resource.manage']} />
+							) : null}
+							{visibleTab === 'forms' && workspace ? (
+								<CommunityFormsWorkspace communityId={community.id} title={workspaceLabel('forms')}
+									canCreate={workspace.permissions['form.create']} canRespond={workspace.permissions['form.respond']}
+									canViewResponses={workspace.permissions['form.viewResponses']} />
+							) : null}
+							{visibleTab === 'committees' && workspace ? (
+								<CommunityCommitteesWorkspace communityId={community.id} title={workspaceLabel('committees')}
+									canManage={workspace.permissions['committee.manage']}
+									members={(members.data && 'items' in members.data ? members.data.items : []).map((member) => ({ userId: member.userId, name: `${member.firstName} ${member.lastName}`.trim() || member.userName || 'Member' }))} />
+							) : null}
+							{visibleTab === 'search' && workspace ? (
+								<CommunitySearchWorkspace communityId={community.id} kinds={searchKinds} onOpenResult={openSearchResult}
+									kindLabels={{ posts: workspaceLabel('feed'), members: workspaceLabel('members'), events: workspaceLabel('events'), discussions: workspaceLabel('discussions'), resources: workspaceLabel('resources') }} />
+							) : null}
+							{visibleTab === 'members' ? (
 								<CommunityMembersWorkspace
 									resource={members}
 									canManage={community.permissions.canManageMembers}
@@ -1294,6 +1396,10 @@ export default function CommunityDetailScreen() {
 									}
 									onManageMember={handleManageMember}
 								/>
+							) : null}
+							{visibleTab === 'members' && workspace?.modules.members && workspace.permissions['directory.view'] ? (
+								<CommunityDirectoryWorkspace communityId={community.id} title="Member directory" canJoin={workspace.permissions['directory.join']}
+									onOpenProfile={(entry) => openProfileByUserName(entry.userName || entry.userId)} />
 							) : null}
 						</>
 					)}

@@ -78,6 +78,18 @@ const toLabel = (value: string): string => {
 	const words = value.replaceAll('_', ' ');
 	return words.charAt(0).toUpperCase() + words.slice(1);
 };
+/** Reader-facing names for content types whose stored ids are not plain words. */
+const CONTENT_TYPE_LABELS: { [contentType: string]: string } = {
+	ehub_product: 'Product',
+	ehub_provider: 'Service provider',
+	ehub_store: 'Store',
+	marketplace_listing: 'Marketplace listing',
+	community_post: 'Community post',
+	chat_message: 'Chat message',
+	blog_comment: 'Blog comment',
+	event_comment: 'Event comment',
+};
+const contentTypeLabel = (contentType: string): string => CONTENT_TYPE_LABELS[contentType.toLowerCase()] ?? toLabel(contentType);
 const severityTone = (severity: AdminModerationReport['severity']): AdminToneName =>
 	severity === 'critical' || severity === 'high' ? 'danger' : severity === 'medium' ? 'pending' : 'neutral';
 const reportStatusTone = (status: AdminModerationReport['status']): AdminToneName => {
@@ -612,6 +624,25 @@ export default function AdminReportDetailRoute() {
 				return;
 			}
 
+			// 7b. E-HUB PRODUCT / PROVIDER / STORE: server-only records; the report carries the reporter's view of the listing.
+			if (normalizedType === 'ehub_product' || normalizedType === 'ehub_provider' || normalizedType === 'ehub_store') {
+				const title = targetSnapshot && typeof targetSnapshot.title === 'string' ? targetSnapshot.title : '';
+				const description = targetSnapshot && typeof targetSnapshot.description === 'string' ? targetSnapshot.description : '';
+				const category = targetSnapshot && typeof targetSnapshot.category === 'string' ? targetSnapshot.category : '';
+				const imageUrl = targetSnapshot && typeof targetSnapshot.imageUrl === 'string' ? targetSnapshot.imageUrl : '';
+				setTargetContent({
+					loading: false,
+					error: null,
+					found: Boolean(title || description),
+					kind: normalizedType,
+					title: title ? (category ? `${title} · ${category}` : title) : undefined,
+					content: description || undefined,
+					media: imageUrl ? [{ url: imageUrl, type: 'image' }] : [],
+					destinationRoute: routePath || undefined,
+				});
+				return;
+			}
+
 			// 8. CHAT MESSAGE
 			if (normalizedType === 'chat_message' || normalizedType === 'message') {
 				if (targetSnapshot) {
@@ -639,7 +670,8 @@ export default function AdminReportDetailRoute() {
 			setTargetContent({
 				loading: false,
 				error: null,
-				found: Boolean(targetSnapshot),
+				// A snapshot with nothing readable would leave the section empty; show the "not found" note instead.
+				found: Boolean(targetSnapshot && typeof targetSnapshot.content === 'string' && targetSnapshot.content.trim()),
 				kind: normalizedType,
 				content: targetSnapshot && typeof targetSnapshot.content === 'string' ? targetSnapshot.content : undefined,
 				destinationRoute: routePath || undefined,
@@ -905,7 +937,7 @@ export default function AdminReportDetailRoute() {
 		<>
 			<AdminScreen
 				title="Report"
-				subtitle={report ? `${toLabel(report.status)} · ${report.contentType}` : undefined}
+				subtitle={report ? `${toLabel(report.status)} · ${contentTypeLabel(report.contentType)}` : undefined}
 				state={screenState}
 				onRefresh={() => load('refresh')}
 				refreshing={refreshing}
@@ -922,7 +954,7 @@ export default function AdminReportDetailRoute() {
 			>
 				{report ? (
 					<View style={{ gap: space.xl }}>
-						<AdminSection title="Reported content" description={toLabel(report.contentType)} collapsible={{ initiallyOpen: true }}>
+						<AdminSection title="Reported content" description={contentTypeLabel(report.contentType)} collapsible={{ initiallyOpen: true }}>
 							{renderReportedContent()}
 						</AdminSection>
 
@@ -933,7 +965,7 @@ export default function AdminReportDetailRoute() {
 								<AdminStatusPill label={toLabel(report.status)} tone={reportStatusTone(report.status)} />
 							</View>
 							<Text style={[type.body, { color: colors.secondaryText }]}>{report.description || 'No reporter description.'}</Text>
-							{renderField('Content type', report.contentType)}
+							{renderField('Content type', contentTypeLabel(report.contentType))}
 							{renderField('Target ID', report.targetId)}
 							<View style={{ gap: space.xs }}>
 								<Text style={[type.label, { color: colors.mutedText }]}>Reporter</Text>
@@ -946,6 +978,7 @@ export default function AdminReportDetailRoute() {
 									accessibilityHint="Opens the reporter's profile"
 								/>
 							</View>
+							{report.reportedUserId ? (
 							<View style={{ gap: space.xs }}>
 								<Text style={[type.label, { color: colors.mutedText }]}>Reported user</Text>
 								<AdminListRow
@@ -957,6 +990,7 @@ export default function AdminReportDetailRoute() {
 									accessibilityHint="Opens the reported user's profile"
 								/>
 							</View>
+							) : null}
 						</AdminSection>
 
 						{report.evidence && report.evidence.length > 0 ? (

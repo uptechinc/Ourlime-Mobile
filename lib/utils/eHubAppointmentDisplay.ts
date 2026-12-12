@@ -1,4 +1,5 @@
 import { EHUB_WEEKDAYS, type EHubAppointmentSlot, type EHubAvailableDay, type EHubDateHours } from '@/lib/types/ehubQuotes';
+import { EHUB_DEFAULT_TIME_ZONE, getEHubTimeZoneLabel, getEHubZonedParts } from '@/lib/utils/ehubTimeZone';
 
 export const EHUB_APPOINTMENT_TIMES = Array.from({ length: 48 }, (_, index) => `${String(Math.floor(index / 2)).padStart(2, '0')}:${index % 2 === 0 ? '00' : '30'}`);
 
@@ -32,18 +33,35 @@ export function localCalendarDay(date: Date): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
 
-export function proposedTimeFits(slot: EHubAppointmentSlot, hours?: readonly EHubAvailableDay[], closedDates?: readonly string[], dateHours?: readonly EHubDateHours[]): boolean {
-  if (!hours && !closedDates?.length && !dateHours?.length) return true;
-  const clock = new Date(slot.startsAt - 4 * 60 * 60_000).toISOString();
-  return fitsProviderAvailability(clock.slice(0, 10), clock.slice(11, 16), slot.duration, hours, closedDates, dateHours);
+/** The provider's local day and HH:MM for an instant (Trinidad and Tobago time unless they chose another zone). */
+function providerClock(startsAt: number, timeZone?: string): { day: string; time: string } {
+  if (!timeZone || timeZone === EHUB_DEFAULT_TIME_ZONE) {
+    const clock = new Date(startsAt - 4 * 60 * 60_000).toISOString();
+    return { day: clock.slice(0, 10), time: clock.slice(11, 16) };
+  }
+  const { date, minutes } = getEHubZonedParts(startsAt, timeZone);
+  return { day: date, time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}` };
 }
 
-const appointmentDate = new Intl.DateTimeFormat('en-TT', {
-  timeZone: 'America/Port_of_Spain', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
-});
+export function proposedTimeFits(
+  slot: EHubAppointmentSlot, hours?: readonly EHubAvailableDay[], closedDates?: readonly string[], dateHours?: readonly EHubDateHours[], timeZone?: string,
+): boolean {
+  if (!hours && !closedDates?.length && !dateHours?.length) return true;
+  const { day, time } = providerClock(slot.startsAt, timeZone);
+  return fitsProviderAvailability(day, time, slot.duration, hours, closedDates, dateHours);
+}
 
-export function formatEHubAppointment(startsAt: number, duration: number): string {
-  return `${appointmentDate.format(startsAt)} · ${duration} min · Trinidad and Tobago time`;
+const appointmentFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** "Mon, 14 Dec 2026, 9:30 am · 60 min · Trinidad and Tobago (AST) time", in the provider's time zone. */
+export function formatEHubAppointment(startsAt: number, duration: number, timeZone: string = EHUB_DEFAULT_TIME_ZONE): string {
+  let format = appointmentFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-TT', { timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    appointmentFormats.set(timeZone, format);
+  }
+  const label = timeZone === EHUB_DEFAULT_TIME_ZONE ? 'Trinidad and Tobago' : getEHubTimeZoneLabel(timeZone);
+  return `${format.format(startsAt)} · ${duration} min · ${label} time`;
 }
 
 /** Plain labels for an administrator's missed-appointment decision, from a participant's point of view. */

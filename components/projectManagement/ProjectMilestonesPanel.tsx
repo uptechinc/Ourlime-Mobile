@@ -15,6 +15,7 @@ import {
 } from '@/components/projectManagement/ProjectUiParts';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectService } from '@/lib/services/ProjectService';
+import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type { Milestone, ProjectRecord, Task } from '@/lib/types/project';
 
 type ProjectMilestonesPanelProps = {
@@ -47,7 +48,7 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
   const [busyId, setBusyId] = useState<string | null>(null);
   const today = projectInsightRules.today();
   const sorted = useMemo(() => projectInsightRules.sortMilestones(milestones), [milestones]);
-  const canManage = project.role === 'owner' || project.role === 'admin';
+  const canManage = projectPermissions.can(project.role, 'milestone.manage');
 
   const resetForm = (): void => { setName(''); setDueDate(null); setColor(DEFAULT_PROJECT_COLOR); };
 

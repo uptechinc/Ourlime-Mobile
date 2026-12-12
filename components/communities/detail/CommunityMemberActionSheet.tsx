@@ -1,5 +1,5 @@
 import { ActivityIndicator, Modal, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
-import { Ban, Shield, UserMinus, Users, X } from 'lucide-react-native';
+import { Ban, Shield, UserMinus, X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -70,7 +70,7 @@ export default function CommunityMemberActionSheet({ visible, member, onClose, o
                 {roles.map((role) => <TouchableOpacity key={role} disabled={Boolean(busyAction) || member.role === role} onPress={() => setPendingAction({ action: 'role', role })} style={{ flex: 1, minHeight: 47, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: member.role === role ? colors.selectedControl : colors.control, borderWidth: 1, borderColor: member.role === role ? colors.accent : colors.border }}>{busyAction === 'role' ? <ActivityIndicator color={member.role === role ? colors.selectedText : colors.accent} /> : <><Shield size={17} color={member.role === role ? colors.selectedText : colors.icon} /><Text style={{ marginTop: 4, color: member.role === role ? colors.selectedText : colors.secondaryText, fontSize: 10, fontWeight: '900', textTransform: 'capitalize' }}>{role}</Text></>}</TouchableOpacity>)}
               </View>
               <TouchableOpacity disabled={Boolean(busyAction)} onPress={() => setPendingAction({ action: 'remove', role: null })} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14, minHeight: 52, paddingHorizontal: 15, borderRadius: 14, backgroundColor: colors.control }}>
-                <UserMinus size={20} color={colors.destructive} /><Text style={{ flex: 1, marginLeft: 11, color: colors.destructiveText, fontWeight: '900' }}>Remove from community</Text>{busyAction === 'remove' ? <ActivityIndicator color={colors.destructive} /> : <Users size={18} color={colors.icon} />}
+                <UserMinus size={20} color={colors.destructive} /><Text style={{ flex: 1, marginLeft: 11, color: colors.destructiveText, fontWeight: '900' }}>Remove from community</Text>{busyAction === 'remove' ? <ActivityIndicator color={colors.destructive} /> : null}
               </TouchableOpacity>
               <TouchableOpacity disabled={Boolean(busyAction)} onPress={() => setPendingAction({ action: 'ban', role: null })} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 9, minHeight: 52, paddingHorizontal: 15, borderRadius: 14, backgroundColor: colors.destructiveSurface, borderWidth: 1, borderColor: colors.destructive }}>
                 <Ban size={20} color={colors.destructive} /><Text style={{ flex: 1, marginLeft: 11, color: colors.destructiveText, fontWeight: '900' }}>Ban member</Text>{busyAction === 'ban' ? <ActivityIndicator color={colors.destructive} /> : null}

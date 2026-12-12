@@ -10,6 +10,7 @@ import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useBusinessAccount } from '@/lib/hooks/useBusinessAccount';
 import { businessAccountService } from '@/lib/services/BusinessAccountService';
 import type { BusinessAccountForm } from '@/lib/types/businessAccount';
+import { EHUB_MAX_BUSINESSES_PER_OWNER } from '@/lib/types/ehubSeller';
 import { EHubEmptyState, EHubNotice, useEHubLayout } from '@/components/ehub/EHubParts';
 import { SellerButton, SellerChipField, SellerTextField } from '@/components/ehub/EHubSellerFormParts';
 import { BusinessAccountSkeleton } from '@/components/ehub/EHubSkeletons';
@@ -26,6 +27,11 @@ export default function BusinessAccountScreen() {
   const styles = useMemo(() => createStyles(colors, layout.gutter), [colors, layout.gutter]);
   const business = useBusinessAccount(profile?.uid ?? null);
   const [requestedName, setRequestedName] = useState('');
+  const [additionalName, setAdditionalName] = useState('');
+  const [isAddingBusiness, setIsAddingBusiness] = useState(false);
+  const [additionalError, setAdditionalError] = useState<string | null>(null);
+  // Shown inside the "Another business" card: the page-level notice sits at the top, off-screen from this form.
+  const [additionalNotice, setAdditionalNotice] = useState<string | null>(null);
   const [form, setForm] = useState<BusinessAccountForm | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   // A category typed but not yet added with Add; it counts as a change and is added when saving.
@@ -42,6 +48,22 @@ export default function BusinessAccountScreen() {
 
   const handleRequest = async () => {
     if (await business.requestAccount(requestedName)) setSavedNotice('Business account created. Add your details below.');
+  };
+  /** Another business, for a storefront that belongs to a different business (Seller Center asks which one). */
+  const handleAddBusiness = async () => {
+    if (isAddingBusiness || additionalName.trim().length < 2) return;
+    setIsAddingBusiness(true);
+    setAdditionalError(null);
+    setAdditionalNotice(null);
+    try {
+      await businessAccountService.requestAccount(additionalName, true);
+      setAdditionalName('');
+      setAdditionalNotice(`${additionalName.trim()} was added. Choose it when you set up a new storefront in Seller Center.`);
+    } catch (error: unknown) {
+      setAdditionalError(error instanceof Error ? error.message : 'The business could not be added.');
+    } finally {
+      setIsAddingBusiness(false);
+    }
   };
   const handleSave = async () => {
     if (!form) return;
@@ -108,6 +130,14 @@ export default function BusinessAccountScreen() {
                   <SellerTextField label="Website" placeholder="https://" maxLength={1000} value={form.contact.website} onChangeText={(website) => updateContact({ website })} />
                   <SellerChipField key={chipFieldKey} label="Categories" values={form.categories} onDraftChange={(draft) => { setSavedNotice(null); setPendingCategory(draft); }} onChange={(categories) => updateForm({ categories: categories.slice(0, 30) })} placeholder="Add a category" />
                   <SellerButton label={business.isWorking ? 'Saving…' : 'Save changes'} icon={<Save size={17} color="#ffffff" />} isLoading={business.isWorking} disabled={!isDirty || !isNameValid} onPress={() => void handleSave()} />
+                </View>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Another business</Text>
+                  <Text style={styles.muted}>Run a separate business under your account, up to {EHUB_MAX_BUSINESSES_PER_OWNER} in all. Each new storefront belongs to the business you choose in Seller Center. This page edits your first business.</Text>
+                  <SellerTextField label="Business name" maxLength={200} value={additionalName} onChangeText={(name) => { setAdditionalError(null); setAdditionalNotice(null); setAdditionalName(name); }} />
+                  {additionalError ? <EHubNotice tone="error" text={additionalError} /> : null}
+                  {additionalNotice ? <EHubNotice tone="success" text={additionalNotice} /> : null}
+                  <SellerButton variant="secondary" label="Add business" icon={<Building2 size={17} color={colors.text} />} isLoading={isAddingBusiness} disabled={additionalName.trim().length < 2} onPress={() => void handleAddBusiness()} />
                 </View>
               </> : null}
           </View>

@@ -9,6 +9,8 @@ import type {
   CourseVersionSummary,
   LearnerCourseState,
   LearningPath,
+  LearningPathLevel,
+  ManagedLearningPath,
   PrerequisiteLink,
   PrerequisiteStatus,
   ProfileCertificate,
@@ -97,6 +99,30 @@ export function decodeLearningPath(value: unknown): LearningPath | null {
       nextCourseId: text(progress.nextCourseId) || null, nextReason: text(progress.nextReason),
     } : null,
   };
+}
+
+export const PATH_LEVELS: { value: LearningPathLevel; label: string }[] = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' },
+  { value: 'mixed', label: 'Mixed levels' },
+];
+/** The server's path limits (functions LearningPathRules). */
+export const PATH_MIN_COURSES = 2;
+export const PATH_MAX_COURSES = 12;
+export const PATH_TITLE_MAX = 200;
+export const PATH_DESCRIPTION_MAX = 3000;
+
+export function pathLevelLabel(level: string): string {
+  return PATH_LEVELS.find((entry) => entry.value === level)?.label ?? 'Mixed levels';
+}
+
+/** An author's own path (learning_paths with mine: true, save_learning_path, archive_learning_path). */
+export function decodeManagedLearningPath(value: unknown): ManagedLearningPath | null {
+  const path = decodeLearningPath(value);
+  const source = object(value);
+  if (!path || !source) return null;
+  return { id: path.id, title: path.title, description: path.description, level: path.level, ownerName: path.ownerName, courses: path.courses, ownerId: text(source.ownerId), status: source.status === 'archived' ? 'archived' : 'published', updatedAt: text(source.updatedAt) || null };
 }
 
 export function decodeSuggestion(value: unknown): CourseSuggestion | null {

@@ -1,10 +1,12 @@
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 
-export type ProjectStatus = 'active' | 'completed' | 'on-hold' | 'archived' | 'cancelled';
+/** Wave 2: 'draft' added and 'paused' replaces the stored 'on-hold' (decoders read 'on-hold' as 'paused'). */
+export type ProjectStatus = 'draft' | 'active' | 'paused' | 'completed' | 'archived' | 'cancelled';
 export type ProjectPlanTier = 'free' | 'premium';
 /** Website useProjectDetails ProjectLoadError. */
 export type ProjectLoadError = 'not-found' | 'permission-denied' | 'network-error' | 'unknown';
-export type ProjectRole = 'owner' | 'admin' | 'member' | 'viewer';
+/** Wave 2 adds 'manager' (project manager) and 'contributor' (lib/services/ProjectPermissionMatrix.ts). */
+export type ProjectRole = 'owner' | 'admin' | 'manager' | 'member' | 'contributor' | 'viewer';
 
 export type ProjectMutationAction = 'create_project' | 'create_task' | 'invite' | 'add_subtask' | 'add_comment';
 
@@ -13,7 +15,7 @@ export type ProjectMutationCapability =
   | { allowed: false; reason: string };
 export type ProjectMembershipStatus = 'accepted' | 'pending';
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
-export type Status = 'todo' | 'in-progress' | 'done';
+export type Status = 'todo' | 'in-progress' | 'blocked' | 'done' | 'cancelled';
 
 export type SubTask = {
   id: string;
@@ -95,7 +97,10 @@ export type Task = {
   tags: string[];
   progress: number; // 0-100
   archived?: boolean;
+  /** Legacy array; since Wave 2 the audit trail is the tasks/{id}/audit subcollection (ProjectTaskThreadService). */
   auditLog?: TaskAuditLogEntry[];
+  /** Comments on the task (server-kept since Wave 2; comments are the tasks/{id}/comments subcollection). */
+  commentCount?: number;
   /** Server-derived dependency state (website functions/src/ProjectScheduleRules.ts); absent until the task changes after Phase 3. */
   schedule?: TaskScheduleState | null;
 };
@@ -177,7 +182,7 @@ export type TeamMember = {
 export type ProjectEmailInvitation = {
   id: string;
   email: string;
-  role: 'admin' | 'member' | 'viewer';
+  role: Exclude<ProjectRole, 'owner'>;
   status: 'pending' | 'expired';
   /** ISO time it expires (or expired). */
   expiresAt: string;
@@ -225,6 +230,23 @@ export type ProjectRecord = {
   modules: ProjectModuleFlags;
   /** projects/{id}/outcomes/{latestOutcomeId}: the outcome recorded when the project was last completed ('' when none). */
   latestOutcomeId: string;
+  /** Wave 3: who the project is for (ProjectConnectionService); older projects read 'public' when visibility is public. */
+  context: ProjectContext;
+  /** Shown when context is 'organization' ('' otherwise). */
+  organizationName: string;
+};
+
+export type ProjectContext = 'personal' | 'organization' | 'public';
+export type ProjectLinkKind = 'event' | 'job';
+/** A link from a project (or one of its tasks) to an Ourlime Event or Job (link_list). Unavailable links have no title. */
+export type ProjectLinkView = { id: string; kind: ProjectLinkKind; targetId: string; taskId: string; available: boolean; title: string; date: string; createdBy: string; createdAt: string };
+/** The read-only public project page (public_project_get; website functions/src/ProjectConnectionService.ts). */
+export type PublicProjectView = {
+  id: string; name: string; description: string; status: string; progress: number; tags: string[];
+  context: ProjectContext; organizationName: string; ownerName: string; memberCount: number;
+  tasks: { total: number; done: number; open: number }; milestones: { total: number; completed: number; nextDueDate: string };
+  links: { kind: ProjectLinkKind; targetId: string; title: string; date: string }[];
+  dueDate: string; updatedAt: string;
 };
 
 /** projects/{id}.communityLink: 'declined' stays until the project asks again; an ended link is removed. */
@@ -270,6 +292,8 @@ export type CreateProjectInput = {
   dueDate?: string | null;
   visibility?: ProjectVisibility;
   tags?: string[];
+  /** Wave 2: a project starts active or as a draft (the server refuses any other status). */
+  status?: 'active' | 'draft';
 };
 
 /** A status change request (mutateProjectMembership "transition"). */

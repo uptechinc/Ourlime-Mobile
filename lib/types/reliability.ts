@@ -55,7 +55,7 @@ export type BlogDraftPayload = {
   sources: { title: string; url: string; author: string; publishDate: string; type: string; citation: string; isVerified: boolean }[];
 };
 export type TaskDraftPayload = {
-  title: string; description: string; status: 'todo' | 'in-progress' | 'done';
+  title: string; description: string; status: 'todo' | 'in-progress' | 'blocked' | 'done' | 'cancelled';
   priority: 'low' | 'medium' | 'high' | 'urgent'; assignee: string; assignees: string[];
   dueDate: string | null; estimatedTime: number; tags: string[];
 };

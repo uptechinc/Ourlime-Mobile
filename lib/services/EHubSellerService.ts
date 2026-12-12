@@ -4,7 +4,7 @@ import { eHubService } from './EHubService';
 import type {
   EHubDraft, EHubDraftAction, EHubDraftInput, EHubImageScope, EHubProductDraftPayload, EHubProductInput,
   EHubPublicationState, EHubSellerProduct, EHubSellerWorkspace, EHubStore, EHubStoreDraftPayload, EHubStoreInput,
-  EHubStoreManager, EHubStoreManagerRequest, EHubStoreManagerResult,
+  EHubStoreManager, EHubStoreManagerRequest, EHubStoreManagerResult, EHubStoreStatusRequest,
   EHubCredential, EHubCredentialRequest, EHubManagedEnquiry, EHubPublicCredential, EHubTransferOverview, EHubTransferRequest,
 } from '@/lib/types/ehubSeller';
 import { EHUB_CREDENTIAL_EVIDENCE_MAX_BYTES, EHUB_CREDENTIAL_EVIDENCE_TYPES } from '@/lib/types/ehubSeller';
@@ -59,6 +59,13 @@ export class EHubSellerService {
 
   public async saveStore(input: EHubStoreInput): Promise<EHubStore> {
     const store = await eHubService.request<EHubStore>('PUT', '/api/ehub/seller', { body: input });
+    eHubService.clearCaches();
+    return store;
+  }
+
+  /** Owner: pause, resume, archive or restore a storefront (paused and archived ones leave E-Hub). */
+  public async setStoreStatus(request: EHubStoreStatusRequest): Promise<EHubStore> {
+    const store = await eHubService.request<EHubStore>('PATCH', '/api/ehub/seller', { body: request });
     eHubService.clearCaches();
     return store;
   }

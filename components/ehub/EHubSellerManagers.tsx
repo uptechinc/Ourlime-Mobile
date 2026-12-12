@@ -12,7 +12,8 @@ import {
   EHUB_MAX_MANAGERS_PER_STORE, EHUB_STORE_MANAGER_OPTIONAL_PERMISSIONS,
   type EHubManagedEnquiry, type EHubManagedStore, type EHubStore, type EHubStoreManager, type EHubStoreManagerPermission,
 } from '@/lib/types/ehubSeller';
-import { EHubNotice } from '@/components/ehub/EHubParts';
+import { EHubChip, EHubNotice } from '@/components/ehub/EHubParts';
+import { EHUB_STORE_MEMBER_ROLES, EHUB_STORE_ROLE_LABELS, canEHubStoreRole, readEHubStoreMemberRole, type EHubStoreMemberRole } from '@/lib/utils/ehubStoreRoles';
 import { SellerButton, SellerCheckRow, SellerField, SellerToggleRow } from '@/components/ehub/EHubSellerFormParts';
 
 type Notice = { tone: 'success' | 'error'; text: string };
@@ -20,6 +21,11 @@ type Notice = { tone: 'success' | 'error'; text: string };
 const MANAGER_SCOPE = "Managers can create, edit, publish and hide this storefront's products and keep their own product drafts. They cannot change the storefront, its policies or agreements, delete products, or add or remove managers.";
 /** Delegation policy v2 (EHUB_MANAGER_POLICY_V2). */
 const MANAGER_SCOPE_V2 = "Managers can create, edit, publish and hide this storefront's products and keep their own product drafts, after accepting the seller agreement themselves. You can also let one delete products or read (not answer) enquiries. They cannot change the storefront, its policies or agreements, or add or remove managers.";
+/** What each member role may do (lib/utils/ehubStoreRoles.ts; the server enforces it). */
+const ROLE_SCOPES: { [role in EHubStoreMemberRole]: string } = {
+  manager: 'Managers create, edit, publish and hide products.',
+  staff: 'Staff create and edit unpublished products; a manager or you publish them.',
+};
 const PERMISSION_LABELS: { [permission in EHubStoreManagerPermission]: { label: string; description: string } } = {
   'listing.publish': { label: 'Work on products', description: 'Create, edit, publish and hide products.' },
   'listing.delete': { label: 'Delete products', description: 'Permanently delete this storefront\'s products.' },
@@ -71,6 +77,7 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
+  const [inviteRole, setInviteRole] = useState<EHubStoreMemberRole>('manager');
   const [isWorking, setIsWorking] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [removeTarget, setRemoveTarget] = useState<EHubStoreManager | null>(null);
@@ -104,10 +111,10 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
     setIsWorking(true);
     setNotice(null);
     try {
-      const result = await eHubSellerService.manageStoreManagers({ action: 'invite', storeId, userName: userName.trim() });
+      const result = await eHubSellerService.manageStoreManagers({ action: 'invite', storeId, userName: userName.trim(), role: inviteRole });
       setManagers(result.managers);
       setUserName('');
-      setNotice({ tone: 'success', text: 'Invitation sent. They can accept it from their Seller Center.' });
+      setNotice({ tone: 'success', text: `Invitation sent as ${EHUB_STORE_ROLE_LABELS[inviteRole].toLowerCase()}. They can accept it from their Seller Center.` });
     } catch (error: unknown) {
       setNotice({ tone: 'error', text: readError(error, 'Unable to send the invitation.') });
     } finally {
@@ -125,6 +132,21 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
       setNotice({ tone: 'success', text: `${manager.displayName} ${granted ? 'can now' : 'can no longer'} ${PERMISSION_LABELS[permission].label.toLowerCase()}.` });
     } catch (error: unknown) {
       setNotice({ tone: 'error', text: readError(error, "Unable to change this manager's permissions.") });
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  const handleChangeRole = async (manager: EHubStoreManager, role: EHubStoreMemberRole): Promise<void> => {
+    if (isWorking || readEHubStoreMemberRole(manager.role) === role) return;
+    setIsWorking(true);
+    setNotice(null);
+    try {
+      const result = await eHubSellerService.manageStoreManagers({ action: 'set_role', storeId, managerId: manager.managerId, role });
+      setManagers(result.managers);
+      setNotice({ tone: 'success', text: `${manager.displayName} is now ${EHUB_STORE_ROLE_LABELS[role].toLowerCase()}.` });
+    } catch (error: unknown) {
+      setNotice({ tone: 'error', text: readError(error, "Unable to change this member's role.") });
     } finally {
       setIsWorking(false);
     }
@@ -159,8 +181,11 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
         placeholder="e.g. kai.creates" placeholderTextColor={colors.mutedText} accessibilityLabel="Ourlime username" returnKeyType="send"
         onSubmitEditing={() => void handleInvite()} style={styles.input} />
     </SellerField>
+    <SellerField label="Role" hint={ROLE_SCOPES[inviteRole]}>
+      <View style={styles.row}>{EHUB_STORE_MEMBER_ROLES.map((role) => <EHubChip key={role} label={EHUB_STORE_ROLE_LABELS[role]} selected={inviteRole === role} onPress={() => setInviteRole(role)} />)}</View>
+    </SellerField>
     <View style={styles.row}>
-      <SellerButton compact label="Invite manager" icon={<UserPlus size={16} color="#ffffff" />} isLoading={isWorking && !removeTarget} disabled={isWorking || isFull || !userName.trim()} onPress={() => void handleInvite()} />
+      <SellerButton compact label={inviteRole === 'staff' ? 'Invite staff' : 'Invite manager'} icon={<UserPlus size={16} color="#ffffff" />} isLoading={isWorking && !removeTarget} disabled={isWorking || isFull || !userName.trim()} onPress={() => void handleInvite()} />
     </View>
     {isFull ? <Text style={styles.small}>A storefront can have up to {EHUB_MAX_MANAGERS_PER_STORE} managers and invitations.</Text> : null}
     {notice ? <EHubNotice tone={notice.tone} text={notice.text} actionLabel="Dismiss" onAction={() => setNotice(null)} /> : null}
@@ -172,9 +197,11 @@ export function EHubStoreManagersPanel({ storeId }: { storeId: string }) {
               <Text style={styles.name}>{manager.displayName}{manager.userName ? <Text style={styles.small}>  @{manager.userName}</Text> : null}</Text>
               <Text style={styles.small}>{manager.status === 'active' && manager.acceptedAt ? `Manager since ${formatDate(manager.acceptedAt)}` : `Invited ${formatDate(manager.invitedAt)}, waiting for a reply`}{policyV2 && manager.status === 'active' && manager.agreementAccepted === false ? ' · has not accepted the seller agreement yet' : ''}</Text>
             </View>
-            <Text style={[styles.badge, manager.status === 'active' ? styles.badgeActive : styles.badgeInvited]}>{manager.status === 'active' ? 'Manager' : 'Invited'}</Text>
+            <Text style={[styles.badge, manager.status === 'active' ? styles.badgeActive : styles.badgeInvited]}>{manager.status === 'active' ? EHUB_STORE_ROLE_LABELS[readEHubStoreMemberRole(manager.role)] : `Invited as ${EHUB_STORE_ROLE_LABELS[readEHubStoreMemberRole(manager.role)].toLowerCase()}`}</Text>
             <SellerButton compact variant="secondary" label={manager.status === 'active' ? 'Remove' : 'Cancel'} disabled={isWorking} onPress={() => setRemoveTarget(manager)} />
-            {policyV2 ? <View style={styles.permissions}>{EHUB_STORE_MANAGER_OPTIONAL_PERMISSIONS.map((permission) => <SellerToggleRow key={permission}
+            <View style={[styles.row, styles.permissions]} accessibilityLabel={`Role for ${manager.displayName}`}>{EHUB_STORE_MEMBER_ROLES.map((role) => <EHubChip key={role} label={EHUB_STORE_ROLE_LABELS[role]}
+              selected={readEHubStoreMemberRole(manager.role) === role} onPress={() => void handleChangeRole(manager, role)} />)}</View>
+            {policyV2 ? <View style={styles.permissions}>{EHUB_STORE_MANAGER_OPTIONAL_PERMISSIONS.filter((permission) => canEHubStoreRole(readEHubStoreMemberRole(manager.role), permission, [permission])).map((permission) => <SellerToggleRow key={permission}
               label={PERMISSION_LABELS[permission].label} description={PERMISSION_LABELS[permission].description} value={manager.permissions.includes(permission)}
               onChange={(granted) => { if (!isWorking) void handleTogglePermission(manager, permission, granted); }} />)}</View> : null}
           </View>)}</View>}
@@ -235,7 +262,7 @@ export function EHubManagedStoresPanel({ managedStores, selectedStoreId, onOpen,
         <View style={styles.logo}>{store.logoUrl ? <CachedImage uri={store.logoUrl} style={styles.fill} accessibilityLabel="" /> : <Store size={18} color={colors.mutedText} />}</View>
         <View style={styles.flex}>
           <Text numberOfLines={1} style={styles.name}>{store.storeName}</Text>
-          <Text style={styles.small}>{store.status === 'invited' ? `${store.ownerName} invited you to manage its products` : `Owned by ${store.ownerName}`}</Text>
+          <Text style={styles.small}>{store.status === 'invited' ? `${store.ownerName} invited you to ${readEHubStoreMemberRole(store.role) === 'staff' ? 'work on its products as staff' : 'manage its products'}` : `Owned by ${store.ownerName} · ${EHUB_STORE_ROLE_LABELS[readEHubStoreMemberRole(store.role)]}`}</Text>
         </View>
         <View style={styles.row}>
           {store.status === 'invited' ? <>
@@ -271,10 +298,12 @@ type ManagerOverviewProps = {
   permissions?: EHubStoreManagerPermission[];
   agreementRequired?: boolean;
   onAgreementAccepted?: () => void;
+  /** The member's role in this storefront (older servers send none: manager). */
+  role?: EHubStoreMemberRole;
 };
 
 /** Seller Center's overview while a member works on someone else's storefront. */
-export function EHubManagerOverview({ store, publishedCount, draftCount, isWorking, onManageProducts, onViewStorefront, onBackToOwnSellerCenter, permissions = [], agreementRequired = false, onAgreementAccepted }: ManagerOverviewProps) {
+export function EHubManagerOverview({ store, publishedCount, draftCount, isWorking, onManageProducts, onViewStorefront, onBackToOwnSellerCenter, permissions = [], agreementRequired = false, onAgreementAccepted, role = 'manager' }: ManagerOverviewProps) {
   const { colors, styles } = useStyles();
   const [isAgreementOpen, setIsAgreementOpen] = useState(false);
   const [isSigning, setIsSigning] = useState(false);
@@ -293,9 +322,9 @@ export function EHubManagerOverview({ store, publishedCount, draftCount, isWorki
     }
   };
   return <View style={styles.section}>
-    <Text style={styles.eyebrow}>Managing for its owner</Text>
+    <Text style={styles.eyebrow}>{role === 'staff' ? 'Staff for its owner' : 'Managing for its owner'}</Text>
     <Text accessibilityRole="header" style={styles.pageTitle}>{store.storeName}</Text>
-    <Text style={styles.muted}>You can create, edit, publish and hide this storefront&apos;s products{permissions.includes('listing.delete') ? ', and delete them' : ''}. Its owner manages the storefront details, policies, agreements, {permissions.includes('enquiry.read') ? 'replies to enquiries' : 'enquiries'} and managers.</Text>
+    <Text style={styles.muted}>{role === 'staff' ? 'You can create and edit this storefront\'s unpublished products; a manager or the owner publishes them' : 'You can create, edit, publish and hide this storefront\'s products'}{permissions.includes('listing.delete') ? ', and delete them' : ''}. Its owner manages the storefront details, policies, agreements, {permissions.includes('enquiry.read') ? 'replies to enquiries' : 'enquiries'} and managers.</Text>
     {agreementRequired ? (isAgreementOpen
       ? <ManagerAgreementStep storeName={store.storeName} isWorking={isSigning} error={agreementError} onAccept={() => void acceptAgreement()} onCancel={() => setIsAgreementOpen(false)} />
       : <EHubNotice tone="warning" text="Managers now accept the E-Hub Seller Agreement themselves before working on a storefront." actionLabel="Review and accept" onAction={() => setIsAgreementOpen(true)} />) : null}

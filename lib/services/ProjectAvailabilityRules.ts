@@ -30,7 +30,7 @@ export function estimatedHoursDue(tasks: readonly ScheduledWork[], window: { sta
   return tasks.reduce((hours, task) => {
     const due = task.dueDate?.slice(0, 10);
     const estimate = task.estimatedTime;
-    if (!due || due < window.start || due > window.end || task.status === 'done' || task.archived
+    if (!due || due < window.start || due > window.end || task.status === 'done' || task.status === 'cancelled' || task.archived
       || typeof estimate !== 'number' || !Number.isFinite(estimate) || estimate < 0) return hours;
     return hours + estimate;
   }, 0);

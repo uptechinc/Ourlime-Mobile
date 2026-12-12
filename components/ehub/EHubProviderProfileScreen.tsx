@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, RefreshControl, Share, StyleSheet, Text, TextInput, View, type ScrollView } from 'react-native';
-import { BadgeCheck, Building2, Check, ChevronRight, Clock, Globe, MapPin, MessageCircle, Package, Send, Share2, Star, UserRound } from 'lucide-react-native';
+import { BadgeCheck, Building2, Check, ChevronRight, Clock, Flag, Globe, MapPin, MessageCircle, Package, Send, Share2, Star, UserRound } from 'lucide-react-native';
+import { useEHubReport } from '@/components/ehub/useEHubReport';
 import SaveButton from '@/components/ui/SaveButton';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
@@ -61,6 +62,7 @@ export default function EHubProviderProfileScreen() {
   const requestedServiceName = readParam(params.service);
   const { colors } = useAppTheme();
   const { profile } = usePageAccess();
+  const { openReport, reportModal } = useEHubReport(profile?.uid ?? null);
   const layout = useEHubLayout();
   const styles = useMemo(() => createStyles(colors, layout.gutter), [colors, layout.gutter]);
   const resource = useEHubProvider(providerId);
@@ -165,6 +167,12 @@ export default function EHubProviderProfileScreen() {
       rightComponent={provider ? <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <SaveButton target={{ type: 'ehub_provider', itemId: provider.id, snapshot: { title: provider.name, thumbnail: provider.logoUrl ?? provider.coverUrl ?? null, subtitle: provider.location || null, authorId: provider.ownerId || null } }} iconSize={21} />
         <Pressable accessibilityRole="button" accessibilityLabel={`Share ${provider.name}`} onPress={handleShare} hitSlop={8} style={styles.headerButton}><Share2 size={21} color={colors.icon} /></Pressable>
+        {isOwnProvider ? null : (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Report ${provider.name}`} hitSlop={8} style={styles.headerButton}
+            onPress={() => openReport({ kind: 'ehub_provider', id: providerId, title: provider.name, ownerId: provider.ownerId ?? null, description: provider.description ?? null, imageUrl: provider.logoUrl ?? null })}>
+            <Flag size={20} color={colors.icon} />
+          </Pressable>
+        )}
       </View> : undefined} />
     <EHubSectionNav currentLabel={provider?.name ?? 'Provider'} parentLabel="Discover" onParentPress={() => router.dismissTo('/ehub/discover' as Href)} />
   </>;
@@ -292,6 +300,7 @@ export default function EHubProviderProfileScreen() {
           </View>
         </EHubScrollView>
       </KeyboardSafeView>
+      {reportModal}
     </View>
   );
 }

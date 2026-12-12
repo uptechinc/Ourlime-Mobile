@@ -20,6 +20,8 @@ export type ProjectCreateValues = {
   color: string;
   dueDate: string | null;
   includeStarter: boolean;
+  /** Wave 2: 'draft' plans the project first; it is started later from its banner. */
+  status: 'active' | 'draft';
 };
 
 type ProjectCreateSheetProps = {
@@ -82,7 +84,7 @@ export default function ProjectCreateSheet({ visible, onClose, onSubmit }: Proje
     onClose();
   };
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (status: 'active' | 'draft' = 'active'): Promise<void> => {
     if (savingRef.current) return;
     if (!name.trim()) { setError('Give the project a name.'); return; }
     savingRef.current = true;
@@ -91,7 +93,7 @@ export default function ProjectCreateSheet({ visible, onClose, onSubmit }: Proje
     try {
       await onSubmit({
         templateId, name: name.trim(), description: description.trim(), color,
-        dueDate: dueDate ? toCalendarString(dueDate) : null, includeStarter: hasStarter && includeStarter,
+        dueDate: dueDate ? toCalendarString(dueDate) : null, includeStarter: hasStarter && includeStarter, status,
       }, setProgress);
     } catch (submitError: unknown) {
       console.error('[ProjectCreateSheet.handleSubmit] Error:', submitError);
@@ -188,7 +190,10 @@ export default function ProjectCreateSheet({ visible, onClose, onSubmit }: Proje
             <View style={[styles.bar, { paddingBottom: Math.max(12, insets.bottom) }]}>
               {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
               {progress ? <Text accessibilityLiveRegion="polite" style={styles.progress}>{progress}</Text> : null}
-              <ProjectButton label="Create project" busyLabel="Creating…" isBusy={isSaving} onPress={() => void handleSubmit()} />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <ProjectButton label="Save as draft" variant="secondary" isDisabled={isSaving} onPress={() => void handleSubmit('draft')} accessibilityHint="Plan it first; start the project when you are ready" style={{ flex: 1 }} />
+                <ProjectButton label="Create project" busyLabel="Creating…" isBusy={isSaving} onPress={() => void handleSubmit('active')} style={{ flex: 1 }} />
+              </View>
             </View>
           </KeyboardSafeView>
         )}

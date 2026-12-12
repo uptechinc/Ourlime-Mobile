@@ -4,7 +4,7 @@ import { nativeSessionService } from './NativeSessionService';
 import { reliabilityDecoder } from './ReliabilityDecoderService';
 import type { CommunityLinkResultStatus, CommunityProjectCard, CommunityProjectList, ProjectStatus } from '@/lib/types/project';
 
-const PROJECT_STATUSES: readonly ProjectStatus[] = ['active', 'on-hold', 'completed', 'archived', 'cancelled'];
+const PROJECT_STATUSES: readonly ProjectStatus[] = ['draft', 'active', 'paused', 'completed', 'archived', 'cancelled'];
 
 /**
  * The Community side of eProjects Community links (website ProjectCommunityLinkService, mutateProjectMembership
@@ -40,7 +40,8 @@ export class CommunityProjectLinkService {
     const source = value && typeof value === 'object' && !Array.isArray(value) ? value as { [key: string]: unknown } : {};
     const projectId = typeof source.projectId === 'string' ? source.projectId : '';
     if (!projectId) return null;
-    const projectStatus = PROJECT_STATUSES.find((status) => status === source.projectStatus) ?? 'archived';
+    // Cards written before Wave 2 say 'on-hold'; it reads as 'paused'.
+    const projectStatus = PROJECT_STATUSES.find((status) => status === (source.projectStatus === 'on-hold' ? 'paused' : source.projectStatus)) ?? 'archived';
     const progress = typeof source.progress === 'number' && Number.isFinite(source.progress) ? Math.min(100, Math.max(0, Math.round(source.progress))) : 0;
     const status = source.status === 'pending' || source.status === 'active' || source.status === 'declined' ? source.status : 'ended';
     return {

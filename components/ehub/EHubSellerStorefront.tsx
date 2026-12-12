@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Picker } from '@react-native-picker/picker';
 import { useRouter, type Href } from 'expo-router';
 import { Upload } from 'lucide-react-native';
 import CachedImage from '@/components/ui/CachedImage';
@@ -8,7 +9,7 @@ import { getEHubTermsRoute } from '@/lib/services/EHubService';
 import { EHUB_NEW_STORE_ID, EHUB_PROVIDER_DECLARATION_VERSION, EHUB_SELLER_AGREEMENT_VERSION } from '@/lib/types/ehubSeller';
 import type { EHubSellerCenter } from '@/lib/hooks/useEHubSellerCenter';
 import {
-  SellerButton, SellerCheckRow, SellerChipField, SellerImageField, SellerSaveIndicator, SellerStepHeader, SellerTextField,
+  SellerButton, SellerCheckRow, SellerChipField, SellerField, SellerImageField, SellerSaveIndicator, SellerStepHeader, SellerTextField,
 } from '@/components/ehub/EHubSellerFormParts';
 
 const STORE_STEPS = ['Store basics', 'Branding', 'Business information', 'Policies', 'Review & publish'];
@@ -27,6 +28,9 @@ export default function EHubSellerStorefront({ center, isTablet, onPublished, in
   const [isSellerAgreementAccepted, setIsSellerAgreementAccepted] = useState(false);
   const [isProviderDeclarationAccepted, setIsProviderDeclarationAccepted] = useState(false);
   const { storeForm: form, updateStoreForm: onChange, workspace } = center;
+  // A new storefront belongs to one of the owner's businesses; the choice shows only when they have several.
+  const businessChoices = workspace?.selectedStoreId === EHUB_NEW_STORE_ID ? workspace.businesses ?? [] : [];
+  const [businessId, setBusinessId] = useState('');
   const store = workspace?.store ?? null;
   const needsSellerAgreement = !store || store.sellerAgreementVersion !== EHUB_SELLER_AGREEMENT_VERSION;
   const needsProviderDeclaration = form.services.length > 0 && (!store || store.providerDeclarationVersion !== EHUB_PROVIDER_DECLARATION_VERSION);
@@ -41,7 +45,7 @@ export default function EHubSellerStorefront({ center, isTablet, onPublished, in
   ];
 
   const handlePublish = async () => {
-    if (await center.publishStore(isSellerAgreementAccepted, isProviderDeclarationAccepted)) {
+    if (await center.publishStore(isSellerAgreementAccepted, isProviderDeclarationAccepted, businessChoices.length > 1 ? businessId || businessChoices[0].id : undefined)) {
       setStep(0);
       onPublished();
     }
@@ -77,6 +81,11 @@ export default function EHubSellerStorefront({ center, isTablet, onPublished, in
         <SellerTextField label="Return/refund expectations" multiline maxLength={5000} value={form.returnPolicy} onChangeText={(returnPolicy) => onChange({ returnPolicy })} />
       </> : null}
       {step === 4 ? <>
+        {businessChoices.length > 1 ? <SellerField label="Business" hint="Which of your businesses this storefront belongs to. It cannot be changed later.">
+          <Picker accessibilityLabel="Business" selectedValue={businessId || businessChoices[0].id} onValueChange={(value: string) => setBusinessId(value)} style={{ color: colors.text }} dropdownIconColor={colors.text}>
+            {businessChoices.map((business) => <Picker.Item key={business.id} label={business.name} value={business.id} color={colors.text} />)}
+          </Picker>
+        </SellerField> : null}
         <View style={styles.preview}>
           <View style={styles.previewCover}>{form.coverUrl ? <CachedImage uri={form.coverUrl} style={styles.fill} accessibilityLabel="Store cover preview" /> : null}</View>
           <View style={styles.previewBody}>

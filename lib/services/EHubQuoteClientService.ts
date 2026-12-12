@@ -3,7 +3,7 @@ import { app } from '@/lib/firebaseConfig';
 import { httpsCallable } from 'firebase/functions';
 import { EHubError, eHubService } from '@/lib/services/EHubService';
 import type {
-  EHubAdminAppointmentResolutionPage, EHubAppointmentResolutionOutcome, EHubAppointmentResolutionStatus, EHubAvailabilityInput, EHubCoarseAvailability,
+  EHubAdminAppointmentResolutionPage, EHubAppointmentEventInput, EHubAppointmentResolutionOutcome, EHubAppointmentResolutionStatus, EHubAvailabilityInput, EHubCoarseAvailability,
   EHubDiscoverableQuoteInput, EHubOpenQuoteRequestPage, EHubOpenRequestProviders, EHubOwnOpenQuoteRequestPage, EHubProviderAvailability,
   EHubQuoteComparison, EHubQuoteDetail, EHubQuoteFileDownload, EHubQuoteInput, EHubQuotePage, EHubQuoteProvider, EHubSellerQuoteInsights,
 } from '@/lib/types/ehubQuotes';
@@ -11,7 +11,8 @@ import type {
 /** Actions that change one quote and answer with its id. */
 export type EHubQuoteMutationAction = Exclude<EHubQuoteInput['action'], 'provider' | 'list' | 'detail' | 'download_attachment' | 'compare' | 'create_project'
   | 'seller_quote_insights' | 'get_availability' | 'save_availability' | 'create_discoverable' | 'list_my_open_requests' | 'close_open_request'
-  | 'list_open_requests' | 'list_open_request_providers' | 'admin_list_appointment_resolutions' | 'admin_decide_appointment_resolution'>;
+  | 'list_open_requests' | 'list_open_request_providers' | 'admin_list_appointment_resolutions' | 'admin_decide_appointment_resolution'
+  | 'link_appointment_event'>;
 type QuoteMutation = Extract<EHubQuoteInput, { action: EHubQuoteMutationAction }>;
 type DiscoverableRequest = Omit<Extract<EHubDiscoverableQuoteInput, { action: 'create_discoverable' }>, 'action'>;
 
@@ -59,6 +60,11 @@ export class EHubQuoteClientService {
 
   public createProject(quoteId: string, expectedRevision: number): Promise<{ projectId: string }> {
     return this.request({ action: 'create_project', quoteId, expectedRevision });
+  }
+
+  /** Adds the caller's confirmed appointment to Events (a private draft, or one of their events), or removes the link. */
+  public linkAppointmentEvent(input: EHubAppointmentEventInput): Promise<{ eventId: string | null }> {
+    return this.request(input);
   }
 
   /** Resolution actions carry no operation id (they are idempotent by content); the server ignores one if sent. */

@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { Check, X } from 'lucide-react-native';
 import { ELearningButton, ELEARNING_ACTION_GREEN } from '@/components/eLearning/ELearningParts';
+import CourseAccessibilityChecklist from '@/components/eLearning/instructor/CourseAccessibilityChecklist';
+import type { AccessibilityCheck } from '@/lib/helpers/courseAccessibility';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 
 export type CourseChecklistItem = { label: string; done: boolean };
@@ -12,19 +14,19 @@ export type CourseScheduleRow = { key: string; title: string; detail: string };
 type CoursePublishReviewProps = {
   summary: CourseSummaryRow[];
   checklist: CourseChecklistItem[];
-  missingTranscripts: number;
+  /** The course accessibility checklist (lib/helpers/courseAccessibility). */
+  accessibilityChecks: AccessibilityCheck[];
   onEditCurriculum: () => void;
   /** Scheduled modules and lessons, soonest first; empty when everything opens on publication. */
   schedule?: CourseScheduleRow[];
 };
 
 /** The website's Publish step: the readiness checklist (what is still missing first) and a summary of the course. */
-export default function CoursePublishReview({ summary, checklist, missingTranscripts, onEditCurriculum, schedule = [] }: CoursePublishReviewProps) {
+export default function CoursePublishReview({ summary, checklist, accessibilityChecks, onEditCurriculum, schedule = [] }: CoursePublishReviewProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const doneCount = checklist.filter((item) => item.done).length;
   const isReady = doneCount === checklist.length;
-  const [expanded, setExpanded] = useState(false);
   return (
     <View style={styles.wrapper}>
       <View style={[styles.card, isReady ? styles.cardReady : null]}>
@@ -39,17 +41,7 @@ export default function CoursePublishReview({ summary, checklist, missingTranscr
           </View>
         ))}
       </View>
-      <View style={styles.card}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.accessibilityButton}>
-          <Text style={styles.heading}>Review course accessibility</Text>
-        </Pressable>
-        {expanded ? <>
-          <Text style={styles.checkLabel}>{missingTranscripts > 0 ? `Add transcripts for ${missingTranscripts} ${missingTranscripts === 1 ? 'video' : 'videos'}, or verify captions on the original video.` : 'Verify that each video transcript includes spoken words and meaningful sounds.'}</Text>
-          {missingTranscripts > 0 ? <ELearningButton label="Edit curriculum" variant="secondary" onPress={onEditCurriculum} /> : null}
-          <Text style={styles.checkLabel}>Open each attachment and check whether its text is selectable and the reading order is clear.</Text>
-          <Text style={styles.checkLabel}>Check that lesson instructions still make sense without relying on images, sound, or color alone.</Text>
-        </> : null}
-      </View>
+      <CourseAccessibilityChecklist checks={accessibilityChecks} onEditCurriculum={onEditCurriculum} />
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>Release schedule</Text>
         {schedule.length === 0 ? (
@@ -85,7 +77,6 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   card: { padding: 16, gap: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   cardReady: { borderWidth: 1, borderColor: ELEARNING_ACTION_GREEN },
   heading: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  accessibilityButton: { minHeight: 44, justifyContent: 'center' },
   muted: { color: colors.mutedText, fontSize: 13, lineHeight: 18, marginTop: -4 },
   summaryRow: { flexDirection: 'row', gap: 12, paddingTop: 2 },
   scheduleRow: { gap: 2, paddingTop: 2 },

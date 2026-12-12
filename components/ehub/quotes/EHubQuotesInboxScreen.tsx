@@ -254,7 +254,7 @@ function EHubQuotesContent({ mode, quoteId, providerId, view, styles }: EHubQuot
           }} />
           {referenceMessage ? <Text accessibilityLiveRegion="polite" style={styles.secondary}>{referenceMessage}</Text> : null}
         </View>
-        {detail.status === 'accepted' ? <EHubQuoteAppointment key={detail.id} quote={detail} isBusy={quotes.isBusy} onSubmit={handleSubmit} /> : null}
+        {detail.status === 'accepted' ? <EHubQuoteAppointment key={detail.id} quote={detail} isBusy={quotes.isBusy} onSubmit={handleSubmit} onChanged={quotes.refresh} /> : null}
         {detail.status === 'accepted' && detail.role === 'buyer' ? <View style={styles.card}>
           {detail.projectLink?.id
             ? <EHubQuoteButton label="Open linked project" styles={styles} onPress={() => {

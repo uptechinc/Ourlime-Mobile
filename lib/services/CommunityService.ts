@@ -51,6 +51,7 @@ type CommunityCardSource = {
   creatorProfilePicture?: unknown;
   creatorProfileImage?: unknown;
   isPrivate?: unknown;
+  visibility?: unknown;
   privacy?: unknown;
   isVerified?: unknown;
   verifiedMembersOnly?: unknown;
@@ -330,6 +331,7 @@ export class CommunityService {
       creatorUserName: readString(source.creatorUserName),
       creatorProfilePicture: readString(source.creatorProfilePicture) || readString(source.creatorProfileImage) || null,
       isPrivate,
+      isHidden: readString(source.visibility) === 'hidden',
       isVerified: readBoolean(source.isVerified),
       verifiedMembersOnly: readBoolean(source.verifiedMembersOnly),
       postingPermission,
