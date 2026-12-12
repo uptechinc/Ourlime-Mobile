@@ -56,4 +56,4 @@ evidence/
 
 # Play upload key (npx eas-cli credentials -p android)
 credentials.json
-credentials/
+/credentials/
