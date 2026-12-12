@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-12-11-4",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-11",
+      "notes": [
+        "Polls: votes are counted privately on our servers, polls can be scheduled, closed and archived, and creators choose when results show and whether voting is anonymous.",
+        "Communities get a noticeboard, discussions, calendar, forms, resources, committees, a member directory with privacy per detail, search and reactions, plus a Hidden visibility option.",
+        "Blogs: your posts are split into Drafts, Scheduled and Published, you can schedule a post and approve comments before they appear, and cover images need a short description.",
+        "E-Hub: report a store, product or provider, pause or archive your store, and some categories are reviewed before they go live.",
+        "E-Learning instructors can build learning paths and check course accessibility; eProjects add paused and draft projects, blocked and cancelled tasks, and links to events and jobs.",
+        "Many small design and accessibility fixes across these screens."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-11-3",
       "version": "1.3.2",
       "versionCode": 11,
