@@ -296,18 +296,21 @@ export default function DiscoverScreen() {
                         onPress={() => void handleToggleFriend(person)}
                         style={{
                           marginTop: 12,
-                          paddingHorizontal: 14,
-                          paddingVertical: 7,
+                          paddingHorizontal: 8,
+                          height: 32,
                           borderRadius: 14,
                           backgroundColor: isSent ? colors.warningSurface : '#10b981',
-                          borderWidth: isSent ? 1 : 0,
-                          borderColor: colors.warningText,
+                          borderWidth: 1,
+                          borderColor: isSent ? colors.warningText : '#10b981',
                           width: '100%',
                           alignItems: 'center',
+                          justifyContent: 'center',
                         }}
+                        accessibilityRole="button"
+                        accessibilityLabel={isSent ? `Cancel friend request to ${person.firstName}` : `Add ${person.firstName} as a friend`}
                       >
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: isSent ? colors.warningText : '#ffffff' }}>
-                          {isSent ? 'Cancel Request' : 'Add Friend'}
+                        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontSize: 12, fontWeight: '700', color: isSent ? colors.warningText : '#ffffff' }}>
+                          {isSent ? 'Requested' : 'Add Friend'}
                         </Text>
                       </TouchableOpacity>
                     </TouchableOpacity>

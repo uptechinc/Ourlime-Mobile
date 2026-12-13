@@ -223,7 +223,8 @@ export class ChatDataService {
       }];
     });
     items.sort((first, second) => (second.lastMessageTime?.seconds ?? 0) - (first.lastMessageTime?.seconds ?? 0));
-    void this.reconcileFriendConversationSummaries(viewerId, items.map((item) => item.id)).catch((error: unknown) => {
+    // Only friends with messages get a summary back; a chat the member deleted stays deleted.
+    void this.reconcileFriendConversationSummaries(viewerId, items.filter((item) => Boolean(item.lastMessage) || Boolean(item.lastMessageTime)).map((item) => item.id)).catch((error: unknown) => {
       console.error('[ChatDataService.reconcileFriendConversationSummaries] Error:', error instanceof Error ? error.message : 'Unknown error');
     });
     return { items, nextCursor };
@@ -684,16 +685,7 @@ export class ChatDataService {
       existingMessages.docs.forEach((message) => {
         if (!readStringList(message.data().deletedFor).includes(viewerId)) batch.update(message.ref, { deletedFor: arrayUnion(viewerId) });
       });
-      const legacyMessages = chat.data().messages;
-      if (Array.isArray(legacyMessages)) {
-        batch.set(chatRef, {
-          messages: legacyMessages.map((message: unknown) => {
-            if (!isRecord(message)) return message;
-            const deletedFor = readStringList(message.deletedFor);
-            return deletedFor.includes(viewerId) ? message : { ...message, deletedFor: [...deletedFor, viewerId] };
-          }),
-        }, { merge: true });
-      }
+      // Legacy messages kept in the chat doc are hidden by clearedAt; rewriting that array is refused by the rules and would fail the whole clear.
       await batch.commit();
       return null;
     }

@@ -110,7 +110,9 @@ export class RelationshipService {
       getDocs(query(collection(db, 'friendships'), where('users', 'array-contains', viewerId))).catch(() => null),
       getDocs(query(collection(db, 'users'), limit(Math.max(maxResults * 6, 30)))),
     ]);
-    const excludedIds = new Set<string>([viewerId]);
+    const readIdList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []);
+    // People the viewer blocked never come back as suggestions.
+    const excludedIds = new Set<string>([viewerId, ...readIdList(viewerDocument.data()?.blockList)]);
     [...asFirst.docs, ...asSecond.docs].forEach((document) => {
       const relationship = document.data();
       const otherId = relationship.userId1 === viewerId ? readString(relationship.userId2) : readString(relationship.userId1);
@@ -129,7 +131,8 @@ export class RelationshipService {
       .filter((document) => !excludedIds.has(document.id))
       .filter((document) => {
         const user = document.data();
-        return user.deletedAt == null
+        return !readIdList(user.blockList).includes(viewerId)
+          && user.deletedAt == null
           && user.disabled !== true
           && user.isPrivate !== true
           && readString(user.accountPrivacy) !== 'private'

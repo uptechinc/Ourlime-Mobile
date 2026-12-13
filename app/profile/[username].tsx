@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
+import { discoverResourceService } from '@/lib/services/DiscoverResourceService';
 import type { PublicProfileResult } from '@/lib/services/ProfileService';
 import { RelationshipService } from '@/lib/services/RelationshipService';
 import { ModerationService } from '@/lib/services/ModerationService';
@@ -147,8 +148,13 @@ export default function UserProfileScreen() {
     void presenceService.getPresence(profile.uid).then(setPresence).catch(() => setPresence(null));
   }, [profile?.uid]);
 
+  // A status check that started before a tap must not overwrite the tap's result.
+  const relationshipCheckRef = useRef(0);
+  const friendMutationRef = useRef(false);
+
   const loadRelationshipState = useCallback(async () => {
     if (!profile) return;
+    const checkId = ++relationshipCheckRef.current;
     setError(null);
     try {
         setIsBlockedByMe(publicProfileResource.data?.isBlockedByMe === true);
@@ -159,6 +165,7 @@ export default function UserProfileScreen() {
             relationshipService.checkFriendshipStatus(currentUserId, profile.uid).catch(() => 'none' as const),
             relationshipService.checkBlockStatus(currentUserId, profile.uid),
           ]);
+          if (checkId !== relationshipCheckRef.current || friendMutationRef.current) return;
           setIsFollowing(isFol);
           setFriendshipStatus(fStatus);
           setIsBlockedByMe(publicProfileResource.data?.isBlockedByMe === true || blockStatus.isBlockedByMe);
@@ -224,6 +231,8 @@ export default function UserProfileScreen() {
       });
       return;
     }
+    friendMutationRef.current = true;
+    relationshipCheckRef.current += 1;
     setActionLoading(true);
     setFriendshipStatus('pending');
     try {
@@ -233,6 +242,7 @@ export default function UserProfileScreen() {
       setFriendshipStatus('none');
       setModal({ visible: true, type: 'danger', title: 'Action failed', message: 'Could not send friend request.' });
     } finally {
+      friendMutationRef.current = false;
       setActionLoading(false);
     }
   };
@@ -245,6 +255,8 @@ export default function UserProfileScreen() {
   const handleProfileModeration = async () => {
     if (!profile || !modal.action) return setModal((previous) => ({ ...previous, visible: false }));
     setActionLoading(true);
+    friendMutationRef.current = true;
+    relationshipCheckRef.current += 1;
     try {
       if (modal.action === 'cancel_friend_request') {
         if (currentUserId) {
@@ -271,6 +283,7 @@ export default function UserProfileScreen() {
           void conversationResourceService.removeConversation(currentUserId, profile.uid);
         }
         await relationshipService.blockUser(profile.uid);
+        if (currentUserId) void discoverResourceService.removeSuggestion(currentUserId, profile.uid).catch(() => undefined);
         setIsBlockedByMe(true);
         setIsFollowing(false);
         setFriendshipStatus('none');
@@ -286,6 +299,7 @@ export default function UserProfileScreen() {
       console.error('[UserProfileScreen.handleProfileModeration]', moderationError);
       setModal({ visible: true, type: 'danger', title: 'Action failed', message: 'The request could not be completed. Please try again.' });
     } finally {
+      friendMutationRef.current = false;
       setActionLoading(false);
     }
   };

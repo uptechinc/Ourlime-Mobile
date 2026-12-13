@@ -711,21 +711,22 @@ export default function CreateEventModal({ visible, onClose, onCreated, event, c
           </ScrollView>
 
           {/* Footer */}
+          {/* Two rows so every button fits on a narrow phone: Cancel and Save progress, then the main action full width. */}
           <View
             style={{
-              flexDirection: 'row',
-              justifyContent: 'flex-end',
-              gap: 12,
-              paddingHorizontal: 20,
-              paddingVertical: 14,
+              gap: 10,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
               borderTopWidth: 0.5,
               borderColor: colors.border,
             }}
           >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <TouchableOpacity
               onPress={swipeDismiss.dismissWithAnimation}
               disabled={isSubmitting}
-              style={{ paddingVertical: 10, paddingHorizontal: 16 }}
+              style={{ paddingVertical: 10, paddingHorizontal: 8 }}
+              accessibilityRole="button"
             >
               <Text style={{ color: '#ef4444', fontSize: 14, fontWeight: '500' }}>Cancel</Text>
             </TouchableOpacity>
@@ -739,6 +740,7 @@ export default function CreateEventModal({ visible, onClose, onCreated, event, c
               <Save size={16} color={colors.icon} />
               <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>Save progress</Text>
             </TouchableOpacity>}
+            </View>
 
             <TouchableOpacity
               onPress={handleSubmit}
@@ -746,10 +748,11 @@ export default function CreateEventModal({ visible, onClose, onCreated, event, c
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 6,
                 backgroundColor:'#01eb53',
                 borderRadius: 8,
-                paddingVertical: 10,
+                paddingVertical: 12,
                 paddingHorizontal: 16,
                 opacity: !isValid || isSubmitting ? 0.6 : 1,
               }}

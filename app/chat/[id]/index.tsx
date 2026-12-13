@@ -30,6 +30,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import Icon from 'react-native-vector-icons/Feather';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
 import { messagingService, ChatUploadCancelledError, type FullMessage, type Attachment } from '@/lib/messaging/MessagingService';
@@ -358,7 +359,7 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
             style={{ backgroundColor: isHighlighted ? 'rgba(16,185,129,0.18)' : 'transparent' }}
         >
         <Pressable
-            onLongPress={() => setShowActions(true)}
+            onLongPress={isDeleted ? undefined : () => setShowActions(true)}
             style={{
                 flexDirection: isOwn ? 'row-reverse' : 'row',
                 alignItems: 'flex-end',
@@ -378,7 +379,7 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
                         accessibilityRole="button"
                         accessibilityLabel="Go to the original message"
                         onPress={() => { if (msg.replyTo) onPressReply(msg.replyTo); }}
-                        onLongPress={() => setShowActions(true)}
+                        onLongPress={isDeleted ? undefined : () => setShowActions(true)}
                         // The quote sits above the bubble (on the chat background), so it uses surface colours on both sides.
                         style={{
                             backgroundColor: colors.elevated,
@@ -558,10 +559,11 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
                                 {formatMessageTime(msg.timestamp)}
                             </Text>
                             {isOwn && (
-                                <Icon
-                                    name={msg.status === 'read' ? 'check-circle' : 'check'}
-                                    size={12}
+                                <Ionicons
+                                    name={msg.status === 'read' ? 'checkmark-done' : 'checkmark'}
+                                    size={14}
                                     color={msg.status === 'read' ? '#60a5fa' : isBareSharedCard ? colors.mutedText : 'rgba(255,255,255,0.6)'}
+                                    accessibilityLabel={msg.status === 'read' ? 'Read' : 'Sent'}
                                 />
                             )}
                         </View>

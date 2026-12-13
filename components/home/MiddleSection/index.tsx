@@ -12,6 +12,9 @@ import {
   type ViewToken,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
+import { useNavigation } from 'expo-router';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { ParamListBase } from '@react-navigation/native';
 import type { UserProfile } from '@/lib/services/AuthService';
 import type { FeedFilter as ApiFeedFilter, FeedScope, PostItem } from '@/lib/services/PostService';
 import { FeedResourceService } from '@/lib/services/FeedResourceService';
@@ -152,6 +155,14 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
     }
   }, [isPullRefreshing, refreshFeed]);
 
+  // Tapping Feeds while already on Feeds jumps to the top and refreshes.
+  const navigation = useNavigation<BottomTabNavigationProp<ParamListBase>>();
+  useEffect(() => navigation.addListener('tabPress', () => {
+    if (!navigation.isFocused()) return;
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    void handleRefresh();
+  }), [navigation, handleRefresh]);
+
   const handleFilterChange = useCallback((filter: FeedFilter) => {
     if (filter === activeFilter) return;
     setActiveFilter(filter);
@@ -176,16 +187,17 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
     }
   }, [hasMore, isLoading, loadMoreFeed, loadingMore, nextCursor, refreshing]);
 
-  const handleCommentClick = (postId: string) => setActivePostId(postId);
-  const handlePostDelete = (postId: string) => {
+  // Stable handlers so memoised post cards only re-render when their own post changes.
+  const handleCommentClick = useCallback((postId: string) => setActivePostId(postId), []);
+  const handlePostDelete = useCallback((postId: string) => {
     void feedResourceService.removePosts((post) => post.id === postId);
-  };
-  const handleAuthorBlocked = (userId: string) => {
+  }, []);
+  const handleAuthorBlocked = useCallback((userId: string) => {
     void feedResourceService.removePosts((post) => post.userId === userId);
-  };
-  const handlePostUpdate = (updatedPost: PostItem) => {
+  }, []);
+  const handlePostUpdate = useCallback((updatedPost: PostItem) => {
     void feedResourceService.patchPost(updatedPost);
-  };
+  }, []);
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {

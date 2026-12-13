@@ -4,6 +4,7 @@ import WebView from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
+import CachedImage from '@/components/ui/CachedImage';
 
 // --- Types ---
 
@@ -104,8 +105,10 @@ type YoutubeEmbedProps = { videoId: string };
 
 function YouTubeEmbed({ videoId }: YoutubeEmbedProps) {
   const [hasError, setHasError] = useState(false);
+  // The player loads only after a tap: a live web view per post in the feed slowed scrolling and swallowed nearby taps on iPhone.
+  const [isPlaying, setIsPlaying] = useState(false);
   const youtubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
-  const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&enablejsapi=1&rel=0&modestbranding=1&origin=https://ourlime.com`;
+  const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&autoplay=1&enablejsapi=1&rel=0&modestbranding=1&origin=https://ourlime.com`;
 
   const handleOpenExternal = useCallback(async () => {
     try {
@@ -134,7 +137,22 @@ function YouTubeEmbed({ videoId }: YoutubeEmbedProps) {
       }}
     >
       <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000' }}>
-        {!hasError ? (
+        {!isPlaying && !hasError ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setIsPlaying(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Play YouTube video"
+            style={{ flex: 1 }}
+          >
+            <CachedImage uri={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`} contentFit="cover" style={{ width: '100%', height: '100%' }} />
+            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
+              <View style={{ width: 64, height: 44, borderRadius: 12, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="play" size={26} color="#ffffff" />
+              </View>
+            </View>
+          </TouchableOpacity>
+        ) : !hasError ? (
           <WebView
             source={{
               uri: embedUrl,

@@ -14,6 +14,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebaseConfig';
+import { settleAll } from '@/lib/utils/settleAll';
 import { DiagnosticLogService } from './DiagnosticLogService';
 import { mentionNotificationService } from './MentionNotificationService';
 import { postCounterService } from './PostCounterService';
@@ -239,6 +240,9 @@ export class CommentService {
   }
 
   public async deleteComment(postId: string, commentId: string): Promise<void> {
+    // Its replies go with it, so none are left behind without a comment.
+    const replies = await getDocs(query(collection(db, 'feedsPostCommentsReplies'), where('feedsPostCommentId', '==', commentId)));
+    await settleAll(replies.docs.map((reply) => deleteDoc(reply.ref)));
     await deleteDoc(doc(db, 'feedsPostComments', commentId));
     await postCounterService.adjust(postId, 'commentCount', -1);
   }

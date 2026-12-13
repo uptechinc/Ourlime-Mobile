@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, memo } from 'react';
 import FeedPollBody from '@/components/polls/FeedPollBody';
 import { Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
@@ -36,7 +36,7 @@ type PollCardSectionProps = {
 
 const postService = PostService.getInstance();
 
-export default function PollCardSection({ post, isVisible = false, shouldLoadVideo = true, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate }: PollCardSectionProps) {
+function PollCardSection({ post, isVisible = false, shouldLoadVideo = true, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate }: PollCardSectionProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { activeUserId: currentUserId } = useAppData();
@@ -117,7 +117,8 @@ export default function PollCardSection({ post, isVisible = false, shouldLoadVid
             accessibilityRole="button"
             accessibilityLabel="Poll options"
             onPress={() => setOptionsVisible(true)}
-            style={{ padding: 8 }}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+            style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 }}
           >
             <Icon name="more-horizontal" size={21} color={colors.icon} />
           </TouchableOpacity>
@@ -221,3 +222,6 @@ export default function PollCardSection({ post, isVisible = false, shouldLoadVid
     </>
   );
 }
+
+// Memoised: the feed re-renders on every scroll pause, and unchanged cards should not.
+export default memo(PollCardSection);

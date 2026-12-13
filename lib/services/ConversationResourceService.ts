@@ -1,4 +1,4 @@
-import { collection, limit, onSnapshot, query, Timestamp, type DocumentData, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, where, Timestamp, type DocumentData, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import { MessagingService, type ConversationEntry } from '@/lib/messaging/MessagingService';
 import { LocalCacheService, type CachedRecord } from './LocalCacheService';
@@ -25,6 +25,18 @@ export class ConversationResourceService {
   private unsubs: Unsubscribe[] = [];
   private activeUserId: string | null = null;
   private nextCursor: string | null = null;
+  /** Conversations the member removed, by peer id, so a late snapshot or refresh cannot bring them back. */
+  private readonly removedPeers = new Map<string, number>();
+  private readByPeer = new Map<string, boolean>();
+
+  private isRemoved(item: ConversationEntry): boolean {
+    const removedAt = this.removedPeers.get(item.uid);
+    return removedAt !== undefined && (item.lastMessageTime?.toMillis() ?? 0) <= removedAt;
+  }
+
+  private withReadState(list: ConversationEntry[]): ConversationEntry[] {
+    return list.map((item) => ({ ...item, lastMessageReadByPeer: this.readByPeer.get(item.uid) ?? false }));
+  }
 
   private constructor() {}
 
@@ -84,7 +96,10 @@ export class ConversationResourceService {
     const summariesUnsub = onSnapshot(summariesQuery, (snapshot) => {
       const incoming = snapshot.docs.map((document) => this.mapSummary(document)).filter((item): item is ConversationEntry => item !== null);
       this.logger.info('ConversationResourceService', 'summaries:reconcile', { changeCount: snapshot.docChanges().length, recordCount: incoming.length });
-      if (incoming.length > 0) this.scheduleCommit(userId, this.mergeSummaries(useResourceStore.getState().conversations.data ?? [], incoming));
+      // Summaries are authoritative: a deleted summary removes its row, and an empty snapshot empties the list.
+      const removedIds = new Set(snapshot.docChanges().filter((change) => change.type === 'removed').map((change) => change.doc.id));
+      const existing = (useResourceStore.getState().conversations.data ?? []).filter((item) => !removedIds.has(item.uid));
+      this.scheduleCommit(userId, this.mergeSummaries(existing, incoming));
 
       if (isInitialSnapshot) {
         isInitialSnapshot = false;
@@ -115,6 +130,26 @@ export class ConversationResourceService {
       this.logger.warn('ConversationResourceService', 'summaries:error', { error: error.message });
     });
     this.unsubs.push(summariesUnsub);
+
+    // Read receipts for the list: my last message is read once the peer's unread count on the chat is back to 0.
+    const chatsQuery = query(collection(db, 'chats'), where('participants', 'array-contains', userId), limit(100));
+    const chatsUnsub = onSnapshot(chatsQuery, (snapshot) => {
+      const next = new Map<string, boolean>();
+      snapshot.docs.forEach((chatDocument) => {
+        const data = chatDocument.data();
+        const participants: unknown[] = Array.isArray(data.participants) ? data.participants : [];
+        const peerId = participants.find((participant): participant is string => typeof participant === 'string' && participant !== userId);
+        if (!peerId) return;
+        const unreadCounts = (data.unreadCounts ?? {}) as { [participantId: string]: unknown };
+        next.set(peerId, data.lastMessageSenderId === userId && unreadCounts[peerId] === 0);
+      });
+      this.readByPeer = next;
+      const current = useResourceStore.getState().conversations.data;
+      if (current) this.scheduleCommit(userId, current);
+    }, (error) => {
+      this.logger.warn('ConversationResourceService', 'chats:error', { error: error.message });
+    });
+    this.unsubs.push(chatsUnsub);
   }
 
   /** Fresh summaries win per conversation; details the summary lacks (online state, a missing photo) are kept. */
@@ -133,7 +168,7 @@ export class ConversationResourceService {
   private pendingCommitData: { userId: string; list: ConversationEntry[] } | null = null;
 
   public scheduleCommit(userId: string, list: ConversationEntry[]): void {
-    const unique = Array.from(new Map(list.map((item) => [item.uid, item])).values()).sort(this.sortByActivity).slice(0, 200);
+    const unique = this.withReadState(Array.from(new Map(list.map((item) => [item.uid, item])).values()).filter((item) => !this.isRemoved(item))).sort(this.sortByActivity).slice(0, 200);
     useResourceStore.getState().setConversations({
       data: unique,
       updatedAt: Date.now(),
@@ -175,6 +210,10 @@ export class ConversationResourceService {
   }
 
   public async removeConversation(userId: string, peerId: string): Promise<void> {
+    this.removedPeers.set(peerId, Date.now());
+    if (this.pendingCommitData) {
+      this.pendingCommitData = { ...this.pendingCommitData, list: this.pendingCommitData.list.filter((item) => item.uid !== peerId) };
+    }
     const current = useResourceStore.getState().conversations;
     const currentList = current.data ?? [];
     const filtered = currentList.filter((item) => item.uid !== peerId);
@@ -226,7 +265,8 @@ export class ConversationResourceService {
     try {
       const page = await this.timeoutService.run(this.messagingService.fetchConversationPage(userId, null), 'Conversation request');
       this.nextCursor = page.nextCursor;
-      await this.commit(userId, page.items);
+      // Merge, never replace: the first page holds only friends, so replacing would drop other conversations for a moment.
+      await this.commit(userId, this.mergeSummaries(useResourceStore.getState().conversations.data ?? [], page.items));
     } catch (error: unknown) {
       const latest = useResourceStore.getState().conversations;
       useResourceStore.getState().setConversations({ ...latest, status: latest.data ? 'ready' : 'error', isStale: true, error: this.errorService.normalize(error, 'Could not load conversations.') });
@@ -235,7 +275,7 @@ export class ConversationResourceService {
 
   private async commit(userId: string, conversations: ConversationEntry[]): Promise<void> {
     const updatedAt = Date.now();
-    const bounded = Array.from(new Map(conversations.map((item) => [item.uid, item])).values()).sort(this.sortByActivity).slice(0, 200);
+    const bounded = this.withReadState(Array.from(new Map(conversations.map((item) => [item.uid, item])).values()).filter((item) => !this.isRemoved(item))).sort(this.sortByActivity).slice(0, 200);
     useResourceStore.getState().setConversations({ data: bounded, status: 'ready', source: 'network', updatedAt, isStale: false, error: null });
     await this.cacheService.write(userId, CONVERSATION_NAMESPACE, CONVERSATION_CACHE_KEY, bounded, { expiresAt: updatedAt + CONVERSATION_STALE_MS });
     await this.cacheService.prune({ userId, namespace: CONVERSATION_NAMESPACE, maximumRecords: 1, maximumExpiredAgeMs: CONVERSATION_RETENTION_MS });

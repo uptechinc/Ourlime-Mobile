@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
+import { settleAll } from '@/lib/utils/settleAll';
 import {
   View,
   Text,
@@ -261,15 +262,12 @@ export default function ChatTabScreen() {
     const uids = Array.from(selectedUids);
     setShowDeleteConfirm(false);
     handleExitSelection();
-    for (const uid of uids) {
-      try {
-        const chatRoomId = messagingService.getChatRoomId(currentUserId, uid);
-        await messagingService.clearChatHistory(chatRoomId);
-        await conversationResourceService.removeConversation(currentUserId, uid);
-      } catch {
-        // Continue deleting rest
-      }
-    }
+    // Remove the rows first so the list never flickers, then clear each chat's history.
+    await Promise.all(uids.map((uid) => conversationResourceService.removeConversation(currentUserId, uid)));
+    const results = await settleAll(uids.map((uid) => messagingService.clearChatHistory(messagingService.getChatRoomId(currentUserId, uid))));
+    results.forEach((result) => {
+      if (result.status === 'rejected') console.error('[ChatTabScreen.handleConfirmDelete] Error:', result.reason);
+    });
   };
 
   const allSelectedPinned = Array.from(selectedUids).every((uid) => pinnedUids.has(uid));
@@ -616,11 +614,11 @@ export default function ChatTabScreen() {
                       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: hasUnread ? 8 : 0 }}>
                         {user.lastMessageSenderId === currentUserId && Boolean(user.lastMessage) && (
                           <Ionicons
-                            name="checkmark-done"
+                            name={user.lastMessageReadByPeer ? 'checkmark-done' : 'checkmark'}
                             size={14}
-                            color={colors.mutedText}
+                            color={user.lastMessageReadByPeer ? '#60a5fa' : colors.mutedText}
                             style={{ marginRight: 4 }}
-                            accessibilityLabel="Last message sent by you"
+                            accessibilityLabel={user.lastMessageReadByPeer ? 'Read' : 'Sent'}
                           />
                         )}
                         <Text style={{ fontSize: 13, color: hasUnread ? colors.text : colors.mutedText, fontWeight: hasUnread ? '600' : '400', flex: 1 }} numberOfLines={1}>

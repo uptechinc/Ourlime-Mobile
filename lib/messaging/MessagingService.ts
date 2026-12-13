@@ -11,6 +11,8 @@ export type ConversationEntry = UserProfile & {
     lastMessage?: string;
     lastMessageSenderId?: string;
     lastMessageTime?: Timestamp;
+    /** True when the peer has read my last message. */
+    lastMessageReadByPeer?: boolean;
     unreadCount: number;
     isOnline: boolean;
     isPinned?: boolean;

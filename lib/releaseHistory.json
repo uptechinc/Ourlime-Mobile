@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-12-13-1",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-13",
+      "notes": [
+        "Full-screen photos: the close button now sits below the iPhone clock, is easy to see, and closes the photo.",
+        "Post menu (…): it's easier to tap, and Block User, Delete and the other choices now open their confirmation on iPhone.",
+        "Repost: if your account isn't verified yet, it now says so instead of a permissions error.",
+        "Tap Feeds again to jump to the top of your feed and refresh it.",
+        "YouTube links in posts show a thumbnail and play when you tap it, so the feed scrolls more smoothly and tapping the author's name opens their profile.",
+        "Add Friend works with one tap, and Cancel Request works with one tap plus your confirmation.",
+        "People you've blocked no longer show in People You May Know or Suggested Friends.",
+        "Discover: the friend button on suggestion cards reads Requested after you send a request and stays on one line.",
+        "You can delete your own comments and replies on posts.",
+        "Chat: a deleted message no longer opens an empty menu, ticks in the chat list match the chat (blue when read), and deleting one chat no longer makes others disappear.",
+        "Create an event: the Cancel button is no longer cut off.",
+        "Joining or leaving a community shows a short message instead of a pop-up."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-12-4",
       "version": "1.3.2",
       "versionCode": 11,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, memo } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
@@ -54,7 +54,7 @@ const formatTimestamp = (createdAt: string): string => {
   return createdDate.toLocaleDateString();
 };
 
-export default function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isProfileRepost = false, canModerateCommunityPost = false, communityAudience, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate, onRepostRemoved }: PostCardSectionProps) {
+function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isProfileRepost = false, canModerateCommunityPost = false, communityAudience, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate, onRepostRemoved }: PostCardSectionProps) {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const { activeUserId: currentUserId } = useAppData();
@@ -304,7 +304,8 @@ export default function PostCardSection({ post, isVisible = false, shouldLoadVid
             accessibilityRole="button"
             accessibilityLabel="Post options"
             onPress={() => setOptionsVisible(true)}
-            style={{ padding: 8 }}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+            style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 }}
           >
             <Icon name="more-horizontal" size={21} color={colors.icon} />
           </TouchableOpacity>
@@ -482,3 +483,6 @@ export default function PostCardSection({ post, isVisible = false, shouldLoadVid
     </>
   );
 }
+
+// Memoised: the feed re-renders on every scroll pause, and unchanged cards should not.
+export default memo(PostCardSection);

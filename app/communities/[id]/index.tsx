@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner-native';
 import {
 	RefreshControl,
 	ScrollView,
@@ -289,10 +290,11 @@ export default function CommunityDetailScreen() {
 			let result: CommunityMutationResult;
 			if (community.membershipState === 'pending') {
 				result = await communityService.cancelRequest(community.id, community.memberCount);
-				setFeedback('Your membership request was canceled.');
+				toast.success('Your membership request was canceled.');
 			} else {
 				result = await communityService.joinOrRequestAccess(community);
-				setFeedback(
+				// A toast, not a pop-up: the button already changes to Leave, and a second modal is unreliable on iOS.
+				toast.success(
 					result.membershipState === 'member'
 						? 'You joined the community.'
 						: 'Your request was sent to the community team.'
@@ -605,7 +607,7 @@ export default function CommunityDetailScreen() {
 				void reconcileCommunity().catch((error: unknown) => {
 					console.warn('[CommunityDetail.reconcileCommunity] Error:', error instanceof Error ? error.message : 'refresh failed');
 				});
-				setFeedback('You left the community.');
+				toast.success('You left the community.');
 			} else if (confirmation.action === 'delete') {
 				await communityService.deleteCommunity(community.id);
 				await directoryService.removeCommunity(viewerId, community.id);

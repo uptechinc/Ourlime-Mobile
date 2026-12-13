@@ -231,6 +231,12 @@ const timestampMillis = (value: unknown): number => {
   return 0;
 };
 
+/** Fields of the original a repost carries over; matches the member-writable feedPosts fields in firestore.rules. */
+const REPOST_COPY_FIELDS = ['caption', 'description', 'hashtags', 'mentions', 'friendReferences', 'type', 'location',
+  'pollOptions', 'pollDuration', 'pollEndTime', 'eventId', 'startDate', 'endDate', 'recurrence', 'recurrenceInterval',
+  'recurrenceUnit', 'recurrenceDays', 'recurrenceEndMode', 'recurrenceEndDate', 'recurrenceCount', 'category', 'title',
+  'summary', 'image', 'opensAt', 'closesAt', 'resultsVisibility', 'anonymous', 'allowMultiple'] as const;
+
 export class PostService {
   private static instance: PostService;
   private readonly logger = DiagnosticLogService.getInstance();
@@ -1376,6 +1382,8 @@ export class PostService {
   private async createRepost(postId: string): Promise<string> {
     const currentUserId = auth.currentUser?.uid;
     if (!currentUserId) throw new Error('You must be signed in to repost');
+    // Reposting creates a post, so it has the same verification rule as posting (a clear message instead of a rules error).
+    await postAuthorizationService.requireVerifiedUser(currentUserId);
 
     const [sourceSnapshot, viewerSnapshot] = await Promise.all([
       getDoc(doc(db, 'feedPosts', postId)),
@@ -1413,8 +1421,10 @@ export class PostService {
     const newPostRef = doc(collection(db, 'feedPosts'));
     const batch = writeBatch(db);
 
+    // Copy only fields a member may write; server-written fields (poll totals, closedAt…) make the rules refuse the post.
+    const copiedFields = Object.fromEntries(REPOST_COPY_FIELDS.filter((field) => field in original).map((field) => [field, original[field]]));
     batch.set(newPostRef, {
-      ...original,
+      ...copiedFields,
       userId: currentUserId,
       visibility: 'public',
       isRepost: true,

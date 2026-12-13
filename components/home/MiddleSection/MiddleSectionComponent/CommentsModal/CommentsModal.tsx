@@ -163,6 +163,47 @@ export default function CommentsModal({
 		setDialogState((prev) => ({ ...prev, visible: false }));
 	};
 
+	const handleDelete = async (type: 'comment' | 'reply', id: string, rootCommentId: string) => {
+		closeDialog();
+		try {
+			if (type === 'comment') {
+				await commentService.deleteComment(post.id, id);
+				setComments((current) => current.filter((comment) => comment.id !== id));
+				setReplyThreads((current) => {
+					const next = { ...current };
+					delete next[id];
+					return next;
+				});
+				onPostUpdate({
+					...post,
+					stats: { ...post.stats, comments: Math.max(0, post.stats.comments - 1) },
+				});
+			} else {
+				await commentService.deleteReply(rootCommentId, id);
+				setReplyThreads((current) => {
+					const thread = current[rootCommentId];
+					if (!thread) return current;
+					return { ...current, [rootCommentId]: { ...thread, items: thread.items.filter((reply) => reply.id !== id) } };
+				});
+				setComments((current) =>
+					current.map((comment) =>
+						comment.id === rootCommentId
+							? { ...comment, replyCount: Math.max(0, comment.replyCount - 1) }
+							: comment
+					)
+				);
+			}
+		} catch (error: unknown) {
+			console.error('[CommentsModal.handleDelete] Error:', error);
+			setDialogState({
+				visible: true,
+				type: 'error',
+				title: 'Not deleted',
+				message: error instanceof Error ? error.message : 'Please try again',
+			});
+		}
+	};
+
 	const handleSubmitReport = useCallback(
 		async (
 			category: ReportReasonCategory,
@@ -618,6 +659,7 @@ export default function CommentsModal({
 				</Text>
 			</TouchableOpacity>
 			{item.author.id === userId ? (
+				<>
 				<TouchableOpacity
 					onPress={() => {
 						setEditTarget({ type, id: item.id, rootCommentId });
@@ -636,6 +678,33 @@ export default function CommentsModal({
 						Edit
 					</Text>
 				</TouchableOpacity>
+				<TouchableOpacity
+					accessibilityRole="button"
+					accessibilityLabel={type === 'comment' ? 'Delete comment' : 'Delete reply'}
+					onPress={() =>
+						setDialogState({
+							visible: true,
+							type: 'danger',
+							title: type === 'comment' ? 'Delete comment?' : 'Delete reply?',
+							message: type === 'comment' ? 'This removes your comment and its replies. It cannot be undone.' : 'This cannot be undone.',
+							confirmText: 'Delete',
+							cancelText: 'Cancel',
+							onConfirm: () => void handleDelete(type, item.id, rootCommentId),
+						})
+					}
+				>
+					<Text
+						style={{
+							marginRight: 16,
+							color: colors.destructiveText,
+							fontSize: 12,
+							fontWeight: '600',
+						}}
+					>
+						Delete
+					</Text>
+				</TouchableOpacity>
+				</>
 			) : (
 				<TouchableOpacity
 					onPress={() => {

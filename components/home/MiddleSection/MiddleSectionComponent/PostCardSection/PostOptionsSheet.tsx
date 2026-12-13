@@ -208,9 +208,12 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
     );
   };
 
+  // iOS cannot show a second modal over this one, so the sheet hides while any of its dialogs is open.
+  const childDialogOpen = reportVisible || deleteModalVisible || adminDeleteVisible || blockConfirmationVisible || eventCancel !== null || feedback !== null;
+
   return (
     <>
-      <Modal visible={visible && !reportVisible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={onClose}>
+      <Modal visible={visible && !childDialogOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={onClose}>
         <ModalBackdrop onPress={onClose} style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <ModalMotionSurface variant="dialog" style={{ width: '85%', maxWidth: 320 }}>
           <Pressable onPress={(event) => event.stopPropagation()}>
@@ -276,7 +279,7 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
                   {isOwner ? renderRow(
                     'edit-2',
                     'Edit Post',
-                    () => { onClose(); onEditRequest?.(); },
+                    () => { onClose(); setTimeout(() => onEditRequest?.(), 350); },
                   ) : null}
                   {isOwner && post.eventId ? renderRow('x-circle', 'Cancel Event', handleOpenEventCancel, { destructive: true }) : null}
                   {isOwner && !post.communityId ? renderRow(
@@ -365,7 +368,7 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
         cancelText="Cancel"
         isLoading={busyAction === 'block'}
         onConfirm={handleConfirmBlock}
-        onClose={() => setBlockConfirmationVisible(false)}
+        onClose={() => { setBlockConfirmationVisible(false); onClose(); }}
       />
       <CancelEventDialog
         visible={eventCancel !== null}
@@ -374,14 +377,14 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
         isBusy={eventCancel?.state === 'busy'}
         isDone={eventCancel?.state === 'done'}
         onConfirm={() => void handleConfirmEventCancel()}
-        onClose={() => { if (eventCancel?.state !== 'busy') setEventCancel(null); }}
+        onClose={() => { if (eventCancel?.state !== 'busy') { setEventCancel(null); onClose(); } }}
       />
       <CustomModal
         visible={feedback !== null}
         type={feedback?.type}
         title={feedback?.title ?? ''}
         message={feedback?.message ?? ''}
-        onClose={() => setFeedback(null)}
+        onClose={() => { setFeedback(null); onClose(); }}
       />
     </>
   );

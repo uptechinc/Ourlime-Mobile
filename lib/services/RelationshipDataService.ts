@@ -300,8 +300,15 @@ export class RelationshipDataService {
       candidates = followers.docs.map((entry) => ({ userId: readString(entry.data().followerId), relationshipId: entry.id, direction: 'none' }));
     } else {
       following.docs.forEach((entry) => relatedIds.add(readString(entry.data().followeeId)));
-      const users = await getDocs(query(collection(db, 'users'), limit(150)));
-      candidates = users.docs.filter((entry) => !relatedIds.has(entry.id)).map((entry) => ({ userId: entry.id, direction: 'none' }));
+      const [users, ownerDocument] = await Promise.all([
+        getDocs(query(collection(db, 'users'), limit(150))),
+        getDoc(doc(db, 'users', ownerId)).catch(() => null),
+      ]);
+      const readIdList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []);
+      readIdList(ownerDocument?.data()?.blockList).forEach((blockedId) => relatedIds.add(blockedId));
+      candidates = users.docs
+        .filter((entry) => !relatedIds.has(entry.id) && !readIdList(entry.data().blockList).includes(ownerId))
+        .map((entry) => ({ userId: entry.id, direction: 'none' }));
     }
 
     let filtered = [...new Map(candidates.filter((candidate) => candidate.userId).map((candidate) => [candidate.userId, candidate])).values()];

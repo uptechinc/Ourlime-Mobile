@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps } from 'react-native';
 import type { ReactElement, RefObject } from 'react';
 import { jsx as createNativeElement } from 'react/jsx-runtime';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import CachedImage from '@/components/ui/CachedImage';
 
@@ -28,6 +28,9 @@ function PagerScrollView({ scrollRef, ...props }: PagerScrollViewProps) {
  */
 export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostPhotoViewerProps) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Inside an iOS modal the native safe-area view can measure 0, which put the close button under the clock where taps are lost.
+  const topInset = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === 'ios' ? 20 : 0);
   const scrollRef = useRef<ScrollView>(null);
   const [index, setIndex] = useState(initialIndex ?? 0);
   const visible = initialIndex !== null && photos.length > 0;
@@ -45,7 +48,7 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent presentationStyle="overFullScreen" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
         <PagerScrollView
           scrollRef={scrollRef}
@@ -77,8 +80,8 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
           ))}
         </PagerScrollView>
 
-        <SafeAreaView edges={['top', 'left', 'right']} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} pointerEvents="box-none">
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8 }} pointerEvents="box-none">
+        <View style={{ position: 'absolute', top: topInset + 8, left: 0, right: 0, zIndex: 10 }} pointerEvents="box-none">
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 }} pointerEvents="box-none">
             {photos.length > 1 ? (
               <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)' }}>
                 <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 13 }}>{`${index + 1} / ${photos.length}`}</Text>
@@ -88,13 +91,13 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Close photo"
-              hitSlop={10}
-              style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' }}
+              hitSlop={16}
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.22)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' }}
             >
-              <X size={22} color="#ffffff" />
+              <X size={24} color="#ffffff" />
             </TouchableOpacity>
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );
