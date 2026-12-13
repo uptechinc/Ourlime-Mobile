@@ -1921,6 +1921,12 @@ export default function ChatPage() {
                 onClose={() => setKeyboardState((s) => ({ ...s, visible: false }))}
                 onEmojiSelect={(emoji) => setMessageText((t) => t + emoji)}
                 onStickerSelect={handleStickerSelect}
+                draft={{
+                    text: messageText,
+                    placeholder: `Message ${friend?.firstName ?? ''}...`,
+                    onSend: () => void handleSend(),
+                    canSend: Boolean(messageText.trim() || pendingAttachment) && !isSending && !isBlocked,
+                }}
                 onBackspace={() => setMessageText((t) => t.slice(0, -1))}
             />
 

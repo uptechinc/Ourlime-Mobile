@@ -1366,6 +1366,17 @@ export default function CommentsModal({
 						onClose={() => setEnhancementPickerOpen(false)}
 						onEmojiSelect={handleEmojiSelect}
 						onStickerSelect={handleStickerSelect}
+						draft={replyTarget ? {
+							text: replyText,
+							placeholder: 'Write a reply...',
+							onSend: () => void handleSubmitReply(),
+							canSend: Boolean(replyText.trim() || selectedMedia) && !submitting,
+						} : {
+							text: commentText,
+							placeholder: 'Write a comment...',
+							onSend: () => void handleSubmitComment(),
+							canSend: Boolean(commentText.trim() || selectedMedia) && !submitting,
+						}}
 						onBackspace={() => {
 							if (replyTarget) {
 								setReplyText((current) => Array.from(current).slice(0, -1).join(''));

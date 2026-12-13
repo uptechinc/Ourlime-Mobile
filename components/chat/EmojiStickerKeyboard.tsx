@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,8 @@ import {
   Image,
   ActivityIndicator,
   type ImageSourcePropType,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +31,18 @@ type EmojiStickerKeyboardProps = {
   onEmojiSelect: (emoji: string) => void;
   onStickerSelect: (sticker: Sticker) => void;
   onBackspace?: () => void;
+  /**
+   * The message being written. The picker covers the screen's text box, so it shows the draft (and a send button)
+   * above the sheet; tapping the draft closes the picker to go back to typing.
+   */
+  draft?: EmojiKeyboardDraft;
+};
+
+export type EmojiKeyboardDraft = {
+  text: string;
+  placeholder: string;
+  onSend?: () => void;
+  canSend?: boolean;
 };
 
 // ─── WhatsApp Emoji Catalog ──────────────────────────────────────────────────
@@ -38,7 +52,7 @@ const EMOJI_CATEGORIES: { id: string; name: string; icon: string; emojis: string
     id: 'frequent',
     name: 'Frequent',
     icon: 'clock',
-    emojis: ['😀', '😂', '❤️', '🔥', '👍', '🎉', '😍', '🤔', '😭', '😡', '🙏', '💯', '✨', '🚀', '💪', '😎', '🥳', '🙌', '👀', '🤣', '🤩', '🏼'],
+    emojis: ['😀', '😂', '❤️', '🔥', '👍', '🎉', '😍', '🤔', '😭', '😡', '🙏', '💯', '✨', '🚀', '💪', '😎', '🥳', '🙌', '👀', '🤣', '🤩'],
   },
   {
     id: 'smileys',
@@ -132,6 +146,7 @@ export function EmojiStickerKeyboard({
   onEmojiSelect,
   onStickerSelect,
   onBackspace,
+  draft,
 }: EmojiStickerKeyboardProps) {
   const insets = useSafeAreaInsets();
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
@@ -156,7 +171,31 @@ export function EmojiStickerKeyboard({
   );
 
   // Active Emoji Category
-  const [activeEmojiCategory, setActiveEmojiCategory] = useState('smileys');
+  const [activeEmojiCategory, setActiveEmojiCategory] = useState('frequent');
+  // The grid lists every category; a tab scrolls to its section and scrolling highlights the section in view.
+  const emojiScrollRef = useRef<ScrollView>(null);
+  const sectionOffsetsRef = useRef<{ [categoryId: string]: number }>({});
+  const scrollingToCategoryRef = useRef(false);
+
+  const handleSelectEmojiCategory = useCallback((categoryId: string) => {
+    setActiveEmojiCategory(categoryId);
+    const offset = sectionOffsetsRef.current[categoryId];
+    if (offset === undefined) return;
+    scrollingToCategoryRef.current = true;
+    emojiScrollRef.current?.scrollTo({ y: Math.max(0, offset - 4), animated: true });
+    setTimeout(() => { scrollingToCategoryRef.current = false; }, 450);
+  }, []);
+
+  const handleEmojiGridScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (scrollingToCategoryRef.current) return;
+    const y = event.nativeEvent.contentOffset.y + 24;
+    let current = EMOJI_CATEGORIES[0].id;
+    for (const category of EMOJI_CATEGORIES) {
+      const offset = sectionOffsetsRef.current[category.id];
+      if (offset !== undefined && offset <= y) current = category.id;
+    }
+    setActiveEmojiCategory((previous) => (previous === current ? previous : current));
+  }, []);
 
   const filteredEmojiCategories = useMemo(() => {
     if (!searchQuery.trim() || activeTab !== 'emojis') {
@@ -194,7 +233,65 @@ export function EmojiStickerKeyboard({
         style={{ flex: 1, paddingTop: isKeyboardOpen ? insets.top : 0, backgroundColor: colors.modalScrim }}
       >
       {/* Backdrop (the scrim colour is on the wrapper, so it also covers the status bar area while lifted) */}
-      <Pressable style={{ flex: 1 }} onPress={onClose} />
+      <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close emoji and sticker picker" />
+
+      {draft ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'flex-end',
+            gap: 10,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            backgroundColor: colors.surface,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+          }}
+        >
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Edit your message with the keyboard"
+            style={{
+              flex: 1,
+              minHeight: 40,
+              justifyContent: 'center',
+              borderRadius: 20,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              backgroundColor: isDark ? colors.control : '#f1f5f9',
+            }}
+          >
+            <Text
+              numberOfLines={3}
+              style={{ fontSize: 15, color: draft.text ? colors.text : colors.mutedText }}
+            >
+              {draft.text || draft.placeholder}
+            </Text>
+          </Pressable>
+          {draft.onSend ? (
+            <TouchableOpacity
+              onPress={() => {
+                draft.onSend?.();
+                onClose();
+              }}
+              disabled={!draft.canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: draft.canSend ? '#10b981' : colors.border,
+              }}
+            >
+              <Icon name="send" size={17} color="#ffffff" />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* WhatsApp Keyboard Sheet Container */}
       <SwipeDismissSurface
@@ -204,8 +301,9 @@ export function EmojiStickerKeyboard({
         accessibilityLabel="Swipe down to close emoji and sticker picker"
         style={{
           backgroundColor: colors.surface,
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
+          // Squared off under the draft bar, which then forms the top of the panel.
+          borderTopLeftRadius: draft ? 0 : 20,
+          borderTopRightRadius: draft ? 0 : 20,
           // Explicit values in both states (Reanimated doesn't reset a removed prop). Keyboard open: the bottom inset
           // is under the keyboard, and the sheet may shrink to fit the space above it.
           height: isKeyboardOpen ? 380 : 380 + insets.bottom,
@@ -278,7 +376,10 @@ export function EmojiStickerKeyboard({
                 return (
                   <TouchableOpacity
                     key={cat.id}
-                    onPress={() => setActiveEmojiCategory(cat.id)}
+                    onPress={() => handleSelectEmojiCategory(cat.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isActive }}
+                    accessibilityLabel={cat.name}
                     style={{
                       paddingHorizontal: 12,
                       paddingVertical: 6,
@@ -294,14 +395,20 @@ export function EmojiStickerKeyboard({
 
             {/* Emoji Grid Stream */}
             <ScrollView
+              ref={emojiScrollRef}
               style={{ flex: 1 }}
               contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 8, paddingBottom: 16 }}
               showsVerticalScrollIndicator={false}
+              onScroll={handleEmojiGridScroll}
+              scrollEventThrottle={32}
             >
               {filteredEmojiCategories
-                .filter((cat) => !searchQuery || cat.id === activeEmojiCategory || searchQuery.length > 0)
                 .map((cat) => (
-                  <View key={cat.id} style={{ marginBottom: 12 }}>
+                  <View
+                    key={cat.id}
+                    style={{ marginBottom: 12 }}
+                    onLayout={(event) => { sectionOffsetsRef.current[cat.id] = event.nativeEvent.layout.y; }}
+                  >
                     <Text style={{ fontSize: 11, fontWeight: '800', color: colors.mutedText, letterSpacing: 0.8, marginBottom: 6, paddingHorizontal: 4 }}>
                       {cat.name.toUpperCase()}
                     </Text>
