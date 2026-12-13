@@ -8,7 +8,6 @@ import {
   Image,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -169,7 +168,7 @@ export default function VerificationUploadModal({
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('Permission Required', 'Camera permission is required to capture your ID document.');
+        setErrorMessage('Allow camera access for Ourlime in Settings to take a photo of your ID.');
         return;
       }
 
@@ -190,8 +189,9 @@ export default function VerificationUploadModal({
         else setBackDoc(doc);
         setErrorMessage('');
       }
-    } catch {
-      Alert.alert('Error', 'Could not open camera.');
+    } catch (error: unknown) {
+      console.error('[VerificationUploadModal.handleLaunchCamera] Error:', error instanceof Error ? error.message : error);
+      setErrorMessage('Could not open the camera. Please try again.');
     }
   };
 
@@ -204,7 +204,7 @@ export default function VerificationUploadModal({
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('Permission Required', 'Photo library permission is required to select your ID document.');
+        setErrorMessage('Allow photo access for Ourlime in Settings to choose a photo of your ID.');
         return;
       }
 
@@ -225,8 +225,9 @@ export default function VerificationUploadModal({
         else setBackDoc(doc);
         setErrorMessage('');
       }
-    } catch {
-      Alert.alert('Error', 'Could not open photo library.');
+    } catch (error: unknown) {
+      console.error('[VerificationUploadModal.handleLaunchLibrary] Error:', error instanceof Error ? error.message : error);
+      setErrorMessage('Could not open your photos. Please try again.');
     }
   };
 
@@ -464,10 +465,13 @@ export default function VerificationUploadModal({
         </View>
       </View>
 
-      {/* ── Photo Picker Action Modal ── */}
-      <Modal visible={activePickerSlot !== null} transparent animationType="fade">
+      {/* ── Photo source chooser: an overlay in this dialog, not a second Modal. iOS cannot present the
+          photo picker while another Modal is still closing, so a nested Modal left the picker unopened. ── */}
+      {activePickerSlot !== null ? (
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[StyleSheet.absoluteFill, styles.modalOverlay]}
+          accessibilityRole="button"
+          accessibilityLabel="Close photo options"
           activeOpacity={1}
           onPress={() => setActivePickerSlot(null)}
         >
@@ -491,7 +495,7 @@ export default function VerificationUploadModal({
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
-      </Modal>
+      ) : null}
 
       {/* ── Lightbox Preview Modal ── */}
       <Modal visible={lightboxUri !== null} transparent animationType="fade">
@@ -530,7 +534,11 @@ function UploadSlotItem({
   isDark: boolean;
 }) {
   return (
-    <View
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={doc ? () => onPressPreview(doc.uri) : onPressUpload}
+      accessibilityRole="button"
+      accessibilityLabel={doc ? `Preview ${title}` : `Upload ${title}`}
       style={[
         styles.uploadSlot,
         { borderColor: doc ? 'rgba(16,185,129,0.4)' : colors.border, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' },
@@ -576,7 +584,7 @@ function UploadSlotItem({
           </TouchableOpacity>
         ) : null}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -701,16 +709,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   uploadButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: GREEN_DARK,
   },
   uploadButtonChange: {
     backgroundColor: 'rgba(16,185,129,0.2)',
   },
   uploadButtonText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
     color: '#ffffff',
   },
