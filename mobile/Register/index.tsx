@@ -16,6 +16,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authService, type RegistrationVerificationType } from '@/lib/services/AuthService';
 import { registrationDataService, type RegistrationMode } from '@/lib/services/RegistrationDataService';
+import { AppServerError } from '@/lib/services/AppServerService';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -564,7 +565,11 @@ export default function Register() {
       return true;
     } catch (error: unknown) {
       console.error('[Register.confirmAccountDetailsAvailable] Error:', error instanceof Error ? error.message : error);
-      setErrors(previous => ({ ...previous, global: error instanceof Error && error.message ? error.message : 'Unable to validate this email right now' }));
+      // Server answers such as "Too many checks" or "Enter a valid username" are shown; anything else gets a plain message.
+      const message = error instanceof AppServerError && ['invalid-argument', 'resource-exhausted', 'failed-precondition'].includes(error.code)
+        ? error.message
+        : "We couldn't check your details. Check your connection and try again.";
+      setErrors(previous => ({ ...previous, global: message }));
       return false;
     } finally {
       setIsCheckingEmail(false);

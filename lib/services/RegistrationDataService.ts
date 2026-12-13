@@ -1,7 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import { appServerService } from './AppServerService';
-import { usernameService } from './UsernameService';
 
 export type RegistrationMode = 'open' | 'invite_only' | 'closed';
 export type InvitationCheck =
@@ -43,8 +42,12 @@ export class RegistrationDataService {
     return result.emailAvailable === true;
   }
 
+  /** Signed-out visitors cannot query members, so the server answers whether a username is free. */
   public async isUsernameAvailable(userName: string): Promise<boolean> {
-    return usernameService.isAvailable(userName);
+    const result = await appServerService.call<{ userNameAvailable?: boolean }>('checkRegistration', {
+      userName: userName.replace(/^@/, '').trim(),
+    });
+    return result.userNameAvailable === true;
   }
 }
 
