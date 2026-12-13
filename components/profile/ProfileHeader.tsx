@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, type Href } from 'expo-router';
 import type { UserProfile } from '@/lib/services/AuthService';
-import CachedImage from '@/components/ui/CachedImage';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { DeepLinkService } from '@/lib/services/DeepLinkService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -13,6 +11,7 @@ import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import StatusPicker from './StatusPicker';
 import SocialLinksRow from './SocialLinksRow';
 import ProfileImageViewer from './ProfileImageViewer';
+import CoverCarousel from './CoverCarousel';
 import type { SocialLinks } from '@/lib/services/ProfileAboutService';
 
 const deepLinkService = DeepLinkService.getInstance();
@@ -60,22 +59,7 @@ export default function ProfileHeader({
     <>
     <View style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
       {/* ── Cover Photo Banner ── */}
-      <View style={{ height: 140, width: '100%', position: 'relative' }}>
-        {coverImage ? (
-          <CachedImage
-            uri={coverImage}
-            recyclingKey={`cover-${profile.uid}-${coverImage}`}
-            style={{ width: '100%', height: '100%' }}
-          />
-        ) : (
-          <LinearGradient
-            colors={['#059669', '#10b981', '#34d399']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ width: '100%', height: '100%' }}
-          />
-        )}
-      </View>
+      <CoverCarousel userId={profile.uid} fallbackUrl={coverImage} height={140} />
 
       {/* ── Profile Header Body ── */}
       <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>

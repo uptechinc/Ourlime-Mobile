@@ -7,10 +7,14 @@ import CachedImage from '@/components/ui/CachedImage';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { profileMediaService, type ProfileImageItem, type ProfileImageUse } from '@/lib/services/ProfileMediaService';
+import type { ProfileTheme } from '@/lib/profile/profileThemes';
+import ProfileBackgroundSection from './ProfileBackgroundSection';
 
 type ProfileCustomizationSheetProps = {
   visible: boolean;
   userId: string;
+  profileTheme?: ProfileTheme;
+  displayName: string;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -18,13 +22,13 @@ type ProfileCustomizationSheetProps = {
 // Same four uses and wording as the website's Profile Customization.
 const IMAGE_USES: { value: ProfileImageUse; label: string; description: string }[] = [
   { value: 'profile', label: 'Profile Picture', description: 'Your main profile picture shown across the platform.' },
-  { value: 'coverProfile', label: 'Cover Photo', description: 'Displayed as your profile background banner.' },
+  { value: 'coverProfile', label: 'Cover Photo', description: 'Added to your cover photos (up to 10), shown as your profile banner.' },
   { value: 'jobProfile', label: 'Job Profile Picture', description: 'Represents you in job applications and professional networking.' },
   { value: 'postProfile', label: 'Post Profile Picture', description: 'Appears next to your posts and comments.' },
 ];
 
 /** Pick one of your uploaded images and choose what it's used for (website: Profile Customization). */
-export default function ProfileCustomizationSheet({ visible, userId, onClose, onSaved }: ProfileCustomizationSheetProps) {
+export default function ProfileCustomizationSheet({ visible, userId, profileTheme, displayName, onClose, onSaved }: ProfileCustomizationSheetProps) {
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
   const [images, setImages] = useState<ProfileImageItem[]>([]);
@@ -69,7 +73,7 @@ export default function ProfileCustomizationSheet({ visible, userId, onClose, on
       onSaved();
     } catch (error: unknown) {
       console.error('[ProfileCustomizationSheet.handleSave] Error:', error);
-      toast.error('Failed to save image assignment');
+      toast.error(error instanceof Error && error.message.startsWith('You can have') ? error.message : 'Failed to save image assignment');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -85,6 +89,8 @@ export default function ProfileCustomizationSheet({ visible, userId, onClose, on
           <View style={{ width: 34 }} />
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40 }}>
+          <ProfileBackgroundSection userId={userId} currentTheme={profileTheme} displayName={displayName} onSaved={onSaved} />
+          <View style={{ height: 1, backgroundColor: colors.border }} />
           <Text style={{ color: colors.text, fontWeight: '900', fontSize: 16 }}>Available Images</Text>
           {loading ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityLabel="Loading your images">

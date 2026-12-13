@@ -120,6 +120,9 @@
         "foregroundImage": "./assets/images/adaptive-icon-foreground.png",
         "backgroundColor": "#202020"
       },
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ],
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO",
@@ -194,6 +197,12 @@
         }
       ],
       "expo-image",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Ourlime checks the phone numbers and email addresses in your contacts, scrambled on your phone, to suggest people you know. Names and raw numbers are never uploaded."
+        }
+      ],
       "expo-audio",
       "@react-native-firebase/auth",
       "expo-font",

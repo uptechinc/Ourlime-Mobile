@@ -67,6 +67,10 @@ if (emulatorHost) {
   try { connectStorageEmulator(storage, emulatorHost, 9199); } catch { /* Existing development connection. */ }
   connectFunctionsEmulator(getFunctions(app, 'us-central1'), emulatorHost, 5001);
 }
+/** True only in development builds connected to the local Firebase emulators. */
+const usesStorageEmulator = Boolean(emulatorHost);
+/** Origin for direct Storage REST calls: the local emulator in development, otherwise the real Storage host. */
+const storageRestOrigin = usesStorageEmulator ? `http://${emulatorHost}:9199` : 'https://firebasestorage.googleapis.com';
 
 diagnosticLogService.info('Firebase', 'initialize', {
   platform: Platform.OS,
@@ -78,4 +82,4 @@ diagnosticLogService.info('Firebase', 'initialize', {
   emulator: emulatorHost ? 'local-development' : 'disabled',
 });
 
-export { app, db, auth, storage };
+export { app, db, auth, storage, storageRestOrigin, usesStorageEmulator };

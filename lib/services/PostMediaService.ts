@@ -4,7 +4,7 @@ import { File } from 'expo-file-system';
 import { createUploadTask, FileSystemUploadType } from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
-import { auth, storage } from '../firebaseConfig';
+import { auth, storage, storageRestOrigin, usesStorageEmulator } from '../firebaseConfig';
 import { DiagnosticLogService } from './DiagnosticLogService';
 import { limeThumbnailService } from './LimeThumbnailService';
 import type { PostMedia, PostMediaDraft } from './PostService';
@@ -397,7 +397,7 @@ export class PostMediaService {
     const bucket = storage.app.options.storageBucket || 'ourlime-919f2.appspot.com';
     const appId = storage.app.options.appId || '';
     const token = auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null;
-    const url = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o?name=${encodeURIComponent(options.storagePath)}`;
+    const url = `${storageRestOrigin}/v0/b/${encodeURIComponent(bucket)}/o?name=${encodeURIComponent(options.storagePath)}`;
     const headers: Record<string, string> = {
       'X-Goog-Upload-Protocol': 'resumable',
       'X-Goog-Upload-Command': 'start',
@@ -411,7 +411,8 @@ export class PostMediaService {
     const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({}),
+      // The Storage emulator takes the object's content type (which the rules check) only from this body.
+      body: JSON.stringify(usesStorageEmulator ? { name: options.storagePath, contentType: options.mimeType } : {}),
       signal: options.signal,
     });
     if (!response.ok) {

@@ -22,6 +22,8 @@ import FriendsTab from '@/components/profile/FriendsTab';
 import AdminTab from '@/components/profile/AdminTab';
 import EditProfileModal from '@/components/profile/EditProfileModal';
 import ProfileCustomizationSheet from '@/components/profile/ProfileCustomizationSheet';
+import ProfileThemeBackdrop, { themedContentCard } from '@/components/profile/ProfileThemeBackdrop';
+import { getProfileThemePreset } from '@/lib/profile/profileThemes';
 import ProfileSkeleton from '@/components/profile/ProfileSkeleton';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
@@ -118,9 +120,10 @@ export default function ProfileScreen() {
       ) : profile ? (
         // KeyboardSafeView shrinks the page above the keyboard so inline inputs (Friends search) stay visible.
         <KeyboardSafeView style={{ flex: 1 }}>
+        <ProfileThemeBackdrop theme={profile.profileTheme} />
         <ScrollView
           scrollEnabled={drawerState === 'closed'}
-          style={{ flex: 1, backgroundColor: colors.canvas }}
+          style={{ flex: 1, backgroundColor: getProfileThemePreset(profile.profileTheme) ? 'transparent' : colors.canvas }}
           contentContainerStyle={{ paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -156,6 +159,8 @@ export default function ProfileScreen() {
           <ProfileCustomizationSheet
             visible={customizeOpen}
             userId={profile.uid}
+            profileTheme={profile.profileTheme}
+            displayName={`${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || profile.userName}
             onClose={() => setCustomizeOpen(false)}
             onSaved={() => void refresh()}
           />
@@ -201,7 +206,8 @@ export default function ProfileScreen() {
             })}
           </ScrollView>
 
-          {/* ── Active Tab Content ── */}
+          {/* ── Active Tab Content ── (on a card when a profile background is set, so its text never sits on the theme) */}
+          <View style={getProfileThemePreset(profile.profileTheme) ? themedContentCard(colors.canvas) : undefined}>
           {activeTab === 'timeline' && <TimelineTab userId={profile.uid} />}
           {activeTab === 'limes' && <LimesTab userId={profile.uid} refreshKey={tabRefreshKey} />}
           {activeTab === 'reposts' && <ProfileRepostsTab userId={profile.uid} refreshKey={tabRefreshKey} />}
@@ -209,6 +215,7 @@ export default function ProfileScreen() {
           {activeTab === 'about' && <AboutTab key={`about-${tabRefreshKey}`} profile={profile} isOwnProfile onEditBasicInfo={() => setEditModalOpen(true)} />}
           {activeTab === 'gallery' && <GalleryTab userId={profile.uid} />}
           {activeTab === 'admin' && <AdminTab profile={profile} />}
+          </View>
         </ScrollView>
         </KeyboardSafeView>
       ) : (

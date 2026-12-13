@@ -43,6 +43,7 @@ import { AppServerError, appServerService } from './AppServerService';
 import { qrLoginService, QRLoginService } from './QRLoginService';
 import { usernameService } from './UsernameService';
 import { privateProfileService } from './PrivateProfileService';
+import { parseProfileTheme, type ProfileTheme } from '@/lib/profile/profileThemes';
 export { AuthServiceError, getAuthErrorCode } from '@/lib/auth/AuthErrors';
 export type { AuthServiceErrorCode } from '@/lib/auth/AuthErrors';
 
@@ -78,6 +79,8 @@ export type UserProfile = {
   profilePicture?: string | null;
   selectedInterests?: string[];
   createdAt?: FieldValue | Timestamp;
+  /** Profile background preset (users/{uid}.profileTheme). */
+  profileTheme?: ProfileTheme;
 };
 
 export type UserAccessProfile = Pick<
@@ -666,6 +669,7 @@ export class AuthService {
           ? profileRecord.selectedInterests.filter((interest): interest is string => typeof interest === 'string')
           : [],
         createdAt: profileRecord.createdAt instanceof Timestamp ? profileRecord.createdAt : undefined,
+        profileTheme: parseProfileTheme(profileRecord.profileTheme),
       };
       this.cacheUserProfile(profile);
       this.logger.success('AuthService', 'profile:complete', {
@@ -761,7 +765,8 @@ export class AuthService {
     return user?.emailVerified === true;
   }
 
-  public async updateUserProfile(userId: string, updates: Pick<UserProfile, 'firstName' | 'lastName' | 'userName' | 'bio' | 'location' | 'profilePicture' | 'coverPhoto'>): Promise<void> {
+  /** Name, username, bio, location and picture. Covers are a set managed by ProfileMediaService. */
+  public async updateUserProfile(userId: string, updates: Pick<UserProfile, 'firstName' | 'lastName' | 'userName' | 'bio' | 'location' | 'profilePicture'>): Promise<void> {
     // A changed username is reserved first (fails with "Username is already taken." if someone has it).
     const current = await getDoc(doc(db, 'users', userId));
     const currentUserName = typeof current.data()?.userName === 'string' ? String(current.data()?.userName) : '';
@@ -770,8 +775,6 @@ export class AuthService {
     }
     await updateDoc(doc(db, 'users', userId), {
       ...updates,
-      coverImage: updates.coverPhoto ?? null,
-      coverPicture: updates.coverPhoto ?? null,
       updatedAt: serverTimestamp(),
     });
     sharedDocumentReader.invalidate(`users/${userId}`);

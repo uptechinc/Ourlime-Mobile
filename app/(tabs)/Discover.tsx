@@ -32,6 +32,7 @@ import { deepLinkService } from '@/lib/services/DeepLinkService';
 import CustomModal from '@/components/ui/CustomModal';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
+import ContactSyncCard from '@/components/discover/ContactSyncCard';
 
 const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
@@ -242,6 +243,7 @@ export default function DiscoverScreen() {
         <View style={{ paddingVertical: 16 }}>
             {/* 1. Suggested Friends Section */}
             <View style={{ marginBottom: 24 }}>
+              {!normalizedQuery && <ContactSyncCard onMatchesChanged={() => void refresh()} />}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 }}>
                 <View>
                   <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>Suggested Friends</Text>
@@ -292,6 +294,11 @@ export default function DiscoverScreen() {
                       <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText, marginTop: 2, textAlign: 'center' }}>
                         @{person.userName}
                       </Text>
+                      {person.reason ? (
+                        <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: person.reason === 'In your contacts' ? '700' : '500', color: person.reason === 'In your contacts' ? colors.accentText : colors.mutedText, marginTop: 4, textAlign: 'center' }}>
+                          {person.reason}
+                        </Text>
+                      ) : null}
                       <TouchableOpacity
                         onPress={() => void handleToggleFriend(person)}
                         style={{

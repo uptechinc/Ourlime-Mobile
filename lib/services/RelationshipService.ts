@@ -18,6 +18,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { firestoreBatchReadService } from './FirestoreBatchReadService';
+import { contactSyncService } from './ContactSyncService';
 
 export type RelationshipUser = { id: string; firstName: string; lastName: string; userName: string; profileImage?: string };
 export type RelationshipSuggestion = RelationshipUser & { reason?: string };
@@ -78,8 +79,15 @@ export class RelationshipService {
     await this.data.respondToFriendRequest(requesterId, action);
   }
 
+  /** People from the member's synced phone contacts ("In your contacts") first, then the other suggestions. */
   public async getSuggestions(maxResults = 6): Promise<RelationshipSuggestion[]> {
-    return this.getSuggestionsFromFirestore(maxResults);
+    const [contactSuggestions, otherSuggestions] = await Promise.all([
+      contactSyncService.getContactSuggestions(),
+      this.getSuggestionsFromFirestore(maxResults),
+    ]);
+    const merged = new Map<string, RelationshipSuggestion>();
+    [...contactSuggestions, ...otherSuggestions].forEach((person) => { if (!merged.has(person.id)) merged.set(person.id, person); });
+    return [...merged.values()].slice(0, maxResults);
   }
 
   private normalizeSuggestions(values: unknown[]): RelationshipSuggestion[] {

@@ -2,6 +2,7 @@ import { collection, doc, getDoc, getDocs, query, where, type DocumentData, type
 import { auth, db } from '../firebaseConfig';
 import { sharedDocumentReader } from './SharedDocumentReader';
 import type { UserProfile } from './AuthService';
+import { parseProfileTheme } from '@/lib/profile/profileThemes';
 import { communityDataService } from './CommunityDataService';
 import { usernameService } from './UsernameService';
 
@@ -111,6 +112,7 @@ export class ProfileService {
       followersCount: liveCounts ? followersCount : readNumber(user.followersCount),
       friendsCount: liveCounts ? friendsCount : readNumber(user.friendsCount),
       isAdmin: user.isAdmin === true,
+      profileTheme: parseProfileTheme(user.profileTheme),
     };
   }
 

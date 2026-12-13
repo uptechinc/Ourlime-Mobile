@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
@@ -26,7 +25,6 @@ import AboutTab from '@/components/profile/AboutTab';
 import GalleryTab from '@/components/profile/GalleryTab';
 import ProfileSkeleton from '@/components/profile/ProfileSkeleton';
 import { DeletedPostCardsSkeleton } from '@/components/profile/ProfileTabSkeletons';
-import CachedImage from '@/components/ui/CachedImage';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
 import { profileResourceService } from '@/lib/services/ProfileResourceService';
 import { relationshipResourceService } from '@/lib/services/RelationshipResourceService';
@@ -41,6 +39,9 @@ import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackSe
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
 import ProfileImageViewer from '@/components/profile/ProfileImageViewer';
+import CoverCarousel from '@/components/profile/CoverCarousel';
+import ProfileThemeBackdrop, { themedContentCard } from '@/components/profile/ProfileThemeBackdrop';
+import { getProfileThemePreset } from '@/lib/profile/profileThemes';
 import SocialLinksRow from '@/components/profile/SocialLinksRow';
 import { useProfileHeaderDetails } from '@/lib/hooks/useProfileHeaderDetails';
 
@@ -353,20 +354,16 @@ export default function UserProfileScreen() {
           ) : null}
         </View>
       ) : (
+        <View style={{ flex: 1 }}>
+        <ProfileThemeBackdrop theme={profile.profileTheme} />
         <ScrollView
-          style={{ flex: 1, backgroundColor: colors.canvas }}
+          style={{ flex: 1, backgroundColor: getProfileThemePreset(profile.profileTheme) ? 'transparent' : colors.canvas }}
           contentContainerStyle={{ paddingBottom: 60 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#10b981" />}
         >
           {profileError ? <TouchableOpacity onPress={() => void refreshProfile()} style={{ marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: colors.warningSurface }}><Text style={{ color: colors.warningText, textAlign: 'center', fontSize: 12, fontWeight: '700' }}>Showing saved profile · Tap to retry</Text></TouchableOpacity> : null}
           {/* ── Cover Photo Banner ── */}
-          <View style={{ height: 130, width: '100%', position: 'relative' }}>
-            {coverImage ? (
-              <CachedImage uri={coverImage} style={{ width: '100%', height: '100%' }} recyclingKey={`profile-cover:${profile.uid}`} />
-            ) : (
-              <LinearGradient colors={['#059669', '#10b981', '#34d399']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: '100%', height: '100%' }} />
-            )}
-          </View>
+          <CoverCarousel userId={profile.uid} fallbackUrl={coverImage} height={130} disabled={isBlockedByOther} />
 
           {/* ── Profile Header Body ── */}
           <View style={{ backgroundColor: colors.surface, paddingHorizontal: 20, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -517,7 +514,7 @@ export default function UserProfileScreen() {
           </ScrollView> : <View style={{ padding: 22, alignItems: 'center', backgroundColor: colors.surface }}><Ionicons name="lock-closed-outline" size={26} color={colors.icon} /><Text style={{ color: colors.secondaryText, marginTop: 8 }}>This account is private.</Text></View>}
 
           {/* ── Tab Content Views ── */}
-          {canViewPrivateContent ? <View style={{ marginTop: 12 }}>
+          {canViewPrivateContent ? <View style={getProfileThemePreset(profile?.profileTheme) ? [themedContentCard(colors.canvas), { paddingTop: 12 }] : { marginTop: 12 }}>
             {activeTab === 'timeline' && (
               <TimelineTab userId={profile ? profile.uid : username} />
             )}
@@ -644,6 +641,7 @@ export default function UserProfileScreen() {
             )}
           </View> : null}
         </ScrollView>
+        </View>
       )}
       {!isOwnProfile && profile && !isBlockedByMe && !isBlockedByOther ? <TouchableOpacity onPress={() => setReportVisible(true)} style={{ position: 'absolute', right: 18, bottom: 24, backgroundColor: '#fff', borderWidth: 1, borderColor: '#fecaca', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 }}><Text style={{ color: '#b91c1c', fontWeight: '700' }}>Report</Text></TouchableOpacity> : null}
       <CustomModal

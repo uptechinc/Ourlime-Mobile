@@ -20,6 +20,7 @@ import { AuthService, type UserProfile } from '@/lib/services/AuthService';
 import { profileResourceService } from '@/lib/services/ProfileResourceService';
 import { feedResourceService } from '@/lib/services/FeedResourceService';
 import { ProfileMediaService } from '@/lib/services/ProfileMediaService';
+import CoverPhotosEditor from './CoverPhotosEditor';
 import CustomModal from '@/components/ui/CustomModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,7 +65,6 @@ export default function EditProfileModal({
   const [bio, setBio] = useState(profile.bio || '');
   const [location, setLocation] = useState(profile.location || '');
   const [profilePicture, setProfilePicture] = useState(profile.profilePicture || '');
-  const [coverPhoto, setCoverPhoto] = useState(profile.coverPhoto || profile.coverImage || '');
   const [saving, setSaving] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -80,10 +80,9 @@ export default function EditProfileModal({
     setBio(profile.bio || '');
     setLocation(profile.location || '');
     setProfilePicture(profile.profilePicture || '');
-    setCoverPhoto(profile.coverPhoto || profile.coverImage || '');
   }, [profile]);
 
-  const handlePickImage = async (type: 'avatar' | 'cover') => {
+  const handlePickImage = async (type: 'avatar') => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
@@ -97,8 +96,7 @@ export default function EditProfileModal({
         aspect: type === 'avatar' ? [1, 1] : [16, 9],
       });
       if (!result.canceled && result.assets[0]?.uri) {
-        if (type === 'avatar') setProfilePicture(result.assets[0].uri);
-        else setCoverPhoto(result.assets[0].uri);
+        setProfilePicture(result.assets[0].uri);
       }
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : 'The photo picker could not be opened.');
@@ -110,13 +108,9 @@ export default function EditProfileModal({
     setSaving(true);
     try {
       let finalAvatar = profilePicture;
-      let finalCover = coverPhoto;
 
       if (profilePicture && !/^https?:/i.test(profilePicture)) {
         finalAvatar = (await profileMediaService.uploadAndAssign(profile.uid, profilePicture, 'avatar')).imageUrl;
-      }
-      if (coverPhoto && !/^https?:/i.test(coverPhoto)) {
-        finalCover = (await profileMediaService.uploadAndAssign(profile.uid, coverPhoto, 'cover')).imageUrl;
       }
 
       await authService.updateUserProfile(profile.uid, {
@@ -126,7 +120,6 @@ export default function EditProfileModal({
         bio: bio.trim(),
         location: location.trim(),
         profilePicture: finalAvatar || null,
-        coverPhoto: finalCover || undefined,
       });
 
       const immediateUpdates = {
@@ -136,7 +129,6 @@ export default function EditProfileModal({
         bio: bio.trim(),
         location: location.trim(),
         profilePicture: finalAvatar || null,
-        coverPhoto: finalCover || undefined,
       };
       await Promise.all([
         profileResourceService.patchOwnProfile(profile.uid, immediateUpdates),
@@ -248,23 +240,8 @@ export default function EditProfileModal({
             keyboardDismissMode="interactive"
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           >
-            {/* Cover Photo Picker */}
-            <View style={styles.imagePickerSection}>
-              <Text style={[styles.label, { color: colors.secondaryText }]}>Cover Banner</Text>
-              <TouchableOpacity onPress={() => handlePickImage('cover')} style={[styles.coverFrame, { backgroundColor: colors.control, borderColor: colors.border }]}>
-                {coverPhoto ? (
-                  <Image source={{ uri: coverPhoto }} style={styles.coverPreview} />
-                ) : (
-                  <View style={styles.coverPlaceholder}>
-                    <Icon name="image" size={24} color={colors.mutedText} />
-                    <Text style={[styles.placeholderText, { color: colors.mutedText }]}>Choose Cover Photo</Text>
-                  </View>
-                )}
-                <View style={styles.cameraBadge}>
-                  <Icon name="camera" size={14} color="#ffffff" />
-                </View>
-              </TouchableOpacity>
-            </View>
+            {/* Cover photos: a set of up to 10, saved as each one changes */}
+            <CoverPhotosEditor userId={profile.uid} />
 
             {/* Profile Avatar Picker */}
             <View style={styles.avatarSection}>
@@ -427,45 +404,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
     color: '#0f172a',
-  },
-  imagePickerSection: {
-    gap: 6,
-  },
-  coverFrame: {
-    height: 110,
-    borderRadius: 16,
-    backgroundColor: '#f1f5f9',
-    overflow: 'hidden',
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  coverPreview: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  coverPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  placeholderText: {
-    fontSize: 12,
-    color: '#94a3b8',
-    fontWeight: '600',
-  },
-  cameraBadge: {
-    position: 'absolute',
-    bottom: 8,
-    right: 8,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   avatarSection: {
     alignItems: 'flex-start',
