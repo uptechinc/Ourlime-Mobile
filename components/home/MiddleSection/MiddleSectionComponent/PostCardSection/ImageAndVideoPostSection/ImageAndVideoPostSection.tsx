@@ -21,6 +21,7 @@ import { PlaybackSeekBar } from '@/components/media/PlaybackSeekBar';
 import CachedImage from '@/components/ui/CachedImage';
 import { PlayfulFloatingHeart, type PlayfulFloatingHeartRef } from '@/components/ui/PlayfulFloatingHeart';
 import { ensureMediaUrl } from '@/lib/helpers/mediaUrl';
+import PostPhotoViewer from '@/components/media/PostPhotoViewer';
 
 type DisplayPostMedia = {
   id?: string;
@@ -47,18 +48,28 @@ function ImagePostItem({
   url,
   id,
   onLike,
+  onOpen,
 }: {
   url: string;
   id?: string;
   onLike?: () => void;
+  /** A single tap opens the photo full screen. */
+  onOpen?: () => void;
 }) {
   const heartRef = useRef<PlayfulFloatingHeartRef>(null);
   const lastTapRef = useRef<number>(0);
+  const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+  }, []);
 
   const handlePress = () => {
     const now = Date.now();
     const DOUBLE_TAP_DELAY = 320;
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
       heartRef.current?.trigger();
       onLike?.();
       // A third quick tap starts a new double-tap instead of counting as another one.
@@ -66,10 +77,23 @@ function ImagePostItem({
       return;
     }
     lastTapRef.current = now;
+    // A tap that is not followed by a second one opens the photo full screen.
+    if (onOpen) {
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = setTimeout(() => {
+        singleTapTimerRef.current = null;
+        onOpen();
+      }, DOUBLE_TAP_DELAY);
+    }
   };
 
   return (
-    <Pressable onPress={handlePress} style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="imagebutton"
+      accessibilityLabel="Photo. Tap to view full screen, double tap to like"
+      style={{ width: '100%', height: '100%', position: 'relative' }}
+    >
       <CachedImage
         uri={url}
         style={{ width: '100%', height: '100%' }}
@@ -367,6 +391,14 @@ export default function ImageAndVideoPostSection({
   const [mediaWidth, setMediaWidth] = useState(MEDIA_WIDTH);
   const [seeking, setSeeking] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const photoUrls = media.filter((item) => item.type === 'image').map((item) => item.typeUrl);
+
+  const handleOpenPhoto = (mediaIndex: number) => {
+    // The viewer pages through photos only, so count the photos before the tapped one.
+    const photoIndex = media.slice(0, mediaIndex).filter((item) => item.type === 'image').length;
+    setViewerIndex(photoIndex);
+  };
 
   const handleMomentumEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     setActiveIndex(Math.round(event.nativeEvent.contentOffset.x / mediaWidth));
@@ -422,6 +454,7 @@ export default function ImageAndVideoPostSection({
                 url={item.typeUrl}
                 id={item.id}
                 onLike={onLike}
+                onOpen={() => handleOpenPhoto(index)}
               />
             ) : null}
           </View>
@@ -487,6 +520,10 @@ export default function ImageAndVideoPostSection({
             {activeIndex + 1}/{media.length}
           </Text>
         </View>
+      ) : null}
+
+      {photoUrls.length > 0 ? (
+        <PostPhotoViewer photos={photoUrls} initialIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
       ) : null}
     </View>
   );

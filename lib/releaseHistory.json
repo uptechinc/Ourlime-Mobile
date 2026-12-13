@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-12-12-4",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-12",
+      "notes": [
+        "Tap a photo in a post to see it full screen and uncropped. Swipe between the post's photos, pinch to zoom on iPhone, and double tap still likes the post.",
+        "Emoji picker: what you're writing shows above the emojis with a send button, and the category tabs jump to their emojis.",
+        "Verifying your account: choosing a photo of your ID opens your camera or photos on iPhone, and the Upload buttons are easy to see."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-12-3",
       "version": "1.3.2",
       "versionCode": 11,
