@@ -13,18 +13,6 @@
       ]
     },
     {
-      "id": "1.3.3",
-      "version": "1.3.3",
-      "versionCode": 12,
-      "kind": "app",
-      "date": "2026-12-12",
-      "notes": [
-        "Find people you know: sync your phone contacts from Discover and People you may know shows members from your contacts, marked \"In your contacts\".",
-        "Your contacts stay private: only scrambled phone numbers and emails are checked, names never leave your phone, and we keep only the members we matched.",
-        "Remove synced contacts or turn sync off at any time, and choose whether people who have your number or email can find you."
-      ]
-    },
-    {
       "id": "1.3.2-ota-2026-12-12-2",
       "version": "1.3.2",
       "versionCode": 11,
