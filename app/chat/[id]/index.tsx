@@ -28,6 +28,7 @@ import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionCompon
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { Image as ExpoImage } from 'expo-image';
 import * as DocumentPicker from 'expo-document-picker';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
@@ -665,16 +666,18 @@ function StickerBubble({ url, width, height, time }: { url: string; width: numbe
     const [errored, setErrored] = useState(false);
     const localSource = getLocalStickerSource(url);
     const imageSource = localSource ?? { uri: url };
+    const stickerSize = { width: Math.min(width, 160), height: Math.min(height, 160) };
 
     return (
         <View>
             {errored ? (
                 <Text style={{ fontSize: 52 }}>🎨</Text>
             ) : (
-                <Image
+                <ExpoImage
                     source={imageSource}
-                    style={{ width: Math.min(width, 160), height: Math.min(height, 160) }}
-                    resizeMode="contain"
+                    style={stickerSize}
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
                     onError={() => setErrored(true)}
                 />
             )}
@@ -2055,7 +2058,8 @@ export default function ChatPage() {
             {lightboxUrl && (
                 <Modal visible animationType="fade" transparent onRequestClose={() => setLightboxUrl(null)}>
                     <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center' }} onPress={() => setLightboxUrl(null)}>
-                        <Image source={{ uri: lightboxUrl }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />
+                        {/* Stickers that ship with the app open instantly from the bundle; others come from the image cache instead of downloading again. */}
+                        <ExpoImage source={getLocalStickerSource(lightboxUrl) ?? { uri: lightboxUrl }} style={{ width: '100%', height: '80%' }} contentFit="contain" cachePolicy="memory-disk" transition={0} />
                         <TouchableOpacity onPress={() => setLightboxUrl(null)} style={{ position: 'absolute', top: 60, right: 20, padding: 12 }}>
                             <Icon name="x" size={26} color="#ffffff" />
                         </TouchableOpacity>

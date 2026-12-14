@@ -5,7 +5,8 @@ import type { ReactElement, RefObject } from 'react';
 import { jsx as createNativeElement } from 'react/jsx-runtime';
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
-import CachedImage from '@/components/ui/CachedImage';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import ZoomablePhoto from '@/components/media/ZoomablePhoto';
 
 type PostPhotoViewerProps = {
   /** Photo URLs of the post, in order. */
@@ -24,7 +25,7 @@ function PagerScrollView({ scrollRef, ...props }: PagerScrollViewProps) {
 
 /**
  * Full-screen viewer for a post's photos: the whole photo on black (never cropped), swipe between photos,
- * pinch to zoom on iOS, and a close button. Opened by a single tap on a photo in the feed.
+ * double tap or pinch to zoom, and a close button. Opened by a single tap on a photo in the feed.
  */
 export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostPhotoViewerProps) {
   const { width, height } = useWindowDimensions();
@@ -49,7 +50,8 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
 
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent presentationStyle="overFullScreen" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#000000' }}>
+      {/* Gestures inside a modal need their own root view on Android. */}
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000000' }}>
         <PagerScrollView
           scrollRef={scrollRef}
           horizontal
@@ -59,24 +61,13 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
           contentOffset={{ x: (initialIndex ?? 0) * width, y: 0 }}
         >
           {photos.map((photo, photoIndex) => (
-            <ScrollView
+            <ZoomablePhoto
               key={`${photo}-${photoIndex}`}
-              style={{ width, height }}
-              contentContainerStyle={{ width, height, alignItems: 'center', justifyContent: 'center' }}
-              maximumZoomScale={4}
-              minimumZoomScale={1}
-              centerContent
-              bouncesZoom
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-            >
-              <CachedImage
-                uri={photo}
-                contentFit="contain"
-                style={{ width, height }}
-                accessibilityLabel={`Photo ${photoIndex + 1} of ${photos.length}`}
-              />
-            </ScrollView>
+              uri={photo}
+              width={width}
+              height={height}
+              accessibilityLabel={`Photo ${photoIndex + 1} of ${photos.length}`}
+            />
           ))}
         </PagerScrollView>
 
@@ -98,7 +89,7 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

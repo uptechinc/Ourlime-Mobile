@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, ImageOff, X } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import CachedImage from '@/components/ui/CachedImage';
@@ -30,6 +30,9 @@ const IMAGE_USES: { value: ProfileImageUse; label: string; description: string }
 /** Pick one of your uploaded images and choose what it's used for (website: Profile Customization). */
 export default function ProfileCustomizationSheet({ visible, userId, profileTheme, displayName, onClose, onSaved }: ProfileCustomizationSheetProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const safeTop = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0);
+  const safeBottom = Math.max(insets.bottom, initialWindowMetrics?.insets.bottom ?? 0);
   const { width } = useWindowDimensions();
   const [images, setImages] = useState<ProfileImageItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -82,7 +85,8 @@ export default function ProfileCustomizationSheet({ visible, userId, profileThem
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!savingRef.current) onClose(); }}>
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+      {/* Padding from the insets: inside a sliding iOS modal the native safe-area view can measure 0, which put the title under the clock. */}
+      <View style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: safeTop, paddingBottom: safeBottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
           <TouchableOpacity onPress={onClose} disabled={saving} accessibilityLabel="Close" style={{ padding: 6 }}><X size={22} color={colors.text} /></TouchableOpacity>
           <Text style={{ flex: 1, textAlign: 'center', color: colors.text, fontSize: 17, fontWeight: '900' }}>Profile Customization</Text>
@@ -139,7 +143,7 @@ export default function ProfileCustomizationSheet({ visible, userId, profileThem
             <Text style={{ color: colors.mutedText }}>No image selected. Tap an image above to choose how it&apos;s used.</Text>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
