@@ -13,6 +13,18 @@
       ]
     },
     {
+      "id": "1.3.2-ota-2026-12-14-1",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-14",
+      "notes": [
+        "Photos: double tap a full-screen photo to zoom in where you tapped, and double tap again to zoom out. Pinch to zoom now works on Android too, and you can drag around while zoomed.",
+        "Chat stickers open straight away when you tap them instead of after a few seconds.",
+        "Profile Customization: the title and close button now sit below the iPhone clock where you can see and tap them."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-13-1",
       "version": "1.3.2",
       "versionCode": 11,
