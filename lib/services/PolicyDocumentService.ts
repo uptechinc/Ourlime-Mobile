@@ -1,11 +1,9 @@
 import generatedPolicyDocuments from '@/lib/policies/generatedPolicyDocuments.json';
 import { childSafetyPolicyDocument, type PolicyDocument, type PolicySection } from '@/lib/policies/childSafetyPolicyDocument';
-import { privacyPolicyDocument } from '@/lib/policies/privacyPolicyDocument';
+import { approvedPolicyDocuments } from '@/lib/policies/approvedPolicyDocuments';
 import { OURLIME_SITE_URL } from '@/lib/constants/site';
 
 export type { PolicyDocument, PolicyItem, PolicySection } from '@/lib/policies/childSafetyPolicyDocument';
-
-const CHILD_SAFETY_POLICY_ID = 'child-safety-standards-policy';
 
 /** A run of policy items: a paragraph, or consecutive list items shown as one bulleted list. */
 export type PolicyBlock =
@@ -14,17 +12,18 @@ export type PolicyBlock =
 
 /**
  * The website's policy documents (lib/policies on the web, copied into lib/policies here) in the same order as
- * the website's /policies page: Privacy, Child Safety, then the generated Safety, Community, Copyright and
- * Marketplace policies. Section ids match the website's anchors so shared links point at the same section.
+ * the website's /policies page. Section ids match the website's anchors.
  */
 export class PolicyDocumentService {
   private static instance: PolicyDocumentService;
   private readonly documents: readonly PolicyDocument[];
 
   private constructor() {
+    const approvedPolicyIds = new Set(approvedPolicyDocuments.map(policy => policy.id));
     const otherDocuments = (generatedPolicyDocuments as PolicyDocument[])
-      .filter((policyDocument) => policyDocument.id !== CHILD_SAFETY_POLICY_ID);
-    this.documents = [privacyPolicyDocument, childSafetyPolicyDocument, ...otherDocuments];
+      .filter(policyDocument => !approvedPolicyIds.has(policyDocument.id));
+    const [terms, privacy, childSafety, ...supplementaryPolicies] = approvedPolicyDocuments;
+    this.documents = [privacy, childSafety, terms, ...supplementaryPolicies, ...otherDocuments];
   }
 
   public static getInstance(): PolicyDocumentService {
@@ -44,7 +43,8 @@ export class PolicyDocumentService {
   public getSectionId(policyId: string, section: PolicySection, sectionIndex: number): string {
     const sectionNumber = section.number.replaceAll('.', '-').replace(/-$/, '');
     const sectionTitle = section.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    return `${policyId}-${sectionIndex + 1}-${sectionNumber}-${sectionTitle}`;
+    const position = /^\d+\.$/.test(section.number) ? sectionNumber : sectionIndex + 1;
+    return `${policyId}-${position}-${sectionNumber}-${sectionTitle}`;
   }
 
   /** The website's direct link to a policy or one of its sections. */

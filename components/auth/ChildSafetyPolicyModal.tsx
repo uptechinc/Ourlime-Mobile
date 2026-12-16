@@ -4,6 +4,7 @@ import { ShieldCheck, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
+import { childSafetyPolicyDocument } from '@/lib/policies/approvedPolicyDocuments';
 
 type ChildSafetyPolicyModalProps = {
   isOpen: boolean;
@@ -35,6 +36,7 @@ export default function ChildSafetyPolicyModal({ isOpen, onClose, onAccept }: Ch
           <TouchableOpacity accessibilityLabel="Close child safety policy" onPress={onClose} style={{ padding: 8 }}><X size={22} color={colors.icon} /></TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 42 }}>
+          <Text style={{ color: colors.mutedText, marginBottom: 12 }}>Version {childSafetyPolicyDocument.version} · Effective {childSafetyPolicyDocument.effectiveDate}</Text>
           <View style={{ padding: 16, borderRadius: 18, borderWidth: 1, borderColor: colors.destructive, backgroundColor: colors.destructiveSurface }}>
             <Text style={{ color: colors.destructiveText, fontSize: 18, fontWeight: '900' }}>Zero tolerance for CSAE and CSAM</Text>
             <Text style={{ marginTop: 9, color: colors.destructiveText, lineHeight: 22 }}>Ourlime strictly prohibits child sexual abuse and exploitation, child sexual abuse material, grooming, trafficking, and the sexualization of minors.</Text>

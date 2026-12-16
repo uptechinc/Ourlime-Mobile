@@ -425,6 +425,7 @@ export class AuthService {
         verificationType,
         idSubType: formData.idSubType || null,
         verificationStatus,
+        ...(hasVerificationDocs ? { verificationSubmittedAt: serverTimestamp() } : {}),
         policyAcknowledgements: {
           termsAcceptedAt: serverTimestamp(),
           privacyAcceptedAt: serverTimestamp(),
@@ -847,6 +848,7 @@ export class AuthService {
       verificationType: options.verificationType,
       ...(options.idSubType ? { idSubType: options.idSubType } : {}),
       verificationStatus: 'pending',
+      verificationSubmittedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     sharedDocumentReader.invalidate(`users/${currentUser.uid}`);
