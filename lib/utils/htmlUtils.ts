@@ -65,11 +65,11 @@ export function decodeHtmlEntities(raw: string): string {
   return raw
     .replace(/&#(\d+);/g, (_, num) => {
       const parsed = parseInt(num, 10);
-      return Number.isFinite(parsed) ? String.fromCharCode(parsed) : '';
+      return Number.isFinite(parsed) && parsed >= 0 && parsed <= 0x10ffff ? String.fromCodePoint(parsed) : '';
     })
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
       const parsed = parseInt(hex, 16);
-      return Number.isFinite(parsed) ? String.fromCharCode(parsed) : '';
+      return Number.isFinite(parsed) && parsed >= 0 && parsed <= 0x10ffff ? String.fromCodePoint(parsed) : '';
     })
     .replace(/&([a-zA-Z0-9]+);/g, (match, entity) => {
       const lower = entity.toLowerCase();

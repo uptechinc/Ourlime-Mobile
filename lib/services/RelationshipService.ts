@@ -422,6 +422,19 @@ export class RelationshipService {
     }
   }
 
+  /** The viewer's side of a friendship: 'incoming' when otherUserId sent the viewer a request that is still waiting. */
+  public async checkFriendshipDirection(viewerId: string, otherUserId: string): Promise<'none' | 'outgoing' | 'incoming' | 'accepted'> {
+    try {
+      const documents = await this.getDirectFriendshipDocuments(viewerId, otherUserId);
+      if (documents.some((document) => this.readDocumentFriendshipStatus(document.data()) === 'accepted')) return 'accepted';
+      const pending = documents.find((document) => this.readDocumentFriendshipStatus(document.data()) === 'pending');
+      if (!pending) return 'none';
+      return readString(pending.data().userId1) === otherUserId ? 'incoming' : 'outgoing';
+    } catch {
+      return 'none';
+    }
+  }
+
   public async checkFriendshipStatus(userId1: string, userId2: string): Promise<'none' | 'pending' | 'accepted'> {
     try {
       const documents = await this.getDirectFriendshipDocuments(userId1, userId2);

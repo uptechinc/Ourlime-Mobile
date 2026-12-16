@@ -48,10 +48,33 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
     }
   };
 
+  // Show each person's real state (already following, already friends or requested) instead of a Follow button that does nothing.
+  const loadRelationships = useCallback(async (pageUsers: PostUser[]) => {
+    const currentUserId = authService.getCurrentUser()?.uid;
+    if (!currentUserId) return;
+    const others = pageUsers.filter((user) => user.id !== currentUserId);
+    const states = await Promise.all(others.map(async (user) => ({
+      id: user.id,
+      following: await relationshipService.checkFollowStatus(currentUserId, user.id).catch(() => false),
+      friendship: await relationshipService.checkFriendshipDirection(currentUserId, user.id),
+    })));
+    setFollowedIds((current) => {
+      const next = new Set(current);
+      states.forEach((state) => { if (state.following) next.add(state.id); });
+      return next;
+    });
+    setFriendRequestedIds((current) => {
+      const next = new Set(current);
+      states.forEach((state) => { if (state.friendship === 'outgoing' || state.friendship === 'accepted') next.add(state.id); });
+      return next;
+    });
+  }, []);
+
   const load = useCallback(async (nextCursor?: string | null) => {
     setLoading(true);
     try {
       const page = await postService.fetchPostLikes(postId, origin, nextCursor);
+      void loadRelationships(page.users);
       setUsers((current) => nextCursor ? [...current, ...page.users.filter((user) => !current.some((item) => item.id === user.id))] : page.users);
       setCursor(page.nextCursor);
       setHasMore(page.hasMore);
@@ -60,7 +83,7 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
     } finally {
       setLoading(false);
     }
-  }, [origin, postId]);
+  }, [loadRelationships, origin, postId]);
 
   const handleFriendRequest = async (userId: string) => {
     const currentUserId = authService.getCurrentUser()?.uid;
@@ -109,7 +132,9 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
           <TouchableOpacity onPress={onClose} style={styles.closeButton}><Icon name="x" size={23} color={colors.icon} /></TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={styles.content}>
-          {users.map((user) => (
+          {users.map((user) => {
+            const isSelf = user.id === authService.getCurrentUser()?.uid;
+            return (
             <View key={user.id} style={styles.userRow}>
               <TouchableOpacity onPress={() => handleNavigateProfile(user)} style={styles.userTouchable}>
                 <UserAvatar userId={user.id} profileImage={user.profileImage} firstName={user.firstName || user.userName} size={46} />
@@ -118,12 +143,15 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
                   <Text style={styles.username}>@{user.userName}</Text>
                 </View>
               </TouchableOpacity>
+              {isSelf ? <Text style={styles.youLabel}>You</Text> : <>
               <TouchableOpacity onPress={() => void handleFollow(user.id)} disabled={followedIds.has(user.id) || actingUserId === user.id} style={[styles.followButton, followedIds.has(user.id) && styles.followingButton]}>
                 {actingUserId === user.id ? <ActivityIndicator size="small" color={colors.onAccent} /> : <Text style={[styles.followText, followedIds.has(user.id) && styles.followingText]}>{followedIds.has(user.id) ? 'Following' : 'Follow'}</Text>}
               </TouchableOpacity>
               <TouchableOpacity onPress={() => void handleFriendRequest(user.id)} disabled={friendRequestedIds.has(user.id) || actingUserId === user.id} style={[styles.friendButton, friendRequestedIds.has(user.id) && styles.friendRequestedButton]}><Icon name={friendRequestedIds.has(user.id) ? 'check' : 'user-plus'} size={17} color={friendRequestedIds.has(user.id) ? colors.successText : colors.icon} /></TouchableOpacity>
+              </>}
             </View>
-          ))}
+            );
+          })}
           {!loading && users.length === 0 ? <View style={styles.empty}><Icon name="heart" size={38} color={colors.disabledText} /><Text style={styles.emptyText}>No likes yet</Text></View> : null}
           {loading && users.length === 0 ? (
             <View accessibilityLabel="Loading likes">
@@ -158,6 +186,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   followingButton: { backgroundColor: colors.control },
   followText: { color: colors.onAccent, fontWeight: '700' },
   followingText: { color: colors.mutedText },
+  youLabel: { color: colors.mutedText, fontWeight: '700', fontSize: 13, paddingHorizontal: 8 },
   friendButton: { marginLeft: 7, width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control },
   friendRequestedButton: { backgroundColor: colors.successSurface },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },

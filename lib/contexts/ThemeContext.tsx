@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Appearance, View } from 'react-native';
+import { ActivityIndicator, AppState, Appearance, View, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ResolvedSettingsTheme, SettingsTheme } from '@/lib/profile/settings/SettingsService';
 
@@ -104,11 +104,26 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     };
   }, []);
 
+  // On iPhone the scheme read at launch can still be 'light' before the window exists, and a change made while the app
+  // was in the background isn't always announced. Follow the hook, re-read shortly after launch and on every return.
+  const nativeScheme = useColorScheme();
+  useEffect(() => {
+    if (nativeScheme === 'dark' || nativeScheme === 'light') setSystemTheme(nativeScheme);
+  }, [nativeScheme]);
+
   useEffect(() => {
     const subscription = Appearance.addChangeListener(({ colorScheme }) => {
       setSystemTheme(colorScheme === 'dark' ? 'dark' : 'light');
     });
-    return () => subscription.remove();
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setSystemTheme(getSystemTheme());
+    });
+    const launchRecheck = setTimeout(() => setSystemTheme(getSystemTheme()), 600);
+    return () => {
+      subscription.remove();
+      appStateSubscription.remove();
+      clearTimeout(launchRecheck);
+    };
   }, []);
 
   const setTheme = useCallback(async (nextTheme: SettingsTheme) => {

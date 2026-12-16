@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Dimensions, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthService } from '@/lib/services/AuthService';
 import { useFeedQuery } from '@/lib/hooks/useFeedQuery';
@@ -6,6 +8,7 @@ import CachedImage from '@/components/ui/CachedImage';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { profileGalleryService } from '@/lib/services/ProfileGalleryService';
+import PostPhotoViewer from '@/components/media/PostPhotoViewer';
 
 type GalleryTabProps = { userId: string };
 
@@ -25,7 +28,23 @@ export default function GalleryTab({ userId }: GalleryTabProps) {
   const { colors } = useAppTheme();
   const viewerId = authService.getCurrentUser()?.uid ?? userId;
   const { resource, refresh, loadMore } = useFeedQuery({ userId: viewerId, scope: 'home', filter: 'all', authorId: userId });
-  const mediaList = profileGalleryService.selectGalleryMedia((resource.data?.posts ?? []).filter((post) => post.userId === userId));
+  const router = useRouter();
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const ownPosts = (resource.data?.posts ?? []).filter((post) => post.userId === userId);
+  const mediaList = profileGalleryService.selectGalleryMedia(ownPosts);
+  const mediaKey = (mediaItem: { id?: string; type: string; typeUrl: string }) => mediaItem.id || `${mediaItem.type}:${mediaItem.typeUrl}`;
+  const photoUrls = mediaList.filter((mediaItem) => mediaItem.type === 'image').map((mediaItem) => mediaItem.typeUrl);
+  // Videos open their post, where the player lives; photos open the full-screen viewer.
+  const postIdByMedia = new Map<string, string>();
+  ownPosts.forEach((post) => post.media.forEach((mediaItem) => { if (!postIdByMedia.has(mediaKey(mediaItem))) postIdByMedia.set(mediaKey(mediaItem), post.id); }));
+  const handleOpenMedia = (mediaItem: (typeof mediaList)[number]) => {
+    if (mediaItem.type === 'image') {
+      setViewerIndex(Math.max(0, photoUrls.indexOf(mediaItem.typeUrl)));
+      return;
+    }
+    const postId = postIdByMedia.get(mediaKey(mediaItem));
+    if (postId) router.push({ pathname: '/post/[id]', params: { id: postId } });
+  };
 
   if (!resource.data && !resource.error) {
     return (
@@ -65,20 +84,28 @@ export default function GalleryTab({ userId }: GalleryTabProps) {
         </TouchableOpacity>
       ) : null}
       {mediaList.map((mediaItem) => (
-        <View key={mediaItem.id || `${mediaItem.type}:${mediaItem.typeUrl}`} style={styles.mediaTile}>
+        <TouchableOpacity
+          key={mediaKey(mediaItem)}
+          activeOpacity={0.85}
+          onPress={() => handleOpenMedia(mediaItem)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={mediaItem.type === 'video' ? 'Open video' : 'View photo full screen'}
+          style={styles.mediaTile}
+        >
           <CachedImage uri={mediaItem.typeUrl} style={styles.mediaImage} recyclingKey={mediaItem.id || mediaItem.typeUrl} />
           {mediaItem.type === 'video' ? (
             <View style={styles.videoBadge}>
               <Ionicons name="play" size={12} color="#ffffff" />
             </View>
           ) : null}
-        </View>
+        </TouchableOpacity>
       ))}
       {resource.data?.hasMore ? (
         <TouchableOpacity onPress={() => void loadMore()} style={styles.loadMoreButton} accessibilityRole="button">
           <Text style={{ color: colors.accentText, fontWeight: '700' }}>Load more media</Text>
         </TouchableOpacity>
       ) : null}
+      <PostPhotoViewer photos={photoUrls} initialIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
     </View>
   );
 }

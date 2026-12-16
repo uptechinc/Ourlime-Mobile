@@ -70,7 +70,7 @@ export default function UserProfileScreen() {
   const [activeTab, setActiveTab] = useState<PublicProfileTab>('timeline');
 
   const [isFollowing, setIsFollowing] = useState(false);
-  const [friendshipStatus, setFriendshipStatus] = useState<'none' | 'pending' | 'accepted'>('none');
+  const [friendshipStatus, setFriendshipStatus] = useState<'none' | 'outgoing' | 'incoming' | 'accepted'>('none');
   const [actionLoading, setActionLoading] = useState(false);
   const [isBlockedByMe, setIsBlockedByMe] = useState(false);
   const [isBlockedByOther, setIsBlockedByOther] = useState(false);
@@ -163,7 +163,7 @@ export default function UserProfileScreen() {
         if (currentUserId && currentUserId !== profile.uid) {
           const [isFol, fStatus, blockStatus] = await Promise.all([
             relationshipService.checkFollowStatus(currentUserId, profile.uid).catch(() => false),
-            relationshipService.checkFriendshipStatus(currentUserId, profile.uid).catch(() => 'none' as const),
+            relationshipService.checkFriendshipDirection(currentUserId, profile.uid).catch(() => 'none' as const),
             relationshipService.checkBlockStatus(currentUserId, profile.uid),
           ]);
           if (checkId !== relationshipCheckRef.current || friendMutationRef.current) return;
@@ -189,11 +189,16 @@ export default function UserProfileScreen() {
     void refreshProfile();
   }, [refreshProfile]);
 
+  const followMutationRef = useRef(false);
   const handleFollowToggle = async () => {
-    if (!currentUserId || !profile) return;
-    setActionLoading(true);
+    if (!currentUserId || !profile || followMutationRef.current) return;
+    // The tap wins over any status check still in flight, so the button never flips back and needs a second tap.
+    followMutationRef.current = true;
+    friendMutationRef.current = true;
+    relationshipCheckRef.current += 1;
     const nextState = !isFollowing;
     setIsFollowing(nextState);
+    void interactionFeedbackService.play('selection');
     try {
       await relationshipService.setFollowing(currentUserId, profile.uid, nextState);
       await profileResourceService.adjustOwnStats(currentUserId, { following: nextState ? 1 : -1 });
@@ -202,13 +207,38 @@ export default function UserProfileScreen() {
       setIsFollowing(!nextState);
       setModal({ visible: true, type: 'danger', title: 'Action failed', message: 'Could not update follow status.' });
     } finally {
+      followMutationRef.current = false;
+      friendMutationRef.current = false;
+    }
+  };
+
+  const handleRespondToRequest = async (action: 'accept' | 'decline') => {
+    if (!currentUserId || !profile) return;
+    friendMutationRef.current = true;
+    relationshipCheckRef.current += 1;
+    setActionLoading(true);
+    setFriendshipStatus(action === 'accept' ? 'accepted' : 'none');
+    try {
+      await relationshipService.respondToFriendRequest(profile.uid, currentUserId, action);
+      if (action === 'accept') await profileResourceService.adjustOwnStats(currentUserId, { friends: 1 });
+      relationshipRequestResourceService.removeUserFromCachedRequests(profile.uid);
+      void refreshProfile();
+    } catch (respondError: unknown) {
+      setFriendshipStatus('incoming');
+      setModal({ visible: true, type: 'danger', title: 'Action failed', message: respondError instanceof Error ? respondError.message : 'Could not update the friend request.' });
+    } finally {
+      friendMutationRef.current = false;
       setActionLoading(false);
     }
   };
 
   const handleFriendRequest = async () => {
     if (!currentUserId || !profile) return;
-    if (friendshipStatus === 'pending') {
+    if (friendshipStatus === 'incoming') {
+      await handleRespondToRequest('accept');
+      return;
+    }
+    if (friendshipStatus === 'outgoing') {
       setModal({
         visible: true,
         type: 'warning',
@@ -235,7 +265,7 @@ export default function UserProfileScreen() {
     friendMutationRef.current = true;
     relationshipCheckRef.current += 1;
     setActionLoading(true);
-    setFriendshipStatus('pending');
+    setFriendshipStatus('outgoing');
     try {
       await relationshipService.sendFriendRequest(currentUserId, profile.uid);
       void refreshProfile();
@@ -265,7 +295,7 @@ export default function UserProfileScreen() {
           relationshipRequestResourceService.removeUserFromCachedRequests(profile.uid);
           void conversationResourceService.removeConversation(currentUserId, profile.uid);
         }
-        if (friendshipStatus === 'pending') {
+        if (friendshipStatus === 'outgoing') {
           await relationshipService.cancelPendingFriendRequest(currentUserId ?? '', profile.uid);
         } else {
           await relationshipService.cancelOrRemoveFriend(currentUserId ?? '', profile.uid, 'accepted');
@@ -378,7 +408,8 @@ export default function UserProfileScreen() {
                 <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                   <TouchableOpacity
                     onPress={() => void handleFollowToggle()}
-                    disabled={actionLoading}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isFollowing }}
                     style={{
                       paddingHorizontal: 16,
                       paddingVertical: 8,
@@ -400,15 +431,27 @@ export default function UserProfileScreen() {
                       paddingHorizontal: 14,
                       paddingVertical: 8,
                       borderRadius: 20,
-                      backgroundColor: friendshipStatus === 'accepted' ? colors.successSurface : friendshipStatus === 'pending' ? colors.warningSurface : '#047857',
-                      borderWidth: friendshipStatus === 'pending' ? 1 : 0,
+                      backgroundColor: friendshipStatus === 'accepted' ? colors.successSurface : friendshipStatus === 'outgoing' ? colors.warningSurface : '#047857',
+                      borderWidth: friendshipStatus === 'outgoing' ? 1 : 0,
                       borderColor: colors.warningText,
                     }}
                   >
-                    <Text style={{ color: friendshipStatus === 'accepted' ? colors.successText : friendshipStatus === 'pending' ? colors.warningText : '#ffffff', fontWeight: '700', fontSize: 13 }}>
-                      {friendshipStatus === 'accepted' ? 'Remove Friend' : friendshipStatus === 'pending' ? 'Cancel Request' : 'Add Friend'}
+                    <Text style={{ color: friendshipStatus === 'accepted' ? colors.successText : friendshipStatus === 'outgoing' ? colors.warningText : '#ffffff', fontWeight: '700', fontSize: 13 }}>
+                      {friendshipStatus === 'accepted' ? 'Remove Friend' : friendshipStatus === 'outgoing' ? 'Cancel Request' : friendshipStatus === 'incoming' ? 'Accept' : 'Add Friend'}
                     </Text>
                   </TouchableOpacity>
+
+                  {friendshipStatus === 'incoming' ? (
+                    <TouchableOpacity
+                      onPress={() => void handleRespondToRequest('decline')}
+                      disabled={actionLoading}
+                      accessibilityRole="button"
+                      accessibilityLabel="Decline friend request"
+                      style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Ionicons name="close" size={18} color={colors.icon} />
+                    </TouchableOpacity>
+                  ) : null}
 
                   <TouchableOpacity
                     onPress={handleMessage}
@@ -448,10 +491,10 @@ export default function UserProfileScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{profile.followersCount ?? 0}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>Followers</Text>
               </View>
-              <View style={{ alignItems: 'center' }}>
+              <TouchableOpacity onPress={() => { if (canViewPrivateContent) setActiveTab('friends'); }} disabled={!canViewPrivateContent} accessibilityRole="button" accessibilityLabel={`${profile.friendsCount ?? 0} friends`} hitSlop={8} style={{ alignItems: 'center' }}>
                 <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{profile.friendsCount ?? 0}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>Friends</Text>
-              </View>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -530,7 +573,7 @@ export default function UserProfileScreen() {
             {activeTab === 'friends' && (
               <View style={{ padding: 16, backgroundColor: colors.surface, borderRadius: 16, marginHorizontal: 16 }}>
                 <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 12 }}>Friends</Text>
-                {profileDetails.friends.length ? profileDetails.friends.map((friend: PublicProfileResult['friends'][number]) => <TouchableOpacity key={friend.id} onPress={() => router.push({ pathname: '/profile/[username]', params: { username: friend.userName } })} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text style={{ fontWeight: '700', color: colors.text }}>{friend.name}</Text><Text style={{ color: colors.mutedText, marginTop: 2 }}>@{friend.userName}</Text></TouchableOpacity>) : <Text style={{ fontSize: 13, color: colors.mutedText }}>No visible friends.</Text>}
+                {profileDetails.friends.length ? profileDetails.friends.map((friend: PublicProfileResult['friends'][number]) => <TouchableOpacity key={friend.id} onPress={() => router.push({ pathname: '/profile/[username]', params: { username: friend.userName } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}><UserAvatar userId={friend.id} profileImage={friend.profileImage} firstName={friend.name} size={42} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={{ fontWeight: '700', color: colors.text }}>{friend.name}</Text><Text numberOfLines={1} style={{ color: colors.mutedText, marginTop: 2 }}>@{friend.userName}</Text></View></TouchableOpacity>) : <Text style={{ fontSize: 13, color: colors.mutedText }}>No visible friends.</Text>}
               </View>
             )}
 

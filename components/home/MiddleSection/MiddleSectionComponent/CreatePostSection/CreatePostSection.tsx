@@ -1,5 +1,6 @@
 import { View, Text, TouchableOpacity } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
+import { useRouter } from 'expo-router';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
@@ -15,6 +16,7 @@ export const CreatePostSection = ({
   userInitial = 'U',
 }: CreatePostSectionProps) => {
   const { colors } = useAppTheme();
+  const router = useRouter();
   return (
     <TouchableOpacity
       onPress={onCreatePost}
@@ -22,9 +24,15 @@ export const CreatePostSection = ({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         {/* Avatar Circle */}
-        <View style={{ marginRight: 14, flexShrink: 0 }}>
+        <TouchableOpacity
+          onPress={() => router.push('/(tabs)/Profile')}
+          accessibilityRole="button"
+          accessibilityLabel="Open your profile"
+          hitSlop={6}
+          style={{ marginRight: 14, flexShrink: 0 }}
+        >
           <UserAvatar profileImage={profileImageUrl} firstName={userInitial} size={52} />
-        </View>
+        </TouchableOpacity>
 
         {/* Input prompt pill */}
         <View style={{ flex: 1 }}>

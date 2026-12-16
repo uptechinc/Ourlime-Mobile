@@ -5,6 +5,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useSaved } from '@/lib/hooks/useSavedItems';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import type { SaveTarget } from '@/lib/types/saved';
+import { screenToastService } from '@/lib/services/ScreenToastService';
 
 export type SaveButtonProps = {
   target: SaveTarget;
@@ -29,7 +30,9 @@ export default function SaveButton({ target, variant = 'plain', iconSize = 20, s
 
   const handlePress = async () => {
     void interactionFeedbackService.play('selection');
+    const wasSaved = isSaved;
     const nowSaved = await toggle();
+    if (nowSaved !== wasSaved) screenToastService.success(`saved-${target.type}-${target.itemId}`, nowSaved ? 'Saved to your collection' : 'Removed from Saved');
     onChange?.(nowSaved);
   };
 

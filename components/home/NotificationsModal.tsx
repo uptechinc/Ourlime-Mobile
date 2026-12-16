@@ -510,11 +510,19 @@ export default function NotificationsModal({ visible = true, onClose, mode = 'mo
       });
     } catch (e) {
       console.error('[handleAcceptFriendRequest]', e);
+      const message = e instanceof Error ? e.message : '';
+      const requestGone = message === 'This friend request was cancelled.';
+      // A cancelled request can't be accepted again: hide its buttons instead of offering a retry that fails.
+      if (requestGone && item.id) {
+        const nid = item.id;
+        setResolvedRequestIds((prev) => new Set(prev).add(nid));
+        void markAsRead(nid);
+      }
       setDialogState({
         visible: true,
         type: 'warning',
-        title: 'Action Failed',
-        message: 'Failed to accept friend request. Please try again.',
+        title: requestGone ? 'Request no longer available' : 'Action Failed',
+        message: requestGone ? `${senderName} cancelled this friend request.` : message || 'Failed to accept friend request. Please try again.',
         confirmText: 'OK',
       });
     }

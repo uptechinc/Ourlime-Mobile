@@ -138,7 +138,14 @@ export class RelationshipDataService {
       throw new Error('You cannot connect with this user because one of you has blocked the other.');
     }
     const friendship = await this.findFriendship(requesterId, viewerId);
-    if (!friendship) throw new Error('Friendship not found');
+    if (!friendship) throw new Error('This friend request was cancelled.');
+    const currentStatus = friendshipStatusOf(friendship.data());
+    // Accepting twice (an old notification, or a second tap) is already done, not a failure.
+    if (currentStatus === 'accepted') {
+      if (action === 'accept') return;
+      throw new Error('You are already friends.');
+    }
+    if (currentStatus !== 'pending' || friendship.data().userId1 !== requesterId) throw new Error('This friend request was cancelled.');
     const status = action === 'accept' ? 'accepted' : 'declined';
     await updateDoc(friendship.ref, { friendshipStatus: status, updatedAt: serverTimestamp() });
     if (status === 'accepted') {

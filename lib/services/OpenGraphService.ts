@@ -1,4 +1,17 @@
 import { linkPreviewDataService } from '@/lib/services/LinkPreviewDataService';
+import { decodeHtmlEntities } from '@/lib/utils/htmlUtils';
+
+/** Page titles arrive HTML-encoded, sometimes twice (Instagram sends "&amp;#064;"), so decode until nothing changes. */
+const decodePreviewText = (value: string | undefined): string | undefined => {
+  if (!value) return value;
+  let decoded = value;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = decodeHtmlEntities(decoded);
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded.trim() || undefined;
+};
 
 export type OurlimeLinkPreviewKind =
   | 'profile'
@@ -258,10 +271,10 @@ export class OpenGraphService {
 
       return {
         url,
-        title,
-        description,
-        image,
-        siteName,
+        title: decodePreviewText(title),
+        description: decodePreviewText(description),
+        image: image ? decodeHtmlEntities(image) : image,
+        siteName: decodePreviewText(siteName) ?? domain,
         domain,
       };
     } catch {
