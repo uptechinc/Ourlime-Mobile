@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getIdentityReviewLabel, getIdentityReviewStatus, IDENTITY_REVIEW_OPTIONS, type IdentityReviewFilter } from '@/lib/admin/identityReviewStatus';
 import { ActivityIndicator, Image, Modal, RefreshControl, ScrollView, Share, Text, TextInput, View, type TextStyle } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +13,7 @@ import AdminListRow from '@/components/admin/AdminListRow';
 import AdminOverflowMenu from '@/components/admin/AdminOverflowMenu';
 import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScreen';
 import AdminSection from '@/components/admin/AdminSection';
+import { resolveAdminDateRange, type AdminDateRange, type AdminDateRangePreset } from '@/components/admin/AdminFilterSheet';
 import AdminState from '@/components/admin/AdminState';
 import AdminStatusPill from '@/components/admin/AdminStatusPill';
 import AdminToolbar from '@/components/admin/AdminToolbar';
@@ -29,6 +31,7 @@ import {
 	type AdminUserRecord,
 	type AdminUserRole,
 	type AuthenticationDocumentRecord,
+	type StudentOfferStatus,
 	type UserLifecycleOperation,
 } from '@/lib/services/AdminUserService';
 import { conversationResourceService } from '@/lib/services/ConversationResourceService';
@@ -37,6 +40,7 @@ import { relationshipResourceService } from '@/lib/services/RelationshipResource
 import { ADMIN_USER_SORT_OPTIONS, DEFAULT_ADMIN_USER_SORT, sortAdminUsers, type AdminUserSort } from '@/lib/helpers/adminUserSort';
 
 const adminUserService = AdminUserService.getInstance();
+const JOIN_DATE_PRESETS: AdminDateRangePreset[] = ['all', 'today', '24h', '7d', '30d', 'this_month'];
 const ROLES: readonly AdminUserRole[] = ['user', 'premium', 'moderator', 'tester', 'admin', 'developer'];
 const STATUSES = ['all', 'active', 'pending', 'suspended', 'banned', 'archived'] as const;
 const ACCOUNT_STATUSES: readonly AdminAccountStatus[] = ['active', 'pending', 'suspended', 'banned'];
@@ -228,9 +232,15 @@ export default function UserManagementSection() {
 	const [statusFilter, setStatusFilter] = useState<UserStatusFilter>('all');
 	const [roleFilter, setRoleFilter] = useState<AdminUserRole | 'all'>('all');
 	const [accountFilter, setAccountFilter] = useState<'all' | 'regular' | 'student'>('all');
+	const [verificationFilter, setVerificationFilter] = useState<IdentityReviewFilter>('all');
+	const [joinDate, setJoinDate] = useState<AdminDateRange>({ preset: 'all' });
+	const { userId: reviewUserId } = useLocalSearchParams<{ userId?: string }>();
 	const [userSort, setUserSort] = useState<AdminUserSort>(DEFAULT_ADMIN_USER_SORT);
 	const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 	const [selectedUser, setSelectedUser] = useState<AdminUserRecord | null>(null);
+	const [studentOffer, setStudentOffer] = useState<StudentOfferStatus | null>(null);
+	const [studentOfferRevision, setStudentOfferRevision] = useState(0);
+	const [studentOfferBusy, setStudentOfferBusy] = useState(false);
 	const [draftRole, setDraftRole] = useState<AdminUserRole>('user');
 	const [newStatus, setNewStatus] = useState<AdminAccountStatus>('active');
 	const [statusReason, setStatusReason] = useState('');
@@ -255,9 +265,35 @@ export default function UserManagementSection() {
 
 	const currentAdminId = adminUserService.getCurrentUserId();
 	const isSelf = Boolean(selectedUser && selectedUser.id === currentAdminId);
+	const selectedMemberId = selectedUser?.id;
+
+	useEffect(() => {
+		let current = true;
+		setStudentOffer(null);
+		void adminUserService.getStudentOffer(selectedMemberId)
+			.then(offer => { if (current) setStudentOffer(offer); })
+			.catch((error: unknown) => console.error('[UserManagementSection.getStudentOffer] Error:', error));
+		return () => { current = false; };
+	}, [selectedMemberId, studentOfferRevision]);
+
+	const handleStudentOfferUpdate = async (userId: string, action: 'add' | 'remove') => {
+		if (studentOfferBusy) return;
+		setStudentOfferBusy(true);
+		try {
+			await adminUserService.updateStudentOffer(userId, action);
+			setStudentOfferRevision(revision => revision + 1);
+		} catch (error: unknown) {
+			toast.error(error instanceof Error ? error.message : 'Student offer could not be updated.');
+		} finally {
+			setStudentOfferBusy(false);
+		}
+	};
 
 	const loadUsers = useCallback(async (isRefresh = false) => {
-		if (isRefresh) setRefreshing(true);
+		if (isRefresh) {
+			setRefreshing(true);
+			setStudentOfferRevision(revision => revision + 1);
+		}
 		else setLoading(true);
 		setLoadError(null);
 		try {
@@ -280,21 +316,25 @@ export default function UserManagementSection() {
 
 	const filteredUsers = useMemo(() => {
 		const normalizedQuery = search.trim().toLowerCase();
+		const { startDate, endDate } = resolveAdminDateRange(joinDate);
 		return sortAdminUsers(users.filter((user) => {
 			const userStatus = getUserStatus(user);
 			return (
 				(!normalizedQuery || `${user.firstName} ${user.lastName} ${user.userName} ${user.email}`.toLowerCase().includes(normalizedQuery)) &&
 				(statusFilter === 'all' || userStatus === statusFilter) &&
 				(roleFilter === 'all' || user.role === roleFilter) &&
-				(accountFilter === 'all' || user.accountType === accountFilter)
+				(accountFilter === 'all' || user.accountType === accountFilter) &&
+				(verificationFilter === 'all' || getIdentityReviewStatus(user) === verificationFilter) &&
+				(!startDate || user.createdAtMs >= startDate.getTime()) &&
+				(!endDate || user.createdAtMs <= endDate.getTime())
 			);
 		}), userSort);
-	}, [accountFilter, roleFilter, search, statusFilter, userSort, users]);
+	}, [accountFilter, joinDate, roleFilter, search, statusFilter, userSort, users, verificationFilter]);
 	const visibleUsers = filteredUsers.slice(0, visibleCount);
 
 	useEffect(() => {
 		setVisibleCount(PAGE_SIZE);
-	}, [accountFilter, roleFilter, search, statusFilter, userSort]);
+	}, [accountFilter, joinDate, roleFilter, search, statusFilter, userSort, verificationFilter]);
 
 	// The service pages 50 users at a time; search and filters only cover loaded users, so "Load more" first
 	// reveals more of the loaded matches, then fetches the next page (de-duplicated) instead of stopping at 50.
@@ -348,7 +388,7 @@ export default function UserManagementSection() {
 		}
 	};
 
-	const handleOpenUser = (user: AdminUserRecord) => {
+	const handleOpenUser = useCallback((user: AdminUserRecord) => {
 		setSelectedUser(user);
 		setDraftRole(user.role);
 		setNewStatus(ACCOUNT_STATUSES.find((status) => status === user.accountStatus) ?? 'active');
@@ -357,7 +397,20 @@ export default function UserManagementSection() {
 		setLifecycleError(null);
 		setLifecycleOperation(null);
 		setNotice(null);
-	};
+	}, []);
+
+	useEffect(() => {
+		if (!reviewUserId) return;
+		let current = true;
+		void adminUserService.fetchUserForReview(reviewUserId).then(member => {
+			if (!current) return;
+			if (member) handleOpenUser(member);
+			else toast.error('Could not find the member awaiting review.');
+		}).catch(() => {
+			if (current) toast.error('Could not open the member awaiting review.');
+		});
+		return () => { current = false; };
+	}, [handleOpenUser, reviewUserId]);
 
 	const handleCloseUser = () => {
 		if (busy) return;
@@ -465,6 +518,7 @@ export default function UserManagementSection() {
 		if (!selectedUser) return;
 		await runMutation(async () => {
 			await adminUserService.updateIdentityVerification(selectedUser.id, verificationStatus, statusReason);
+			setStudentOfferRevision(revision => revision + 1);
 			patchSelected({ verificationStatus, isAuthenticated: verificationStatus === 'verified', identityVerifiedAtMs: verificationStatus === 'verified' ? Date.now() : 0 });
 		}, verificationStatus === 'verified' ? 'Identity approved.' : 'Identity verification rejected.');
 	};
@@ -482,6 +536,7 @@ export default function UserManagementSection() {
 		{ key: 'status', label: 'Status', options: STATUSES.map((status) => ({ value: status, label: status === 'all' ? 'Any status' : capitalize(status) })), value: statusFilter, defaultValue: 'all' },
 		{ key: 'role', label: 'Role', options: [{ value: 'all', label: 'Any role' }, ...ROLES.map((role) => ({ value: role, label: capitalize(role) }))], value: roleFilter, defaultValue: 'all' },
 		{ key: 'account', label: 'Account type', options: [{ value: 'all', label: 'Any account' }, { value: 'regular', label: 'Regular' }, { value: 'student', label: 'Student' }], value: accountFilter, defaultValue: 'all' },
+		{ key: 'verification', label: 'Identity verification', options: IDENTITY_REVIEW_OPTIONS, value: verificationFilter, defaultValue: 'all' },
 		{ key: 'sort', label: 'Sort by', options: ADMIN_USER_SORT_OPTIONS, value: userSort, defaultValue: DEFAULT_ADMIN_USER_SORT },
 	];
 	const handleApplyFilters = (values: FilterValues): void => {
@@ -491,6 +546,7 @@ export default function UserManagementSection() {
 		setRoleFilter(nextRole ?? 'all');
 		const nextAccount = readSingleFilter(values, 'account');
 		setAccountFilter(nextAccount === 'regular' || nextAccount === 'student' ? nextAccount : 'all');
+		setVerificationFilter(IDENTITY_REVIEW_OPTIONS.find(option => option.value === readSingleFilter(values, 'verification'))?.value ?? 'all');
 		const nextSort = ADMIN_USER_SORT_OPTIONS.find((option) => option.value === readSingleFilter(values, 'sort'));
 		setUserSort(nextSort?.value ?? DEFAULT_ADMIN_USER_SORT);
 	};
@@ -498,6 +554,8 @@ export default function UserManagementSection() {
 		setStatusFilter('all');
 		setRoleFilter('all');
 		setAccountFilter('all');
+		setVerificationFilter('all');
+		setJoinDate({ preset: 'all' });
 		setUserSort(DEFAULT_ADMIN_USER_SORT);
 		setSearch('');
 	};
@@ -546,6 +604,7 @@ export default function UserManagementSection() {
 			['Status', capitalize(userStatus)],
 			['Email verified', user.emailVerified ? formatRegisteredDate(user.emailVerifiedAtMs) ?? 'Yes · date not recorded' : 'No'],
 			['Identity verified', user.isAuthenticated ? formatRegisteredDate(user.identityVerifiedAtMs) ?? 'Yes · date not recorded' : capitalize(user.verificationStatus)],
+			['ID submitted', user.verificationSubmittedAtMs ? new Date(user.verificationSubmittedAtMs).toLocaleString() : 'Timestamp unavailable'],
 			['Online status', capitalize(user.onlineStatus)],
 		];
 		return (
@@ -565,6 +624,23 @@ export default function UserManagementSection() {
 						))}
 					</View>
 				</AdminSection>
+
+				{studentOffer && (
+					<AdminSection title="Student Premium trial" description={`${studentOffer.remaining.toLocaleString()} of ${studentOffer.capacity.toLocaleString()} places remaining`}>
+						<Text style={{ color: colors.secondaryText }}>
+							{studentOffer.enrolled && studentOffer.expiresAt ? `Premium trial ${Date.parse(studentOffer.expiresAt) > Date.now() ? 'ends' : 'ended'} ${new Date(studentOffer.expiresAt).toLocaleDateString()}` : 'No place reserved'}
+						</Text>
+						{(studentOffer.enrolled || (user.accountType === 'student' && user.isAuthenticated)) && (
+							<AdminButton
+								label={studentOffer.enrolled ? 'Remove from offer' : 'Add to offer'}
+								tone="neutral"
+								busy={studentOfferBusy}
+								disabled={!studentOffer.enrolled && studentOffer.remaining === 0}
+								onPress={() => void handleStudentOfferUpdate(user.id, studentOffer.enrolled ? 'remove' : 'add')}
+							/>
+						)}
+					</AdminSection>
+				)}
 
 				<AdminSection title="Content" description="Posts and Limes, with administrator removals" collapsible={{ initiallyOpen: false }}>
 					<AdminUserContentWorkspace
@@ -728,22 +804,23 @@ export default function UserManagementSection() {
 				toolbar={
 					<AdminToolbar
 						search={{ value: search, placeholder: 'Search name, username or email', onChange: setSearch }}
-						filters={{ title: 'Filter users', groups: filterGroups, onApply: handleApplyFilters }}
+						filters={{ title: 'Filter users', groups: filterGroups, onApply: handleApplyFilters, dateRange: { label: 'Joined', value: joinDate, onChange: setJoinDate, presets: JOIN_DATE_PRESETS } }}
 						resultSummary={users.length ? `Showing ${visibleUsers.length} of ${filteredUsers.length} ${hasMoreUsers ? 'loaded ' : ''}users` : undefined}
 					/>
 				}
 			>
 				<View style={{ gap: space.sm }}>
 					{loadError ? <AdminState kind="inlineError" message={loadError} onRetry={() => void loadUsers(true)} retrying={refreshing} /> : null}
+					{studentOffer && <Text style={{ color: colors.mutedText }}>Student offer · {studentOffer.remaining.toLocaleString()} of {studentOffer.capacity.toLocaleString()} places remaining</Text>}
 					{visibleUsers.map((user) => {
-						const userStatus = getUserStatus(user);
+						const reviewStatus = getIdentityReviewStatus(user);
 						return (
 							<AdminListRow
 								key={user.id}
 								title={getDisplayName(user)}
-								subtitle={`@${user.userName || 'unknown'} · ${user.role} · ${user.accountType}${formatRegisteredDate(user.createdAtMs) ? ` · Joined ${formatRegisteredDate(user.createdAtMs)}` : ''}`}
+								subtitle={`@${user.userName || 'unknown'} · ${capitalize(user.accountType)}`}
 								leading={{ kind: 'avatar', uri: user.profilePicture ?? undefined, name: user.firstName || user.userName || user.email, userId: user.id }}
-								status={{ label: userStatus, tone: getUserStatusTone(userStatus) }}
+								status={{ label: getIdentityReviewLabel(reviewStatus), tone: reviewStatus === 'verified' ? 'positive' : reviewStatus === 'pending' ? 'pending' : 'neutral' }}
 								accessibilityHint="Opens user management"
 								onPress={() => handleOpenUser(user)}
 							/>

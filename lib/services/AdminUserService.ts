@@ -15,6 +15,8 @@ const USER_LIFECYCLE_START_TIMEOUT_MS = 18_000;
 const USER_LIFECYCLE_POLL_INTERVAL_MS = 1_000;
 const USER_LIFECYCLE_POLL_TIMEOUT_MS = 180_000;
 
+export type StudentOfferStatus = { capacity: number; remaining: number; enrolled: boolean; expiresAt: string | null };
+
 export type UserLifecycleOperation = {
   id: string;
   targetUserId: string;
@@ -56,6 +58,7 @@ export type AdminUserRecord = {
   /** When the email / identity was verified; 0 when not verified or not recorded. */
   emailVerifiedAtMs: number;
   identityVerifiedAtMs: number;
+  verificationSubmittedAtMs: number;
 };
 export type AdminAccountStatus = 'active' | 'pending' | 'suspended' | 'banned';
 export type AuthenticationDocumentType = 'faceID' | 'frontID' | 'backID';
@@ -66,7 +69,7 @@ type AdminUserSource = {
   profilePicture?: unknown; profileImage?: unknown; profileImages?: unknown; avatar?: unknown; photoURL?: unknown;
   role?: unknown; isAdmin?: unknown; emailVerified?: unknown;
   accountStatus?: unknown; deletedAt?: unknown; banned?: unknown; isBanned?: unknown; accountType?: unknown;
-  onlineStatus?: unknown; statusReason?: unknown; verificationStatus?: unknown; isAuthenticated?: unknown; createdAt?: unknown;
+  onlineStatus?: unknown; statusReason?: unknown; verificationStatus?: unknown; isAuthenticated?: unknown; createdAt?: unknown; verificationSubmittedAt?: unknown;
   emailVerifiedAt?: unknown; identityVerifiedAt?: unknown; verificationReviewedAt?: unknown; manuallyVerified?: unknown; verifiedAt?: unknown;
 };
 type UnknownRecord = { [key: string]: unknown };
@@ -132,6 +135,31 @@ export class AdminUserService {
         response.pagination?.nextCursor ?? null,
       ));
     }
+  }
+
+  public async fetchUserForReview(userId: string): Promise<AdminUserRecord | null> {
+    const params = new URLSearchParams({ userId });
+    const response = await this.apiService.request<{ success: boolean; data?: unknown[]; error?: string }>(`/api/admin/users?${params}`, { timeoutMs: 18_000 });
+    if (!response.success) throw new Error(response.error || 'Unable to load member');
+    const page = this.createPage(response.data ?? [], false, null);
+    return page.items.find(user => user.id === userId) ?? null;
+  }
+
+  public async getStudentOffer(userId?: string): Promise<StudentOfferStatus> {
+    const params = new URLSearchParams({ studentOffer: '1' });
+    if (userId) params.set('userId', userId);
+    const response = await this.apiService.request<{ offer?: StudentOfferStatus; error?: string }>(`/api/admin/users?${params}`);
+    if (!response.offer) throw new Error(response.error || 'Student offer is unavailable');
+    return response.offer;
+  }
+
+  public async updateStudentOffer(userId: string, action: 'add' | 'remove'): Promise<StudentOfferStatus> {
+    const response = await this.apiService.request<{ offer?: StudentOfferStatus; error?: string }>(`/api/admin/users/${encodeURIComponent(userId)}/identity-verification`, {
+      method: 'PATCH',
+      body: { studentOfferAction: action },
+    });
+    if (!response.offer) throw new Error(response.error || 'Student offer could not be updated');
+    return response.offer;
   }
 
   public async updateRole(userId: string, role: AdminUserRole): Promise<void> {
@@ -304,6 +332,7 @@ export class AdminUserService {
           verificationStatus: readVerificationStatus(value.verificationStatus),
           isAuthenticated: value.isAuthenticated === true,
           createdAtMs: readDateMs(value.createdAt),
+          verificationSubmittedAtMs: readDateMs(value.verificationSubmittedAt),
           // The website API sends emailVerifiedAt / identityVerifiedAt; the direct Firestore fallback has the raw fields.
           emailVerifiedAtMs: value.emailVerified === true
             ? readDateMs(value.emailVerifiedAt) || (value.manuallyVerified === true ? readDateMs(value.verifiedAt) : 0)

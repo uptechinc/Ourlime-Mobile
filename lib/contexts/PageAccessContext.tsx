@@ -4,8 +4,10 @@ import { authorizationService, type AuthorizationState } from '@/lib/services/Au
 import { pageAccessService, type PageAccessDecision } from '@/lib/services/PageAccessService';
 import type { PageAccessSetting } from '@/lib/types/pageAccess';
 import { nativeSessionService } from '@/lib/services/NativeSessionService';
+import { usePremiumTrial } from '@/lib/hooks/usePremiumTrial';
 
 type PageAccessContextValue = {
+  premiumTrialExpiresAt: number | null;
   settings: PageAccessSetting[];
   loading: boolean;
   error: string | null;
@@ -110,9 +112,10 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
 
   useEffect(() => { nativeSessionService.setPreview(previewRoute); }, [previewRoute]);
 
+  const premiumTrialExpiresAt = usePremiumTrial(profile?.uid);
   const authorization = useMemo(
-    () => profile ? authorizationService.resolve(profile) : EMPTY_AUTHORIZATION,
-    [profile],
+    () => profile ? authorizationService.resolve(profile, premiumTrialExpiresAt !== null) : EMPTY_AUTHORIZATION,
+    [profile, premiumTrialExpiresAt],
   );
 
   const getDecision = useCallback(
@@ -131,6 +134,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
   }, [getDecision]);
 
   const value = useMemo<PageAccessContextValue>(() => ({
+    premiumTrialExpiresAt,
     settings,
     loading: settingsLoading || profileLoading,
     error: error ?? profileError,
@@ -141,7 +145,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
     triggerOverlay,
     clearOverlay,
     enterPreview, exitPreview, retry,
-  }), [activeOverlayRoute, authorization, clearOverlay, enterPreview, error, exitPreview, getDecision, profile, profileError, profileLoading, retry, settings, settingsLoading, triggerOverlay]);
+  }), [activeOverlayRoute, authorization, clearOverlay, enterPreview, error, exitPreview, getDecision, premiumTrialExpiresAt, profile, profileError, profileLoading, retry, settings, settingsLoading, triggerOverlay]);
 
   return <PageAccessContext.Provider value={value}>{children}</PageAccessContext.Provider>;
 }

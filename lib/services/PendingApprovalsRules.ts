@@ -155,7 +155,7 @@ function mapPendingFields(key: PendingApprovalCategoryKey, id: string, data: Pen
     case 'identity': {
       const fullName = `${readString(data.firstName)} ${readString(data.lastName)}`.trim();
       const userName = readString(data.userName);
-      return { ...base, title: fullName || userName || 'Member', subtitle: joinParts(userName ? `@${userName}` : '', humanize(readString(data.verificationType))), submittedAtMs: firstDate(data.verificationSubmittedAt, data.updatedAt) };
+      return { ...base, route: `/admin/user-management?userId=${encodeURIComponent(id)}` as Href, title: fullName || userName || 'Member', subtitle: joinParts(userName ? `@${userName}` : '', humanize(readString(data.verificationType))), submittedAtMs: firstDate(data.verificationSubmittedAt) };
     }
     case 'beta': {
       const fullName = `${readString(data.firstName)} ${readString(data.lastName)}`.trim();

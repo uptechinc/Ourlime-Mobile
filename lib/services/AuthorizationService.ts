@@ -45,13 +45,13 @@ export class AuthorizationService {
     return this.isAdministratorRecord(profile) || profile.role === 'moderator';
   }
 
-  public resolve(profile: UserAccessProfile | null | undefined): AuthorizationState {
+  public resolve(profile: UserAccessProfile | null | undefined, hasTrial = false): AuthorizationState {
     const roleValue = (profile?.role || profile?.accountType || 'user').trim().toLowerCase();
     const isAdmin = this.isAdministratorRecord(profile);
     const isTester = roleValue === 'tester';
     const isDeveloper = profile?.isDeveloper === true || roleValue === 'developer' || roleValue === 'dev';
     const isModerator = roleValue === 'moderator';
-    const isPremium = roleValue === 'premium';
+    const isPremium = roleValue === 'premium' || (Boolean(profile) && hasTrial);
     const role: AppRole = isAdmin
       ? 'admin'
       : isTester
@@ -60,7 +60,7 @@ export class AuthorizationService {
           ? 'developer'
           : isModerator
             ? 'moderator'
-            : isPremium
+            : roleValue === 'premium'
               ? 'premium'
               : 'user';
     return { role, isAdmin, isTester, isDeveloper, isModerator, isPremium };

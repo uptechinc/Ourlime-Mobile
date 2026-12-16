@@ -28,6 +28,7 @@ import ProfileSkeleton from '@/components/profile/ProfileSkeleton';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppDrawer } from '@/lib/contexts/AppDrawerContext';
 import { useProfileHeaderDetails } from '@/lib/hooks/useProfileHeaderDetails';
 import type { RelationshipHubSection } from '@/lib/types/relationshipHub';
@@ -54,6 +55,7 @@ export default function ProfileScreen() {
 
   const { resource, refresh } = useProfileResource({ kind: 'own', userId: currentUserId });
   const profile = resource.data?.profile ?? null;
+  const { premiumTrialExpiresAt } = usePageAccess();
   const isLoading = !currentUserId || (resource.data === null && (resource.status === 'idle' || resource.status === 'hydrating'));
   const refreshing = resource.status === 'refreshing';
   const [activeTab, setActiveTab] = useState<ProfileTab>('timeline');
@@ -149,6 +151,11 @@ export default function ProfileScreen() {
             onFollowingPress={() => openFriendsSection('following')}
             onFollowersPress={() => openFriendsSection('followers')}
           />
+          {premiumTrialExpiresAt !== null && (
+            <Text style={{ color: colors.successText, backgroundColor: colors.successSurface, margin: 16, padding: 12, borderRadius: 12, fontWeight: '700' }}>
+              Premium trial · Ends {new Date(premiumTrialExpiresAt).toLocaleDateString()}
+            </Text>
+          )}
           {error ? <TouchableOpacity onPress={() => void refresh()} style={{ marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: colors.warningSurface }}><Text style={{ color: colors.warningText, textAlign: 'center', fontSize: 12, fontWeight: '700' }}>Showing saved profile · Tap to retry</Text></TouchableOpacity> : null}
           <EditProfileModal
             visible={editModalOpen}

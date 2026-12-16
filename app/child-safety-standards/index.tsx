@@ -48,7 +48,7 @@ export default function ChildSafetyStandardsRoute() {
             <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>Policy sections</Text>
             <View style={{ marginTop: 6 }}>
               {policy.sections.map((section) => (
-                <TouchableOpacity key={section.number} onPress={() => scrollToAnchor(`section-${section.number}`)} style={{ paddingVertical: 6 }}>
+                <TouchableOpacity key={section.title} onPress={() => scrollToAnchor(`section-${section.number || section.title}`)} style={{ paddingVertical: 6 }}>
                   <Text style={{ color: colors.accentText, fontWeight: '600', lineHeight: 20 }}>{section.number} {section.title}</Text>
                 </TouchableOpacity>
               ))}
@@ -57,7 +57,7 @@ export default function ChildSafetyStandardsRoute() {
 
           <View onLayout={onAnchorLayout('policy-body', 'policy-card')} style={{ padding: 18, gap: 28 }}>
             {policy.sections.map((section) => (
-              <View key={section.number} onLayout={onAnchorLayout(`section-${section.number}`, 'policy-body')} style={{ gap: 10 }}>
+              <View key={section.title} onLayout={onAnchorLayout(`section-${section.number || section.title}`, 'policy-body')} style={{ gap: 10 }}>
                 <Text style={{ color: colors.text, fontSize: 19, fontWeight: '900', lineHeight: 25 }}>{section.number} {section.title}</Text>
                 <PolicySectionContent section={section} colors={colors} />
               </View>
