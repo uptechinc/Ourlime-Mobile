@@ -1,15 +1,16 @@
 {
   "releases": [
     {
-      "id": "1.3.3",
-      "version": "1.3.3",
-      "versionCode": 12,
-      "kind": "app",
-      "date": "2026-12-12",
+      "id": "1.3.2-ota-2026-12-16-1",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-16",
       "notes": [
-        "Find people you know: sync your phone contacts from Discover and People you may know shows members from your contacts, marked \"In your contacts\".",
-        "Your contacts stay private: only scrambled phone numbers and emails are checked, names never leave your phone, and we keep only the members we matched.",
-        "Remove synced contacts or turn sync off at any time, and choose whether people who have your number or email can find you."
+        "Admins can tap a pending identity check to open that member directly and see when their ID was submitted.",
+        "Member review shows username, account type and ID status at a glance, with filters for student accounts and approvals.",
+        "See your three-month Premium trial and its end date after your student ID is approved.",
+        "Read the updated Terms, Privacy Policy, Child Safety Standards and other Ourlime policies in the app."
       ]
     },
     {
@@ -63,6 +64,18 @@
         "Chat: a deleted message no longer opens an empty menu, ticks in the chat list match the chat (blue when read), and deleting one chat no longer makes others disappear.",
         "Create an event: the Cancel button is no longer cut off.",
         "Joining or leaving a community shows a short message instead of a pop-up."
+      ]
+    },
+    {
+      "id": "1.3.3",
+      "version": "1.3.3",
+      "versionCode": 12,
+      "kind": "app",
+      "date": "2026-12-12",
+      "notes": [
+        "Find people you know: sync your phone contacts from Discover and People you may know shows members from your contacts, marked \"In your contacts\".",
+        "Your contacts stay private: only scrambled phone numbers and emails are checked, names never leave your phone, and we keep only the members we matched.",
+        "Remove synced contacts or turn sync off at any time, and choose whether people who have your number or email can find you."
       ]
     },
     {
