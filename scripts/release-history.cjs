@@ -26,6 +26,7 @@ function validateHistory(releases, appVersion) {
   const problems = [];
   if (!Array.isArray(releases) || releases.length === 0) return ['lib/releaseHistory.json has no releases.'];
   const ids = new Set();
+  let newerNativeVersionCode = Infinity;
   releases.forEach((release, index) => {
     const label = `releases[${index}] (${release && release.id})`;
     if (!release || typeof release !== 'object') { problems.push(`${label} is not an object.`); return; }
@@ -44,8 +45,13 @@ function validateHistory(releases, appVersion) {
       else if (note.length > MAX_NOTE_LENGTH) problems.push(`${label}: note ${noteIndex + 1} is ${note.length} characters, the most is ${MAX_NOTE_LENGTH}.`);
     });
     const newer = releases[index - 1];
-    if (newer && (newer.versionCode < release.versionCode || String(newer.date) < String(release.date))) {
+    if (newer && String(newer.date) < String(release.date)) {
       problems.push(`${label} is newer than the entry above it; keep the newest release first.`);
+    }
+    // An installed runtime can receive an OTA after a newer native release.
+    if (release.kind === 'app') {
+      if (release.versionCode > newerNativeVersionCode) problems.push(`${label}: native build codes must be newest first.`);
+      newerNativeVersionCode = release.versionCode;
     }
   });
   const newest = releases[0];
