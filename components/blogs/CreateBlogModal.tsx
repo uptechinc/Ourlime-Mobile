@@ -24,7 +24,7 @@ import RichTextEditor from '@/components/blogs/RichTextEditor';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import RichBlogContent from '@/components/blog/RichBlogContent';
 import { stripHtml } from '@/lib/utils/htmlUtils';
-import { BLOG_COMMENT_MODE_LABELS, BLOG_COMMENT_MODES, BLOG_LICENCE_LABELS, BLOG_LICENCES, blogPublishingService } from '@/lib/services/BlogPublishingService';
+import { BLOG_COMMENT_MODE_LABELS, BLOG_COMMENT_MODES, BLOG_LICENCE_LABELS, BLOG_SELECTABLE_LICENCES, blogPublishingService } from '@/lib/services/BlogPublishingService';
 import type { BlogCategoryOption, BlogEditorDraft, BlogEditorSource, BlogPostDetail, BlogSubmitStatus } from '@/lib/types/blog';
 
 type CreateBlogModalProps = {
@@ -571,7 +571,7 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
       </View>
       <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>Licence</Text>
       <View style={styles.chipWrap}>
-        {BLOG_LICENCES.map((licence) => renderChoice(BLOG_LICENCE_LABELS[licence], formData.licence === licence, () => updateField('licence', licence)))}
+        {BLOG_SELECTABLE_LICENCES.map((licence) => renderChoice(BLOG_LICENCE_LABELS[licence], formData.licence === licence, () => updateField('licence', licence)))}
       </View>
       {isEditingPublished ? (
         <>

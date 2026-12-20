@@ -13,6 +13,8 @@ export const BLOG_COMMENT_MODE_LABELS: { [mode in BlogCommentMode]: string } = {
   closed: 'Closed',
 };
 export const BLOG_LICENCES: BlogLicence[] = ['all_rights_reserved', 'cc_by', 'cc_by_sa', 'cc_by_nc', 'cc0'];
+/** Directive OL-ENG-01 POL-09: licences an author may choose now; CC BY-NC and CC0 stay readable on older posts only. */
+export const BLOG_SELECTABLE_LICENCES: BlogLicence[] = ['all_rights_reserved', 'cc_by', 'cc_by_sa'];
 export const BLOG_LICENCE_LABELS: { [licence in BlogLicence]: string } = {
   all_rights_reserved: 'All rights reserved',
   cc_by: 'Creative Commons Attribution (CC BY 4.0)',

@@ -23,6 +23,8 @@ type CommunityPollComposerProps = {
 
 const blankQuestion = (): PollDraftQuestion => ({ text: '', allowMultiple: false, options: ['', ''] });
 const filled = (options: string[]) => options.map((option) => option.trim()).filter(Boolean);
+/** Directive OL-ENG-01 POL-06: research polls stay off until a protocol is approved (the server refuses them too). */
+const RESEARCH_MODE_AVAILABLE = false;
 
 /**
  * The app's Community poll creator (the website's CreatePollModal in Community mode): templates, single question or
@@ -79,7 +81,7 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
     setSettings(draft.settings);
     setAudience(draft.audience);
     setAudienceEventId(draft.audienceEventId || null);
-    setResearch(draft.research.enabled);
+    setResearch(RESEARCH_MODE_AVAILABLE && draft.research.enabled);
     setConsentText(draft.research.consentText);
     setBreakdownIndex(draft.research.breakdownQuestionIndex);
     setProblem(null);
@@ -226,12 +228,12 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
                   {eventChoices.map((event) => chip(event.id, event.title, audienceEventId === event.id, () => setAudienceEventId(event.id)))}
                 </View>
               ) : null}
-              {pollType === 'consultation' ? (
+              {RESEARCH_MODE_AVAILABLE && pollType === 'consultation' ? (
                 <View style={{ marginTop: 17, gap: 10 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', padding: 13, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
                     <View style={{ flex: 1, marginRight: 9 }}>
                       <Text style={{ color: colors.text, fontWeight: '800' }}>Research mode</Text>
-                      <Text style={{ color: colors.mutedText, fontSize: 11, marginTop: 2 }}>Participants agree to your consent statement. You get group breakdowns (groups under 5 hidden) and a CSV export.</Text>
+                      <Text style={{ color: colors.mutedText, fontSize: 11, marginTop: 2 }}>Participants agree to your consent statement. You get group breakdowns (groups under 20 hidden) and a CSV export.</Text>
                     </View>
                     <Switch value={research} onValueChange={setResearch} accessibilityLabel="Research mode" />
                   </View>

@@ -5,19 +5,33 @@
  * (functions/src/web/shared) and the app (Ourlime-Mobile/lib/utils); keep the copies in step.
  *
  * A category matches a group when one of its words is one of the group's terms ("Prescription Glasses" matches
- * medicines). Matching is on whole words, case and punctuation ignored, so "Wine glasses" matches alcohol: staff
- * approve those quickly, which is safer than letting a regulated listing through.
+ * medicines). Matching is on whole words, case and punctuation ignored, so a broad word errs on the side of review.
  */
 export const EHUB_REGULATED_CATEGORY_GROUPS = [
   { key: 'medicines', label: 'Medicines and pharmacy', terms: ['medicine', 'medicines', 'medication', 'medications', 'pharmacy', 'pharmaceutical', 'pharmaceuticals', 'prescription', 'drug', 'drugs'] },
   { key: 'health', label: 'Health products and advice', terms: ['health', 'medical', 'supplement', 'supplements', 'vitamin', 'vitamins', 'therapy', 'clinic', 'nursing'] },
-  { key: 'alcohol-tobacco', label: 'Alcohol, tobacco and vaping', terms: ['alcohol', 'liquor', 'liquors', 'wine', 'wines', 'beer', 'beers', 'spirits', 'rum', 'tobacco', 'cigarette', 'cigarettes', 'cigar', 'cigars', 'vape', 'vapes', 'vaping', 'cannabis', 'cbd', 'hemp'] },
-  { key: 'weapons', label: 'Weapons and ammunition', terms: ['weapon', 'weapons', 'firearm', 'firearms', 'gun', 'guns', 'ammunition', 'ammo', 'knife', 'knives', 'taser', 'tasers'] },
+  { key: 'blades', label: 'Knives and blades', terms: ['knife', 'knives', 'blade', 'blades', 'machete', 'machetes'] },
   { key: 'financial-legal', label: 'Financial and legal services', terms: ['financial', 'finance', 'loan', 'loans', 'lending', 'insurance', 'investment', 'investments', 'crypto', 'cryptocurrency', 'legal', 'lawyer', 'lawyers', 'attorney', 'attorneys'] },
-  { key: 'childcare', label: 'Childcare', terms: ['childcare', 'babysitting', 'babysitter', 'nanny', 'nannies', 'daycare', 'creche'] },
   { key: 'transport', label: 'Transport', terms: ['transport', 'transportation', 'taxi', 'taxis', 'rideshare', 'chauffeur', 'haulage', 'courier', 'couriers'] },
   { key: 'food', label: 'Food', terms: ['food', 'foods', 'meal', 'meals', 'catering', 'bakery', 'baked', 'groceries', 'grocery', 'snacks', 'beverages'] },
 ] as const;
+
+/**
+ * Directive OL-ENG-01 POL-04: categories that may not be listed at launch at all (not even after staff review):
+ * alcohol, tobacco/vaping/cannabis, firearms and weapons, gambling, adult services, and childcare. A save in one of
+ * these is refused on the server. Matching is on whole words, as for the regulated groups.
+ */
+export const EHUB_PROHIBITED_CATEGORY_GROUPS = [
+  { key: 'alcohol', label: 'Alcohol', terms: ['alcohol', 'alcoholic', 'liquor', 'liquors', 'wine', 'wines', 'beer', 'beers', 'spirits', 'rum', 'whisky', 'whiskey', 'vodka', 'gin', 'brewery', 'distillery'] },
+  { key: 'tobacco-vaping', label: 'Tobacco, vaping and cannabis', terms: ['tobacco', 'cigarette', 'cigarettes', 'cigar', 'cigars', 'vape', 'vapes', 'vaping', 'ecigarette', 'shisha', 'hookah', 'cannabis', 'marijuana', 'cbd', 'thc', 'hemp'] },
+  { key: 'weapons', label: 'Firearms and weapons', terms: ['weapon', 'weapons', 'firearm', 'firearms', 'rifle', 'rifles', 'pistol', 'pistols', 'ammunition', 'ammo', 'taser', 'tasers', 'explosive', 'explosives'] },
+  { key: 'gambling', label: 'Gambling', terms: ['gambling', 'casino', 'casinos', 'betting', 'bets', 'sportsbook', 'lottery', 'lotto', 'poker'] },
+  { key: 'adult', label: 'Adult services', terms: ['escort', 'escorts', 'erotic', 'porn', 'pornography', 'xxx', 'stripper', 'strippers'] },
+  { key: 'childcare', label: 'Childcare', terms: ['childcare', 'babysitting', 'babysitter', 'nanny', 'nannies', 'daycare', 'creche'] },
+] as const;
+
+export type EHubProhibitedCategoryKey = (typeof EHUB_PROHIBITED_CATEGORY_GROUPS)[number]['key'];
+export type EHubProhibitedCategory = { key: EHubProhibitedCategoryKey; label: string };
 
 export type EHubRegulatedCategoryKey = (typeof EHUB_REGULATED_CATEGORY_GROUPS)[number]['key'];
 export type EHubRegulatedCategory = { key: EHubRegulatedCategoryKey; label: string };
@@ -33,6 +47,19 @@ export function findEHubRegulatedCategory(category: unknown): EHubRegulatedCateg
   const words = new Set(categoryWords(category));
   const group = EHUB_REGULATED_CATEGORY_GROUPS.find((candidate) => candidate.terms.some((term) => words.has(term)));
   return group ? { key: group.key, label: group.label } : null;
+}
+
+/** The prohibited group a category belongs to, or null. Only categories are matched: titles give too many false hits. */
+export function findEHubProhibitedCategory(...texts: unknown[]): EHubProhibitedCategory | null {
+  const words = new Set(texts.flatMap((text) => (typeof text === 'string' ? categoryWords(text) : [])));
+  if (!words.size) return null;
+  const group = EHUB_PROHIBITED_CATEGORY_GROUPS.find((candidate) => candidate.terms.some((term) => words.has(term)));
+  return group ? { key: group.key, label: group.label } : null;
+}
+
+/** The message shown when a save is refused for a prohibited category. */
+export function prohibitedCategoryMessage(category: EHubProhibitedCategory): string {
+  return `${category.label} cannot be listed on Ourlime. Choose a different category, or contact support if this is a mistake.`;
 }
 
 export function isEHubRegulatedCategory(category: unknown): boolean {

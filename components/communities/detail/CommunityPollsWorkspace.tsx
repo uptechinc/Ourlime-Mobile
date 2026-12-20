@@ -341,7 +341,7 @@ function ConsultationBody({ poll, showTable, onSubmitted, onFeedback }: Consulta
 							style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.successSurface }}>
 							<View style={{ width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: colors.accent, backgroundColor: consent ? colors.accent : 'transparent' }} />
 							<Text style={{ flex: 1, color: colors.successText, fontSize: 12 }}>
-								Research consent. {poll.research?.consentText} Groups smaller than 5 people are never reported.
+								Research consent. {poll.research?.consentText} Groups smaller than 20 people are never reported.
 							</Text>
 						</TouchableOpacity>
 					) : null}
@@ -357,7 +357,7 @@ function ConsultationBody({ poll, showTable, onSubmitted, onFeedback }: Consulta
 	);
 }
 
-/** Research breakdown for the creator; groups under 5 respondents are removed on the server. */
+/** Research breakdown for the creator; groups under 20 respondents are removed on the server. */
 function BreakdownSection({ poll }: { poll: CommunityPoll }) {
 	const { colors } = useAppTheme();
 	const [open, setOpen] = useState(false);
