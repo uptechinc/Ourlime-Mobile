@@ -1,3 +1,5 @@
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebaseConfig';
 import { AppServerError, appServerService, type AppServerErrorCode } from '@/lib/services/AppServerService';
 import type {
   CreatePetInterestInput, CreatePetListingInput, PetAdoptionStatus, PetEnquiry, PetEnquiryStatus, PetHealthStatus, PetListing, PetPhotoPick,
@@ -69,6 +71,18 @@ export class PetsService {
 
   public async updateEnquiryStatus(enquiryId: string, status: Exclude<PetEnquiryStatus, 'withdrawn'>): Promise<void> {
     await this.call<{ updated: true }>({ action: 'updateEnquiry', enquiryId, status }, 'Could not update the enquiry.');
+  }
+
+  /** The @username of the member who sent an enquiry, so the carer can open their profile; null if it cannot be read. */
+  public async fetchRequesterUserName(requesterId: string): Promise<string | null> {
+    try {
+      const snapshot = await getDoc(doc(db, 'users', requesterId));
+      const userName = snapshot.data()?.userName;
+      return typeof userName === 'string' && userName.trim() ? userName.trim() : null;
+    } catch (error: unknown) {
+      console.error('[PetsService.fetchRequesterUserName] Error:', error instanceof Error ? error.message : 'Unknown error');
+      return null;
+    }
   }
 
   public async updateAdoptionStatus(petId: string, status: PetAdoptionStatus): Promise<void> {

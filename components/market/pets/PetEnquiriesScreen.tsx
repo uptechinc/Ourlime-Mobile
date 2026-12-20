@@ -44,6 +44,13 @@ export default function PetEnquiriesScreen() {
     setIsRefreshing(false);
   };
 
+  const handleViewProfile = async (enquiry: PetEnquiry) => {
+    setError('');
+    const userName = await petsService.fetchRequesterUserName(enquiry.requesterId);
+    if (!userName) { setError('This member\'s profile is not available.'); return; }
+    router.push({ pathname: '/profile/[username]', params: { username: userName } });
+  };
+
   const handleStatus = async (enquiryId: string, status: Exclude<PetEnquiryStatus, 'withdrawn'>) => {
     setUpdatingId(enquiryId);
     setError('');
@@ -85,6 +92,9 @@ export default function PetEnquiriesScreen() {
               style={[styles.action, enquiry.status === action.status && styles.actionActive]}>
               <Text style={[styles.actionText, enquiry.status === action.status && styles.actionTextActive]}>{action.label}</Text>
             </Pressable>)}
+            <Pressable accessibilityRole="button" accessibilityLabel={`View ${enquiry.name}'s profile`} onPress={() => void handleViewProfile(enquiry)} style={[styles.action, styles.profileAction]}>
+              <Text style={[styles.actionText, styles.actionTextActive]}>View profile</Text>
+            </Pressable>
           </View>
         </View>)
         : <View style={styles.empty}><Text style={styles.emptyText}>No adoption enquiries yet.</Text></View>}
@@ -113,6 +123,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   actionActive: { borderColor: colors.accent, backgroundColor: colors.successSurface },
   actionText: { color: colors.secondaryText, fontSize: 12, fontWeight: '800' },
   actionTextActive: { color: colors.accentText },
+  profileAction: { borderColor: colors.accent },
   empty: { padding: 36, alignItems: 'center', borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   emptyText: { color: colors.mutedText, fontSize: 14 },
 });

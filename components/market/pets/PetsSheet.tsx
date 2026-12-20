@@ -41,12 +41,12 @@ export default function PetsSheet({ visible, title, description, onClose, busy =
   </Modal>;
 }
 
-type PetsButtonProps = { label: string; onPress: () => void; variant?: 'primary' | 'secondary'; disabled?: boolean; busy?: boolean; icon?: ReactNode };
-export function PetsButton({ label, onPress, variant = 'primary', disabled = false, busy = false, icon }: PetsButtonProps) {
+type PetsButtonProps = { label: string; onPress: () => void; variant?: 'primary' | 'secondary'; disabled?: boolean; busy?: boolean; icon?: ReactNode; /** Bright green once the form it submits is complete. */ ready?: boolean };
+export function PetsButton({ label, onPress, variant = 'primary', disabled = false, busy = false, icon, ready = false }: PetsButtonProps) {
   const { colors } = useAppTheme();
   const primary = variant === 'primary';
   return <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} activeOpacity={0.8}
-    style={{ flex: 1, minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, overflow: 'hidden', backgroundColor: primary ? '#173f35' : colors.control, opacity: disabled ? 0.5 : 1 }}>
+    style={{ flex: 1, minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, overflow: 'hidden', backgroundColor: primary ? (ready ? '#10b981' : '#173f35') : colors.control, opacity: disabled ? 0.5 : 1 }}>
     {busy ? <ActivityIndicator color={primary ? '#ffffff' : colors.text} size="small" /> : icon}
     <Text style={{ color: primary ? '#ffffff' : colors.text, fontSize: 14, fontWeight: '800' }}>{label}</Text>
   </TouchableOpacity>;

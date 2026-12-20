@@ -162,7 +162,7 @@ export function PetInterestSheet({ listing, onSubmit, onClose }: PetInterestShee
     </PetsSheet>;
   }
   return <PetsSheet visible title={`Interested in ${listing.name}?`} description="Share a few details for the carer." onClose={onClose} busy={isSubmitting}
-    footer={<><PetsButton variant="secondary" label="Cancel" disabled={isSubmitting} onPress={onClose} /><PetsButton label={isSubmitting ? 'Sending…' : 'Send enquiry'} busy={isSubmitting} onPress={() => void handleSubmit()} /></>}>
+    footer={<><PetsButton variant="secondary" label="Cancel" disabled={isSubmitting} onPress={onClose} /><PetsButton label={isSubmitting ? 'Sending…' : 'Send enquiry'} busy={isSubmitting} ready={Boolean(name.trim() && contact.trim() && message.trim())} onPress={() => void handleSubmit()} /></>}>
     <PetsField label="Your name" value={name} onChangeText={setName} editable={!isSubmitting} maxLength={100} />
     <PetsField label="Email or phone" value={contact} onChangeText={setContact} editable={!isSubmitting} maxLength={160} keyboardType="email-address" />
     <PetsField label="Your message" multiline value={message} onChangeText={setMessage} editable={!isSubmitting} maxLength={1000} placeholder={`Tell the carer about your home and why ${listing.name} would be a good fit.`} />
