@@ -155,7 +155,11 @@
           "image": "./assets/transparentLogo.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/transparentLogo.png",
+            "backgroundColor": "#020617"
+          }
         }
       ],
       [

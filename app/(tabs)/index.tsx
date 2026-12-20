@@ -103,6 +103,8 @@ export default function FeedsScreen() {
         onMenuPress={openDrawer}
         onNotificationPress={() => setIsNotificationsModalOpen(true)}
         profilePictureUrl={userProfile.profilePicture}
+        profileUserId={userProfile.uid}
+        profileFirstName={userProfile.firstName}
       />
 
       <PostUploadProgressBanner userId={userProfile.uid} />

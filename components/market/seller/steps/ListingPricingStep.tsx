@@ -125,7 +125,7 @@ export default function ListingPricingStep({ editor }: { editor: MarketListingEd
       <SellerToggleRow label="On sale" description="Show the sale price against the original price." value={form.isOnSale} onChange={(isOnSale) => update({ isOnSale })} />
     </ListingSection>
 
-    <ListingSection title="Colours" description="Select at least one colour. Every colour × size combination gets its own price and stock.">
+    <ListingSection title="Colours" description="Optional. Add colours if buyers choose between them; every colour × size combination gets its own price and stock.">
       {form.colors.length ? <View style={styles.chipWrap}>{form.colors.map((color) => <Pressable key={color.id} accessibilityRole="button" accessibilityLabel={`Remove ${color.name}`} onPress={() => update({ colors: form.colors.filter((entry) => entry.id !== color.id) })} style={local.option}>
         <Text style={local.optionText}>{color.name}</Text><X size={13} color={colors.accentText} />
       </Pressable>)}</View> : null}

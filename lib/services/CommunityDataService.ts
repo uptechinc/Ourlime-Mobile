@@ -354,7 +354,7 @@ export class CommunityDataService {
         categoryId: readString(data.categoryId) || null,
         categoryName: '',
         creatorId,
-        creatorName: `${creator.firstName} ${creator.lastName}`.trim() || creator.userName || 'Unknown user',
+        creatorName: `${creator.firstName} ${creator.lastName}`.trim() || creator.userName || (creatorId && !users.get(creatorId) ? 'Former member' : 'Unknown user'),
         creatorUserName: creator.userName,
         creatorProfilePicture: creator.profilePicture,
         isPrivate,

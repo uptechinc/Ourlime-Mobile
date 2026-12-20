@@ -17,7 +17,7 @@ const imageUri = (image: ListingImage): string => image.kind === 'remote' ? imag
 export default function ListingMediaStep({ editor }: { editor: MarketListingEditor }) {
   const { colors, styles } = useListingStyles();
   const local = useMemo(() => StyleSheet.create({
-    cover: { height: 220, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.border, backgroundColor: colors.control },
+    cover: { width: '100%', maxWidth: 320, alignSelf: 'center', aspectRatio: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.border, backgroundColor: colors.control },
     coverImage: { width: '100%', height: '100%' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     tile: { width: '30%', aspectRatio: 1, flexGrow: 0, overflow: 'hidden', borderRadius: 14, backgroundColor: colors.control },
@@ -36,7 +36,10 @@ export default function ListingMediaStep({ editor }: { editor: MarketListingEdit
     setPickError(null);
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { setPickError('Allow photo access to choose listing photos and videos.'); return []; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: multiple ? ['images', 'videos'] : ['images'], allowsMultipleSelection: multiple, selectionLimit: multiple ? Math.max(1, remaining) : 1, quality: 1 });
+    // The single cover photo opens the crop step (drag and zoom, square like the product cards), as E-Hub does.
+    const result = await ImagePicker.launchImageLibraryAsync(multiple
+      ? { mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, selectionLimit: Math.max(1, remaining), quality: 1 }
+      : { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9 });
     return result.canceled ? [] : result.assets.map((asset) => ({ uri: asset.uri, mediaType: asset.type === 'video' ? 'video' : 'image', mimeType: asset.mimeType ?? null, fileSize: asset.fileSize ?? null }));
   };
 
@@ -71,7 +74,7 @@ export default function ListingMediaStep({ editor }: { editor: MarketListingEdit
           <Text style={styles.hint}>Use a photo of the actual item</Text>
         </>}
       </Pressable>
-      {form.cover ? <Text style={styles.hint}>Tap the photo to replace it.</Text> : null}
+      {form.cover ? <Text style={styles.hint}>Tap the photo to choose it again and adjust the crop.</Text> : null}
     </ListingSection>
     <ListingSection title={`Gallery (${form.gallery.length}/${LISTING_MAX_GALLERY_IMAGES})`} description={`Add at least one more photo or video: other angles, details and any defects. Up to ${LISTING_MAX_GALLERY_VIDEOS} MP4, MOV or WebM videos of 50 MB or less.`}>
       <View style={local.grid}>

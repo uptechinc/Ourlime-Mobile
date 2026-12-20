@@ -136,13 +136,15 @@ export class MarketListingFormService {
   }
 
   public createEmptyForm(contactEmail = '', contactPhone = ''): ListingFormState {
-    return {
+    // Colours and sizes are optional: start with one "Standard" variant so a plain listing can be priced straight away.
+    const form: ListingFormState = {
       title: '', category: '', condition: 'new', shortDescription: '', longDescription: '', brand: '', sku: '', tags: [],
       cover: null, gallery: [], deletedImageIds: [], currency: 'TTD', originalPrice: null, salePrice: null, isOnSale: false,
       colors: [], sizes: [], variants: [], deliveryAvailable: true, pickupAvailable: true, shippingCost: 0, estimatedShippingDays: 3,
       returnsAllowed: true, returnPolicy: '', refundPolicy: '', warranty: '', dimensionLength: null, dimensionWidth: null, dimensionHeight: null,
       dimensionUnit: 'cm', weightValue: null, weightUnit: 'kg', contactPhone, contactEmail, contactWebsite: '', disclaimerAccepted: false,
     };
+    return { ...form, variants: this.rebuildVariants(form) };
   }
 
   /** Rebuilds the colour × size matrix like the web, keeping price, stock and availability of combinations that remain. */
@@ -232,9 +234,8 @@ export class MarketListingFormService {
   public validatePricing(form: ListingFormState): string[] {
     const errors: string[] = [];
     if (!/^[A-Z]{3}$/.test(form.currency.trim().toUpperCase())) errors.push('Specify a three-letter currency (e.g. TTD, USD).');
-    if (!form.colors.length) errors.push('Select at least one colour variant.');
     if (form.colors.length > 30 || form.sizes.length > 30) errors.push('A listing supports at most 30 colours and 30 sizes.');
-    if (!form.variants.length) errors.push('Select colour and size/weight variants to generate combination pricing.');
+    if (!form.variants.length) errors.push('Add a price and stock for this listing.');
     if (form.variants.length > 100) errors.push('A listing supports at most 100 variant combinations.');
     if (form.variants.some((variant) => variant.price === null || !(variant.price > 0))) errors.push('Enter a valid price (> 0) for all variant combinations.');
     if (form.variants.some((variant) => variant.price !== null && variant.price > LISTING_MAX_PRICE)) errors.push('Prices cannot exceed 100,000.');
@@ -327,7 +328,9 @@ export class MarketListingFormService {
 
   public applyDraft(form: ListingFormState, draft: ListingDraft): ListingFormState {
     const { savedAtMs: _savedAt, ...fields } = draft;
-    return { ...form, ...fields };
+    const merged = { ...form, ...fields };
+    // Drafts saved before colours became optional can hold no variants: give them the "Standard" row.
+    return merged.variants.length ? merged : { ...merged, variants: this.rebuildVariants(merged) };
   }
 
   private toDraftFields(form: ListingFormState): Omit<ListingDraft, 'savedAtMs'> {

@@ -11,6 +11,8 @@ import { useNotifications } from '@/lib/contexts/NotificationContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { usePendingApprovalsCount } from '@/lib/hooks/usePendingApprovalsCount';
 import { formatPendingBadge } from '@/lib/services/PendingApprovalsRules';
+import { useRouter, type Href } from 'expo-router';
+import UserAvatar from '@/components/ui/UserAvatar';
 
 type AppHeaderProps = {
     title?: string;
@@ -23,6 +25,10 @@ type AppHeaderProps = {
     showLogo?: boolean;
     logoType?: 'logo' | 'logo-long' | 'both';
     profilePictureUrl?: string | null;
+    /** Lets the avatar find the member's chosen picture when profilePictureUrl is empty or fails to load. */
+    profileUserId?: string | null;
+    profileFirstName?: string;
+    onProfilePress?: () => void;
 };
 
 export default function AppHeader({ 
@@ -36,7 +42,11 @@ export default function AppHeader({
     showLogo = true,
     logoType = 'both',
     profilePictureUrl,
+    profileUserId,
+    profileFirstName,
+    onProfilePress,
 }: AppHeaderProps) {
+    const router = useRouter();
     const { unreadCount } = useNotifications();
     const { isDark } = useAppTheme();
     // Administrators see how many items wait for approval on the menu button (0 and non-admins: no badge).
@@ -159,34 +169,15 @@ export default function AppHeader({
                         gap: 8,
                     }}>
                         {/* Profile avatar */}
-                        {profilePictureUrl ? (
-                            <Image
-                                source={{ uri: profilePictureUrl }}
-                                accessibilityLabel="Your profile"
-                                style={{
-                                    width: 34,
-                                    height: 34,
-                                    borderRadius: 17,
-                                    borderWidth: 2,
-                                    borderColor: '#10b981',
-                                }}
-                            />
-                        ) : (
-                            <View 
-                                accessibilityLabel="Your profile"
-                                style={{
-                                width: 34,
-                                height: 34,
-                                borderRadius: 17,
-                                backgroundColor: '#d1fae5',
-                                justifyContent: 'center',
-                                alignItems: 'center',
-                                borderWidth: 2,
-                                borderColor: '#10b981',
-                            }}>
-                                <Ionicons name="person" size={18} color="#10b981" />
-                            </View>
-                        )}
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Open your profile"
+                            onPress={onProfilePress ?? (() => router.push('/(tabs)/Profile' as Href))}
+                            activeOpacity={0.8}
+                            style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: '#10b981', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
+                        >
+                            <UserAvatar profileImage={profilePictureUrl} userId={profileUserId} firstName={profileFirstName} size={30} />
+                        </TouchableOpacity>
                         {onNotificationPress && (
                             <TouchableOpacity 
                                 accessibilityRole="button"
