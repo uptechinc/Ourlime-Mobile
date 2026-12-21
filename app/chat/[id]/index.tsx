@@ -63,6 +63,8 @@ import type { ReplyReference } from '@/lib/types/message';
 import type { Sticker } from '@/lib/types/sticker';
 import type { Timestamp } from 'firebase/firestore';
 import { useSimpleChatMessages } from '@/lib/hooks/useSimpleChatMessages';
+import { useMessagingEligibilityNotice, isPermissionRefusal } from '@/lib/hooks/useMessagingEligibilityNotice';
+import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 import { useTypingIndicator } from '@/lib/hooks/useTypingIndicator';
 import { useActivityStatuses } from '@/lib/hooks/useActivityStatuses';
 import TypingIndicator from '@/components/chat/TypingIndicator';
@@ -791,6 +793,16 @@ export default function ChatPage() {
         title: '',
         message: '',
     });
+    // Explain up front when this member can't be messaged, whichever way the chat was opened.
+    useMessagingEligibilityNotice(friendId, (message) => setChatModal({
+        visible: true,
+        type: 'info',
+        title: "Can't message yet",
+        message,
+        confirmText: 'Go back',
+        cancelText: 'Stay',
+        onConfirm: () => router.back(),
+    }));
 
     const handledCallMessageRef = useRef<string | null>(null);
     const messageListContentStyle = useMemo(() => ({ paddingVertical: 12 }), []);
@@ -1032,6 +1044,12 @@ export default function ChatPage() {
                 message: `Failed to send message: ${err instanceof Error ? err.message : String(err)}`,
                 confirmText: 'OK',
             });
+            // A rules refusal gets the plain reason instead of the raw "permissions" text.
+            if (isPermissionRefusal(err) && friendId) {
+                void messagingEligibilityService.check(friendId).then((result) => {
+                    if (!result.allowed) setChatModal({ visible: true, type: 'info', title: "Can't send yet", message: result.message, confirmText: 'OK' });
+                });
+            }
             setMessageText(text);
         } finally {
             setIsSending(false);

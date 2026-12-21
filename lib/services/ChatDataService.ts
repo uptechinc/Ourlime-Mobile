@@ -480,7 +480,9 @@ export class ChatDataService {
     if (!peerId) throw new Error('peerId is required');
     const chatId = this.getChatId(viewerId, peerId);
     const chat = await getDoc(doc(db, 'chats', chatId));
-    if (chat.exists() && !readStringList(chat.data().participants).includes(viewerId)) throw new Error('Conversation access denied');
+    // chatId is built from the viewer's uid; a record made only by a typing ping has no participants yet.
+    const chatParticipants = chat.exists() ? readStringList(chat.data().participants) : [];
+    if (chatParticipants.length > 0 && !chatParticipants.includes(viewerId)) throw new Error('Conversation access denied');
 
     const chatData = chat.data() ?? {};
     const clearedAtValue = isRecord(chatData.clearedAt) ? chatData.clearedAt[viewerId] : null;

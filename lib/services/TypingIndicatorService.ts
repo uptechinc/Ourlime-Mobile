@@ -21,7 +21,10 @@ export class TypingIndicatorService {
     const userId = auth.currentUser?.uid;
     if (!userId || !chatId) return;
     try {
-      await setDoc(doc(db, 'chats', chatId), { typing: { [userId]: isTyping ? serverTimestamp() : deleteField() } }, { merge: true });
+      // participants keeps a chat record first made by a typing ping readable as this pair's conversation.
+      const participants = chatId.split('_');
+      if (participants.length !== 2 || !participants.includes(userId)) return;
+      await setDoc(doc(db, 'chats', chatId), { participants, typing: { [userId]: isTyping ? serverTimestamp() : deleteField() } }, { merge: true });
     } catch (error: unknown) {
       this.logger.warn('TypingIndicatorService', 'setTyping:failed', { error: error instanceof Error ? error.message : String(error) });
     }
