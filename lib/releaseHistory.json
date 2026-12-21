@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "1.3.2-ota-2026-12-21-5",
+      "version": "1.3.2",
+      "versionCode": 11,
+      "kind": "ota",
+      "date": "2026-12-21",
+      "notes": [
+        "Reports: staff reviewing a reported Lime now see its video and caption."
+      ]
+    },
+    {
       "id": "1.3.2-ota-2026-12-21-4",
       "version": "1.3.2",
       "versionCode": 11,

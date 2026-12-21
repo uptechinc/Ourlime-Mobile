@@ -7,7 +7,8 @@ import Icon from 'react-native-vector-icons/Feather';
 import { Image } from 'expo-image';
 import { doc, getDoc } from 'firebase/firestore';
 import { toast } from 'sonner-native';
-import { db } from '@/lib/firebaseConfig';
+import { app, db } from '@/lib/firebaseConfig';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScreen';
 import AdminSection from '@/components/admin/AdminSection';
 import AdminListRow from '@/components/admin/AdminListRow';
@@ -185,6 +186,16 @@ function ActionPickerSheet({ visible, onClose, onPick }: ActionPickerSheetProps)
 	);
 }
 
+type ReportedLime = {
+	found: boolean;
+	id: string;
+	userId?: string;
+	caption?: string;
+	isDeleted?: boolean;
+	videoUrl?: string | null;
+	thumbnailUrl?: string | null;
+};
+
 type TargetContentState = {
 	loading: boolean;
 	error: string | null;
@@ -298,6 +309,40 @@ export default function AdminReportDetailRoute() {
 				normalizedType === 'reel' ||
 				normalizedType === 'community_post'
 			) {
+				// Limes live in 'reels', which the rules hide by audience: staff load them from the server with
+				// 10-minute signed links (getReportedLime). A Lime id that isn't found falls through to posts.
+				if (normalizedType === 'lime' || normalizedType === 'reel') {
+					try {
+						const { data: lime } = await httpsCallable<{ reelId: string }, ReportedLime>(getFunctions(app), 'getReportedLime')({ reelId: targetId });
+						if (lime?.found) {
+							let author: TargetContentState['author'];
+							if (lime.userId) {
+								const uSnap = await getDoc(doc(db, 'users', lime.userId)).catch(() => null);
+								const uData = uSnap?.exists() ? uSnap.data() : null;
+								author = {
+									id: lime.userId,
+									name: uData ? `${uData.firstName || ''} ${uData.lastName || ''}`.trim() || uData.userName || 'Ourlime user' : 'Ourlime user',
+									username: typeof uData?.userName === 'string' ? uData.userName : '',
+									profileImage: typeof uData?.profileImage === 'string' ? uData.profileImage : undefined,
+								};
+							}
+							const mediaUrl = lime.videoUrl || lime.thumbnailUrl;
+							setTargetContent({
+								loading: false,
+								error: null,
+								found: true,
+								kind: 'lime',
+								content: lime.caption || (lime.isDeleted ? 'This Lime was deleted.' : ''),
+								author,
+								media: mediaUrl ? [{ url: mediaUrl, type: lime.videoUrl ? 'video' : 'image', thumbnailUrl: lime.thumbnailUrl || undefined }] : [],
+								destinationRoute: `/limes/viewer?limeId=${encodeURIComponent(targetId)}&viewer=1`,
+							});
+							return;
+						}
+					} catch (error) {
+						console.warn('[AdminReportDetail.loadReportedLime] Error:', error instanceof Error ? error.message : 'Unable to load the Lime.');
+					}
+				}
 				try {
 					const post = await postService.fetchPost(targetId);
 					if (post) {
