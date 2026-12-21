@@ -14,6 +14,7 @@ import { formatMarketPrice } from '@/lib/utils/formatMarketPrice';
 import { MarketButton, MarketField } from '../MarketFormModal';
 import MarketPickupContact from './MarketPickupContact';
 import CheckoutCourierPicker from '@/components/market/couriers/CheckoutCourierPicker';
+import PaymentsUnavailableModal, { arePaymentsEnabled } from '@/components/payments/PaymentsUnavailableModal';
 
 const EMPTY_ADDRESS: MarketShippingAddress = { fullName: '', phone: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: 'Trinidad and Tobago' };
 const ACKNOWLEDGMENT = 'I have reviewed the product description, condition, price, seller information, shipping or pickup method, return policy, and total charges. I understand that seller identity verification does not mean Ourlime endorses the seller or guarantees the product. I will use the approved payment process and report suspicious requests, misleading listings, counterfeit products, or unsafe activity.';
@@ -39,6 +40,7 @@ export default function MarketCheckoutScreen() {
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [paymentsNoticeOpen, setPaymentsNoticeOpen] = useState(false);
   // Web success screen is a printable receipt: buyer, date, delivery method, address, items and the totals breakdown.
   const [completed, setCompleted] = useState<CompletedReceipt | null>(null);
   const addressEdited = useRef(false);
@@ -98,6 +100,8 @@ export default function MarketCheckoutScreen() {
 
   const handlePlaceOrder = async () => {
     if (submitting) return;
+    // Online payment is not switched on yet (the server answers PAYMENTS_NOT_ENABLED): explain instead of failing.
+    if (!arePaymentsEnabled()) { setPaymentsNoticeOpen(true); return; }
     setSubmitting(true); setCheckoutError(null);
     try {
       const checked = await marketplaceService.review(ownerId ?? '', linesRef.current);
@@ -227,6 +231,7 @@ export default function MarketCheckoutScreen() {
 
         {checkoutError ? <Text accessibilityRole="alert" style={styles.errorBox}>{checkoutError}</Text> : null}
         <MarketButton label={submitting ? 'Placing order…' : 'Place Order & Pay'} disabled={submitting || !lines.length || !canMutate || Boolean(cart.cart.conflicts.length)} onPress={() => void handlePlaceOrder()} />
+        <PaymentsUnavailableModal visible={paymentsNoticeOpen} onClose={() => setPaymentsNoticeOpen(false)} feature="Placing this order" alternative="Your cart is saved. You can message the seller from the product page in the meantime." />
         <Text style={[styles.muted, { textAlign: 'center' }]}>Stock is not reserved until an order is placed.</Text>
       </ScrollView>
     </KeyboardSafeView>

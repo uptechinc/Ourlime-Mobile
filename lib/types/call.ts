@@ -32,6 +32,9 @@ export type CallSession = {
   expiresAtMs: number;
   answeredAtMs: number | null;
   endedAtMs: number | null;
+  /** When both people were connected (server time), and the connected seconds once ended. */
+  activeAtMs?: number | null;
+  durationSec?: number;
 };
 
 export type AgoraParticipantCredentials = {

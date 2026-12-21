@@ -122,8 +122,9 @@ export class LinkPreviewDataService {
 
   private async firstExisting(collections: string[], id: string): Promise<DocumentSnapshot | null> {
     for (const collectionName of collections) {
-      const snapshot = await getDoc(doc(db, collectionName, id));
-      if (snapshot.exists()) return snapshot;
+      // A private or friends-only item the viewer may not see is refused by the rules: try the next collection.
+      const snapshot = await getDoc(doc(db, collectionName, id)).catch(() => null);
+      if (snapshot?.exists()) return snapshot;
     }
     return null;
   }

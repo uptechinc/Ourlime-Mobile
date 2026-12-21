@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CircleCheck, CircleX, Clock, SearchX, Star, Upload } from 'lucide-react-native';
 import { toast } from 'sonner-native';
+import PaymentsUnavailableModal, { arePaymentsEnabled } from '@/components/payments/PaymentsUnavailableModal';
 import { bookingStatusTone, displayTypeTone } from '@/components/ads/adsLabels';
 import { AdsFileLinks, AdsImageGrid, openAdsFile } from '@/components/ads/AdsMediaGrid';
 import { adsRoutes } from '@/components/ads/adsRoutes';
@@ -22,6 +23,7 @@ export default function BookingDetailRoute() {
   const [host, setHost] = useState<Host | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [paymentsNoticeOpen, setPaymentsNoticeOpen] = useState(false);
   const userId = adsMarketplaceService.currentUserId();
 
   const fetchBooking = useCallback(async () => {
@@ -82,7 +84,7 @@ export default function BookingDetailRoute() {
             <AdsCard accent="#f59e0b">
               <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>Payment Required</Text>
               <Text style={{ fontSize: 14, color: colors.mutedText }}>Complete payment to activate your booking</Text>
-              <AdsButton label="Pay Now" onPress={() => router.push(adsRoutes.bookingPayment(booking.bookingId))} />
+              <AdsButton label="Pay Now" onPress={() => (arePaymentsEnabled() ? router.push(adsRoutes.bookingPayment(booking.bookingId)) : setPaymentsNoticeOpen(true))} />
             </AdsCard>
           ) : null}
 
@@ -188,6 +190,7 @@ export default function BookingDetailRoute() {
           </AdsCard>
         </>
       )}
+      <PaymentsUnavailableModal visible={paymentsNoticeOpen} onClose={() => setPaymentsNoticeOpen(false)} feature="Paying for this booking" alternative="The booking stays as it is and nothing is marked paid." />
     </AdsScreen>
   );
 }

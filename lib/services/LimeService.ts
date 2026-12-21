@@ -149,11 +149,6 @@ export class LimeService {
     const isDiscoveryCategory =
       category && category !== 'forYou' && category !== 'following';
 
-    const constraints: QueryConstraint[] = [];
-    if (isDiscoveryCategory) {
-      constraints.push(where('category', '==', category));
-    }
-    constraints.push(orderBy('createdAt', 'desc'));
     const batchSize = scope === 'following' ? 50 : pageSize;
 
     // Keep reading until there's a page worth showing: private/friends-only/deleted Limes are skipped here (never
@@ -162,15 +157,15 @@ export class LimeService {
     let pageCursor: QueryDocumentSnapshot | null = cursor ?? null;
     let reachedEnd = false;
     for (let round = 0; round < LIME_FEED_MAX_SCAN_ROUNDS && feedDocuments.length < pageSize; round += 1) {
-      const snapshot = await getDocs(query(collection(db, 'reels'), ...constraints, ...(pageCursor ? [startAfter(pageCursor)] : []), limit(batchSize)));
-      feedDocuments.push(...snapshot.docs.filter((reelDocument) => {
+      const page = await this.readVisibleLimePage(currentUserId, isDiscoveryCategory ? category ?? null : null, friendUserSet, pageCursor, batchSize);
+      feedDocuments.push(...page.documents.filter((reelDocument) => {
         const data = recordOf(reelDocument.data());
         if (isDeletedReelRecord(data)) return false;
         if (scope === 'following' && !followingUserSet.has(stringOf(data.userId))) return false;
         return this.canViewerSee(data, currentUserId, friendUserSet);
       }));
-      if (snapshot.docs.length > 0) pageCursor = snapshot.docs[snapshot.docs.length - 1];
-      if (snapshot.size < batchSize) { reachedEnd = true; break; }
+      if (page.documents.length > 0) pageCursor = page.documents[page.documents.length - 1];
+      if (page.reachedEnd) { reachedEnd = true; break; }
     }
     const commentsByReel: Record<string, LimeComment[]> = {};
     const reels = await Promise.all(feedDocuments.map(async (entry): Promise<Reel | null> => {
@@ -191,8 +186,10 @@ export class LimeService {
           if (currentData.isRepost === true) return null;
           break;
         }
-        reelDocument = await getDoc(doc(db, 'reels', originalId));
-        if (!reelDocument.exists() || depth === 9) return null;
+        // The rules deny an original this viewer may not see: treat it as unavailable.
+        const originalDocument = await getDoc(doc(db, 'reels', originalId)).catch(() => null);
+        if (!originalDocument?.exists() || depth === 9) return null;
+        reelDocument = originalDocument;
       }
       const data = recordOf(reelDocument.data());
       if (isDeletedReelRecord(data)) return null;
@@ -299,6 +296,48 @@ export class LimeService {
     };
   }
 
+  /**
+   * One page of Limes the Firestore rules allow this viewer to read, newest first: public Limes (in a category when
+   * one is picked), the viewer's own Limes, and friends-only Limes by friends (30 authors per query). The rules
+   * refuse any query that could return a Lime the viewer may not see, so the feed is never one unfiltered query.
+   * The page stops at the oldest point every full query has reached, so merging never skips a Lime.
+   */
+  private async readVisibleLimePage(
+    viewerId: string,
+    category: string | null,
+    friendIds: Set<string>,
+    cursor: QueryDocumentSnapshot | null,
+    batchSize: number,
+  ): Promise<{ documents: QueryDocumentSnapshot[]; reachedEnd: boolean }> {
+    const reels = collection(db, 'reels');
+    const after = cursor ? [startAfter(cursor)] : [];
+    const page = (...filters: QueryConstraint[]) => getDocs(query(reels, ...filters, orderBy('createdAt', 'desc'), ...after, limit(batchSize)));
+    const friendList = [...friendIds];
+    const friendChunks = Array.from({ length: Math.ceil(friendList.length / 30) }, (_, index) => friendList.slice(index * 30, index * 30 + 30));
+    const requests = [
+      page(where('visibility', '==', 'public'), ...(category ? [where('category', '==', category)] : [])),
+      ...(viewerId && !category ? [page(where('userId', '==', viewerId))] : []),
+      ...(!category ? friendChunks.map((ids) => page(where('userId', 'in', ids), where('visibility', '==', 'friends'))) : []),
+    ];
+    const snapshots = await Promise.all(requests.map((request, index) => request.catch((error: unknown) => {
+      // The public query is required; a failed own/friends query only leaves those Limes out of this page.
+      if (index === 0) throw error;
+      console.warn('[LimeService.readVisibleLimePage] Warning:', error instanceof Error ? error.message : error);
+      return null;
+    })));
+    const millisOf = (snapshot: QueryDocumentSnapshot): number => this.toDate(recordOf(snapshot.data()).createdAt).getTime();
+    // A full query may have older Limes past its last one: only Limes at or after the newest such boundary are safe.
+    const boundary = snapshots.reduce((latest, snapshot) => (
+      snapshot && snapshot.size >= batchSize ? Math.max(latest, millisOf(snapshot.docs[snapshot.docs.length - 1])) : latest
+    ), Number.NEGATIVE_INFINITY);
+    const merged = new Map<string, QueryDocumentSnapshot>();
+    snapshots.forEach((snapshot) => snapshot?.docs.forEach((entry) => merged.set(entry.id, entry)));
+    const ordered = [...merged.values()]
+      .sort((first, second) => millisOf(second) - millisOf(first) || second.id.localeCompare(first.id))
+      .filter((entry) => millisOf(entry) >= boundary);
+    return { documents: ordered, reachedEnd: boundary === Number.NEGATIVE_INFINITY };
+  }
+
   /** Website visibility rules: private/only-me for the owner, friends-only for the owner's friends. */
   private canViewerSee(data: Record<string, unknown>, viewerId: string, friendIds: Set<string>): boolean {
     const visibility = stringOf(data.visibility, 'public');
@@ -354,7 +393,13 @@ export class LimeService {
   }
 
   public async fetchUserReels(userId: string, maxResults = 20): Promise<Reel[]> {
-    const snapshot = await getDocs(query(collection(db, 'reels'), where('userId', '==', userId), limit(maxResults)));
+    // The rules let a viewer list another member's Limes only by the audiences they may see.
+    const viewerId = auth.currentUser?.uid ?? '';
+    const isFriend = viewerId && viewerId !== userId
+      ? (await getDoc(doc(db, 'friendIndex', `${viewerId}_${userId}`)).catch(() => null))?.exists() === true
+      : false;
+    const audience = viewerId === userId ? [] : [where('visibility', 'in', isFriend ? ['public', 'friends'] : ['public'])];
+    const snapshot = await getDocs(query(collection(db, 'reels'), where('userId', '==', userId), ...audience, limit(maxResults)));
     const profile = await this.authService.getUserProfile(userId);
     return snapshot.docs
       .filter((item) => !isDeletedReelRecord(recordOf(item.data())))
@@ -390,8 +435,9 @@ export class LimeService {
   }
 
   public async fetchLimeById(reelId: string, commentPreviewLimit = 0): Promise<Reel | null> {
-    const reelSnapshot = await getDoc(doc(db, 'reels', reelId));
-    if (!reelSnapshot.exists()) return null;
+    // A Lime this viewer may not see is refused by the rules: show it as unavailable.
+    const reelSnapshot = await getDoc(doc(db, 'reels', reelId)).catch(() => null);
+    if (!reelSnapshot?.exists()) return null;
     const data = recordOf(reelSnapshot.data());
     if (isDeletedReelRecord(data)) return null;
     const creatorId = stringOf(data.userId);
@@ -470,8 +516,8 @@ export class LimeService {
   /** Same checks as the website's Lime repost route: one marker per user and Lime, never your own. */
   public async repostLime(reelId: string, userId: string): Promise<string> {
     if (!userId || auth.currentUser?.uid !== userId) throw new Error('Sign in to repost this Lime.');
-    const reel = await getDoc(doc(db, 'reels', reelId));
-    if (!reel.exists()) throw new Error('Lime not found');
+    const reel = await getDoc(doc(db, 'reels', reelId)).catch(() => null);
+    if (!reel?.exists()) throw new Error('Lime not found');
     if (reel.data().userId === userId) throw new Error('You cannot repost your own Lime');
     const marker = doc(db, 'reelReposts', `${userId}_${reelId}`);
     if ((await getDoc(marker)).exists()) throw new Error('You already reposted this Lime');
@@ -482,13 +528,15 @@ export class LimeService {
   /** Removes the viewer's repost markers for this Lime (matched by id or by the same video), like the website route. */
   public async removeLimeRepost(reelId: string, userId: string): Promise<void> {
     if (!userId || auth.currentUser?.uid !== userId) throw new Error('Sign in to remove this repost.');
-    const targetReel = await getDoc(doc(db, 'reels', reelId));
-    if (!targetReel.exists()) throw new Error('Lime not found');
+    const targetReel = await getDoc(doc(db, 'reels', reelId)).catch(() => null);
+    if (!targetReel?.exists()) throw new Error('Lime not found');
     const mediaKeyOf = (value: unknown): string => (typeof value === 'string' ? value.trim().split('?')[0].toLowerCase() : '');
     const targetMediaKey = mediaKeyOf(targetReel.data().media?.typeUrl);
     const markers = await getDocs(query(collection(db, 'reelReposts'), where('userId', '==', userId)));
-    const markerReels = await Promise.all(markers.docs.map((marker) => getDoc(doc(db, 'reels', stringOf(marker.data().reelId) || reelId))));
+    const markerReels = await Promise.all(markers.docs.map((marker) => getDoc(doc(db, 'reels', stringOf(marker.data().reelId) || reelId)).catch(() => null)));
     const matchingReelIds = new Set(markerReels
+      
+      .filter((markerReel): markerReel is NonNullable<typeof markerReel> => markerReel !== null)
       .filter((markerReel) => markerReel.exists() && (markerReel.id === reelId || (Boolean(targetMediaKey) && mediaKeyOf(markerReel.data()?.media?.typeUrl) === targetMediaKey)))
       .map((markerReel) => markerReel.id));
     const matchingMarkers = markers.docs.filter((marker) => matchingReelIds.has(stringOf(marker.data().reelId)));

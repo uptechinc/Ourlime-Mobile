@@ -336,15 +336,18 @@ export function CallProvider({ children }: CallProviderProps) {
         }
       } else {
         scheduleAnsweredCallChat(current);
-        void (async () => {
-          try {
-            await updateDoc(doc(db, 'calls', current.id), {
-              state: 'ended',
-              endReason: action === 'decline' ? 'declined' : 'canceled',
-              endedAt: serverTimestamp(),
-            });
-          } catch {}
-        })();
+        // Fallback for a ringing call only (the rules allow nothing else): the person called declines, the caller cancels.
+        if (current.state === 'ringing' && (action === 'decline' || action === 'cancel')) {
+          void (async () => {
+            try {
+              await updateDoc(doc(db, 'calls', current.id), {
+                state: 'ended',
+                endReason: action === 'decline' ? 'declined' : 'canceled',
+                endedAt: serverTimestamp(),
+              });
+            } catch {}
+          })();
+        }
         callUnsubscribeRef.current?.();
         callUnsubscribeRef.current = null;
         await agoraCallService.leave().catch(() => {});
