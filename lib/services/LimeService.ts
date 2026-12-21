@@ -23,6 +23,7 @@ import {
 import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { auth, db, storage } from '@/lib/firebaseConfig';
 import type { Reel } from '@/types/userTypes';
+import { limeMediaLinkService } from '@/lib/services/LimeMediaLinkService';
 import type { CreateLimeCommentInput, CreateLimeInput, LimeComment, LimeCommentCursor, LimeCommentPage } from '@/lib/types/lime';
 import { AuthService } from './AuthService';
 import { RelationshipService } from './RelationshipService';
@@ -287,7 +288,8 @@ export class LimeService {
     }
     const enrichedReels = await this.attachReposters([...originals.values()], currentUserId, friendUserSet);
     return {
-      reels: enrichedReels,
+      // Limes audit: play from 10-minute signed links (LimeMediaLinkService).
+      reels: await limeMediaLinkService.sign(enrichedReels),
       followingUserIds: Array.from(followingUserSet),
       friendUserIds: Array.from(friendUserSet),
       commentsByReel,
@@ -401,7 +403,7 @@ export class LimeService {
     const audience = viewerId === userId ? [] : [where('visibility', 'in', isFriend ? ['public', 'friends'] : ['public'])];
     const snapshot = await getDocs(query(collection(db, 'reels'), where('userId', '==', userId), ...audience, limit(maxResults)));
     const profile = await this.authService.getUserProfile(userId);
-    return snapshot.docs
+    return limeMediaLinkService.sign(snapshot.docs
       .filter((item) => !isDeletedReelRecord(recordOf(item.data())))
       .map((item): Reel => {
       const data = recordOf(item.data());
@@ -431,7 +433,7 @@ export class LimeService {
         status: stringOf(data.status),
         isDeleted: data.isDeleted === true,
       };
-    });
+    }));
   }
 
   public async fetchLimeById(reelId: string, commentPreviewLimit = 0): Promise<Reel | null> {
@@ -510,7 +512,8 @@ export class LimeService {
       status: stringOf(data.status),
       isDeleted: data.isDeleted === true,
     };
-    return (await this.attachReposters([reel], this.authService.getCurrentUser()?.uid ?? ''))[0] ?? reel;
+    const withReposters = (await this.attachReposters([reel], this.authService.getCurrentUser()?.uid ?? ''))[0] ?? reel;
+    return limeMediaLinkService.signOne(withReposters);
   }
 
   /** Same checks as the website's Lime repost route: one marker per user and Lime, never your own. */

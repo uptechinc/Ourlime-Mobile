@@ -177,6 +177,8 @@ type Reel = {
     authorUserId: string;
     legacyLimeMigrationVersion?: number;
     thumbnailUrl?: string;
+    /** When the signed media links stop working (ms since epoch); LimeMediaLinkService refreshes them. */
+    mediaExpiresAt?: number;
     media: {
         type: 'video' | 'image';
         typeUrl: string;

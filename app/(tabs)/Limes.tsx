@@ -58,6 +58,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import type { Reel } from '@/types/userTypes';
 import type { PostItem } from '@/lib/services/PostService';
 import { limeService } from '@/lib/services/LimeService';
+import { limeMediaLinkService } from '@/lib/services/LimeMediaLinkService';
 import { useLikeSync } from '@/lib/hooks/useLikeSync';
 import { AuthService } from '@/lib/services/AuthService';
 import type { UserProfile } from '@/lib/services/AuthService';
@@ -919,6 +920,8 @@ type ReelVideoPlayerProps = {
   onTogglePaused: () => void;
   /** Called once each time this Lime becomes active and has played for a second (counts a view). */
   onWatched?: () => void;
+  /** The video failed to load, for example because its signed link expired. */
+  onPlaybackError?: () => void;
 };
 
 const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(function ReelVideoPlayer(
@@ -938,6 +941,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
     onExitFullscreen,
     onTogglePaused,
     onWatched,
+    onPlaybackError,
   },
   ref,
 ) {
@@ -968,6 +972,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
     if (status === 'error') {
       setSurfaceState('error');
       setPlaybackError(error?.message || 'This video could not be played.');
+      onPlaybackError?.();
     }
   });
 
@@ -1408,6 +1413,28 @@ export function ReelItem({
   const [preparedThumbnailUrl, setPreparedThumbnailUrl] = useState(
     reel.thumbnailUrl || reel.media.thumbnailUrl || ''
   );
+  // Limes audit: the video plays from a 10-minute signed link. Get a fresh one when this Lime becomes active with a
+  // link about to expire, or when the video fails to load (one retry per failure, so a broken file doesn't loop).
+  const [playUrl, setPlayUrl] = useState(reel.media.typeUrl);
+  const playReelRef = useRef(reel);
+  playReelRef.current = reel;
+  const retriedLinkRef = useRef('');
+  useEffect(() => {
+    setPlayUrl(reel.media.typeUrl);
+  }, [reel.id, reel.media.typeUrl]);
+  const refreshPlayUrl = useCallback(async (force: boolean) => {
+    const fresh = await limeMediaLinkService.signOne(playReelRef.current, force);
+    if (fresh.media.typeUrl) setPlayUrl(fresh.media.typeUrl);
+  }, []);
+  useEffect(() => {
+    // Re-signs only when the cached link is close to expiring; otherwise this keeps the current link.
+    if (isActive) void refreshPlayUrl(false);
+  }, [isActive, refreshPlayUrl]);
+  const handlePlaybackError = useCallback(() => {
+    if (retriedLinkRef.current === playUrl) return;
+    retriedLinkRef.current = playUrl;
+    void refreshPlayUrl(true);
+  }, [playUrl, refreshPlayUrl]);
   const [posterFailed, setPosterFailed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenButtonFrame, setFullscreenButtonFrame] = useState<FullscreenButtonFrame>({
@@ -1613,9 +1640,10 @@ export function ReelItem({
 
         {shouldLoadVideo ? (
           <ReelVideoPlayer
-            key={reel.media.typeUrl}
+            key={playUrl}
             ref={videoPlayerRef}
-            url={reel.media.typeUrl}
+            url={playUrl}
+            onPlaybackError={handlePlaybackError}
             isActive={isActive && !shareSheetVisible && !showReposters && !showOptionsMenu}
             paused={paused}
             speed={playbackSpeed ?? localSpeed}
