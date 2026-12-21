@@ -94,10 +94,13 @@ export function extractDomain(url: string): string {
  * OpenGraphService — Client-side link preview parser for React Native.
  * Parses YouTube oEmbed, X/Twitter oEmbed, and HTML OpenGraph meta tags.
  */
+const LIME_PREVIEW_LIFETIME_MS = 8 * 60 * 1000;
+
 export class OpenGraphService {
   private static instance: OpenGraphService;
   private readonly cache = new Map<string, LinkPreviewData | null>();
   private readonly pending = new Map<string, Promise<LinkPreviewData | null>>();
+  private readonly cachedAt = new Map<string, number>();
 
   private constructor() {}
 
@@ -116,7 +119,9 @@ export class OpenGraphService {
 
     if (this.cache.has(cleanUrl)) {
       const cached = this.cache.get(cleanUrl) ?? null;
-      if (!this.isIncompleteMediaPreview(cached, cleanUrl)) {
+      // A Lime preview carries 10-minute signed links (LimeMediaLinkService), so it is fetched again before they expire.
+      const expired = cached?.entity?.kind === 'lime' && Date.now() - (this.cachedAt.get(cleanUrl) ?? 0) > LIME_PREVIEW_LIFETIME_MS;
+      if (!expired && !this.isIncompleteMediaPreview(cached, cleanUrl)) {
         this.cache.delete(cleanUrl);
         this.cache.set(cleanUrl, cached);
         return cached;
@@ -131,6 +136,7 @@ export class OpenGraphService {
         const data = await this.doFetch(cleanUrl);
         if (!this.isIncompleteMediaPreview(data, cleanUrl)) {
           this.cache.set(cleanUrl, data);
+          this.cachedAt.set(cleanUrl, Date.now());
           this.trimCache();
         }
         return data;
@@ -157,6 +163,7 @@ export class OpenGraphService {
       const oldestKey = this.cache.keys().next().value;
       if (typeof oldestKey !== 'string') return;
       this.cache.delete(oldestKey);
+      this.cachedAt.delete(oldestKey);
     }
   }
 

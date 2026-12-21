@@ -2,7 +2,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app } from '@/lib/firebaseConfig';
 import type { Reel } from '@/types/userTypes';
 
-type LimeMediaLink = { videoUrl: string | null; thumbnailUrl: string | null; expiresAt: number };
+export type LimeMediaLink = { videoUrl: string | null; thumbnailUrl: string | null; expiresAt: number };
 type LimeMediaLinksResult = { links: Record<string, LimeMediaLink> };
 
 const BATCH_LIMIT = 30;
@@ -27,8 +27,23 @@ export class LimeMediaLinkService {
   /** The Limes with their signed links swapped in. Pass force to sign again even if a cached link is still fresh. */
   public async sign(reels: Reel[], force = false): Promise<Reel[]> {
     if (reels.length === 0) return reels;
+    await this.load(reels.map((reel) => reel.id), force);
+    return reels.map((reel) => this.apply(reel));
+  }
+
+  /** Signed links by Lime id, for screens that show Lime files without a Reel (staff screens, link previews). */
+  public async linksFor(reelIds: string[]): Promise<Map<string, LimeMediaLink>> {
+    await this.load(reelIds, false);
     const now = Date.now();
-    const due = [...new Set(reels.map((reel) => reel.id))].filter((id) => {
+    return new Map(reelIds.flatMap((id) => {
+      const link = this.cache.get(id);
+      return link && link.expiresAt > now ? [[id, link] as const] : [];
+    }));
+  }
+
+  private async load(reelIds: string[], force: boolean): Promise<void> {
+    const now = Date.now();
+    const due = [...new Set(reelIds)].filter((id) => {
       const cached = this.cache.get(id);
       return force || !cached || cached.expiresAt - now < REFRESH_MARGIN_MS;
     });
@@ -40,10 +55,9 @@ export class LimeMediaLinkService {
           Object.entries(data?.links ?? {}).forEach(([id, link]) => this.cache.set(id, link));
         }
       } catch (error) {
-        console.warn('[LimeMediaLinkService.sign] Error:', error instanceof Error ? error.message : 'Unable to get Lime links.');
+        console.warn('[LimeMediaLinkService.load] Error:', error instanceof Error ? error.message : 'Unable to get Lime links.');
       }
     }
-    return reels.map((reel) => this.apply(reel));
   }
 
   public async signOne(reel: Reel, force = false): Promise<Reel> {

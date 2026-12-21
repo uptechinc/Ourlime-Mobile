@@ -1,4 +1,5 @@
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, serverTimestamp, limit, orderBy, documentId } from 'firebase/firestore';
+import { limeMediaLinkService } from '@/lib/services/LimeMediaLinkService';
 import { auth, db } from '@/lib/firebaseConfig';
 import { AdminApiService } from '@/lib/services/AdminApiService';
 import { adminAccessService } from '@/lib/services/AdminAccessService';
@@ -253,12 +254,15 @@ export class AdminContentService {
       });
     }
 
+    // Limes audit: staff see a Lime through 10-minute signed links, never the stored long-lived ones.
+    const limeLinks = await limeMediaLinkService.linksFor(documents.filter((item) => item.source === 'reels').map((item) => item.id));
     const records = documents.map((contentDocument): AdminUserContentRecord => {
       const value = contentDocument.data;
       const nestedMedia = isRecord(value.media) ? value.media : {};
       const feedMedia = feedMediaByPostId.get(contentDocument.id) ?? [];
-      const limeThumbnail = readString(value.thumbnailUrl) || readString(nestedMedia.thumbnailUrl);
-      const limeVideo = readString(nestedMedia.typeUrl);
+      const limeLink = limeLinks.get(contentDocument.id);
+      const limeThumbnail = limeLink?.thumbnailUrl || readString(value.thumbnailUrl) || readString(nestedMedia.thumbnailUrl);
+      const limeVideo = limeLink?.videoUrl || readString(nestedMedia.typeUrl);
       const mediaPreviews: AdminUserContentRecord['mediaPreviews'] = contentDocument.source === 'reels'
         ? limeVideo
           ? [{ id: `${contentDocument.id}:video`, url: limeVideo, type: 'video', thumbnailUrl: limeThumbnail || null }]

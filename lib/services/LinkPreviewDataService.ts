@@ -1,4 +1,5 @@
 import { collection, doc, getDoc, getDocs, limit, query, where, type DocumentData, type DocumentSnapshot } from 'firebase/firestore';
+import { limeMediaLinkService } from '@/lib/services/LimeMediaLinkService';
 import { auth, db } from '@/lib/firebaseConfig';
 import { sharedDocumentReader } from './SharedDocumentReader';
 import { accountLifecycleVisibilityService } from './AccountLifecycleVisibilityService';
@@ -225,10 +226,17 @@ export class LinkPreviewDataService {
     const creator = await this.creatorOf(lime);
     const canExposeMedia = await this.canViewerAccessMedia(readString(lime.userId), readString(lime.visibility).toLowerCase(), viewerId);
     const mediaImage = media?.type === 'image' ? readString(media.typeUrl) || readString(media.url) : '';
-    const thumbnailUrl = canExposeMedia
+    const storedThumbnailUrl = canExposeMedia
       ? readString(lime.thumbnailUrl) || readString(lime.posterUrl) || readString(media?.thumbnailUrl) || readString(media?.posterUrl) || mediaImage
       : '';
-    const videoUrl = canExposeMedia && media?.type !== 'image' ? readString(media?.typeUrl) || readString(media?.url) : '';
+    const storedVideoUrl = canExposeMedia && media?.type !== 'image' ? readString(media?.typeUrl) || readString(media?.url) : '';
+    // Limes audit: a Lime's files are shown through 10-minute signed links (OpenGraphService refetches Lime previews
+    // before they expire); the stored link is kept only while the server can't be reached.
+    const limeLink = canExposeMedia && limeDocument.ref.parent.id === 'reels'
+      ? (await limeMediaLinkService.linksFor([limeId])).get(limeId)
+      : undefined;
+    const thumbnailUrl = limeLink?.thumbnailUrl || storedThumbnailUrl;
+    const videoUrl = limeLink?.videoUrl || storedVideoUrl;
     const caption = readString(lime.caption);
     const shortCaption = truncate(caption, 70);
     return {
