@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Platform,
   StyleSheet,
   Image,
   ScrollView,
@@ -19,7 +18,7 @@ import { registrationDataService, type RegistrationMode } from '@/lib/services/R
 import { AppServerError } from '@/lib/services/AppServerService';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePickerSheet from '@/components/ui/DateTimePickerSheet';
 import { cartoonAvatars, realisticAvatars } from './registrationAvatars';
 import BetaAccessView, { type BetaAccessState } from '@/components/auth/BetaAccessView';
 import TermsModal from '@/components/auth/TermsModal';
@@ -1337,33 +1336,22 @@ export default function Register() {
       <PrivacyModal isOpen={isPrivacyOpen} onClose={() => setIsPrivacyOpen(false)} onAccept={() => setIsPrivacyAccepted(true)} />
       <ChildSafetyPolicyModal isOpen={isChildSafetyOpen} onClose={() => setIsChildSafetyOpen(false)} onAccept={() => setIsChildSafetyAccepted(true)} />
 
-      <Modal visible={isDatePickerOpen} transparent animationType="fade" onRequestClose={() => setIsDatePickerOpen(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 24 }} onPress={() => setIsDatePickerOpen(false)}>
-          <Pressable style={{ borderRadius: 20, backgroundColor: '#111827', padding: 20 }} onPress={(event) => event.stopPropagation()}>
-            <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '800', marginBottom: 14 }}>Select date of birth</Text>
-            <DateTimePicker
-              value={dateOfBirthService.parse(formData.dateOfBirth) ?? new Date(2000, 0, 1)}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'calendar'}
-              maximumDate={new Date()}
-              minimumDate={new Date(new Date().getFullYear() - 120, new Date().getMonth(), new Date().getDate())}
-              onChange={(_, selectedDate) => {
-                if (Platform.OS === 'android') setIsDatePickerOpen(false);
-                if (selectedDate) {
-                  updateField('dateOfBirth', dateOfBirthService.formatIso(selectedDate));
-                  setErrors((currentErrors) => ({ ...currentErrors, dateOfBirth: undefined }));
-                }
-              }}
-              themeVariant="dark"
-            />
-            {Platform.OS === 'ios' ? (
-              <TouchableOpacity onPress={() => setIsDatePickerOpen(false)} style={[styles.primaryButton, { marginTop: 14 }]}>
-                <Text style={styles.primaryButtonText}>Done</Text>
-              </TouchableOpacity>
-            ) : null}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {isDatePickerOpen ? (
+        <DateTimePickerSheet
+          visible
+          title="Date of birth"
+          mode="date"
+          value={dateOfBirthService.parse(formData.dateOfBirth) ?? new Date(2000, 0, 1)}
+          maximumDate={new Date()}
+          minimumDate={new Date(new Date().getFullYear() - 120, new Date().getMonth(), new Date().getDate())}
+          onConfirm={(selectedDate) => {
+            setIsDatePickerOpen(false);
+            updateField('dateOfBirth', dateOfBirthService.formatIso(selectedDate));
+            setErrors((currentErrors) => ({ ...currentErrors, dateOfBirth: undefined }));
+          }}
+          onClose={() => setIsDatePickerOpen(false)}
+        />
+      ) : null}
 
       {/* Success / Email Verification Polling Modal */}
       <Modal visible={showSuccessModal} transparent animationType="fade">

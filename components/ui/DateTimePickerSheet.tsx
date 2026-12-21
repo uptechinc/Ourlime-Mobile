@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft, ChevronRight, Clock3, X } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
 type DateTimePickerSheetProps = {
@@ -16,10 +16,16 @@ type DateTimePickerSheetProps = {
 };
 
 type Meridiem = 'AM' | 'PM';
+/** Days grid, or the year list and month grid opened from the month title for quick jumps. */
+type CalendarView = 'days' | 'years' | 'months';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const MINUTES = Array.from({ length: 12 }, (_, index) => index * 5);
+const YEAR_COLUMNS = 4;
+const YEAR_ROW_HEIGHT = 52;
+const YEARS_BACK = 100;
+const YEARS_AHEAD = 20;
 
 const startOfDay = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const isSameDay = (first: Date, second: Date): boolean =>
@@ -48,6 +54,10 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
     return mode === 'datetime' ? roundToFiveMinutes(value ?? fallback) : (value ?? fallback);
   });
   const [visibleMonth, setVisibleMonth] = useState<Date>(() => new Date(draft.getFullYear(), draft.getMonth(), 1));
+  const [calendarView, setCalendarView] = useState<CalendarView>('days');
+  // Each day cell gets exactly a seventh of the measured grid width, so every week lines up.
+  const [gridWidth, setGridWidth] = useState(0);
+  const cellWidth = gridWidth > 0 ? gridWidth / 7 : 0;
 
   const minDay = minimumDate ? startOfDay(minimumDate) : null;
   const maxDay = maximumDate ? startOfDay(maximumDate) : null;
@@ -61,6 +71,45 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
     while (cells.length % 7 !== 0) cells.push(null);
     return cells;
   }, [visibleMonth]);
+
+  // Years the minimum and maximum allow (100 years back and 20 ahead when a field sets no limit).
+  const years = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const firstYear = minimumDate ? minimumDate.getFullYear() : Math.min(currentYear - YEARS_BACK, draft.getFullYear());
+    const lastYear = maximumDate ? maximumDate.getFullYear() : Math.max(currentYear + YEARS_AHEAD, draft.getFullYear());
+    return Array.from({ length: Math.max(1, lastYear - firstYear + 1) }, (_, index) => firstYear + index);
+  }, [minimumDate, maximumDate, draft]);
+  const yearRows = useMemo(() => {
+    const rows: number[][] = [];
+    for (let index = 0; index < years.length; index += YEAR_COLUMNS) rows.push(years.slice(index, index + YEAR_COLUMNS));
+    return rows;
+  }, [years]);
+
+  const isMonthDisabled = (year: number, month: number): boolean => {
+    const monthStart = new Date(year, month, 1);
+    const monthEnd = new Date(year, month + 1, 0);
+    return Boolean((minDay && monthEnd < minDay) || (maxDay && monthStart > maxDay));
+  };
+
+  const handleSelectYear = (year: number): void => {
+    // Keep the shown month when the new year allows it, otherwise the nearest month that does.
+    let month = visibleMonth.getMonth();
+    if (minDay && year === minDay.getFullYear() && month < minDay.getMonth()) month = minDay.getMonth();
+    if (maxDay && year === maxDay.getFullYear() && month > maxDay.getMonth()) month = maxDay.getMonth();
+    setVisibleMonth(new Date(year, month, 1));
+    setCalendarView('months');
+  };
+
+  const handleSelectMonth = (month: number): void => {
+    setVisibleMonth(new Date(visibleMonth.getFullYear(), month, 1));
+    setCalendarView('days');
+  };
+
+  const weeks = useMemo(() => {
+    const rows: (Date | null)[][] = [];
+    for (let index = 0; index < days.length; index += 7) rows.push(days.slice(index, index + 7));
+    return rows;
+  }, [days]);
 
   const isDayDisabled = (day: Date): boolean => Boolean((minDay && day < minDay) || (maxDay && day > maxDay));
   const previousMonthEnd = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 0);
@@ -132,30 +181,98 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
 
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 6 }}>
-              <TouchableOpacity onPress={() => handleMonthStep(-1)} disabled={!canGoBack} accessibilityRole="button" accessibilityLabel="Previous month" style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control, opacity: canGoBack ? 1 : 0.35 }}>
+              <TouchableOpacity onPress={() => handleMonthStep(-1)} disabled={!canGoBack || calendarView !== 'days'} accessibilityRole="button" accessibilityLabel="Previous month" style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control, opacity: calendarView !== 'days' ? 0 : canGoBack ? 1 : 0.35 }}>
                 <ChevronLeft size={18} color={colors.icon} />
               </TouchableOpacity>
-              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
-                {visibleMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-              </Text>
-              <TouchableOpacity onPress={() => handleMonthStep(1)} disabled={!canGoForward} accessibilityRole="button" accessibilityLabel="Next month" style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control, opacity: canGoForward ? 1 : 0.35 }}>
+              <TouchableOpacity
+                onPress={() => setCalendarView(calendarView === 'days' ? 'years' : 'days')}
+                accessibilityRole="button"
+                accessibilityLabel={calendarView === 'days' ? 'Choose month and year' : 'Back to days'}
+                hitSlop={8}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: calendarView === 'days' ? 'transparent' : colors.control }}
+              >
+                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                  {calendarView === 'days' ? visibleMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : String(visibleMonth.getFullYear())}
+                </Text>
+                {calendarView === 'days' ? <ChevronDown size={18} color={colors.accent} /> : <ChevronUp size={18} color={colors.accent} />}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => handleMonthStep(1)} disabled={!canGoForward || calendarView !== 'days'} accessibilityRole="button" accessibilityLabel="Next month" style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control, opacity: calendarView !== 'days' ? 0 : canGoForward ? 1 : 0.35 }}>
                 <ChevronRight size={18} color={colors.icon} />
               </TouchableOpacity>
             </View>
 
+            {calendarView === 'years' ? (
+              <ScrollView
+                style={{ maxHeight: YEAR_ROW_HEIGHT * 6, marginTop: 6 }}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                ref={(scroller) => {
+                  // Open with the shown year in view.
+                  const row = Math.floor(Math.max(0, years.indexOf(visibleMonth.getFullYear())) / YEAR_COLUMNS);
+                  scroller?.scrollTo({ y: Math.max(0, (row - 2) * YEAR_ROW_HEIGHT), animated: false });
+                }}
+              >
+                {yearRows.map((row) => (
+                  <View key={row[0]} style={{ flexDirection: 'row', height: YEAR_ROW_HEIGHT }}>
+                    {row.map((year) => {
+                      const isSelected = year === visibleMonth.getFullYear();
+                      return (
+                        <View key={year} style={{ width: `${100 / YEAR_COLUMNS}%`, padding: 4 }}>
+                          <TouchableOpacity
+                            onPress={() => handleSelectYear(year)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: isSelected }}
+                            accessibilityLabel={String(year)}
+                            style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? colors.accent : colors.control }}
+                          >
+                            <Text style={{ fontSize: 15, fontWeight: isSelected ? '900' : '700', color: isSelected ? colors.onAccent : colors.text }}>{year}</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))}
+              </ScrollView>
+            ) : calendarView === 'months' ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 }}>
+                {Array.from({ length: 12 }, (_, month) => {
+                  const isSelected = month === visibleMonth.getMonth();
+                  const isDisabled = isMonthDisabled(visibleMonth.getFullYear(), month);
+                  const label = new Date(2000, month, 1).toLocaleDateString(undefined, { month: 'short' });
+                  return (
+                    <View key={month} style={{ width: '33.333%', height: 60, padding: 5 }}>
+                      <TouchableOpacity
+                        onPress={() => handleSelectMonth(month)}
+                        disabled={isDisabled}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected, disabled: isDisabled }}
+                        accessibilityLabel={new Date(visibleMonth.getFullYear(), month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+                        style={{ flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? colors.accent : colors.control }}
+                      >
+                        <Text style={{ fontSize: 15, fontWeight: isSelected ? '900' : '700', color: isSelected ? colors.onAccent : isDisabled ? colors.disabledText : colors.text }}>{label}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+            <>
             <View style={{ flexDirection: 'row', marginTop: 6 }}>
               {WEEKDAYS.map((weekday) => (
                 <Text key={weekday} style={{ flex: 1, textAlign: 'center', color: colors.mutedText, fontSize: 12, fontWeight: '800', paddingVertical: 6 }}>{weekday}</Text>
               ))}
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {days.map((day, index) => {
-                if (!day) return <View key={`blank-${index}`} style={{ width: `${100 / 7}%`, aspectRatio: 1 }} />;
+            {/* One row per week with flex cells: percentage widths can round past the row and wrap to six columns. */}
+            <View onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
+            {weeks.map((week, weekIndex) => (
+            <View key={`week-${weekIndex}`} style={{ flexDirection: 'row' }}>
+              {week.map((day, index) => {
+                if (!day) return <View key={`blank-${weekIndex}-${index}`} style={{ width: cellWidth, height: 48, padding: 3 }} />;
                 const isSelected = isSameDay(day, draft);
                 const isToday = isSameDay(day, today);
                 const isDisabled = isDayDisabled(day);
                 return (
-                  <View key={day.toISOString()} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}>
+                  <View key={day.toISOString()} style={{ width: cellWidth, height: 48, padding: 3 }}>
                     <TouchableOpacity
                       onPress={() => handleSelectDay(day)}
                       disabled={isDisabled}
@@ -172,8 +289,12 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
                 );
               })}
             </View>
+            ))}
+            </View>
+            </>
+            )}
 
-            {mode === 'datetime' ? (
+            {mode === 'datetime' && calendarView === 'days' ? (
               <View style={{ marginTop: 14, padding: 14, borderRadius: 18, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border, gap: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Clock3 size={16} color={colors.accent} />

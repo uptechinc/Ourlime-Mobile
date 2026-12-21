@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, Text, TouchableOpacity, View } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { ActivityIndicator, Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import DateTimePickerSheet from '@/components/ui/DateTimePickerSheet';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { CalendarDays, ShieldCheck } from 'lucide-react-native';
@@ -86,17 +86,15 @@ export default function BirthDatePromptModal() {
           {error ? <Text style={{ color: '#ef4444', fontSize: 13 }}>{error}</Text> : null}
           <Text style={{ color: colors.mutedText, fontSize: 12 }}>Only you and Ourlime staff can see it, and it can&apos;t be changed after you save it.</Text>
           {pickerOpen ? (
-            <DateTimePicker
-              value={selected ?? new Date(2000, 0, 1)}
+            <DateTimePickerSheet
+              visible
+              title="Date of birth"
               mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'calendar'}
+              value={selected ?? new Date(2000, 0, 1)}
               maximumDate={new Date()}
               minimumDate={new Date(new Date().getFullYear() - 120, 0, 1)}
-              onChange={(_, date) => {
-                if (Platform.OS === 'android') setPickerOpen(false);
-                if (date) { setValue(dateOfBirthService.formatIso(date)); setError(''); }
-              }}
-              themeVariant={isDark ? 'dark' : 'light'}
+              onConfirm={(date) => { setPickerOpen(false); setValue(dateOfBirthService.formatIso(date)); setError(''); }}
+              onClose={() => setPickerOpen(false)}
             />
           ) : null}
           <View style={{ flexDirection: 'row', gap: 10 }}>
