@@ -17,13 +17,14 @@ Every native release is a production build for the Play app. There are no tester
 2. **Add the release at the top of `lib/releaseHistory.json`** (`"kind": "app"`) with what changed since the last release, then run `npm run release:check` (see the app-release skill).
 3. **Build locally:** `npm run build:local` builds `Ourlime-<version>-vc<code>.aab` for `com.ourlime.mobile`, signed with the Play upload key from `credentials.json`. The script stops if the key is missing or the SHA-1 isn't `BB:67:C0:81…`. For a test install of the same production build, use `npm run build:local:apk`.
    - First time only: run `npx eas-cli credentials -p android`, then **production** → **credentials.json** → **Download credentials from EAS to credentials.json**. `credentials.json` and `credentials/` are git-ignored.
-4. **Upload the .aab in Play Console** (a new Production release), paste the notes, and roll it out.
-5. **Once Play shows the update as live, notify users:**
+4. **Upload and roll out from the command line:**
    ```bash
-   bun notify
+   node scripts/upload-play-release.cjs --validate   # optional: upload and check, then discard
+   node scripts/upload-play-release.cjs              # upload to production, send for review
    ```
-   `bun notify` is `node scripts/publish-android-release.cjs`; `bun notify --dry-run` shows what it would write. It finds the admin key on its own (`~/keys/ourlime-admin.json.json`, or `GOOGLE_APPLICATION_CREDENTIALS` / `OURLIME_ADMIN_KEY`); `bun set` saves `GOOGLE_APPLICATION_CREDENTIALS` for your Windows user once, if you want it in every terminal. It refuses a versionCode that is already announced, so running it twice is harmless.
-   This uploads nothing. It writes `latestVersion`, `latestVersionCode`, `releaseNotes`, `releasedAt`, `androidStoreUrl` (the Play listing) and `sideloadUpdates: false`. Open apps show "Update available" and the button opens Play. `notifyAppUpdate` sends the push once per versionCode. Run `--dry-run` first.
+   It uses the Play Developer Publishing API with the admin service account (release rights for Ourlime only, in Play Console → Users and permissions). The "What's new" text comes from this build's notes in `lib/releaseHistory.json` (500 characters max); `--notes`, `--track` and `--fraction` override. Never drag bundles into Play Console by hand.
+5. **Members are told automatically.** The upload script records the build in `siteConfig/playRelease`. The `announcePlayRelease` function checks the public Play listing every 30 minutes; once it shows the new version, it writes `latestVersion`, `latestVersionCode`, `releaseNotes`, `releasedAt`, `androidStoreUrl` and `sideloadUpdates: false` into `siteConfig/mobileApp`. `notifyAppUpdate` then sends the push once per versionCode, and open apps show "Update available" with a button that opens the Play listing.
+   `bun notify` (`node scripts/publish-android-release.cjs`, `--dry-run` first) does the same by hand if the automatic check is ever stuck; it refuses a versionCode that is already announced, so running both is harmless.
 
 ## Legacy: sideload APK release (not used)
 
