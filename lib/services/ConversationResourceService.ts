@@ -14,6 +14,14 @@ const CONVERSATION_CACHE_KEY = 'latest';
 const CONVERSATION_STALE_MS = 30_000;
 const CONVERSATION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
+const PLACEHOLDER_PEER_FIRST_NAME = 'User';
+const PLACEHOLDER_PEER_USER_NAME = 'user';
+
+/** True when a chat-list entry has no saved name for the peer, so screens should load the real profile instead. */
+export function isPlaceholderPeer(entry: { firstName?: string; userName?: string }): boolean {
+  return entry.firstName === PLACEHOLDER_PEER_FIRST_NAME && entry.userName === PLACEHOLDER_PEER_USER_NAME;
+}
+
 export class ConversationResourceService {
   private static instance: ConversationResourceService;
   private readonly messagingService = MessagingService.getInstance();
@@ -289,9 +297,9 @@ export class ConversationResourceService {
     const lastMessageSenderId = typeof record.lastMessageSenderId === 'string' ? record.lastMessageSenderId : undefined;
     return {
       uid: peerId,
-      firstName: typeof record.peerFirstName === 'string' ? record.peerFirstName : 'User',
+      firstName: typeof record.peerFirstName === 'string' ? record.peerFirstName : PLACEHOLDER_PEER_FIRST_NAME,
       lastName: typeof record.peerLastName === 'string' ? record.peerLastName : '',
-      userName: typeof record.peerUserName === 'string' ? record.peerUserName : 'user',
+      userName: typeof record.peerUserName === 'string' ? record.peerUserName : PLACEHOLDER_PEER_USER_NAME,
       email: '',
       accountType: 'user',
       profilePicture: typeof record.peerProfileImage === 'string' ? record.peerProfileImage : null,

@@ -76,7 +76,7 @@ import { useCallCoordinator } from '@/lib/contexts/CallContext';
 import { useCallStore } from '@/lib/store/useCallStore';
 import { useCallElsewhereNotice } from '@/lib/hooks/useCallElsewhereNotice';
 import { simpleChatMessageService } from '@/lib/services/SimpleChatMessageService';
-import { conversationResourceService } from '@/lib/services/ConversationResourceService';
+import { conversationResourceService, isPlaceholderPeer } from '@/lib/services/ConversationResourceService';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import { sharedContentMessageService } from '@/lib/services/SharedContentMessageService';
@@ -913,7 +913,8 @@ export default function ChatPage() {
     // Load friend profile
     useEffect(() => {
         if (!friendId) return;
-        if (cachedFriend) {
+        // A chat-list entry without a saved name ("User @user") still loads the real profile.
+        if (cachedFriend && !isPlaceholderPeer(cachedFriend)) {
             setFriend(cachedFriend);
             setFriendLookupPending(false);
             return;

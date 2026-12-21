@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "1.3.3-ota-2026-12-21-4",
+      "version": "1.3.3",
+      "versionCode": 12,
+      "kind": "ota",
+      "date": "2026-12-21",
+      "notes": [
+        "Messages: the Message button now really checks first; before, the check never reached the server, so you could still land in a chat you couldn't send in.",
+        "Messages: chats now show the person's name and photo instead of \"User @user\"."
+      ]
+    },
+    {
       "id": "1.3.3-ota-2026-12-21-3",
       "version": "1.3.3",
       "versionCode": 12,

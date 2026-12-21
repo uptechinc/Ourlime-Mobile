@@ -14,7 +14,7 @@ class MessagingEligibilityService {
     try {
       const response = await apiService.request<EligibilityResponse>(
         `/api/messaging/eligibility?peerId=${encodeURIComponent(peerId)}`,
-        { method: 'GET', timeoutMs: 8_000, availabilityImpact: 'request-only' },
+        { method: 'GET', authenticated: true, timeoutMs: 8_000, availabilityImpact: 'request-only' },
       );
       if (response.status === 'success' && response.allowed === false) {
         return { allowed: false, message: response.message || 'You can’t message this member right now.' };
