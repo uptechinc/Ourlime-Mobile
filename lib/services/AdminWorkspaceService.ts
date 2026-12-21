@@ -45,6 +45,7 @@ type AdminDocumentData = {
   status?: unknown;
   privacy?: unknown;
   isPrivate?: unknown;
+  minorSafeApproved?: unknown;
   isDeleted?: unknown;
   category?: unknown;
   categoryName?: unknown;
@@ -115,6 +116,8 @@ export type AdminWorkspaceItem = {
   price: number;
   memberCount: number;
   privacy: string;
+  /** Communities: staff approved it for members under 18, who may then post polls there. False for other kinds. */
+  minorSafeApproved: boolean;
   /** Editable sticker / sticker-pack fields (the website's sticker manager form); null for other kinds. */
   stickerFields: AdminStickerFields | null;
   /** Products: every listing photo (cover first) and the listing facts a reviewer needs. Empty for other kinds. */
@@ -298,6 +301,21 @@ export class AdminWorkspaceService {
     await updateDoc(doc(db, getWorkspaceCollection(kind), itemId), { ...statusFields, updatedAt: serverTimestamp() });
     await this.writeAudit(administrator.userId, `admin_${kind}_status`, itemId, status);
     return status;
+  }
+
+  /**
+   * Approves a Community for members under 18 (they may then post polls there; createCommunityPoll checks it) or
+   * withdraws the approval. Only platform administrators may change the field (firestore.rules).
+   */
+  public async setCommunityMinorSafe(communityId: string, approved: boolean): Promise<void> {
+    const administrator = await adminAccessService.requireAdmin();
+    await updateDoc(doc(db, 'communityVariant', communityId), {
+      minorSafeApproved: approved,
+      minorSafeReviewedBy: administrator.userId,
+      minorSafeReviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await this.writeAudit(administrator.userId, 'admin_communities_minor_safe', communityId, approved ? 'approved' : 'revoked');
   }
 
   /**
@@ -512,6 +530,7 @@ export class AdminWorkspaceService {
       price,
       memberCount,
       privacy,
+      minorSafeApproved: kind === 'communities' && value.minorSafeApproved === true,
       stickerFields: kind === 'stickers' || kind === 'sticker_packs'
         ? {
             name: readString(value.name),

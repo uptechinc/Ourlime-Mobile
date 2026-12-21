@@ -135,12 +135,14 @@ type CollectionRecordSheetProps = {
 	/** Resolves with the status the server stored; throws on failure. */
 	onApplyStatus: (nextStatus: AdminWorkspaceStatus, reason: string | undefined) => Promise<AdminWorkspaceStatus>;
 	onSaveStickerFields: (fields: AdminStickerFields) => Promise<void>;
+	/** Communities: approve or withdraw the under-18 approval; throws on failure. */
+	onSetMinorSafe: (approved: boolean) => Promise<void>;
 	/** Throws on failure; the parent closes the sheet on success. */
 	onDelete: () => Promise<void>;
 };
 
 /** Full-screen record detail: header with thumbnail and status, Details, Edit (stickers), Decision, and a sticky "Apply". */
-function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onSaveStickerFields, onDelete }: CollectionRecordSheetProps) {
+function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onSaveStickerFields, onSetMinorSafe, onDelete }: CollectionRecordSheetProps) {
 	const { colors } = useAppTheme();
 	const insets = useSafeAreaInsets();
 	const positive = getAdminTone(colors, 'positive');
@@ -233,6 +235,18 @@ function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onS
 			setNotice({ tone: 'positive', message: kind === 'sticker_packs' ? 'Pack updated.' : 'Sticker updated.' });
 		} catch (saveError: unknown) {
 			setNotice({ tone: 'danger', message: saveError instanceof Error ? saveError.message : 'Changes could not be saved.' });
+		}
+	};
+
+	const handleToggleMinorSafe = async () => {
+		if (!record || busy) return;
+		const approved = !record.minorSafeApproved;
+		setNotice(null);
+		try {
+			await onSetMinorSafe(approved);
+			setNotice({ tone: 'positive', message: approved ? `Members under 18 can now post polls in ${record.title}.` : `${record.title} is no longer approved for members under 18.` });
+		} catch (saveError: unknown) {
+			setNotice({ tone: 'danger', message: saveError instanceof Error ? saveError.message : 'The under-18 approval could not be saved.' });
 		}
 	};
 
@@ -346,6 +360,21 @@ function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onS
 												</View>
 											</View>
 										) : null}
+									</AdminSection>
+								) : null}
+
+								{kind === 'communities' ? (
+									<AdminSection
+										title="Members under 18"
+										description={record.minorSafeApproved ? 'Approved: members under 18 can post polls in this Community.' : 'Not approved: members under 18 cannot post polls here.'}
+									>
+										<AdminButton
+											label={record.minorSafeApproved ? 'Withdraw approval' : 'Approve for under 18'}
+											icon={record.minorSafeApproved ? 'x-circle' : 'check-circle'}
+											tone={record.minorSafeApproved ? 'pending' : 'positive'}
+											busy={busy}
+											onPress={() => void handleToggleMinorSafe()}
+										/>
 									</AdminSection>
 								) : null}
 
@@ -744,6 +773,21 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 		}
 	};
 
+	const handleSetMinorSafe = async (approved: boolean): Promise<void> => {
+		if (!selected || busy || kind !== 'communities') return;
+		setBusy(true);
+		try {
+			await workspaceService.setCommunityMinorSafe(selected.id, approved);
+			setItems((current) => current.map((item) => (item.id === selected.id ? { ...item, minorSafeApproved: approved } : item)));
+			setSelected((current) => (current ? { ...current, minorSafeApproved: approved } : null));
+		} catch (saveError: unknown) {
+			console.error('[AdminCollectionWorkspace.handleSetMinorSafe] Error:', saveError instanceof Error ? saveError.message : saveError);
+			throw saveError instanceof Error ? saveError : new Error('The under-18 approval could not be saved.');
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const handleDelete = async (): Promise<void> => {
 		if (!selected || busy) return;
 		setBusy(true);
@@ -832,6 +876,7 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 				onClose={() => setSelected(null)}
 				onApplyStatus={handleApplyStatus}
 				onSaveStickerFields={handleSaveStickerFields}
+				onSetMinorSafe={handleSetMinorSafe}
 				onDelete={handleDelete}
 			/>
 		</AdminScreen>
