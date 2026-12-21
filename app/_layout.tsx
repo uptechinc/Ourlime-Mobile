@@ -26,6 +26,7 @@ import { memoryPressureService } from '@/lib/services/MemoryPressureService';
 import { projectExportService } from '@/lib/services/ProjectExportService';
 import NotificationNavigationCoordinator from '@/components/providers/NotificationNavigationCoordinator';
 import RegionalAccessRestrictedModal from '@/components/ui/RegionalAccessRestrictedModal';
+import BirthDatePromptModal from '@/components/safety/BirthDatePromptModal';
 import AppUpdateRequiredModal from '@/components/ui/AppUpdateRequiredModal';
 import AppUpdateSheet from '@/components/ui/AppUpdateSheet';
 
@@ -90,6 +91,8 @@ function AppRouteTree() {
           <GlobalCallOverlay />
           <InAppNotificationBanner />
           <RegionalAccessRestrictedModal />
+          {/* Members with no saved birth date have the under-18 limits until they add one (Directive OL-ENG-01). */}
+          <BirthDatePromptModal />
           {/* Host for sonner-native toast() calls (repost / event / draft confirmations). */}
           <AppToastHost />
         </NotificationProvider>
