@@ -162,10 +162,9 @@ const TabLayout = () => {
           },
           tabBarIcon: ({ color, size, focused }) => (
             <PlayfulTabIcon focused={focused}>
-            <Ionicons
-              name={focused ? "chatbubbles" : "chatbubbles-outline"}
-              size={focused ? 24 : 22}
-              color={color}
+            <Image
+              source={require('@/assets/messengerTransparent.png')}
+              style={{ width: focused ? 28 : 24, height: focused ? 28 : 24, resizeMode: 'contain', opacity: focused ? 1 : 0.85 }}
             />
             </PlayfulTabIcon>
           ),
