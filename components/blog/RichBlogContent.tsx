@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { View, Text, Image, StyleSheet, Linking } from 'react-native';
+import { View, Text, Image, StyleSheet, Linking, ScrollView } from 'react-native';
 import type { ContentBlock } from '@/lib/types/blog';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { Info, AlertTriangle, CheckCircle2, Quote } from 'lucide-react-native';
@@ -159,14 +159,53 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                   style={[
                     styles.codeBlock,
                     {
-                      backgroundColor: isDark ? '#0f172a' : '#1e293b',
+                      backgroundColor: isDark ? '#020617' : '#1e293b',
+                      borderColor: isDark ? 'rgba(148, 163, 184, 0.25)' : '#334155',
                     },
                   ]}
                 >
-                  <Text style={styles.codeText} selectable>
-                    {block.code}
-                  </Text>
+                  {/* Code keeps its line breaks and column alignment: long lines scroll sideways instead of wrapping. */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.codeScroll}>
+                    <Text style={styles.codeText} selectable>
+                      {block.code}
+                    </Text>
+                  </ScrollView>
                 </View>
+              );
+
+            case 'table':
+              return (
+                <ScrollView
+                  key={`table-${index}`}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={[styles.tableScroll, { borderColor: colors.border }]}
+                >
+                  <View>
+                    {block.rows.map((row, rowIndex) => (
+                      <View
+                        key={`table-${index}-row-${rowIndex}`}
+                        style={[
+                          styles.tableRow,
+                          { borderColor: colors.border },
+                          row.header && { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ecfdf5' },
+                          rowIndex === block.rows.length - 1 && styles.tableRowLast,
+                        ]}
+                      >
+                        {row.cells.map((cell, cellIndex) => (
+                          <View
+                            key={`table-${index}-${rowIndex}-${cellIndex}`}
+                            style={[styles.tableCell, cellIndex > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
+                          >
+                            <Text style={[styles.tableText, { color: colors.text }, row.header && styles.bold]}>
+                              {renderInlineTokens(cell, `table-${index}-${rowIndex}-${cellIndex}`)}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
               );
 
             case 'image':
@@ -379,8 +418,33 @@ const styles = StyleSheet.create({
   },
   codeBlock: {
     borderRadius: 12,
-    padding: 14,
+    borderWidth: 1,
+    paddingVertical: 14,
     marginVertical: 16,
+  },
+  codeScroll: {
+    paddingHorizontal: 14,
+  },
+  tableScroll: {
+    marginVertical: 16,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tableRowLast: {
+    borderBottomWidth: 0,
+  },
+  tableCell: {
+    width: 170,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  tableText: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   codeText: {
     fontFamily: 'monospace',

@@ -15,6 +15,7 @@ export type ParsedHtmlBlock =
   | { type: 'blockquote'; tokens: InlineToken[]; author?: string }
   | { type: 'code'; code: string }
   | { type: 'image'; src: string; alt?: string; caption?: string }
+  | { type: 'table'; rows: { header: boolean; cells: InlineToken[][] }[] }
   | { type: 'divider' };
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -193,7 +194,9 @@ export function parseHtmlToBlocks(html: string): ParsedHtmlBlock[] {
 
   // Regex to match top-level block elements or plain content
   const blockRegex =
-    /<(h[1-6]|p|blockquote|ul|ol|pre|hr|img|figure|div|section)([^>]*)>([\s\S]*?)<\/\1>|<(img|hr)([^>]*)\/?>|([^<]+)/gi;
+    // A tag name must end at whitespace or '>': otherwise `p` also matches `<pre>` and swallows the code block and
+    // everything up to the next `</p>` into one paragraph.
+    /<(h[1-6]|p|blockquote|ul|ol|pre|hr|img|figure|div|section|table)(\s[^>]*)?>([\s\S]*?)<\/\1>|<(img|hr)(\s[^>]*)?\/?>|([^<]+)/gi;
 
   let match: RegExpExecArray | null;
   while ((match = blockRegex.exec(normalized)) !== null) {
@@ -270,6 +273,22 @@ export function parseHtmlToBlocks(html: string): ParsedHtmlBlock[] {
           caption: captionMatch?.[1] ? stripHtml(captionMatch[1]) : undefined,
         });
       }
+    } else if (tagName === 'table') {
+      const rows: { header: boolean; cells: InlineToken[][] }[] = [];
+      const rowRegex = /<tr(?:\s[^>]*)?>([\s\S]*?)<\/tr>/gi;
+      let rowMatch: RegExpExecArray | null;
+      while ((rowMatch = rowRegex.exec(innerContent)) !== null) {
+        const cellRegex = /<(th|td)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
+        const cells: InlineToken[][] = [];
+        let header = false;
+        let cellMatch: RegExpExecArray | null;
+        while ((cellMatch = cellRegex.exec(rowMatch[1] ?? '')) !== null) {
+          if (cellMatch[1]?.toLowerCase() === 'th') header = true;
+          cells.push(parseInlineTokens(cellMatch[2] ?? ''));
+        }
+        if (cells.length > 0) rows.push({ header, cells });
+      }
+      if (rows.length > 0) blocks.push({ type: 'table', rows });
     } else if (tagName === 'hr') {
       blocks.push({ type: 'divider' });
     } else if (tagName === 'p' || tagName === 'div' || tagName === 'section') {
