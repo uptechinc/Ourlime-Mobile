@@ -44,6 +44,7 @@ import ProfileThemeBackdrop, { themedContentCard } from '@/components/profile/Pr
 import { getProfileThemePreset } from '@/lib/profile/profileThemes';
 import SocialLinksRow from '@/components/profile/SocialLinksRow';
 import { useProfileHeaderDetails } from '@/lib/hooks/useProfileHeaderDetails';
+import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 
 const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
@@ -278,8 +279,16 @@ export default function UserProfileScreen() {
     }
   };
 
-  const handleMessage = () => {
-    if (!profile) return;
+  const handleMessage = async () => {
+    if (!profile || actionLoading) return;
+    setActionLoading(true);
+    // Check first, so a member who can't message this person is told why instead of hitting a send error in the chat.
+    const eligibility = await messagingEligibilityService.check(profile.uid);
+    setActionLoading(false);
+    if (!eligibility.allowed) {
+      setModal({ visible: true, type: 'info', title: "Can't message yet", message: eligibility.message });
+      return;
+    }
     router.push({ pathname: '/chat/[id]', params: { id: profile.uid } });
   };
 
