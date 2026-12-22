@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "id": "1.3.3-ota-2026-12-22-6",
+      "version": "1.3.3",
+      "versionCode": 12,
+      "kind": "ota",
+      "date": "2026-12-22",
+      "notes": [
+        "Chat: the message preview in the emoji panel keeps up as you tap emoji.",
+        "Chat and comments: backspace in the emoji panel removes the whole emoji, including skin tones and flags, instead of leaving a broken character.",
+        "Chat: forwarding only sends when you tap Send, so tapping a name or scrolling the list no longer forwards by mistake.",
+        "Chat: stickers sent from the website now show in Chat media.",
+        "Chat: the bar says Sending… while a photo or file finishes sending, and upload progress no longer goes past 100%."
+      ]
+    },
+    {
       "id": "1.3.3-ota-2026-12-22-5",
       "version": "1.3.3",
       "versionCode": 12,
