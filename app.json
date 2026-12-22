@@ -21,7 +21,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.ourlime.app",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "deploymentTarget": "15.1",
       "googleServicesFile": "./GoogleService-Info.plist",
       "supportsTablet": true,
