@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindo
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { AlertCircle, BookOpen, ChevronRight, ClipboardCheck, ClipboardList, Clock, ExternalLink, Eye, EyeOff, HelpCircle, Lock, Megaphone, Send, Users } from 'lucide-react-native';
+import { AlertCircle, BookOpen, ChevronRight, ClipboardCheck, ClipboardList, Clock, ExternalLink, Eye, EyeOff, HelpCircle, Lock, Megaphone, Pencil, Send, Users } from 'lucide-react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { InstructorCourseSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseRating, ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
@@ -261,6 +261,16 @@ export default function InstructorCourseScreen() {
                 {summary && summary.waiting > 0 ? <Text style={[styles.tileMeta, { color: colors.warningText }]}>{summary.waiting} waiting</Text> : null}
               </Pressable>
             </View>
+            {course.status !== 'deleted' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Edit lessons and quizzes" accessibilityHint="Review and change modules, lesson text and quiz questions" onPress={() => router.push(`/eLearning/instructor/edit/${query}` as Href)} android_ripple={RIPPLE} style={styles.rowButton}>
+                <Pencil size={20} color={colors.icon} />
+                <View style={styles.flexText}>
+                  <Text style={styles.rowButtonTitle}>Edit lessons and quizzes</Text>
+                  <Text style={styles.muted}>Review and change modules, lesson text and quiz questions</Text>
+                </View>
+                <ChevronRight size={18} color={colors.mutedText} />
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Course announcements" accessibilityHint="Post news for your enrolled learners" onPress={() => router.push(`/eLearning/instructor/announcements/${query}` as Href)} android_ripple={RIPPLE} style={styles.rowButton}>
               <Megaphone size={20} color={colors.icon} />
               <View style={styles.flexText}>

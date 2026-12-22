@@ -8,6 +8,7 @@ import { decodeAppliedPenalty, decodeLatePenalty, decodeResubmission, decodeRubr
 import { canOfferCourseTextPreview, type CourseTextPreviewInput, type CourseTextPreviewState } from '@/lib/types/courseTextPreview';
 import type { QuizQuestionBank, QuizQuestionBankInput } from '@/lib/types/quizQuestionBank';
 import type { AssignmentFile } from '@/lib/types/course';
+import type { EditorCourse, EditorLessonSave } from '@/lib/types/courseEditor';
 import type {
   CourseReviewOutline,
   CourseReviewResult,
@@ -86,6 +87,9 @@ type ServerApplication = Omit<InstructorApplication, 'courseAvailability'> & { c
 
 type ManageLearningRequest =
   | { action: 'lesson_body'; courseId: string; lessonId: string }
+  | { action: 'editor_course'; courseId: string }
+  | ({ action: 'editor_save_lesson'; courseId: string; lessonId: string; revision: number } & EditorLessonSave)
+  | { action: 'editor_save_module'; courseId: string; moduleId: string; revision: number; title: string; description: string }
   | QuizQuestionBankInput
   | CourseTextPreviewInput
   | CourseDraftInput
@@ -306,6 +310,25 @@ export class InstructorService {
   public async restoreCourse(courseId: string): Promise<'draft' | 'archived'> {
     const result = await this.call<{ status?: string }>({ action: 'restore_course', courseId });
     return result.status === 'archived' ? 'archived' : 'draft';
+  }
+
+  // ── Course editor (the website's /eLearning/instructor/courses/[courseId]/edit) ──
+
+  /** The whole course for its owner, quiz answer keys and held-back lesson text included. */
+  public async loadCourseEditor(courseId: string): Promise<EditorCourse> {
+    return this.call<EditorCourse>({ action: 'editor_course', courseId }, 60_000);
+  }
+
+  /** Saves one lesson; refused when it changed since `revision` was read. Returns the new revision. */
+  public async saveEditorLesson(courseId: string, lessonId: string, revision: number, input: EditorLessonSave): Promise<number> {
+    const result = await this.call<{ revision: number }>({ action: 'editor_save_lesson', courseId, lessonId, revision, ...input });
+    return result.revision;
+  }
+
+  /** Saves a module's title and description; refused when it changed since `revision` was read. */
+  public async saveEditorModule(courseId: string, moduleId: string, revision: number, title: string, description: string): Promise<number> {
+    const result = await this.call<{ revision: number }>({ action: 'editor_save_module', courseId, moduleId, revision, title, description });
+    return result.revision;
   }
 
   // ── Quizzes and assignments ──
