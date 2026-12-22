@@ -262,18 +262,19 @@ export class PushNotificationService {
       await appServerService.call('registerNativePush', { token, transport, platform: Platform.OS, deviceId }, 10_000);
       await AsyncStorage.setItem(DEVICE_TOKEN_KEY, token);
     };
-    if (platformEnvironmentService.hasNativeFirebaseMessaging()) {
+    // The registerNativePush callable accepts FCM for Android and Expo for iOS.
+    if (Platform.OS === 'android' && platformEnvironmentService.hasNativeFirebaseMessaging()) {
       const messaging = await import('@react-native-firebase/messaging');
       const nativeMessaging = messaging.getMessaging();
-      if (Platform.OS === 'ios') {
-        await messaging.registerDeviceForRemoteMessages(nativeMessaging);
-      }
       const token = await messaging.getToken(nativeMessaging);
       await register(token, 'fcm');
       this.unsubscribeToken = messaging.onTokenRefresh(nativeMessaging, (next) => { void register(next, 'fcm').catch(() => {}); });
       return token;
     }
-    if (expoToken) await register(expoToken, 'expo');
+    if (expoToken) {
+      await register(expoToken, 'expo');
+      this.logger.info('PushNotificationService', 'token:registered', { platform: Platform.OS, transport: 'expo' });
+    }
     return expoToken;
   }
 
@@ -286,7 +287,7 @@ export class PushNotificationService {
         await appServerService.call('registerNativePush', { token, remove: true }, 10_000);
       }
     } finally {
-      if (platformEnvironmentService.hasNativeFirebaseMessaging()) {
+      if (Platform.OS === 'android' && platformEnvironmentService.hasNativeFirebaseMessaging()) {
         const messaging = await import('@react-native-firebase/messaging');
         await messaging.deleteToken(messaging.getMessaging()).catch(() => {});
       }

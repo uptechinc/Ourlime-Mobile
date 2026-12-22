@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "1.3.3-ota-2026-12-22",
+      "version": "1.3.3",
+      "versionCode": 12,
+      "kind": "ota",
+      "date": "2026-12-22",
+      "notes": [
+        "Fixes: iPhone push notification registration now uses the delivery method supported by Ourlime."
+      ]
+    },
+    {
       "id": "1.3.3-ota-2026-12-21-7",
       "version": "1.3.3",
       "versionCode": 12,
