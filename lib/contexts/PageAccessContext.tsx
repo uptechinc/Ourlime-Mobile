@@ -29,6 +29,8 @@ type PageAccessProviderProps = {
 const authService = AuthService.getInstance();
 const EMPTY_AUTHORIZATION = authorizationService.resolve(null);
 const PageAccessContext = createContext<PageAccessContextValue | null>(null);
+// How long an offline start with no saved profile waits before checking again.
+const OFFLINE_RETRY_MS = 15_000;
 
 export function PageAccessProvider({ children }: PageAccessProviderProps) {
   const [settings, setSettings] = useState<PageAccessSetting[]>(pageAccessService.getDefaultSettings());
@@ -54,6 +56,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
     setError(null);
     setProfileError(null);
     let unsubscribeAccessProfile: (() => void) | undefined;
+    let offlineRetryTimer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribeAuth = authService.subscribeToVerifiedAuthState((user) => {
       const requestGeneration = ++generation;
       setPreviewRoute(null);
@@ -67,27 +70,45 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
         return;
       }
       setProfileLoading(true);
+      // Role and account changes apply as soon as they reach the phone (this also catches up after an offline start).
+      const listenForAccessChanges = () => authService.subscribeToUserAccessProfile(
+        user.uid,
+        (accessProfile) => {
+          if (requestGeneration !== generation) return;
+          setPreviewRoute(null);
+          setProfile((currentProfile) => currentProfile
+            ? { ...currentProfile, ...accessProfile }
+            : currentProfile);
+        },
+        () => { if (requestGeneration === generation) { setProfileError('Your access could not be verified.'); setPreviewRoute(null); } },
+      );
       void (async () => {
         try {
           const nextProfile = await authService.getUserProfile(user.uid);
           if (requestGeneration !== generation) return;
           if (!nextProfile) throw new Error('Access profile unavailable.');
           setProfile(nextProfile);
-          unsubscribeAccessProfile = authService.subscribeToUserAccessProfile(
-            user.uid,
-            (accessProfile) => {
-              if (requestGeneration !== generation) return;
-              setPreviewRoute(null);
-              setProfile((currentProfile) => currentProfile
-                ? { ...currentProfile, ...accessProfile }
-                : currentProfile);
-            },
-            () => { if (requestGeneration === generation) { setProfileError('Your access could not be verified.'); setPreviewRoute(null); } },
-          );
-        } catch {
+          void authService.keepOfflineProfile(nextProfile).catch(() => undefined);
+          unsubscribeAccessProfile = listenForAccessChanges();
+        } catch (profileLoadError: unknown) {
           if (requestGeneration !== generation) return;
+          // No connection: open with the profile from the last time it loaded on this phone, like WhatsApp does.
+          // The server and database rules still check every write, so this only lets the app open and show what it has.
+          const offlineProfile = authService.isOfflineError(profileLoadError)
+            ? await authService.getOfflineProfile(user.uid).catch(() => null)
+            : null;
+          if (requestGeneration !== generation) return;
+          if (offlineProfile) {
+            setProfile(offlineProfile);
+            unsubscribeAccessProfile = listenForAccessChanges();
+            return;
+          }
           setProfile(null);
           setProfileError('Your access could not be verified.');
+          // Offline with nothing saved yet: try again by itself, so the app unlocks once the connection is back.
+          if (authService.isOfflineError(profileLoadError)) {
+            offlineRetryTimer = setTimeout(() => setAttempt((current) => current + 1), OFFLINE_RETRY_MS);
+          }
         } finally {
           if (requestGeneration === generation) setProfileLoading(false);
         }
@@ -104,6 +125,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
     });
     return () => {
       ++generation;
+      if (offlineRetryTimer) clearTimeout(offlineRetryTimer);
       unsubscribeAuth();
       unsubscribeAccessProfile?.();
       unsubscribeSettings();

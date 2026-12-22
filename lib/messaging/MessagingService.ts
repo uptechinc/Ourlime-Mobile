@@ -6,6 +6,7 @@ import type { CallEventMessage } from '@/lib/types/call';
 import type { MessageData, ReplyReference } from '@/lib/types/message';
 import type { UserProfile } from '@/lib/services/AuthService';
 import { chatDataService } from '@/lib/services/ChatDataService';
+import { nativeChatWriteService } from '@/lib/services/NativeChatWriteService';
 
 export type ConversationEntry = UserProfile & {
     lastMessage?: string;
@@ -76,6 +77,26 @@ export type FullMessage = MessageData & {
     audioUrl?: string;
     audioDuration?: number;
     callEvent?: CallEventMessage;
+    /**
+     * App-only, never stored. 'pending': on screen but not saved yet (shows the sending clock). 'failed': the save
+     * failed; the bubble stays with "Not sent. Tap to retry".
+     */
+    localState?: 'pending' | 'failed';
+};
+
+/** What a message carries, for showing it before it is saved. */
+export type OutgoingContent = {
+    text: string;
+    replyTo?: ReplyReference;
+    attachment?: Attachment;
+    stickerData?: StickerData;
+    voiceNoteData?: VoiceNoteData;
+};
+
+/** Lets the saved message keep the id and time of the copy already on screen. */
+export type SendMessageOptions = {
+    messageId?: string;
+    timestampMillis?: number;
 };
 
 /**
@@ -242,13 +263,40 @@ export class MessagingService {
         attachment?: Attachment,
         stickerData?: StickerData,
         voiceNoteData?: VoiceNoteData,
-        isForwarded?: boolean
+        isForwarded?: boolean,
+        options?: SendMessageOptions
     ): Promise<FullMessage> {
         if (auth.currentUser?.uid !== senderId) throw new Error('Please sign in again to send messages.');
-        const record = await this.chatData.sendMessage({ receiverId, message, replyTo, attachment, stickerData, voiceNoteData, isForwarded });
+        const record = await this.chatData.sendMessage({ receiverId, message, replyTo, attachment, stickerData, voiceNoteData, isForwarded, ...options });
         const sent = this.normalizeMessage(record);
         if (!sent) throw new Error('Message could not be sent.');
         return sent;
+    }
+
+    /** Call when a chat opens: gets the faster native save ready, so the first message isn't slower than the rest. */
+    public prepareToSend(senderId: string, receiverId: string): void {
+        nativeChatWriteService.prepare(senderId, this.getChatRoomId(senderId, receiverId));
+    }
+
+    /**
+     * The copy of a message shown the moment Send is pressed, like WhatsApp. Pass its id and time to sendMessage so
+     * the saved message replaces it instead of appearing twice.
+     */
+    public createPendingMessage(receiverId: string, senderId: string, content: OutgoingContent): FullMessage & { id: string } {
+        return {
+            id: this.chatData.newMessageId(),
+            senderId,
+            receiverId,
+            message: content.text.trim(),
+            timestamp: this.chatData.newMessageTimestamp(),
+            status: 'sent',
+            localState: 'pending',
+            ...(content.replyTo ? { replyTo: content.replyTo } : {}),
+            ...(content.attachment ? { attachment: content.attachment } : {}),
+            // Stored the same way sendMessage stores them: sticker and voice-note fields at the top level.
+            ...(content.stickerData ?? {}),
+            ...(content.voiceNoteData ?? {}),
+        };
     }
 
     public normalizeMessage(value: unknown): FullMessage | null {

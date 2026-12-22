@@ -136,6 +136,12 @@ export type RegistrationResult = {
   verificationEmailSent: boolean;
 };
 
+// The member's own profile kept on the phone so the app opens offline (see getOfflineProfile).
+const OFFLINE_PROFILE_NAMESPACE = 'access';
+const OFFLINE_PROFILE_KEY = 'ownProfile';
+const OFFLINE_PROFILE_SCHEMA = 1;
+const OFFLINE_PROFILE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 export class AuthService {
   private static instance: AuthService;
   private readonly logger = DiagnosticLogService.getInstance();
@@ -156,6 +162,30 @@ export class AuthService {
   public invalidateUserProfile(uid: string): void {
     this.profileMemoryCache.delete(uid);
     this.profilePromises.delete(uid);
+  }
+
+  /** True when a Firestore read failed only because the phone has no connection. */
+  public isOfflineError(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === 'unavailable';
+  }
+
+  /**
+   * The member's own profile as last loaded on this phone, so the app still opens with no connection (null when there
+   * is none, or it is over 30 days old). The server and the database rules still check every write.
+   */
+  public async getOfflineProfile(uid: string): Promise<UserProfile | null> {
+    const cached = await localCacheService.read<UserProfile>(uid, OFFLINE_PROFILE_NAMESPACE, OFFLINE_PROFILE_KEY, OFFLINE_PROFILE_SCHEMA);
+    return cached && !cached.isExpired && cached.data.uid === uid ? cached.data : null;
+  }
+
+  /** Keeps the member's own profile for getOfflineProfile. A failed save only means no offline start. */
+  public async keepOfflineProfile(profile: UserProfile): Promise<void> {
+    // createdAt is a Firestore timestamp that does not survive being saved as text; nothing offline needs it.
+    const saved: UserProfile = { ...profile, createdAt: undefined };
+    await localCacheService.write(profile.uid, OFFLINE_PROFILE_NAMESPACE, OFFLINE_PROFILE_KEY, saved, {
+      expiresAt: Date.now() + OFFLINE_PROFILE_TTL_MS,
+      schemaVersion: OFFLINE_PROFILE_SCHEMA,
+    });
   }
 
   public subscribeToUserAccessProfile(

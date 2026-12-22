@@ -107,6 +107,11 @@
             {
               "scheme": "https",
               "host": "ourlime.com",
+              "pathPrefix": "/qr-login"
+            },
+            {
+              "scheme": "https",
+              "host": "ourlime.com",
               "pathPrefix": "/register"
             }
           ],

@@ -9,7 +9,6 @@ import {
   limit,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   startAfter,
   startAt,
@@ -28,6 +27,7 @@ import { communityDataService } from './CommunityDataService';
 import { sharedContentMessageService } from './SharedContentMessageService';
 import { appServerService } from './AppServerService';
 import { serverClockService } from './ServerClockService';
+import { nativeChatWriteService } from './NativeChatWriteService';
 import { privateProfileService } from './PrivateProfileService';
 
 export type ChatFriendRecord = {
@@ -93,7 +93,20 @@ export type OutgoingMessage = {
   stickerData?: Record<string, unknown>;
   voiceNoteData?: Record<string, unknown>;
   isForwarded?: boolean;
+  /** The id and time of the copy already on screen, so the saved message replaces it. */
+  messageId?: string;
+  timestampMillis?: number;
 };
+
+/** The profiles a send reads, or undefined where a document is missing. */
+type SendProfiles = {
+  sender: DocumentData | undefined;
+  receiver: DocumentData | undefined;
+  senderPrivate: DocumentData | undefined;
+};
+
+// How long a send reuses the profiles it read: messages sent in a row skip the read.
+const SEND_PROFILE_CACHE_MS = 30_000;
 
 // Mark-as-read updates at most this many messages per batch (Firestore allows 500 writes per batch).
 const READ_BATCH_SIZE = 400;
@@ -153,12 +166,23 @@ export class ChatDataService {
   private static instance: ChatDataService;
   /** Message ID per failed send (by content), reused when the same message is sent again. */
   private readonly pendingSendIds = new Map<string, string>();
+  private readonly sendProfileCache = new Map<string, { senderId: string; readAt: number; profiles: SendProfiles }>();
 
   private constructor() {}
 
   public static getInstance(): ChatDataService {
     if (!ChatDataService.instance) ChatDataService.instance = new ChatDataService();
     return ChatDataService.instance;
+  }
+
+  /** A new message id, the same kind sendMessage creates. */
+  public newMessageId(): string {
+    return createMessageId();
+  }
+
+  /** The time a message sent now is stored with (corrected to the server's clock). */
+  public newMessageTimestamp(): Timestamp {
+    return Timestamp.fromMillis(serverClockService.nowSync());
   }
 
   public getChatId(firstUserId: string, secondUserId: string): string {
@@ -523,24 +547,19 @@ export class ChatDataService {
     const text = payload.message.trim();
     if (!receiverId || (!text && !payload.attachment && !payload.stickerData && !payload.voiceNoteData)) throw new Error('Message content is required');
 
-    const [sender, receiver, senderPrivate] = await Promise.all([
-      getDoc(doc(db, 'users', senderId)),
-      getDoc(doc(db, 'users', receiverId)),
-      // Restriction reasons and accountRestrictions live in the sender's private profile.
-      getDoc(privateProfileService.reference(senderId)).catch(() => null),
-    ]);
-    const restriction = this.messagingRestriction(sender.exists() ? { ...sender.data(), ...senderPrivate?.data() } : undefined);
+    const { sender, receiver, senderPrivate } = await this.sendProfiles(senderId, receiverId);
+    const restriction = this.messagingRestriction(sender ? { ...sender, ...senderPrivate } : undefined);
     if (restriction) throw new Error(restriction);
-    if (!receiver.exists()) throw new Error('Recipient not found');
-    if (readStringList(sender.data()?.blockList).includes(receiverId) || readStringList(receiver.data().blockList).includes(senderId)) {
+    if (!receiver) throw new Error('Recipient not found');
+    if (readStringList(sender?.blockList).includes(receiverId) || readStringList(receiver.blockList).includes(senderId)) {
       throw new Error('Message cannot be sent due to active block restrictions');
     }
 
     const chatId = this.getChatId(senderId, receiverId);
     const sendKey = JSON.stringify([senderId, receiverId, text, payload.attachment ?? null, payload.stickerData ?? null, payload.voiceNoteData ?? null]);
-    const messageId = this.pendingSendIds.get(sendKey) ?? createMessageId();
-    this.pendingSendIds.set(sendKey, messageId);
-    const timestamp = Timestamp.fromMillis(serverClockService.nowSync());
+    const messageId = payload.messageId ?? this.pendingSendIds.get(sendKey) ?? createMessageId();
+    if (!payload.messageId) this.pendingSendIds.set(sendKey, messageId);
+    const timestamp = Timestamp.fromMillis(payload.timestampMillis ?? serverClockService.nowSync());
     const preview = this.previewFor(payload, text);
     const messageRecord: DocumentData = {
       id: messageId,
@@ -556,25 +575,51 @@ export class ChatDataService {
       ...(payload.isForwarded ? { isForwarded: true } : {}),
     };
     const messageRef = doc(db, 'chats', chatId, 'messages', messageId);
-    const alreadySent = await runTransaction(db, async (transaction) => {
-      const existing = await transaction.get(messageRef);
-      if (existing.exists()) return true;
-      transaction.set(messageRef, messageRecord);
-      // 7.4: unread counts are per person (the old single unreadCount was shared by both people).
-      transaction.set(doc(db, 'chats', chatId), { participants: [senderId, receiverId], lastMessageTime: timestamp, lastMessage: preview.preview, lastMessageSenderId: senderId, unreadCounts: { [receiverId]: increment(1) }, updatedAt: serverTimestamp() }, { merge: true });
-      return false;
-    });
-    this.pendingSendIds.delete(sendKey);
-    if (alreadySent) {
-      const existing = await getDoc(messageRef);
-      return { ...(existing.data() ?? messageRecord), id: messageId };
+    // The phone's native SDK confirms a save much sooner than the web SDK's long polling; use it when it is signed in.
+    let savedNatively = false;
+    try {
+      savedNatively = await nativeChatWriteService.commitMessage({ senderId, receiverId, chatId, messageId, message: messageRecord, lastMessage: preview.preview, lastMessageTime: timestamp });
+    } catch (error: unknown) {
+      // Saved below through the web SDK instead; if the native save did go through, that save finds it and counts it.
+      console.warn('[ChatDataService.sendMessage] Error: native save failed, using the web SDK:', error instanceof Error ? error.message : String(error));
     }
-    await this.updateConversationSummaries(chatId, senderId, sender.data() ?? {}, receiverId, receiver.data(), preview.preview, preview.type, timestamp);
+    if (savedNatively) {
+      this.pendingSendIds.delete(sendKey);
+      this.afterMessageSaved(chatId, senderId, sender ?? {}, receiverId, receiver, preview, timestamp);
+      return messageRecord;
+    }
+    // One write, no read first: the rules let a message be created once only (the sender can't overwrite it), so a
+    // repeated send of the same id fails as a whole and the unread count below is never counted twice.
+    const batch = writeBatch(db);
+    batch.set(messageRef, messageRecord);
+    // 7.4: unread counts are per person (the old single unreadCount was shared by both people).
+    batch.set(doc(db, 'chats', chatId), { participants: [senderId, receiverId], lastMessageTime: timestamp, lastMessage: preview.preview, lastMessageSenderId: senderId, unreadCounts: { [receiverId]: increment(1) }, updatedAt: serverTimestamp() }, { merge: true });
+    try {
+      await batch.commit();
+    } catch (error: unknown) {
+      // Already saved by an earlier try (its reply was lost): that counts as sent.
+      const existing = await getDoc(messageRef).catch(() => null);
+      if (existing?.exists()) {
+        this.pendingSendIds.delete(sendKey);
+        return { ...existing.data(), id: messageId };
+      }
+      // A refused send may be a block or a restriction made since the profiles were read: read them again next time.
+      this.sendProfileCache.delete(receiverId);
+      throw error;
+    }
+    this.pendingSendIds.delete(sendKey);
+    this.afterMessageSaved(chatId, senderId, sender ?? {}, receiverId, receiver, preview, timestamp);
+    return messageRecord;
+  }
+
+  /** Once a message is saved the sender sees the tick at once; both chat lists and the push follow without holding it up. */
+  private afterMessageSaved(chatId: string, senderId: string, sender: DocumentData, receiverId: string, receiver: DocumentData, preview: { preview: string; type: MessageType }, timestamp: Timestamp): void {
+    void this.updateConversationSummaries(chatId, senderId, sender, receiverId, receiver, preview.preview, preview.type, timestamp)
+      .catch((error: unknown) => console.error('[ChatDataService.afterMessageSaved] Error: conversation summaries not updated', error));
     // The receiver's device notification is sent by the app's server; a failed push never fails the send.
     if (preview.type !== 'system') {
       void appServerService.call('sendMessagePush', { receiverId, message: preview.preview || 'Sent you a message' }).catch(() => undefined);
     }
-    return messageRecord;
   }
 
   private previewFor(payload: OutgoingMessage, text: string): { preview: string; type: MessageType } {
@@ -584,6 +629,38 @@ export class ChatDataService {
     const sharedContent = sharedContentMessageService.parse(text);
     if (sharedContent) return { preview: sharedContent.summary, type: 'text' };
     return { preview: text, type: text.startsWith('[SYS:') ? 'system' : 'text' };
+  }
+
+  /**
+   * Both profiles a send checks (restrictions, blocks, names for the chat lists). Kept for a short while per
+   * conversation, so the next messages in a row skip this read; the database rules still refuse a blocked or banned
+   * sender on every write.
+   */
+  private async sendProfiles(senderId: string, receiverId: string): Promise<SendProfiles> {
+    const cached = this.sendProfileCache.get(receiverId);
+    if (cached && cached.senderId === senderId && Date.now() - cached.readAt < SEND_PROFILE_CACHE_MS) return cached.profiles;
+    let reads: Awaited<ReturnType<typeof this.readSendProfiles>>;
+    try {
+      reads = await this.readSendProfiles(senderId, receiverId);
+    } catch (error: unknown) {
+      // Offline: an older copy of the same conversation's profiles still lets the message queue and send on
+      // reconnect (the database rules check blocks and restrictions again on the write itself).
+      if (cached && cached.senderId === senderId) return cached.profiles;
+      throw error;
+    }
+    const [sender, receiver, senderPrivate] = reads;
+    const profiles: SendProfiles = { sender: sender.data(), receiver: receiver.data(), senderPrivate: senderPrivate?.data() };
+    this.sendProfileCache.set(receiverId, { senderId, readAt: Date.now(), profiles });
+    return profiles;
+  }
+
+  private readSendProfiles(senderId: string, receiverId: string) {
+    return Promise.all([
+      getDoc(doc(db, 'users', senderId)),
+      getDoc(doc(db, 'users', receiverId)),
+      // Restriction reasons and accountRestrictions live in the sender's private profile.
+      getDoc(privateProfileService.reference(senderId)).catch(() => null),
+    ]);
   }
 
   /** Web getModerationRestriction(userId, 'messaging'). */
