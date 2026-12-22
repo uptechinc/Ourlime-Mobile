@@ -40,7 +40,7 @@ export const PENDING_APPROVAL_CATEGORIES: readonly PendingApprovalCategory[] = [
   { key: 'identity', label: 'Identity checks', section: 'members', icon: 'credit-card', reviewRoute: '/admin/user-management' as Href },
   { key: 'beta', label: 'Beta tester applications', section: 'members', icon: 'user-plus', reviewRoute: '/admin/testers' as Href },
   { key: 'reports', label: 'Reports', section: 'safety', icon: 'flag', reviewRoute: '/admin/moderation' as Href },
-  { key: 'appeals', label: 'Appeals', section: 'safety', icon: 'rotate-ccw', reviewRoute: '/admin/moderation' as Href },
+  { key: 'appeals', label: 'Appeals', section: 'safety', icon: 'rotate-ccw', reviewRoute: '/admin/moderation?tab=appeals' as Href },
   { key: 'childSafety', label: 'Child-safety cases', section: 'safety', icon: 'shield', reviewRoute: '/admin/child-safety' as Href },
   { key: 'support', label: 'Support tickets (unassigned)', section: 'support', icon: 'life-buoy', reviewRoute: '/admin/support' as Href },
 ];
@@ -164,7 +164,7 @@ function mapPendingFields(key: PendingApprovalCategoryKey, id: string, data: Pen
     case 'reports': {
       const contentType = humanize(readString(data.contentType)) || 'Content';
       const reason = humanize(readString(data.reasonCategory)) || shorten(readString(data.reason));
-      return { ...base, title: `${contentType} report`, subtitle: joinParts(reason, humanize(readString(data.status)), readString(data.reporterName)), submittedAtMs: firstDate(data.createdAtMs, data.createdAt) };
+      return { ...base, route: `/admin/reports/${encodeURIComponent(id)}` as Href, title: `${contentType} report`, subtitle: joinParts(reason, humanize(readString(data.status)), readString(data.reporterName)), submittedAtMs: firstDate(data.createdAtMs, data.createdAt) };
     }
     case 'appeals': {
       const contentType = humanize(readString(data.contentType)) || 'Content';
@@ -175,9 +175,9 @@ function mapPendingFields(key: PendingApprovalCategoryKey, id: string, data: Pen
   }
 }
 
-/** Newest first; undated items last. */
+/** Oldest waiting item first; undated items last. */
 export function sortPendingItems(items: readonly PendingApprovalItem[]): PendingApprovalItem[] {
-  return [...items].sort((first, second) => (second.submittedAtMs ?? 0) - (first.submittedAtMs ?? 0) || first.id.localeCompare(second.id));
+  return [...items].sort((first, second) => (first.submittedAtMs ?? Infinity) - (second.submittedAtMs ?? Infinity) || first.id.localeCompare(second.id));
 }
 
 export function totalPending(queues: readonly PendingApprovalQueue[]): { total: number; totalIsLowerBound: boolean } {

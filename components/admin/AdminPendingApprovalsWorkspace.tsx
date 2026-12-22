@@ -53,7 +53,7 @@ export default function AdminPendingApprovalsWorkspace() {
   const [error, setError] = useState<string | null>(null);
   // No section selected means every section.
   const [sections, setSections] = useState<PendingApprovalSection[]>([]);
-  const [hideEmpty, setHideEmpty] = useState(false);
+  const [hideEmpty, setHideEmpty] = useState(true);
   const [query, setQuery] = useState('');
   const [queueSort, setQueueSort] = useState<AdminPendingQueueSort>(DEFAULT_ADMIN_PENDING_QUEUE_SORT);
   const hasLoaded = useRef(false);
@@ -107,12 +107,12 @@ export default function AdminPendingApprovalsWorkspace() {
 
   const filterGroups: AnyFilterGroup[] = [
     { kind: 'multiple', key: 'section', label: 'Section', options: PENDING_SECTION_ORDER.map((section) => ({ value: section, label: `${PENDING_SECTION_LABELS[section]}${sectionCount(section)}` })), values: sections },
-    { key: 'show', label: 'Queues', options: [{ value: SHOW_ALL, label: 'Show every queue' }, { value: SHOW_WAITING, label: 'Hide empty queues' }], value: hideEmpty ? SHOW_WAITING : SHOW_ALL, defaultValue: SHOW_ALL },
+    { key: 'show', label: 'Queues', options: [{ value: SHOW_ALL, label: 'Show every queue' }, { value: SHOW_WAITING, label: 'Hide empty queues' }], value: hideEmpty ? SHOW_WAITING : SHOW_ALL, defaultValue: SHOW_WAITING },
     { key: 'sort', label: 'Sort by', options: ADMIN_PENDING_QUEUE_SORT_OPTIONS, value: queueSort, defaultValue: DEFAULT_ADMIN_PENDING_QUEUE_SORT },
   ];
   const handleApplyFilters = (values: FilterValues) => {
     setSections(readMultiFilter(values, 'section').filter(isPendingSection));
-    setHideEmpty(readSingleFilter(values, 'show') === SHOW_WAITING);
+    setHideEmpty(readSingleFilter(values, 'show') !== SHOW_ALL);
     setQueueSort(readAdminSortOption(ADMIN_PENDING_QUEUE_SORT_OPTIONS, readSingleFilter(values, 'sort'), DEFAULT_ADMIN_PENDING_QUEUE_SORT));
   };
 
