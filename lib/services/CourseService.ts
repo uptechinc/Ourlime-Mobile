@@ -1,4 +1,5 @@
 import { readQuizSubmissionWindow } from '@/lib/utils/quizSubmissionWindow';
+import { localCacheService } from '@/lib/services/LocalCacheService';
 import {
   collection,
   doc,
@@ -42,6 +43,15 @@ type MutationResponse = { id: string };
 /** completeCourseLesson's reply: `score` is the attempt's percentage; `attempt` is the full marked attempt. */
 type LessonCompletionResponse = { id: string; score?: number; attempt?: unknown };
 
+/** LearningOverview as stored on the phone (a Map is saved as its entries). */
+type CachedLearningOverview = Omit<LearningOverview, 'enrollments'> & { enrollments: [string, Enrollment][] };
+
+const OVERVIEW_CACHE_NAMESPACE = 'eLearning';
+const OVERVIEW_CACHE_KEY = 'overview';
+const OVERVIEW_CACHE_SCHEMA = 1;
+// Shown only as a head start while the fresh copy loads; a week-old copy is still better than a blank screen.
+const OVERVIEW_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 const COURSE_PAGE_SIZE = 100;
 const MAX_COURSE_PAGES = 20;
 // Lesson types the server writes for file lessons (CourseAuthoringService LESSON_TYPES); the app opens them as files.
@@ -73,6 +83,22 @@ export class CourseService {
     ]);
     nativeSessionService.assertOwner(userId);
     return { courses, enrollments, announcements, instructors, categories, stats: this.getStats(courses) };
+  }
+
+  /**
+   * The E-Learning home as last loaded on this phone, so it shows at once while the fresh copy loads (null when
+   * there is none). Timestamps come back as plain { seconds } values, which the course types already accept.
+   */
+  public async getCachedOverview(userId: string): Promise<LearningOverview | null> {
+    const cached = await localCacheService.read<CachedLearningOverview>(userId, OVERVIEW_CACHE_NAMESPACE, OVERVIEW_CACHE_KEY, OVERVIEW_CACHE_SCHEMA);
+    if (!cached) return null;
+    return { ...cached.data, enrollments: new Map(cached.data.enrollments) };
+  }
+
+  /** Keeps the E-Learning home for next time (see getCachedOverview). A failed save only means no head start. */
+  public async cacheOverview(userId: string, overview: LearningOverview): Promise<void> {
+    const data: CachedLearningOverview = { ...overview, enrollments: [...overview.enrollments.entries()] };
+    await localCacheService.write(userId, OVERVIEW_CACHE_NAMESPACE, OVERVIEW_CACHE_KEY, data, { expiresAt: Date.now() + OVERVIEW_CACHE_TTL_MS, schemaVersion: OVERVIEW_CACHE_SCHEMA });
   }
 
   /**
@@ -237,7 +263,8 @@ export class CourseService {
     const [modules, submissions] = await Promise.all([
       // Course staff who are not enrolled (platform administrators, assistants) get the full outline from the server.
       enrolled ? this.getCourseCurriculum(courseId, 'enrolled')
-        : this.getStaffCurriculum(courseId).then((outline) => outline ?? this.getCourseCurriculum(courseId, 'preview')),
+        // The staff check and the preview load side by side, so a learner doesn't wait for one before the other.
+        : Promise.all([this.getStaffCurriculum(courseId), this.getCourseCurriculum(courseId, 'preview')]).then(([outline, preview]) => outline ?? preview),
       enrolled ? this.optional('submissions', this.getMySubmissions(userId, courseId), new Map<string, AssignmentSubmission>()) : Promise.resolve(new Map<string, AssignmentSubmission>()),
     ]);
     nativeSessionService.assertOwner(userId);

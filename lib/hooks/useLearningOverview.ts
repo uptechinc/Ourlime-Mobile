@@ -25,20 +25,30 @@ export function useLearningOverview() {
         }),
       ]);
       if (requestGeneration === generationRef.current) setState({ data, instructorStatus, loading: false, refreshing: false, error: null });
+      void courseService.cacheOverview(activeUserId, data).catch((cacheError: unknown) => {
+        console.warn('[useLearningOverview.refresh] Error: overview not cached:', cacheError instanceof Error ? cacheError.message : String(cacheError));
+      });
     } catch (error: unknown) {
       if (requestGeneration !== generationRef.current) return;
       const message = error instanceof Error && error.message.includes('permission')
         ? 'E-Learning access is unavailable for this account.'
         : 'E-Learning could not connect. Check your connection and retry.';
-      setState((current) => ({ ...current, loading: false, refreshing: false, error: message }));
+      // With a saved copy on screen, keep showing it instead of an error page.
+      setState((current) => ({ ...current, loading: false, refreshing: false, error: current.data ? null : message }));
     }
   }, [activeUserId]);
 
   useEffect(() => {
     generationRef.current += 1;
     if (!activeUserId) { setState({ data: null, instructorStatus: 'none', loading: false, refreshing: false, error: null }); return; }
+    let isActive = true;
+    // The copy saved on this phone shows at once; the fresh one replaces it when it arrives.
+    void courseService.getCachedOverview(activeUserId).then((cached) => {
+      if (!cached) return;
+      if (isActive) setState((current) => (current.data ? current : { ...current, data: cached, loading: false }));
+    }).catch(() => undefined);
     void refresh();
-    return () => { generationRef.current += 1; };
+    return () => { isActive = false; generationRef.current += 1; };
   }, [activeUserId, refresh]);
 
   return { ...state, ready, refresh };

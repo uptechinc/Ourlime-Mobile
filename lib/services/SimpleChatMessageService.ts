@@ -8,12 +8,24 @@ import {
   query,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebaseConfig';
+import { auth, db } from '@/lib/firebaseConfig';
+import { localCacheService } from './LocalCacheService';
 import { chatDataService, type MessageWindowTarget } from './ChatDataService';
 import { MessagingService, type FullMessage } from '@/lib/messaging/MessagingService';
 
 const RECENT_MESSAGE_LIMIT = 50;
 const HISTORY_PAGE_LIMIT = 30;
+// Each chat's newest messages are kept on the phone, so a chat opens at once and still opens with no connection.
+const LATEST_CACHE_NAMESPACE = 'chatLatest';
+const LATEST_CACHE_SCHEMA = 1;
+const LATEST_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** A chat's newest messages as saved on the phone (timestamps come back as plain { seconds, nanoseconds }). */
+type CachedChatLatest = {
+  messages: unknown[];
+  cursor: string | null;
+  hasMore: boolean;
+};
 
 /** A run of messages (oldest first) and the cursor for the next page in the same direction. */
 export type ChatMessageRange = {
@@ -49,6 +61,35 @@ export class SimpleChatMessageService {
   public async loadLatest(peerId: string): Promise<ChatMessageRange> {
     const page = await this.chatData.getMessagePage(peerId, RECENT_MESSAGE_LIMIT);
     return { messages: this.normalizeRecent(page.items), cursor: page.nextCursor, hasMore: page.hasMore };
+  }
+
+  /** The chat's newest messages as last loaded on this phone (null when none are saved or nobody is signed in). */
+  public async getCachedLatest(chatId: string): Promise<ChatMessageRange | null> {
+    const userId = auth.currentUser?.uid;
+    if (!userId || !chatId) return null;
+    const cached = await localCacheService.read<CachedChatLatest>(userId, LATEST_CACHE_NAMESPACE, chatId, LATEST_CACHE_SCHEMA);
+    if (!cached || cached.isExpired) return null;
+    return { messages: this.normalizeRecent(cached.data.messages), cursor: cached.data.cursor, hasMore: cached.data.hasMore };
+  }
+
+  /** Saves the chat's newest messages for getCachedLatest. Messages still sending or not sent are left out. */
+  public async keepLatest(chatId: string, range: ChatMessageRange): Promise<void> {
+    const userId = auth.currentUser?.uid;
+    if (!userId || !chatId) return;
+    const data: CachedChatLatest = {
+      messages: range.messages.filter((message) => !message.localState).slice(-RECENT_MESSAGE_LIMIT),
+      cursor: range.cursor,
+      hasMore: range.hasMore,
+    };
+    await localCacheService.write(userId, LATEST_CACHE_NAMESPACE, chatId, data, {
+      expiresAt: Date.now() + LATEST_CACHE_TTL_MS,
+      schemaVersion: LATEST_CACHE_SCHEMA,
+    });
+  }
+
+  /** True when a read failed only because the phone has no connection. */
+  public isOfflineError(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === 'unavailable';
   }
 
   public async loadOlder(peerId: string, cursor: string): Promise<ChatMessageRange> {

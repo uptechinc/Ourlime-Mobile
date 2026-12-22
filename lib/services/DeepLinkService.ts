@@ -197,6 +197,11 @@ export class DeepLinkService {
     if (!first) return null;
 
     if (first === 'post' && segments[1]) return { kind: 'post', postId: segments[1] };
+    // A computer's QR sign-in code, scanned with the phone camera: opens the app's approve screen.
+    if (first === 'qr-login') {
+      const query = this.pickQuery(url, ['session', 'code']);
+      return this.screen(`/qr-login${query}`, `/qr-login${query}`);
+    }
     const profileScreen = first === 'profile' ? PROFILE_SCREEN_ROUTES[segments[1]?.toLowerCase() ?? ''] : undefined;
     if (profileScreen) {
       // /profile/admin/<page> on the website is /admin/<page> in the app.

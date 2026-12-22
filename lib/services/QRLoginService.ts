@@ -152,6 +152,9 @@ export class QRLoginService {
       unsubSnapshot = onSnapshot(
         doc(db, 'userSessions', userId, 'activeSessions', sessionId),
         (snap) => {
+          // Offline the phone has no copy of this record and reports it as missing; only the server can say a
+          // session was signed out (otherwise opening the app with no signal signed people out).
+          if (snap.metadata.fromCache) return;
           if (!snap.exists() || snap.data()?.isActive === false) {
             onRevoked();
           }
@@ -178,8 +181,27 @@ export class QRLoginService {
     };
   }
 
+  /** The session in a QR sign-in link (https://…/qr-login or ourlime://qr-login), or null for anything else. */
+  public parseLink(value: string): QRScanIdentifier | null {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      return null;
+    }
+    const path = url.protocol === 'ourlime:' ? `/${url.hostname}${url.pathname}` : url.pathname;
+    if (path.replace(/\/+$/, '') !== '/qr-login') return null;
+    const sessionId = url.searchParams.get('session')?.trim() || undefined;
+    const shortCode = url.searchParams.get('code')?.trim().toUpperCase() || undefined;
+    if (!sessionId && !shortCode) throw new Error('This QR code is missing its session.');
+    return { sessionId, shortCode };
+  }
+
   private parsePayload(payload: string): QRScanIdentifier {
     const normalizedPayload = payload.trim();
+    // The website's code is a link (https://ourlime.com/qr-login?session=…&code=…) so a phone camera opens it too.
+    const linked = this.parseLink(normalizedPayload);
+    if (linked) return linked;
     try {
       const parsed = JSON.parse(normalizedPayload) as QRCodePayload;
       if (parsed.app && parsed.app !== 'ourlime') throw new Error('This QR code is not from Ourlime.');

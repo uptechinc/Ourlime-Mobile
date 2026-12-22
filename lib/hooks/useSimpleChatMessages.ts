@@ -44,6 +44,8 @@ type SimpleChatMessagesResult = {
   jumpToMessage: (target: MessageWindowTarget) => Promise<string | null>;
   refreshMessage: (message: FullMessage) => Promise<void>;
   addMessage: (message: FullMessage) => void;
+  /** Takes a message off the screen by id (a sending copy whose send failed). */
+  removeMessage: (messageId: string) => void;
   clearMessages: () => void;
 };
 
@@ -78,9 +80,26 @@ export function useSimpleChatMessages(peerId: string, chatId: string): SimpleCha
     const generation = generationRef.current;
     setLoading(true);
     setErrorMessage(null);
+    // Show the messages saved on this phone straight away (when the screen is still empty), then the fresh ones.
+    let showedSaved = false;
+    if (extraMessages.length === 0) {
+      const saved = await simpleChatMessageService.getCachedLatest(chatId).catch(() => null);
+      if (generation !== generationRef.current) return;
+      if (saved && saved.messages.length > 0) {
+        showedSaved = true;
+        setTimeline((current) => (current.messages.length > 0 ? current : {
+          ...EMPTY_TIMELINE,
+          messages: simpleChatMessageService.mergeMessages(saved.messages, latestLiveRef.current),
+          olderCursor: saved.cursor,
+          hasOlder: saved.hasMore,
+        }));
+        setLoading(false);
+      }
+    }
     try {
       const latest = await simpleChatMessageService.loadLatest(peerId);
       if (generation !== generationRef.current) return;
+      void simpleChatMessageService.keepLatest(chatId, latest).catch(() => undefined);
       const messages = simpleChatMessageService.mergeMessages(
         simpleChatMessageService.mergeMessages(latest.messages, latestLiveRef.current),
         extraMessages,
@@ -93,8 +112,11 @@ export function useSimpleChatMessages(peerId: string, chatId: string): SimpleCha
         windowKey: current.mode === 'detached' ? current.windowKey + 1 : current.windowKey,
       }));
     } catch (error: unknown) {
+      // No connection: keep what is on screen (saved messages, or an empty chat) so the person can still write;
+      // the live listener fills in the rest once the phone is back online.
+      if (simpleChatMessageService.isOfflineError(error)) return;
       console.error('[useSimpleChatMessages.showLatest] Error:', error);
-      setErrorMessage(error instanceof Error ? error.message : 'Could not load messages.');
+      if (!showedSaved) setErrorMessage(error instanceof Error ? error.message : 'Could not load messages.');
     } finally {
       setLoading(false);
     }
@@ -255,6 +277,10 @@ export function useSimpleChatMessages(peerId: string, chatId: string): SimpleCha
     jumpToMessage,
     refreshMessage,
     addMessage,
+    removeMessage: useCallback((messageId: string) => setTimeline((current) => ({
+      ...current,
+      messages: current.messages.filter((message) => simpleChatMessageService.getMessageId(message) !== messageId),
+    })), []),
     clearMessages: useCallback(() => setTimeline((current) => ({ ...EMPTY_TIMELINE, windowKey: current.windowKey })), []),
   };
 }

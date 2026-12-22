@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { withCleanup } from '@/lib/utils/withCleanup';
 // React's own JSX factory: NativeWind's Babel plugin rewrites JSX and createElement, but not direct calls to this.
 import { jsx as createNativeElement } from 'react/jsx-runtime';
@@ -34,7 +34,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
-import { messagingService, ChatUploadCancelledError, type FullMessage, type Attachment } from '@/lib/messaging/MessagingService';
+import { messagingService, ChatUploadCancelledError, type FullMessage, type Attachment, type OutgoingContent, type VoiceNoteData } from '@/lib/messaging/MessagingService';
 import { describeMessageForReply, replyPreviewText } from '@/lib/messaging/replyPreview';
 import { checkChatAttachment, maxVideoSecondsForLimit, readFileSize, resolveChatMimeType, CHAT_IMAGE_MAX_DIMENSION, MAX_CHAT_FILE_BYTES, formatMegabytes } from '@/lib/messaging/ChatAttachmentPolicy';
 import ChatVideoViewer from '@/components/chat/ChatVideoViewer';
@@ -56,6 +56,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { DocumentPreviewModal, formatFileSize, getAttachmentPreviewKind } from '@/components/chat/DocumentPreviewModal';
 import { LinkPreviewMessage, LinkInputBanner } from '@/components/chat/LinkPreviewMessage';
 import { findFirstUrl } from '@/lib/services/OpenGraphService';
+import { ChatDraft, isSameChatProfile, useChatDraftValue } from '@/lib/messaging/ChatDraft';
 import UserAvatar from '@/components/ui/UserAvatar';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import { DeleteMessageModal } from '@/components/chat/DeleteMessageModal';
@@ -68,6 +69,7 @@ import { messagingEligibilityService } from '@/lib/services/MessagingEligibility
 import { useTypingIndicator } from '@/lib/hooks/useTypingIndicator';
 import { useActivityStatuses } from '@/lib/hooks/useActivityStatuses';
 import TypingIndicator from '@/components/chat/TypingIndicator';
+import MessagePendingIcon from '@/components/chat/MessagePendingIcon';
 import { useResourceStore } from '@/lib/store/useResourceStore';
 import { ChatConversationSkeleton, ChatHeaderIdentitySkeleton } from '@/components/chat/ChatSkeletons';
 import { useAppData } from '@/lib/contexts/AppDataContext';
@@ -144,6 +146,52 @@ const JUMP_TO_LATEST_DISTANCE = 600;
 function renderMessageScrollView(props: ScrollViewProps): ReactElement<ScrollViewProps> {
     return createNativeElement(ScrollView, props) as ReactElement<ScrollViewProps>;
 }
+
+const readDraftText = (text: string): string => text;
+const readDraftHasText = (text: string): boolean => text.trim().length > 0;
+const readDraftUrl = (text: string): string | null => findFirstUrl(text);
+
+type ChatDraftInputProps = {
+    draft: ChatDraft;
+    placeholder: string;
+    textColor: string;
+    placeholderColor: string;
+    onChangeText: (text: string) => void;
+    onFocus: () => void;
+};
+
+/** The message box. It alone redraws on each keystroke; the rest of the chat screen doesn't. */
+const ChatDraftInput = memo(function ChatDraftInput({ draft, placeholder, textColor, placeholderColor, onChangeText, onFocus }: ChatDraftInputProps) {
+    const text = useChatDraftValue(draft, readDraftText);
+    return (
+        <TextInput
+            style={{
+                flex: 1,
+                fontSize: 15,
+                color: textColor,
+                paddingHorizontal: 6,
+                paddingVertical: Platform.OS === 'ios' ? 6 : 4,
+                maxHeight: 100,
+            }}
+            placeholder={placeholder}
+            placeholderTextColor={placeholderColor}
+            value={text}
+            onChangeText={onChangeText}
+            multiline
+            autoCapitalize="sentences"
+            onFocus={onFocus}
+        />
+    );
+});
+
+/** Preview of a link being typed, until it's dismissed; a new link (or an emptied box) shows previews again. */
+const DraftLinkBanner = memo(function DraftLinkBanner({ draft }: { draft: ChatDraft }) {
+    const url = useChatDraftValue(draft, readDraftUrl);
+    const [dismissedUrl, setDismissedUrl] = useState<string | null>(null);
+    if (!url && dismissedUrl) setDismissedUrl(null);
+    if (!url || url === dismissedUrl) return null;
+    return <LinkInputBanner url={url} onDismiss={() => setDismissedUrl(url)} />;
+});
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '🎉', '🔥'];
 
@@ -286,6 +334,19 @@ function SystemMessage({ msg, currentUserId, friendFirstName, onJoinCall, callAc
     return null;
 }
 
+/** A message shown before it is saved; it keeps this id when saved. */
+type PendingChatMessage = FullMessage & { id: string };
+
+/** Everything needed to send (or resend) one message; a local file is uploaded first. */
+type ChatOutgoingSend = {
+    receiverId: string;
+    senderId: string;
+    content: OutgoingContent;
+    localFile?:
+        | { kind: 'attachment'; uri: string; fileName: string; mimeType: string }
+        | { kind: 'voiceNote'; uri: string; durationSeconds: number };
+};
+
 // ─── Message Bubble ───────────────────────────────────────────────────────────
 
 type MessageBubbleProps = {
@@ -310,10 +371,15 @@ type MessageBubbleProps = {
     onToggleStar: (msg: FullMessage) => void;
     onEdit: (msg: FullMessage) => void;
     onReport: (msg: FullMessage) => void;
+    /** Sends a message whose send failed again (its bubble shows "Not sent. Tap to retry"). */
+    onRetry: (msg: FullMessage) => void;
 };
 
 // Same edit window the server enforces (ChatDataService EDIT_WINDOW_MS).
 const MESSAGE_EDIT_WINDOW_MS = 20 * 60 * 1000;
+
+// Redraws only when its own props change: a new message doesn't redraw every bubble already on screen.
+const MessageBubble = memo(MessageBubbleView);
 
 /** Tells the user why a tap did nothing while something is still uploading or sending (instead of a silent no-op). */
 function notifyBusy(message: string): void {
@@ -321,7 +387,7 @@ function notifyBusy(message: string): void {
     void interactionFeedbackService.play('warning');
 }
 
-function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact, onForward, onImagePress, onPreviewDoc, onOpenVideo, replyPreview, onPressReply, isHighlighted, animateEntry, isStarred, onToggleStar, onEdit, onReport }: MessageBubbleProps) {
+function MessageBubbleView({ msg, currentUserId, friend, onReply, onDelete, onReact, onForward, onImagePress, onPreviewDoc, onOpenVideo, replyPreview, onPressReply, isHighlighted, animateEntry, isStarred, onToggleStar, onEdit, onReport, onRetry }: MessageBubbleProps) {
     const { colors, isDark } = useAppTheme();
     const [showActions, setShowActions] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -362,7 +428,7 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
             style={{ backgroundColor: isHighlighted ? 'rgba(16,185,129,0.18)' : 'transparent' }}
         >
         <Pressable
-            onLongPress={isDeleted ? undefined : () => setShowActions(true)}
+            onLongPress={isDeleted || msg.localState ? undefined : () => setShowActions(true)}
             style={{
                 flexDirection: isOwn ? 'row-reverse' : 'row',
                 alignItems: 'flex-end',
@@ -382,7 +448,7 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
                         accessibilityRole="button"
                         accessibilityLabel="Go to the original message"
                         onPress={() => { if (msg.replyTo) onPressReply(msg.replyTo); }}
-                        onLongPress={isDeleted ? undefined : () => setShowActions(true)}
+                        onLongPress={isDeleted || msg.localState ? undefined : () => setShowActions(true)}
                         // The quote sits above the bubble (on the chat background), so it uses surface colours on both sides.
                         style={{
                             backgroundColor: colors.elevated,
@@ -561,7 +627,11 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
                             <Text style={{ fontSize: 10, color: isBareSharedCard ? colors.mutedText : isOwn ? 'rgba(255,255,255,0.65)' : colors.mutedText }}>
                                 {formatMessageTime(msg.timestamp)}
                             </Text>
-                            {isOwn && (
+                            {isOwn && msg.localState === 'pending' ? (
+                                <MessagePendingIcon color={isBareSharedCard ? colors.mutedText : 'rgba(255,255,255,0.75)'} />
+                            ) : isOwn && msg.localState === 'failed' ? (
+                                <Ionicons name="alert-circle" size={15} color="#fca5a5" accessibilityLabel="Not sent" />
+                            ) : isOwn && (
                                 <Ionicons
                                     name={msg.status === 'read' ? 'checkmark-done' : 'checkmark'}
                                     size={14}
@@ -571,6 +641,19 @@ function MessageBubble({ msg, currentUserId, friend, onReply, onDelete, onReact,
                             )}
                         </View>
                     </View>
+                )}
+
+                {isOwn && msg.localState === 'failed' && (
+                    <TouchableOpacity
+                        onPress={() => onRetry(msg)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Message not sent. Tap to retry"
+                        hitSlop={8}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, alignSelf: 'flex-end' }}
+                    >
+                        <Ionicons name="refresh" size={13} color="#ef4444" />
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: '#ef4444' }}>Not sent. Tap to retry</Text>
+                    </TouchableOpacity>
                 )}
 
                 {reactionSummary.length > 0 && (
@@ -698,7 +781,16 @@ export default function ChatPage() {
     const insets = useSafeAreaInsets();
     const currentUserId = activeUserId ?? '';
     const chatRoomId = messagingService.getChatRoomId(currentUserId, friendId ?? '');
-    const cachedFriend = useResourceStore((state) => state.conversations.data?.find((conversation) => conversation.uid === friendId) ?? null);
+    // The conversation list makes a new copy of this friend whenever its last-message preview changes; the same
+    // profile is kept unless something the chat shows changed, so the message bubbles don't all redraw.
+    const cachedFriendRef = useRef<UserProfile | null>(null);
+    const cachedFriend = useResourceStore((state) => {
+        const next = state.conversations.data?.find((conversation) => conversation.uid === friendId) ?? null;
+        const previous = cachedFriendRef.current;
+        if (previous && next && isSameChatProfile(previous, next)) return previous;
+        cachedFriendRef.current = next;
+        return next;
+    });
 
     const [friend, setFriend] = useState<UserProfile | null>(cachedFriend);
     // True until the friend's profile lookup settles, so the header shows a placeholder instead of a blank gap.
@@ -722,6 +814,7 @@ export default function ChatPage() {
         jumpToMessage,
         refreshMessage,
         addMessage,
+        removeMessage,
         clearMessages,
     } = useSimpleChatMessages(friendId ?? '', chatRoomId);
     const messages = useMemo(
@@ -739,7 +832,9 @@ export default function ChatPage() {
         setPendingCenter({ windowKey, id: windowTargetId });
         setIsAwayFromLatest(false);
     }
-    const [messageText, setMessageText] = useState('');
+    // What's being typed; kept out of this screen's state so a keystroke doesn't redraw the screen (lib/messaging/ChatDraft.ts).
+    const [draft] = useState(() => new ChatDraft());
+    const hasDraftText = useChatDraftValue(draft, readDraftHasText);
     const { isPeerTyping, notifyTyping, stopTyping } = useTypingIndicator(chatRoomId, friendId ?? '');
     // Live online / busy / away / working / offline, as they picked it, while they're using Ourlime.
     const friendIdList = useMemo(() => (friendId ? [friendId] : []), [friendId]);
@@ -753,6 +848,9 @@ export default function ChatPage() {
     const [reportMessage, setReportMessage] = useState<FullMessage | null>(null);
     const [showStarred, setShowStarred] = useState(false);
     const [keyboardState, setKeyboardState] = useState<{ visible: boolean; tab: 'emojis' | 'stickers' }>({ visible: false, tab: 'emojis' });
+    // The emoji panel shows the draft, so it follows the text only while the panel is open.
+    const readEmojiPanelText = useCallback((text: string) => (keyboardState.visible ? text : ''), [keyboardState.visible]);
+    const emojiPanelText = useChatDraftValue(draft, readEmojiPanelText);
     const [composerStickerIcon, setComposerStickerIcon] = useState<ImageSourcePropType>(() => getRandomLocalStickerSource());
 
     useEffect(() => {
@@ -778,7 +876,6 @@ export default function ChatPage() {
     const [showMediaPanel, setShowMediaPanel] = useState(false);
     const [forwardMessage, setForwardMessage] = useState<FullMessage | null>(null);
     const [previewDocAttachment, setPreviewDocAttachment] = useState<Attachment | null>(null);
-    const [dismissedInputUrl, setDismissedInputUrl] = useState<string | null>(null);
     const [chatModal, setChatModal] = useState<{
         visible: boolean;
         type: CustomModalType;
@@ -809,10 +906,6 @@ export default function ChatPage() {
 
     const wallpaperKey = `ourlime_chat_wallpaper_${currentUserId}_${friendId}`;
 
-    // Live URL detection in input
-    const inputUrl = findFirstUrl(messageText);
-    const showInputLinkBanner = Boolean(inputUrl && inputUrl !== dismissedInputUrl);
-
     useEffect(() => {
         return () => {
             sharedPostPresentationService.deactivateAllPlayers();
@@ -824,6 +917,10 @@ export default function ChatPage() {
             }
         };
     }, [friendId, currentUserId]);
+
+    useEffect(() => {
+        if (currentUserId && friendId) messagingService.prepareToSend(currentUserId, friendId);
+    }, [currentUserId, friendId]);
 
     useEffect(() => {
         if (!friendId) return;
@@ -915,14 +1012,14 @@ export default function ChatPage() {
         if (!friendId) return;
         // A chat-list entry without a saved name ("User @user") still loads the real profile.
         if (cachedFriend && !isPlaceholderPeer(cachedFriend)) {
-            setFriend(cachedFriend);
+            setFriend((current) => (current && isSameChatProfile(current, cachedFriend) ? current : cachedFriend));
             setFriendLookupPending(false);
             return;
         }
         setFriendLookupPending(true);
         // withCleanup, not .finally(): the runtime Promise can lack finally (lib/utils/withCleanup.ts).
         void withCleanup(authService.getUserProfileIfAvailable(friendId).then((profile) => {
-            if (profile) setFriend(profile);
+            if (profile) setFriend((current) => (current && isSameChatProfile(current, profile) ? current : profile));
         }).catch((error: unknown) => {
             console.error('[ChatPage.loadFriend] Error:', error);
         }), () => {
@@ -941,32 +1038,115 @@ export default function ChatPage() {
                     : null;
 
     const handleMessageTextChange = useCallback((text: string) => {
-        setMessageText(text);
+        draft.set(text);
         if (!editingMessage) notifyTyping(text);
-    }, [editingMessage, notifyTyping]);
+    }, [draft, editingMessage, notifyTyping]);
 
-    useEffect(() => {
-        if (!messageText.trim()) stopTyping();
-    }, [messageText, stopTyping]);
+    useEffect(() => draft.subscribe(() => {
+        if (!draft.get().trim()) stopTyping();
+    }), [draft, stopTyping]);
+
+    const handleDraftFocus = useCallback(() => {
+        setKeyboardState((current) => (current.visible ? { ...current, visible: false } : current));
+    }, []);
+
+    /** What a message on screen still needs before it can be saved: its content, and a local file to upload first. */
+    const failedSendsRef = useRef(new Map<string, ChatOutgoingSend>());
+
+    /**
+     * Saves a message that is already on screen with the sending clock. A local photo, file or voice note is uploaded
+     * first. The saved message keeps the same id, so it replaces the sending copy; a failed send keeps the bubble,
+     * marked "Not sent. Tap to retry", and throws.
+     */
+    const deliverPendingCopy = useCallback(async (pending: PendingChatMessage, send: ChatOutgoingSend): Promise<FullMessage> => {
+        try {
+            let content = send.content;
+            if (send.localFile?.kind === 'attachment') {
+                const controller = new AbortController();
+                uploadAbortRef.current = controller;
+                setUploadProgress(0);
+                try {
+                    const attachment = await messagingService.uploadFile(send.localFile.uri, send.localFile.fileName, send.localFile.mimeType, send.senderId, {
+                        signal: controller.signal,
+                        onProgress: setUploadProgress,
+                    });
+                    content = { ...content, attachment };
+                } finally {
+                    uploadAbortRef.current = null;
+                    setUploadProgress(null);
+                }
+            } else if (send.localFile?.kind === 'voiceNote') {
+                setVoiceNoteUpload(0);
+                try {
+                    const voiceNoteData = await messagingService.uploadVoiceNote(send.localFile.uri, send.senderId, send.localFile.durationSeconds, { onProgress: setVoiceNoteUpload });
+                    content = { ...content, voiceNoteData };
+                } finally {
+                    setVoiceNoteUpload(null);
+                }
+            }
+            const sent = await messagingService.sendMessage(
+                send.receiverId, content.text, send.senderId, content.replyTo, content.attachment, content.stickerData, content.voiceNoteData, undefined,
+                { messageId: pending.id, timestampMillis: pending.timestamp.toMillis() },
+            );
+            failedSendsRef.current.delete(pending.id);
+            addMessage(sent);
+            return sent;
+        } catch (error: unknown) {
+            if (error instanceof ChatUploadCancelledError) {
+                failedSendsRef.current.delete(pending.id);
+                removeMessage(pending.id);
+            } else {
+                failedSendsRef.current.set(pending.id, send);
+                addMessage({ ...pending, localState: 'failed' });
+            }
+            throw error;
+        }
+    }, [addMessage, removeMessage]);
+
+    /** Puts the message on screen at once with the sending clock, like WhatsApp, then saves it. */
+    const sendWithPendingCopy = useCallback(async (send: ChatOutgoingSend, preview: OutgoingContent = send.content): Promise<FullMessage> => {
+        const pending = messagingService.createPendingMessage(send.receiverId, send.senderId, preview);
+        addMessage(pending);
+        return deliverPendingCopy(pending, send);
+    }, [addMessage, deliverPendingCopy]);
+
+    /** "Not sent. Tap to retry": the same message (same id, so it can't be saved twice) goes again. */
+    const handleRetrySend = useCallback((message: FullMessage) => {
+        const messageId = getMsgId(message);
+        const send = failedSendsRef.current.get(messageId);
+        if (!send) { removeMessage(messageId); return; }
+        if (send.localFile && busyMessage) { notifyBusy(busyMessage); return; }
+        // The database takes a message time within an hour of now; an older failed message goes as sent now.
+        const timestamp = Date.now() - message.timestamp.toMillis() > 50 * 60 * 1000 ? messagingService.createPendingMessage(send.receiverId, send.senderId, send.content).timestamp : message.timestamp;
+        const pending: PendingChatMessage = { ...message, id: messageId, timestamp, localState: 'pending' };
+        addMessage(pending);
+        void deliverPendingCopy(pending, send).then(() => {
+            void interactionFeedbackService.play('success');
+        }, (error: unknown) => {
+            console.error('[ChatScreen.handleRetrySend] Error:', error);
+            toast.error('Still not sent. Check your connection and tap to try again.');
+        });
+    }, [addMessage, busyMessage, deliverPendingCopy, removeMessage]);
 
     // Send message
     const handleSend = useCallback(async () => {
         if (busyMessage) { notifyBusy(busyMessage); return; }
+        const messageText = draft.get();
         if ((!messageText.trim() && !pendingAttachment) || !friendId || !currentUserId || isSending || isBlocked) return;
         if (editingMessage) {
             const target = editingMessage;
             const nextText = messageText.trim();
-            if (!nextText || nextText === target.message) { setEditingMessage(null); setMessageText(''); return; }
+            if (!nextText || nextText === target.message) { setEditingMessage(null); draft.set(''); return; }
             setIsSending(true);
             setEditingMessage(null);
-            setMessageText('');
+            draft.set('');
             try {
                 await messagingService.editMessage(friendId, currentUserId, target.timestamp.seconds, nextText, target.id);
                 await refreshMessage(target);
                 toast.success('Message edited');
             } catch (error: unknown) {
                 console.error('[ChatScreen.editMessage] Error:', error);
-                setMessageText(nextText);
+                draft.set(nextText);
                 setEditingMessage(target);
                 toast.error(error instanceof Error ? error.message : 'Messages can only be edited within 20 minutes');
             } finally {
@@ -975,10 +1155,10 @@ export default function ChatPage() {
             return;
         }
         const text = messageText.trim();
-        setMessageText('');
-        setDismissedInputUrl(null);
-        setIsSending(true);
-        setKeyboardState({ visible: false, tab: 'emojis' });
+        draft.set('');
+        // Only an attachment upload blocks the composer; a message itself shows at once and saves in the background.
+        if (pendingAttachment) setIsSending(true);
+        setKeyboardState((current) => (current.visible || current.tab !== 'emojis' ? { visible: false, tab: 'emojis' } : current));
         Keyboard.dismiss();
 
         let replyRef: ReplyReference | undefined;
@@ -992,70 +1172,52 @@ export default function ChatPage() {
         }
         setReplyTo(null);
 
-        let attachment: Attachment | undefined;
-        if (pendingAttachment) {
-            try {
-                const controller = new AbortController();
-                uploadAbortRef.current = controller;
-                setUploadProgress(0);
-                attachment = await messagingService.uploadFile(pendingAttachment.uri, pendingAttachment.fileName, pendingAttachment.mimeType, currentUserId, {
-                    signal: controller.signal,
-                    onProgress: setUploadProgress,
-                });
-            } catch (err) {
-                uploadAbortRef.current = null;
-                setUploadProgress(null);
-                if (err instanceof ChatUploadCancelledError) {
-                    setMessageText(text);
-                    setIsSending(false);
-                    toast('Upload cancelled');
-                    return;
-                }
-                setMessageText(text);
-                setChatModal({
-                    visible: true,
-                    type: 'error',
-                    title: 'Upload Failed',
-                    message: `Failed to upload attachment: ${err instanceof Error ? err.message : String(err)}`,
-                    confirmText: 'OK',
-                });
-                setIsSending(false);
-                return;
-            }
-            uploadAbortRef.current = null;
-            setUploadProgress(null);
-            setPendingAttachment(null);
-        }
+        // A photo, video or file shows at once from the phone (with the sending clock) while it uploads.
+        const localFile = pendingAttachment
+            ? { kind: 'attachment' as const, uri: pendingAttachment.uri, fileName: pendingAttachment.fileName, mimeType: pendingAttachment.mimeType }
+            : undefined;
+        const localAttachment: Attachment | undefined = pendingAttachment
+            ? { url: pendingAttachment.uri, fileName: pendingAttachment.fileName, fileType: pendingAttachment.mimeType, fileSize: pendingAttachment.sizeBytes }
+            : undefined;
+        const send: ChatOutgoingSend = { receiverId: friendId, senderId: currentUserId, content: { text, replyTo: replyRef }, localFile };
 
+        let keepAttachment = false;
         try {
-            const serverMessage = await messagingService.sendMessage(friendId, text, currentUserId, replyRef, attachment);
-            addMessage(serverMessage);
+            const serverMessage = await sendWithPendingCopy(send, { ...send.content, attachment: localAttachment });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
-                lastMessage: text || (attachment ? attachment.fileName : 'Attachment'),
+                lastMessage: text || (serverMessage.attachment ? serverMessage.attachment.fileName : 'Attachment'),
                 lastMessageTime: serverMessage.timestamp,
                 lastMessageSenderId: currentUserId,
                 unreadCount: 0,
             });
             void interactionFeedbackService.play('success');
         } catch (err) {
-            setChatModal({
-                visible: true,
-                type: 'error',
-                title: 'Send Failed',
-                message: `Failed to send message: ${err instanceof Error ? err.message : String(err)}`,
-                confirmText: 'OK',
-            });
-            // A rules refusal gets the plain reason instead of the raw "permissions" text.
+            if (err instanceof ChatUploadCancelledError) {
+                // Cancelled from the composer: the file and text go back, ready to send again.
+                keepAttachment = true;
+                draft.set((current) => current.trim() ? current : text);
+                toast('Upload cancelled');
+                return;
+            }
+            console.error('[ChatScreen.handleSend] Error:', err);
+            // A rules refusal gets the plain reason; anything else stays on the bubble as "Not sent. Tap to retry".
             if (isPermissionRefusal(err) && friendId) {
                 void messagingEligibilityService.check(friendId).then((result) => {
-                    if (!result.allowed) setChatModal({ visible: true, type: 'info', title: "Can't send yet", message: result.message, confirmText: 'OK' });
+                    setChatModal(result.allowed
+                        ? { visible: true, type: 'error', title: 'Send Failed', message: 'Your message could not be sent. Tap it to try again.', confirmText: 'OK' }
+                        : { visible: true, type: 'info', title: "Can't send yet", message: result.message, confirmText: 'OK' });
                 });
+            } else {
+                toast.error('Message not sent. Tap it to try again.');
             }
-            setMessageText(text);
         } finally {
-            setIsSending(false);
+            if (pendingAttachment) {
+                // A failed upload stays on its bubble for retry; a cancelled one goes back to the composer.
+                if (!keepAttachment) setPendingAttachment((current) => (current?.uri === pendingAttachment.uri ? null : current));
+                setIsSending(false);
+            }
         }
-    }, [addMessage, busyMessage, messageText, friendId, currentUserId, isSending, replyTo, pendingAttachment, isBlocked, editingMessage, refreshMessage]);
+    }, [busyMessage, draft, friendId, currentUserId, isSending, replyTo, pendingAttachment, isBlocked, editingMessage, refreshMessage, sendWithPendingCopy]);
 
     // Start a call
     const callCoordinator = useCallCoordinator();
@@ -1160,11 +1322,13 @@ export default function ChatPage() {
         setIsRecordingVoice(false);
         if (voiceNoteUpload !== null) { notifyBusy('Your previous voice note is still sending…'); return; }
         if (!friendId || !currentUserId || isBlocked) return;
-        setVoiceNoteUpload(0);
+        // Shows at once, playable from the phone, with the sending clock while it uploads.
+        const localVoiceNote: VoiceNoteData = { type: 'voiceNote', audioUrl: uri, audioDuration: Math.max(1, Math.round(durationSeconds)) };
         try {
-            const voiceNoteData = await messagingService.uploadVoiceNote(uri, currentUserId, durationSeconds, { onProgress: setVoiceNoteUpload });
-            const serverMessage = await messagingService.sendMessage(friendId, '', currentUserId, undefined, undefined, undefined, voiceNoteData);
-            addMessage(serverMessage);
+            const serverMessage = await sendWithPendingCopy(
+                { receiverId: friendId, senderId: currentUserId, content: { text: '' }, localFile: { kind: 'voiceNote', uri, durationSeconds } },
+                { text: '', voiceNoteData: localVoiceNote },
+            );
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: 'Voice note',
                 lastMessageTime: serverMessage.timestamp,
@@ -1174,11 +1338,9 @@ export default function ChatPage() {
             void interactionFeedbackService.play('success');
         } catch (error: unknown) {
             console.error('[ChatScreen.handleSendVoiceNote] Error:', error);
-            toast.error('Voice note could not be sent. Check your connection and try again.');
-        } finally {
-            setVoiceNoteUpload(null);
+            toast.error('Voice note not sent. Tap it to try again.');
         }
-    }, [addMessage, currentUserId, friendId, isBlocked, voiceNoteUpload]);
+    }, [currentUserId, friendId, isBlocked, sendWithPendingCopy, voiceNoteUpload]);
 
     const handleStickerSelect = useCallback(async (sticker: Sticker) => {
         if (busyMessage) { notifyBusy(busyMessage); return; }
@@ -1192,8 +1354,7 @@ export default function ChatPage() {
             stickerHeight: sticker.height,
         };
         try {
-            const serverMessage = await messagingService.sendMessage(friendId, '', currentUserId, undefined, undefined, stickerData);
-            addMessage(serverMessage);
+            const serverMessage = await sendWithPendingCopy({ receiverId: friendId, senderId: currentUserId, content: { text: '', stickerData } });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: '🎨 Sticker',
                 lastMessageTime: serverMessage.timestamp,
@@ -1201,16 +1362,11 @@ export default function ChatPage() {
                 unreadCount: 0,
             });
             void interactionFeedbackService.play('success');
-        } catch {
-            setChatModal({
-                visible: true,
-                type: 'error',
-                title: 'Sticker Failed',
-                message: 'Failed to send sticker. Please try again.',
-                confirmText: 'OK',
-            });
+        } catch (error: unknown) {
+            console.error('[ChatScreen.handleStickerSelect] Error:', error);
+            toast.error('Sticker not sent. Tap it to try again.');
         }
-    }, [addMessage, busyMessage, friendId, currentUserId, isBlocked]);
+    }, [busyMessage, friendId, currentUserId, isBlocked, sendWithPendingCopy]);
 
     const handleDelete = useCallback(async (msg: FullMessage, deleteForEveryone: boolean) => {
         if (!friendId || !currentUserId) return;
@@ -1263,8 +1419,8 @@ export default function ChatPage() {
     const handleEditRequest = useCallback((msg: FullMessage) => {
         setReplyTo(null);
         setEditingMessage(msg);
-        setMessageText(msg.message);
-    }, []);
+        draft.set(msg.message);
+    }, [draft]);
 
     const handleDeleteChat = useCallback(async () => {
         if (!chatRoomId) return;
@@ -1308,6 +1464,13 @@ export default function ChatPage() {
             toast.error('The original message could not be loaded.');
         }
     }, [jumpToMessage, messages, scrollToLoadedMessage]);
+
+    // The bubbles get a callback that never changes, so a new message doesn't redraw every bubble in the list.
+    const jumpToReplyRef = useRef(handleJumpToReply);
+    useEffect(() => {
+        jumpToReplyRef.current = handleJumpToReply;
+    }, [handleJumpToReply]);
+    const handlePressReply = useCallback((reply: ReplyReference) => jumpToReplyRef.current(reply), []);
 
     const handleJumpToStarred = useCallback((message: FullMessage) => {
         setShowStarred(false);
@@ -1389,16 +1552,17 @@ export default function ChatPage() {
                 onPreviewDoc={setPreviewDocAttachment}
                 onOpenVideo={setVideoViewer}
                 replyPreview={message.replyTo ? replyPreviewText(message.replyTo.originalMessage, messagesById.get(message.replyTo.messageId)) : null}
-                onPressReply={handleJumpToReply}
+                onPressReply={handlePressReply}
                 isHighlighted={highlightedId === getMsgId(message)}
                 animateEntry={timelineMode === 'live' && index === 0}
                 isStarred={starredMessageIds.has(getMsgId(message))}
                 onToggleStar={handleToggleStar}
                 onEdit={handleEditRequest}
                 onReport={setReportMessage}
+                onRetry={handleRetrySend}
             />
         );
-    }, [currentUserId, friend, getCallActiveForMessage, handleDelete, handleForward, handleJumpToReply, handleReact, handleStartCall, highlightedId, messages.length, messagesById, starredMessageIds, handleToggleStar, handleEditRequest, timelineMode]);
+    }, [currentUserId, friend, getCallActiveForMessage, handleDelete, handleForward, handlePressReply, handleReact, handleStartCall, highlightedId, messages.length, messagesById, starredMessageIds, handleToggleStar, handleEditRequest, handleRetrySend, timelineMode]);
 
     const activeBg = wallpaperUri ?? randomStickerBg;
 
@@ -1673,7 +1837,7 @@ export default function ChatPage() {
                                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#10b981' }}>Editing message</Text>
                                     <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>{editingMessage.message}</Text>
                                 </View>
-                                <TouchableOpacity accessibilityLabel="Cancel editing" accessibilityRole="button" hitSlop={10} onPress={() => { setEditingMessage(null); setMessageText(''); }} style={{ padding: 4 }}>
+                                <TouchableOpacity accessibilityLabel="Cancel editing" accessibilityRole="button" hitSlop={10} onPress={() => { setEditingMessage(null); draft.set(''); }} style={{ padding: 4 }}>
                                     <Icon name="x" size={18} color={colors.mutedText} />
                                 </TouchableOpacity>
                             </View>
@@ -1706,9 +1870,7 @@ export default function ChatPage() {
                         )}
 
                         {/* Live Link Input Preview Banner */}
-                        {showInputLinkBanner && inputUrl && (
-                            <LinkInputBanner url={inputUrl} onDismiss={() => setDismissedInputUrl(inputUrl)} />
-                        )}
+                        <DraftLinkBanner draft={draft} />
 
                         {preparingAttachment || voiceNoteUpload !== null ? (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.successSurface, paddingHorizontal: 14, paddingVertical: 9 }}>
@@ -1801,22 +1963,13 @@ export default function ChatPage() {
                                 </TouchableOpacity>
 
                                 {/* Center Clean TextInput */}
-                                <TextInput
-                                    style={{
-                                        flex: 1,
-                                        fontSize: 15,
-                                        color: colors.text,
-                                        paddingHorizontal: 6,
-                                        paddingVertical: Platform.OS === 'ios' ? 6 : 4,
-                                        maxHeight: 100,
-                                    }}
+                                <ChatDraftInput
+                                    draft={draft}
                                     placeholder={`Message ${friend?.firstName ?? ''}...`}
-                                    placeholderTextColor={colors.mutedText}
-                                    value={messageText}
+                                    textColor={colors.text}
+                                    placeholderColor={colors.mutedText}
                                     onChangeText={handleMessageTextChange}
-                                    multiline
-                                    autoCapitalize="sentences"
-                                    onFocus={() => setKeyboardState((s) => ({ ...s, visible: false }))}
+                                    onFocus={handleDraftFocus}
                                 />
 
                                 {/* Paperclip Attachment Icon */}
@@ -1831,7 +1984,7 @@ export default function ChatPage() {
                             </View>
 
                             {/* Circular Action Button Outside Pill (Send or Mic) */}
-                            {(messageText.trim().length > 0 || pendingAttachment) ? (
+                            {(hasDraftText || pendingAttachment) ? (
                                 <AnimatedActionButton
                                     feedback="message"
                                     accessibilityLabel="Send message"
@@ -1943,15 +2096,15 @@ export default function ChatPage() {
                 visible={keyboardState.visible}
                 initialTab={keyboardState.tab}
                 onClose={() => setKeyboardState((s) => ({ ...s, visible: false }))}
-                onEmojiSelect={(emoji) => setMessageText((t) => t + emoji)}
+                onEmojiSelect={(emoji) => draft.set((t) => t + emoji)}
                 onStickerSelect={handleStickerSelect}
                 draft={{
-                    text: messageText,
+                    text: emojiPanelText,
                     placeholder: `Message ${friend?.firstName ?? ''}...`,
                     onSend: () => void handleSend(),
-                    canSend: Boolean(messageText.trim() || pendingAttachment) && !isSending && !isBlocked,
+                    canSend: Boolean(hasDraftText || pendingAttachment) && !isSending && !isBlocked,
                 }}
-                onBackspace={() => setMessageText((t) => t.slice(0, -1))}
+                onBackspace={() => draft.set((t) => t.slice(0, -1))}
             />
 
             {/* ── Settings Menu ─────────────────────────────────────────── */}

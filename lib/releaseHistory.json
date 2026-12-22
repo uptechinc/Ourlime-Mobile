@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "id": "1.3.3-ota-2026-12-22-2",
+      "version": "1.3.3",
+      "versionCode": 12,
+      "kind": "ota",
+      "date": "2026-12-22",
+      "notes": [
+        "Chat: your message appears the moment you tap Send, with a clock while it sends and a tick once it is delivered.",
+        "Chat: if a message can't be sent it stays on screen with \"Not sent. Tap to retry\", and a retry never sends it twice.",
+        "Chat: you can open your chats and send messages with no internet; they go out when you are back online.",
+        "The app now opens normally with no internet, instead of saying your access could not be checked, and no longer signs you out.",
+        "Scanning the sign-in QR code on the Ourlime website now opens the app to approve the sign-in.",
+        "E-Learning opens faster: your courses show straight away while the latest details load."
+      ]
+    },
+    {
       "id": "1.3.3-ota-2026-12-22",
       "version": "1.3.3",
       "versionCode": 12,
