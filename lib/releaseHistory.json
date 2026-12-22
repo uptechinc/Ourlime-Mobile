@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "1.3.4",
+      "version": "1.3.4",
+      "versionCode": 13,
+      "kind": "app",
+      "date": "2026-12-22",
+      "notes": [
+        "Chat: paste images straight into the message box, and send GIFs and stickers from your keyboard (such as Gboard). They attach ready to send, like a photo.",
+        "Includes every improvement sent to 1.3.3 as an in-app update, such as activity status, see-through stickers, admin tools and today's chat fixes."
+      ]
+    },
+    {
       "id": "1.3.3-ota-2026-12-22-6",
       "version": "1.3.3",
       "versionCode": 12,
