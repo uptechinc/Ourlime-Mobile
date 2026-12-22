@@ -1,3 +1,4 @@
+import { deleteLastCharacter } from '@/lib/utils/deleteLastCharacter';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { withCleanup } from '@/lib/utils/withCleanup';
 // React's own JSX factory: NativeWind's Babel plugin rewrites JSX and createElement, but not direct calls to this.
@@ -27,6 +28,7 @@ import { toast } from 'sonner-native';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useImagePaste, type PastedImage } from '@/lib/hooks/useImagePaste';
 import * as ImagePicker from 'expo-image-picker';
 import { Image as ExpoImage } from 'expo-image';
 import * as DocumentPicker from 'expo-document-picker';
@@ -158,13 +160,18 @@ type ChatDraftInputProps = {
     placeholderColor: string;
     onChangeText: (text: string) => void;
     onFocus: () => void;
+    onPasteImage: (image: PastedImage) => void;
 };
 
 /** The message box. It alone redraws on each keystroke; the rest of the chat screen doesn't. */
-const ChatDraftInput = memo(function ChatDraftInput({ draft, placeholder, textColor, placeholderColor, onChangeText, onFocus }: ChatDraftInputProps) {
+const ChatDraftInput = memo(function ChatDraftInput({ draft, placeholder, textColor, placeholderColor, onChangeText, onFocus, onPasteImage }: ChatDraftInputProps) {
     const text = useChatDraftValue(draft, readDraftText);
+    const inputRef = useRef<TextInput>(null);
+    // Images from the keyboard (Gboard's clipboard, GIFs, stickers) and pasted images become the attachment.
+    useImagePaste(inputRef, onPasteImage);
     return (
         <TextInput
+            ref={inputRef}
             style={{
                 flex: 1,
                 fontSize: 15,
@@ -848,9 +855,6 @@ export default function ChatPage() {
     const [reportMessage, setReportMessage] = useState<FullMessage | null>(null);
     const [showStarred, setShowStarred] = useState(false);
     const [keyboardState, setKeyboardState] = useState<{ visible: boolean; tab: 'emojis' | 'stickers' }>({ visible: false, tab: 'emojis' });
-    // The emoji panel shows the draft, so it follows the text only while the panel is open.
-    const readEmojiPanelText = useCallback((text: string) => (keyboardState.visible ? text : ''), [keyboardState.visible]);
-    const emojiPanelText = useChatDraftValue(draft, readEmojiPanelText);
     const [composerStickerIcon, setComposerStickerIcon] = useState<ImageSourcePropType>(() => getRandomLocalStickerSource());
 
     useEffect(() => {
@@ -1308,6 +1312,12 @@ export default function ChatPage() {
             kind: isVideo ? 'video' : 'image',
         });
     }, [stageAttachment]);
+
+    /** A picture pasted or picked from the keyboard: staged like a photo from the gallery, sent with Send. */
+    const handlePastedImage = useCallback((image: PastedImage) => {
+        if (busyMessage) { notifyBusy(busyMessage); return; }
+        void stageAttachment({ uri: image.uri, fileName: image.fileName, mimeType: image.mimeType, sizeBytes: image.sizeBytes, kind: 'image' });
+    }, [busyMessage, stageAttachment]);
 
     const handleAttachDoc = useCallback(async () => {
         setShowAttachModal(false);
@@ -1794,6 +1804,9 @@ export default function ChatPage() {
                                     <Text style={{ fontSize: 11, color: '#10b981', fontWeight: '600' }}>
                                         {uploadProgress !== null
                                             ? `Uploading… ${uploadProgress}%`
+                                            // Uploaded; the message itself is being saved. Not "Ready": a second tap would do nothing.
+                                            : isSending
+                                            ? 'Sending…'
                                             : `${formatFileSize(pendingAttachment.sizeBytes)} · ${pendingAttachment.type === 'video' ? 'Video ready' : 'Ready'} — tap Send to upload`}
                                     </Text>
                                     {uploadProgress !== null ? (
@@ -1802,7 +1815,7 @@ export default function ChatPage() {
                                         </View>
                                     ) : null}
                                 </View>
-                                {pendingAttachment.type === 'video' && uploadProgress === null ? (
+                                {pendingAttachment.type === 'video' && uploadProgress === null && !isSending ? (
                                     <TouchableOpacity
                                         accessibilityLabel="Trim video"
                                         accessibilityRole="button"
@@ -1818,6 +1831,7 @@ export default function ChatPage() {
                                         <Text style={{ fontSize: 12, fontWeight: '700', color: '#10b981' }}>Trim</Text>
                                     </TouchableOpacity>
                                 ) : null}
+                                {isSending && uploadProgress === null ? null : (
                                 <TouchableOpacity
                                     accessibilityLabel={uploadProgress !== null ? 'Cancel upload' : `Remove ${pendingAttachment.fileName}`}
                                     accessibilityRole="button"
@@ -1826,6 +1840,7 @@ export default function ChatPage() {
                                 >
                                     <Icon name="x" size={18} color="#94a3b8" />
                                 </TouchableOpacity>
+                                )}
                             </View>
                         )}
 
@@ -1970,6 +1985,7 @@ export default function ChatPage() {
                                     placeholderColor={colors.mutedText}
                                     onChangeText={handleMessageTextChange}
                                     onFocus={handleDraftFocus}
+                                    onPasteImage={handlePastedImage}
                                 />
 
                                 {/* Paperclip Attachment Icon */}
@@ -2099,12 +2115,13 @@ export default function ChatPage() {
                 onEmojiSelect={(emoji) => draft.set((t) => t + emoji)}
                 onStickerSelect={handleStickerSelect}
                 draft={{
-                    text: emojiPanelText,
+                    // The panel's draft row follows the text itself, so an emoji tap doesn't redraw this screen.
+                    textSource: draft,
                     placeholder: `Message ${friend?.firstName ?? ''}...`,
                     onSend: () => void handleSend(),
                     canSend: Boolean(hasDraftText || pendingAttachment) && !isSending && !isBlocked,
                 }}
-                onBackspace={() => draft.set((t) => t.slice(0, -1))}
+                onBackspace={() => draft.set(deleteLastCharacter)}
             />
 
             {/* ── Settings Menu ─────────────────────────────────────────── */}

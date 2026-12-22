@@ -15,6 +15,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useDeepLinkNavigation } from '@/lib/hooks/useDeepLinkNavigation';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { sharedContentMessageService } from '@/lib/services/SharedContentMessageService';
+import { getLocalStickerSource } from '@/assets/images/stickers/stickerMap';
 
 type ChatMediaPanelProps = {
   visible: boolean;
@@ -162,7 +163,14 @@ export function ChatMediaPanel({
                     onPress={() => (item.isVideo && item.attachment ? setPreviewAttachment(item.attachment) : onImagePress(item.url))}
                     style={{ width: '31.5%', aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: item.isVideo ? '#0f172a' : '#e2e8f0' }}
                   >
-                    {item.isVideo ? <ChatVideoThumbnail url={item.url} width={140} height={140} /> : <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />}
+                    {item.isVideo ? (
+                      <ChatVideoThumbnail url={item.url} width={140} height={140} />
+                    ) : item.isSticker ? (
+                      // Stickers come from the app's own copies, like in the chat: the website saves them as /images/... paths.
+                      <Image source={getLocalStickerSource(item.url) ?? { uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                    ) : (
+                      <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                    )}
                     {item.isVideo && (
                       <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.3)' }}>
                         <Icon name="play-circle" size={24} color="#ffffff" />

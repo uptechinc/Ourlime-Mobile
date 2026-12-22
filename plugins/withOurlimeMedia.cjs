@@ -10,7 +10,7 @@ const MEDIA3_DEPENDENCIES = [
   `implementation("androidx.media3:media3-effect:${MEDIA3_VERSION}")`,
   `implementation("androidx.media3:media3-common:${MEDIA3_VERSION}")`,
 ];
-const NATIVE_SOURCES = ['OurlimeVideoTrimModule.kt', 'OurlimeMediaPackage.kt'];
+const NATIVE_SOURCES = ['OurlimeVideoTrimModule.kt', 'OurlimeImagePasteModule.kt', 'OurlimeMediaPackage.kt'];
 
 /** Adds the Media3 Transformer dependencies used by the on-device video trimmer. */
 function withMediaGradle(config) {
@@ -49,7 +49,10 @@ function withMediaAndroidSources(config) {
   }]);
 }
 
-/** On-device video trimming (Limes / feed posts): only the chosen part of a long video is uploaded. */
+/**
+ * On-device video trimming (Limes / feed posts): only the chosen part of a long video is uploaded.
+ * Image pasting into chat message boxes (keyboard images, GIFs, stickers and clipboard images).
+ */
 module.exports = function withOurlimeMedia(config) {
   return withMediaAndroidSources(withMediaMainApplication(withMediaGradle(config)));
 };

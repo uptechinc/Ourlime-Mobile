@@ -1,3 +1,4 @@
+import { deleteLastCharacter } from '@/lib/utils/deleteLastCharacter';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   View,
@@ -866,7 +867,7 @@ export default function CommentModal({
             onSend: () => void handleSubmit(),
             canSend: Boolean(commentText.trim() || selectedMedia) && !submitting,
           }}
-          onBackspace={() => setCommentText((currentText) => Array.from(currentText).slice(0, -1).join(''))}
+          onBackspace={() => setCommentText(deleteLastCharacter)}
         />
       ) : null}
 

@@ -1,3 +1,4 @@
+import { deleteLastCharacter } from '@/lib/utils/deleteLastCharacter';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
 	ActivityIndicator,
@@ -1448,10 +1449,10 @@ export default function CommentsModal({
 						}}
 						onBackspace={() => {
 							if (replyTarget) {
-								setReplyText((current) => Array.from(current).slice(0, -1).join(''));
+								setReplyText(deleteLastCharacter);
 								return;
 							}
-							setCommentText((current) => Array.from(current).slice(0, -1).join(''));
+							setCommentText(deleteLastCharacter);
 						}}
 					/>
 				) : null}

@@ -157,12 +157,9 @@ export function ForwardMessageModal({
             {filteredFriends.map((friend) => {
               const isSending = sendingToId === friend.uid;
               return (
-                <AnimatedActionButton
-                  feedback="message"
-                  accessibilityLabel={`Forward message to ${friend.firstName}`}
+                // Only the Send button forwards: a tap on the row (or a scroll that lands on it while the list loads) sends nothing.
+                <View
                   key={friend.uid}
-                  onPress={() => void handleForwardTo(friend)}
-                  disabled={isSending}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -180,14 +177,20 @@ export function ForwardMessageModal({
                     <Text style={{ fontSize: 12, color: colors.mutedText }}>@{friend.userName}</Text>
                   </View>
 
-                  <View style={{ backgroundColor: '#10b981', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 }}>
+                  <AnimatedActionButton
+                    feedback="message"
+                    accessibilityLabel={`Forward message to ${friend.firstName}`}
+                    onPress={() => void handleForwardTo(friend)}
+                    disabled={sendingToId !== null}
+                    style={{ backgroundColor: '#10b981', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7, opacity: sendingToId !== null && !isSending ? 0.5 : 1 }}
+                  >
                     {isSending ? (
                       <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
                       <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>Send</Text>
                     )}
-                  </View>
-                </AnimatedActionButton>
+                  </AnimatedActionButton>
+                </View>
               );
             })}
           </ScrollView>

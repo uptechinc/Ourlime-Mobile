@@ -7,7 +7,7 @@ import com.facebook.react.uimanager.ViewManager
 
 class OurlimeMediaPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(OurlimeVideoTrimModule(reactContext))
+    listOf(OurlimeVideoTrimModule(reactContext), OurlimeImagePasteModule(reactContext))
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     emptyList()

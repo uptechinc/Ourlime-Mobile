@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   View,
   Text,
@@ -38,12 +38,37 @@ type EmojiStickerKeyboardProps = {
   draft?: EmojiKeyboardDraft;
 };
 
+/** A live source of the draft text: the draft row follows it without the caller redrawing. */
+export type EmojiKeyboardTextSource = {
+  get: () => string;
+  subscribe: (listener: () => void) => () => void;
+};
+
 export type EmojiKeyboardDraft = {
-  text: string;
+  /** The draft text, for callers that redraw on each change. Use textSource instead where the caller is heavy. */
+  text?: string;
+  textSource?: EmojiKeyboardTextSource;
   placeholder: string;
   onSend?: () => void;
   canSend?: boolean;
 };
+
+const NO_TEXT_SOURCE: EmojiKeyboardTextSource = { get: () => '', subscribe: () => () => undefined };
+
+/**
+ * The draft shown above the picker. With a textSource it alone redraws as emojis are added, not the picker's
+ * hundreds of emoji buttons or the screen behind it (in a chat that redraw took seconds on each tap).
+ */
+function EmojiDraftText({ draft, textColor, placeholderColor }: { draft: EmojiKeyboardDraft; textColor: string; placeholderColor: string }) {
+  const source = draft.textSource ?? NO_TEXT_SOURCE;
+  const liveText = useSyncExternalStore(source.subscribe, source.get, source.get);
+  const text = draft.textSource ? liveText : draft.text ?? '';
+  return (
+    <Text numberOfLines={3} style={{ fontSize: 15, color: text ? textColor : placeholderColor }}>
+      {text || draft.placeholder}
+    </Text>
+  );
+}
 
 // ─── WhatsApp Emoji Catalog ──────────────────────────────────────────────────
 
@@ -262,12 +287,7 @@ export function EmojiStickerKeyboard({
               backgroundColor: isDark ? colors.control : '#f1f5f9',
             }}
           >
-            <Text
-              numberOfLines={3}
-              style={{ fontSize: 15, color: draft.text ? colors.text : colors.mutedText }}
-            >
-              {draft.text || draft.placeholder}
-            </Text>
+            <EmojiDraftText draft={draft} textColor={colors.text} placeholderColor={colors.mutedText} />
           </Pressable>
           {draft.onSend ? (
             <TouchableOpacity

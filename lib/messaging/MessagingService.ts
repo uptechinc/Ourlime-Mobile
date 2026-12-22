@@ -237,7 +237,8 @@ export class MessagingService {
             task = uploadBytesResumable(storageRef, data, { contentType });
             await new Promise<void>((resolve, reject) => {
                 task?.on('state_changed', (snapshot) => {
-                    if (snapshot.totalBytes > 0) options.onProgress?.(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+                    // Capped: on a weak connection the SDK re-sends chunks, so bytesTransferred can pass totalBytes (166% was seen).
+                    if (snapshot.totalBytes > 0) options.onProgress?.(Math.min(100, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)));
                 }, (error) => {
                     reject(options.signal?.aborted || (error as { code?: string }).code === 'storage/canceled' ? new ChatUploadCancelledError() : error);
                 }, () => resolve());
