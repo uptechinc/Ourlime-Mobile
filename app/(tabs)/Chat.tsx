@@ -600,9 +600,14 @@ export default function ChatTabScreen() {
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                        <Text style={{ fontSize: 16, fontWeight: hasUnread ? '800' : '600', color: colors.text }} numberOfLines={1}>
+                        <Text style={{ fontSize: 16, fontWeight: hasUnread ? '800' : '600', color: colors.text, flexShrink: 1 }} numberOfLines={1}>
                           {user.firstName} {user.lastName}
                         </Text>
+                        {activityStatus !== 'online' && activityStatus !== 'offline' ? (
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: ACTIVITY_STATUS_COLORS[activityStatus] }} numberOfLines={1}>
+                            {ACTIVITY_STATUS_LABELS[activityStatus]}
+                          </Text>
+                        ) : null}
                         {isPinned && <Ionicons name="pin" size={12} color="#10b981" accessibilityLabel="Pinned" />}
                         {isMuted && <Feather name="bell-off" size={12} color={colors.mutedText} />}
                       </View>

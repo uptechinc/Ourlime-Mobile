@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, type Timestamp, type 
 import { auth, db } from '@/lib/firebaseConfig';
 import { DiagnosticLogService } from './DiagnosticLogService';
 
-/** What other people see: the person's chosen status while they're using Ourlime, otherwise offline. */
+/** What other people see: the status the person picked (Busy / Away / Working) at any time; otherwise Online while they're using Ourlime, else offline. */
 export type ActivityStatus = 'online' | 'busy' | 'away' | 'working' | 'offline';
 
 /** What the person picked on their profile; 'auto' = Online while using Ourlime, Offline when not. */
@@ -75,6 +75,9 @@ export class PresenceService {
     if (record.activityStatusEnabled === false) return 'offline';
     const preference = this.readStatusPreference(record.statusPreference, record.onlineStatus);
     if (preference === 'offline') return 'offline';
+    // A status the person picked on their profile (Busy, Away, Working) is a message to others, so it shows whether or
+    // not they have Ourlime open right now. Only the automatic "Online" depends on them being here.
+    if (preference !== 'auto' && PICKED_STATUSES.has(String(record.statusPreference ?? '').toLowerCase())) return preference;
     const isUsingOurlime = String(record.onlineStatus ?? '').toLowerCase() !== 'offline'
       && typeof record.lastActiveMs === 'number'
       && nowMs - record.lastActiveMs <= PRESENCE_FRESH_MS;

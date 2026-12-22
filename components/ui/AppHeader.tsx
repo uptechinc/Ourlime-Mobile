@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
     View,
     Text,
@@ -13,6 +14,8 @@ import { usePendingApprovalsCount } from '@/lib/hooks/usePendingApprovalsCount';
 import { formatPendingBadge } from '@/lib/services/PendingApprovalsRules';
 import { useRouter, type Href } from 'expo-router';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { useActivityStatuses } from '@/lib/hooks/useActivityStatuses';
+import { ACTIVITY_STATUS_COLORS, ACTIVITY_STATUS_LABELS } from '@/lib/services/PresenceService';
 
 type AppHeaderProps = {
     title?: string;
@@ -52,6 +55,10 @@ export default function AppHeader({
     // Administrators see how many items wait for approval on the menu button (0 and non-admins: no badge).
     const { total: pendingApprovals } = usePendingApprovalsCount();
     const pendingApprovalsBadge = formatPendingBadge(pendingApprovals);
+    // Your own status as others see it (Online / Busy / Away / Working / Offline), on your avatar.
+    const ownIds = useMemo(() => (profileUserId ? [profileUserId] : []), [profileUserId]);
+    const ownStatuses = useActivityStatuses(ownIds);
+    const ownStatus = profileUserId ? ownStatuses[profileUserId] : undefined;
     const surfaceColor = isDark ? '#0f172a' : '#ffffff';
     const controlColor = isDark ? '#1e293b' : '#f8f9fa';
     const contentColor = isDark ? '#f8fafc' : '#333333';
@@ -171,12 +178,17 @@ export default function AppHeader({
                         {/* Profile avatar */}
                         <TouchableOpacity
                             accessibilityRole="button"
-                            accessibilityLabel="Open your profile"
+                            accessibilityLabel={ownStatus ? `Open your profile. Your status: ${ACTIVITY_STATUS_LABELS[ownStatus]}` : 'Open your profile'}
                             onPress={onProfilePress ?? (() => router.push('/(tabs)/Profile' as Href))}
                             activeOpacity={0.8}
-                            style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: '#10b981', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
+                            style={{ width: 34, height: 34 }}
                         >
-                            <UserAvatar profileImage={profilePictureUrl} userId={profileUserId} firstName={profileFirstName} size={30} />
+                            <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: '#10b981', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                                <UserAvatar profileImage={profilePictureUrl} userId={profileUserId} firstName={profileFirstName} size={30} />
+                            </View>
+                            {ownStatus ? (
+                                <View style={{ position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: ACTIVITY_STATUS_COLORS[ownStatus], borderWidth: 2, borderColor: surfaceColor }} />
+                            ) : null}
                         </TouchableOpacity>
                         {onNotificationPress && (
                             <TouchableOpacity 
