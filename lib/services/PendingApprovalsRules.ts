@@ -34,6 +34,7 @@ export const PENDING_APPROVAL_CATEGORIES: readonly PendingApprovalCategory[] = [
   { key: 'sellers', label: 'Seller verification', section: 'market', icon: 'user-check', reviewRoute: '/admin/seller-review' as Href },
   { key: 'products', label: 'Market listings', section: 'market', icon: 'shopping-bag', reviewRoute: '/admin/products' as Href },
   { key: 'pets', label: 'Pet adoption listings', section: 'market', icon: 'heart', reviewRoute: '/admin/pet-adoption' as Href },
+  { key: 'ads', label: 'Sponsored posts', section: 'market', icon: 'flag', reviewRoute: '/admin/ads' as Href },
   { key: 'jobs', label: 'Job listings', section: 'jobs', icon: 'briefcase', reviewRoute: '/admin/jobs' as Href },
   { key: 'courses', label: 'Courses', section: 'learning', icon: 'book-open', reviewRoute: '/admin/elearning-review?tab=courses' as Href },
   { key: 'instructors', label: 'Instructor applications', section: 'learning', icon: 'award', reviewRoute: '/admin/elearning-review' as Href },
@@ -108,6 +109,7 @@ function pendingVisual(key: PendingApprovalCategoryKey, id: string, data: Pendin
   const avatar = (userId: string): PendingApprovalVisual | null => (userId ? { kind: 'avatar', userId, name: title } : null);
   switch (key) {
     case 'products': return thumb(readString(data.thumbnailImage) || firstImage(data.images) || readString(data.imageUrl));
+    case 'ads': return thumb(readString(readObject(data.creative)?.imageUrl));
     case 'pets': return thumb(firstImage(data.imageUrls) || readString(data.imageUrl));
     case 'courses': return thumb(readString(data.image) || readString(data.thumbnail));
     case 'sellers': return avatar(readString(data.ownerId) || id);
@@ -132,26 +134,27 @@ function mapPendingFields(key: PendingApprovalCategoryKey, id: string, data: Pen
   const base = { id, route: category.reviewRoute };
   switch (key) {
     case 'sellers':
-      return { ...base, title: readString(data.storeName) || readString(data.name) || 'Seller application', subtitle: joinParts(readString(data.name), data.isBusiness === true ? 'Business' : ''), submittedAtMs: firstDate(data.submittedAt, data.updatedAt, data.createdAt) };
+      return { ...base, route: `/admin/seller-review?reviewId=${encodeURIComponent(id)}` as Href, title: readString(data.storeName) || readString(data.name) || 'Seller application', subtitle: joinParts(readString(data.name), data.isBusiness === true ? 'Business' : ''), submittedAtMs: firstDate(data.submittedAt, data.updatedAt, data.createdAt) };
     case 'products':
       return {
-        ...base,
+        ...base, route: `/admin/products?reviewId=${encodeURIComponent(id)}` as Href,
         title: readString(data.title) || readString(data.name) || 'Untitled listing',
         subtitle: joinParts(readString(data.sellerName) || readString(data.storeName), typeof data.price === 'number' ? `$${data.price.toLocaleString()}` : ''),
         submittedAtMs: firstDate(data.createdAt, data.updatedAt),
       };
     case 'pets':
-      return { ...base, title: readString(data.name) || 'Unnamed pet', subtitle: joinParts(humanize(readString(data.petType)), readString(data.location)), submittedAtMs: firstDate(data.createdAt, data.updatedAt) };
+      return { ...base, route: `/admin/pet-adoption?reviewId=${encodeURIComponent(id)}` as Href, title: readString(data.name) || 'Unnamed pet', subtitle: joinParts(humanize(readString(data.petType)), readString(data.location)), submittedAtMs: firstDate(data.createdAt, data.updatedAt) };
+    case 'ads': return { ...base, route: `/admin/ads?reviewId=${encodeURIComponent(id)}` as Href, title: readString(readObject(data.creative)?.headline) || 'Sponsored post', subtitle: readString(data.businessName), submittedAtMs: firstDate(data.submittedAt, data.createdAt) };
     case 'jobs': {
       const basic = readObject(data.basic_info) ?? {};
-      return { ...base, title: readString(basic.title) || 'Untitled job', subtitle: joinParts(humanize(readString(basic.category)), humanize(readString(basic.employmentType) || readString(basic.type))), submittedAtMs: firstDate(basic.createdAt, data.createdAt) };
+      return { ...base, route: `/admin/jobs?reviewId=${encodeURIComponent(id)}` as Href, title: readString(basic.title) || 'Untitled job', subtitle: joinParts(humanize(readString(basic.category)), humanize(readString(basic.employmentType) || readString(basic.type))), submittedAtMs: firstDate(basic.createdAt, data.createdAt) };
     }
     case 'courses': {
       const instructor = readObject(data.instructor) ?? {};
-      return { ...base, route: `/eLearning/courses/${encodeURIComponent(id)}` as Href, title: readString(data.title) || 'Untitled course', subtitle: joinParts(readString(instructor.name), humanize(readString(data.category))), submittedAtMs: firstDate(data.createdAt, data.updatedAt) };
+      return { ...base, route: `/admin/elearning-review?tab=courses&reviewId=${encodeURIComponent(id)}` as Href, title: readString(data.title) || 'Untitled course', subtitle: joinParts(readString(instructor.name), humanize(readString(data.category))), submittedAtMs: firstDate(data.createdAt, data.updatedAt) };
     }
     case 'instructors':
-      return { ...base, title: readString(data.name) || 'Instructor applicant', subtitle: joinParts(readString(data.jobTitle), humanize(readString(data.applicationType))), submittedAtMs: firstDate(data.updatedAt, data.joinedAt) };
+      return { ...base, route: `/admin/elearning-review?reviewId=${encodeURIComponent(id)}` as Href, title: readString(data.name) || 'Instructor applicant', subtitle: joinParts(readString(data.jobTitle), humanize(readString(data.applicationType))), submittedAtMs: firstDate(data.updatedAt, data.joinedAt) };
     case 'identity': {
       const fullName = `${readString(data.firstName)} ${readString(data.lastName)}`.trim();
       const userName = readString(data.userName);
@@ -159,7 +162,7 @@ function mapPendingFields(key: PendingApprovalCategoryKey, id: string, data: Pen
     }
     case 'beta': {
       const fullName = `${readString(data.firstName)} ${readString(data.lastName)}`.trim();
-      return { ...base, title: readString(data.displayName) || fullName || readString(data.name) || readString(data.email) || 'Applicant', subtitle: readString(data.email), submittedAtMs: firstDate(data.createdAt) };
+      return { ...base, route: `/admin/testers?reviewId=${encodeURIComponent(id)}` as Href, title: readString(data.displayName) || fullName || readString(data.name) || readString(data.email) || 'Applicant', subtitle: readString(data.email), submittedAtMs: firstDate(data.createdAt) };
     }
     case 'reports': {
       const contentType = humanize(readString(data.contentType)) || 'Content';
@@ -168,7 +171,7 @@ function mapPendingFields(key: PendingApprovalCategoryKey, id: string, data: Pen
     }
     case 'appeals': {
       const contentType = humanize(readString(data.contentType)) || 'Content';
-      return { ...base, title: `${contentType} appeal`, subtitle: joinParts(readString(data.authorName), shorten(readString(data.appealReason))), submittedAtMs: firstDate(data.createdAt) };
+      return { ...base, route: `/admin/moderation?tab=appeals&reviewId=${encodeURIComponent(id)}` as Href, title: `${contentType} appeal`, subtitle: joinParts(readString(data.authorName), shorten(readString(data.appealReason))), submittedAtMs: firstDate(data.createdAt) };
     }
     default:
       return { ...base, title: readString(data.title) || readString(data.name) || 'Waiting item', subtitle: '', submittedAtMs: firstDate(data.createdAt) };

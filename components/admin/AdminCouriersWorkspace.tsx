@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { toast } from 'sonner-native';
@@ -36,6 +37,7 @@ const isCourierFilter = (value: string | undefined): value is CourierFilter => F
 
 /** The website's /profile/admin/couriers: approve courier registrations, decline them with a reason, or suspend. */
 export default function AdminCouriersWorkspace() {
+  const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
   const [filter, setFilter] = useState<CourierFilter>('pending');
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,8 +58,8 @@ export default function AdminCouriersWorkspace() {
 
   // The server filters by status; search, vehicle, date and order apply to the couriers it returned.
   const visibleCouriers = useMemo(
-    () => sortAdminCouriers(filterAdminCouriers(couriers, { query: search, vehicle: vehicleFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
-    [couriers, dateRange, search, sort, vehicleFilter],
+    () => sortAdminCouriers(filterAdminCouriers(couriers.filter(record => !reviewId || record.id === reviewId), { query: search, vehicle: vehicleFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
+    [reviewId, couriers, dateRange, search, sort, vehicleFilter],
   );
   const isNarrowed = Boolean(search.trim()) || vehicleFilter !== 'all' || dateRange.preset !== 'all';
   const clearNarrowing = () => {

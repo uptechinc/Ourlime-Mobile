@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { auth, db } from '@/lib/firebaseConfig';
 import { adminAccessService } from './AdminAccessService';
 import { childSafetyReportService } from './ChildSafetyReportService';
+import { adPilotService } from './AdPilotService';
 import { courierService } from './CourierService';
 import { supportTicketService } from './SupportTicketService';
 import {
@@ -10,7 +11,6 @@ import {
   OPEN_REPORT_STATUSES,
   PENDING_APPROVAL_CATEGORIES,
   PENDING_PREVIEW_LIMIT,
-  getPendingCategory,
   isPendingDocument,
   mapPendingDocument,
   readPendingDateMs,
@@ -45,7 +45,7 @@ const SCAN_LIMIT = 100;
 const CASE_PAGE_LIMIT = 100;
 const LOAD_ERROR = "Couldn't load";
 
-const FIRESTORE_QUEUES: Readonly<{ [key in Exclude<PendingApprovalCategoryKey, 'couriers' | 'childSafety' | 'support'>]: FirestoreQueue }> = {
+const FIRESTORE_QUEUES: Readonly<{ [key in Exclude<PendingApprovalCategoryKey, 'couriers' | 'childSafety' | 'support' | 'ads'>]: FirestoreQueue }> = {
   sellers: { kind: 'counted', collectionName: 'sellerApplications', constraints: [where('status', '==', 'submitted')] },
   products: { kind: 'scanned', collectionName: 'products', queries: [[where('publicationState', '==', 'pending')], [where('status', '==', 'pending')]] },
   pets: { kind: 'counted', collectionName: 'petListings', constraints: [where('moderationStatus', '==', 'pending')] },
@@ -141,6 +141,7 @@ export class PendingApprovalsService {
 
   private loadQueue(key: PendingApprovalCategoryKey, mode: LoadMode): Promise<ReadyQueue> {
     if (key === 'couriers') return this.loadCouriers();
+    if (key === 'ads') return this.loadAds();
     if (key === 'childSafety') return this.loadChildSafety();
     if (key === 'support') return this.loadSupport();
     const definition = FIRESTORE_QUEUES[key];
@@ -202,15 +203,20 @@ export class PendingApprovalsService {
     };
   }
 
+  private async loadAds(): Promise<ReadyQueue> {
+    const campaigns = await adPilotService.reviewQueue('pending');
+    const items = campaigns.map(campaign => mapPendingDocument('ads', campaign.id, campaign));
+    return { key: 'ads', status: 'ready', count: campaigns.length, countIsLowerBound: campaigns.length >= 100, items: sortPendingItems(items).slice(0, PENDING_PREVIEW_LIMIT) };
+  }
+
   private async loadCouriers(): Promise<ReadyQueue> {
     const couriers = await courierService.fetchModerationCouriers('pending');
-    const route = getPendingCategory('couriers').reviewRoute;
     const items = couriers.map((courier): PendingApprovalItem => ({
       id: courier.id,
       title: courier.businessName || 'Courier service',
       subtitle: courier.contactName,
       submittedAtMs: readPendingDateMs(courier.createdAt),
-      route,
+      route: `/admin/couriers?reviewId=${encodeURIComponent(courier.id)}` as Href,
     }));
     return { key: 'couriers', status: 'ready', count: couriers.length, countIsLowerBound: false, items: sortPendingItems(items).slice(0, PENDING_PREVIEW_LIMIT) };
   }

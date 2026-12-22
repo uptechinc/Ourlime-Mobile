@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { toast } from 'sonner-native';
 import AdminButton from './AdminButton';
 import AdminDialog from './AdminDialog';
@@ -91,6 +91,7 @@ const isLearningTab = (value: string): value is LearningReviewTab => value === '
 /** The website's /profile/admin/elearning-review: approve or decline instructor applications and courses waiting for review. */
 export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearningReviewWorkspaceProps) {
   const { authorization, loading: accessLoading } = usePageAccess();
+  const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
   const [tab, setTab] = useState<LearningReviewTab>(initialTab);
   const [queue, setQueue] = useState<LearningReviewQueue | null>(null);
   const [loading, setLoading] = useState(true);
@@ -183,14 +184,14 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
   const courses = queue?.courses ?? [];
   const total = instructors.length + courses.length;
   const visibleInstructors = useMemo(
-    () => sortAdminInstructorReviews(filterAdminInstructorReviews(queue?.instructors ?? [], { query: instructorQuery, applicationType, bounds: resolveAdminDateRange(instructorDates) }), instructorSort),
-    [applicationType, instructorDates, instructorQuery, instructorSort, queue],
+    () => sortAdminInstructorReviews(filterAdminInstructorReviews((queue?.instructors ?? []).filter(instructor => !reviewId || instructor.id === reviewId), { query: instructorQuery, applicationType, bounds: resolveAdminDateRange(instructorDates) }), instructorSort),
+    [reviewId, applicationType, instructorDates, instructorQuery, instructorSort, queue],
   );
   const visibleCourses = useMemo(
-    () => sortAdminCourseReviews(filterAdminCourseReviews(queue?.courses ?? [], {
+    () => sortAdminCourseReviews(filterAdminCourseReviews((queue?.courses ?? []).filter(course => !reviewId || course.id === reviewId), {
       query: courseQuery, category: courseCategory, instructor: courseInstructor, price: coursePrice, bounds: resolveAdminDateRange(courseDates),
     }), courseSort),
-    [courseCategory, courseDates, courseInstructor, coursePrice, courseQuery, courseSort, queue],
+    [reviewId, courseCategory, courseDates, courseInstructor, coursePrice, courseQuery, courseSort, queue],
   );
   const courseCategoryOptions = useMemo(() => adminCourseCategoryOptions(queue?.courses ?? []), [queue]);
 

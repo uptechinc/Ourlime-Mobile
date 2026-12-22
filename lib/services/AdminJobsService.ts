@@ -1,4 +1,4 @@
-import { Timestamp, addDoc, collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteField, doc, documentId, getDoc, getDocs, limit, orderBy, query, where, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import { adminAccessService } from './AdminAccessService';
 import { ADMIN_JOBS_FETCH_LIMIT, mapAdminJobDocument, resolveRejectionReason, type AdminJobRecord } from './AdminJobsRules';
@@ -37,9 +37,10 @@ export class AdminJobsService {
   }
 
   /** The newest jobs by creation date (bounded), with removed and deleted listings left out. */
-  public async fetchJobs(): Promise<AdminJobList> {
+  public async fetchJobs(reviewId?: string): Promise<AdminJobList> {
     await adminAccessService.requireAdmin();
-    const snapshot = await getDocs(query(collection(db, 'jobs'), orderBy('basic_info.createdAt', 'desc'), limit(ADMIN_JOBS_FETCH_LIMIT)));
+    const source = collection(db, 'jobs');
+    const snapshot = await getDocs(reviewId ? query(source, where(documentId(), '==', reviewId)) : query(source, orderBy('basic_info.createdAt', 'desc'), limit(ADMIN_JOBS_FETCH_LIMIT)));
     const jobs: AdminJob[] = [];
     snapshot.docs.forEach((jobDocument) => {
       const job = mapAdminJobDocument(jobDocument.id, jobDocument.data());

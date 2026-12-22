@@ -6,6 +6,7 @@ export type PendingApprovalCategoryKey =
   | 'sellers'
   | 'products'
   | 'pets'
+  | 'ads'
   | 'jobs'
   | 'courses'
   | 'instructors'

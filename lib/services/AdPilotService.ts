@@ -19,6 +19,8 @@ export type AdCampaignSummary = {
   /** null means fewer than 10. */
   stats: { impressions: number | null; reach: number | null; clicks: number | null; hides: number | null };
 };
+export type ReviewAdCampaign = AdCampaignSummary & { advertiserUid: string; submittedAt: string; destination: string; category: string };
+export type AdReviewAction = 'approve' | 'reject' | 'request_changes' | 'remove';
 export type SponsoredPost = {
   campaignId: string; serveId: string; businessName: string; headline: string; body: string;
   imageUrl: string; imageAlt: string; callToAction: string; destination: string;
@@ -45,6 +47,13 @@ function message(error: unknown, fallback: string): string {
 }
 
 export const adPilotService = {
+  async reviewQueue(scope: 'pending' | 'all'): Promise<ReviewAdCampaign[]> {
+    const response = await httpsCallable<{ action: 'queue'; scope: 'pending' | 'all' }, { campaigns: ReviewAdCampaign[] }>(getFunctions(app), 'reviewAdCampaign')({ action: 'queue', scope });
+    return response.data.campaigns ?? [];
+  },
+  async decide(action: AdReviewAction, campaignId: string, reason: string): Promise<void> {
+    await httpsCallable(getFunctions(app), 'reviewAdCampaign')({ action, campaignId, reason });
+  },
   async listCampaigns(): Promise<AdCampaignSummary[]> {
     try {
       const result = await httpsCallable<{ action: 'list' }, { campaigns: AdCampaignSummary[] }>(getFunctions(app), 'manageAdCampaign')({ action: 'list' });

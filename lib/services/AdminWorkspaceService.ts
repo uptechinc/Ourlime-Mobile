@@ -215,11 +215,13 @@ export class AdminWorkspaceService {
    * One page of records ordered by document id, like the website's admin lists. This needs no composite index and
    * includes records without `createdAt`. Soft-deleted records (`isDeleted` / `status: 'deleted'`) are left out.
    */
-  public async fetchWorkspacePage(kind: AdminWorkspaceKind, cursor: string | null = null, pageSize = ADMIN_WORKSPACE_PAGE_SIZE): Promise<AdminWorkspacePage> {
+  public async fetchWorkspacePage(kind: AdminWorkspaceKind, cursor: string | null = null, pageSize = ADMIN_WORKSPACE_PAGE_SIZE, reviewId?: string): Promise<AdminWorkspacePage> {
     await adminAccessService.requireAdmin();
     const size = Math.min(100, Math.max(1, Math.trunc(pageSize)));
     const source = collection(db, getWorkspaceCollection(kind));
-    const snapshot = await getDocs(cursor
+    const snapshot = await getDocs(reviewId
+      ? query(source, where(documentId(), '==', reviewId))
+      : cursor
       ? query(source, orderBy(documentId()), startAfter(cursor), limit(size + 1))
       : query(source, orderBy(documentId()), limit(size + 1)));
     const page = buildWorkspacePage(snapshot.docs.map((document) => ({ id: document.id, data: document.data() as AdminDocumentData })), size);

@@ -262,6 +262,7 @@ export default function UserManagementSection() {
 	const [previewDocumentUrl, setPreviewDocumentUrl] = useState<string | null>(null);
 	const [detailRefreshSignal, setDetailRefreshSignal] = useState(0);
 	const busyRef = useRef(false);
+	const userSearchGeneration = useRef(0);
 
 	const currentAdminId = adminUserService.getCurrentUserId();
 	const isSelf = Boolean(selectedUser && selectedUser.id === currentAdminId);
@@ -289,7 +290,23 @@ export default function UserManagementSection() {
 		}
 	};
 
+	const matchesUser = useCallback((user: AdminUserRecord): boolean => {
+		const normalizedQuery = search.trim().toLowerCase();
+		const { startDate, endDate } = resolveAdminDateRange(joinDate);
+		return (
+			(!normalizedQuery || [user.id, user.firstName + ' ' + user.lastName, user.userName, user.email].some(value => value.toLowerCase().includes(normalizedQuery))) &&
+			(statusFilter === 'all' || getUserStatus(user) === statusFilter) &&
+			(roleFilter === 'all' || user.role === roleFilter) &&
+			(accountFilter === 'all' || user.accountType === accountFilter) &&
+			(verificationFilter === 'all' || getIdentityReviewStatus(user) === verificationFilter) &&
+			(!startDate || user.createdAtMs >= startDate.getTime()) &&
+			(!endDate || user.createdAtMs <= endDate.getTime())
+		);
+	}, [accountFilter, joinDate, roleFilter, search, statusFilter, verificationFilter]);
+	const hasDirectoryFilters = Boolean(search.trim() || statusFilter !== 'all' || roleFilter !== 'all' || accountFilter !== 'all' || verificationFilter !== 'all' || joinDate.preset !== 'all');
+
 	const loadUsers = useCallback(async (isRefresh = false) => {
+		const generation = ++userSearchGeneration.current;
 		if (isRefresh) {
 			setRefreshing(true);
 			setStudentOfferRevision(revision => revision + 1);
@@ -297,21 +314,32 @@ export default function UserManagementSection() {
 		else setLoading(true);
 		setLoadError(null);
 		try {
-			const firstPage = await adminUserService.fetchUsers();
-			setUsers(firstPage.items);
-			setNextCursor(firstPage.nextCursor);
-			setHasMoreUsers(firstPage.hasMore && Boolean(firstPage.nextCursor));
+			let currentPage = await adminUserService.fetchUsers(null, hasDirectoryFilters ? matchesUser : undefined);
+			const foundUsers = [...currentPage.items];
+			while (hasDirectoryFilters && currentPage.hasMore && currentPage.nextCursor) {
+				if (generation !== userSearchGeneration.current) return;
+				currentPage = await adminUserService.fetchUsers(currentPage.nextCursor, matchesUser);
+				foundUsers.push(...currentPage.items);
+			}
+			if (generation !== userSearchGeneration.current) return;
+			setUsers(foundUsers);
+			setNextCursor(currentPage.nextCursor);
+			setHasMoreUsers(currentPage.hasMore && Boolean(currentPage.nextCursor));
 			setVisibleCount(PAGE_SIZE);
 		} catch (error: unknown) {
+			if (generation !== userSearchGeneration.current) return;
 			console.error('[UserManagementSection.loadUsers] Error:', error);
 			setLoadError(error instanceof Error ? error.message : 'Users could not be loaded');
 		} finally {
-			setLoading(false);
-			setRefreshing(false);
+			if (generation === userSearchGeneration.current) {
+				setLoading(false);
+				setRefreshing(false);
+			}
 		}
-	}, []);
+	}, [hasDirectoryFilters, matchesUser]);
 	useEffect(() => {
-		void loadUsers();
+		const timer = setTimeout(() => { void loadUsers(); }, 350);
+		return () => { clearTimeout(timer); ++userSearchGeneration.current; };
 	}, [loadUsers]);
 
 	const filteredUsers = useMemo(() => {
@@ -320,7 +348,7 @@ export default function UserManagementSection() {
 		return sortAdminUsers(users.filter((user) => {
 			const userStatus = getUserStatus(user);
 			return (
-				(!normalizedQuery || `${user.firstName} ${user.lastName} ${user.userName} ${user.email}`.toLowerCase().includes(normalizedQuery)) &&
+				(!normalizedQuery || [user.id, user.firstName + ' ' + user.lastName, user.userName, user.email].some(value => value.toLowerCase().includes(normalizedQuery))) &&
 				(statusFilter === 'all' || userStatus === statusFilter) &&
 				(roleFilter === 'all' || user.role === roleFilter) &&
 				(accountFilter === 'all' || user.accountType === accountFilter) &&
@@ -336,8 +364,7 @@ export default function UserManagementSection() {
 		setVisibleCount(PAGE_SIZE);
 	}, [accountFilter, joinDate, roleFilter, search, statusFilter, userSort, verificationFilter]);
 
-	// The service pages 50 users at a time; search and filters only cover loaded users, so "Load more" first
-	// reveals more of the loaded matches, then fetches the next page (de-duplicated) instead of stopping at 50.
+	// Directory filters read all cursor pages. The unfiltered list and the locally visible rows remain paginated.
 	const handleLoadMoreUsers = async () => {
 		if (visibleCount < filteredUsers.length) {
 			setVisibleCount((current) => current + PAGE_SIZE);
@@ -346,7 +373,9 @@ export default function UserManagementSection() {
 		if (loadingMore || !hasMoreUsers || !nextCursor) return;
 		setLoadingMore(true);
 		try {
+			const generation = userSearchGeneration.current;
 			const nextPage = await adminUserService.fetchUsers(nextCursor);
+			if (generation !== userSearchGeneration.current) return;
 			setUsers((current) => {
 				const knownIds = new Set(current.map((user) => user.id));
 				return [...current, ...nextPage.items.filter((user) => !knownIds.has(user.id))];
@@ -568,7 +597,7 @@ export default function UserManagementSection() {
 		: loadError && users.length === 0
 			? { kind: 'error', message: loadError, title: 'Users could not be loaded' }
 			: users.length === 0
-				? { kind: 'empty', title: 'No users found.', icon: 'users' }
+				? { kind: 'empty', title: hasDirectoryFilters ? 'No matching users' : 'No users found.', icon: 'users' }
 				: filteredUsers.length === 0
 					? hasMoreUsers
 						? { kind: 'empty', title: 'No loaded users match', description: 'Load more users to keep searching.', icon: 'search', action: loadMoreAction }

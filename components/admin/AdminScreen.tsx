@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import Icon from 'react-native-vector-icons/Feather';
 import AdminButton from '@/components/admin/AdminButton';
 import AdminIconButton from '@/components/admin/AdminIconButton';
@@ -89,6 +89,7 @@ export default function AdminScreen({
 	children,
 }: AdminScreenProps) {
 	const router = useRouter();
+	const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
 	const insets = useSafeAreaInsets();
 	const { colors } = useAppTheme();
 	const { authorization, loading: accessLoading } = usePageAccess();
@@ -243,6 +244,12 @@ export default function AdminScreen({
 		}
 		const body = (
 			<>
+				{reviewId ? (
+					<View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm, borderBottomWidth: 1, borderColor: colors.border }}>
+						<Text style={[type.body, { color: colors.text }]}>Reviewing one record</Text>
+						<AdminButton label="Review all" tone="neutral" onPress={() => router.setParams({ reviewId: '' })} />
+					</View>
+				) : null}
 				{toolbar ? (
 					<View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm, backgroundColor: colors.canvas }}>{toolbar}</View>
 				) : null}

@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { toast } from 'sonner-native';
@@ -78,6 +79,7 @@ const availableDecisions = (status: QueueStatus): DecisionStatus[] => {
 
 /** Seller verification review: its own /admin/seller-review screen (the queue, then one application at a time). */
 export default function SellerReviewSection() {
+  const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
   const { authorization, profile } = usePageAccess();
   const { colors } = useAppTheme();
   const [queue, setQueue] = useState<SellerQueueApplication[]>([]);
@@ -112,10 +114,11 @@ export default function SellerReviewSection() {
     const current = ++generation.current;
     setLoading(true);
     try {
-      const result = await sellerVerificationService.queue(ownerId, filter, nextCursor);
+      const result = await sellerVerificationService.queue(ownerId, filter, nextCursor, reviewId);
       if (current !== generation.current) return;
       setQueue((previous) => (nextCursor ? [...previous, ...result.applications] : result.applications));
       setCursor(result.cursor);
+      if (reviewId && !nextCursor) setSelected(result.applications[0] ?? null);
       setError('');
     } catch (failure: unknown) {
       if (current !== generation.current) return;
@@ -127,7 +130,7 @@ export default function SellerReviewSection() {
         setRefreshing(false);
       }
     }
-  }, [authorization.isAdmin, ownerId, filter]);
+  }, [authorization.isAdmin, ownerId, filter, reviewId]);
 
   useEffect(() => {
     const requests = generation;

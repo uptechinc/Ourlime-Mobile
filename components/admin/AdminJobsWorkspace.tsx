@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
 import { toast } from 'sonner-native';
 import AdminButton from './AdminButton';
@@ -83,6 +84,7 @@ const isTypeFilter = (value: string | undefined): value is TypeFilter => TYPE_FI
 
 export default function AdminJobsWorkspace() {
   const { colors } = useAppTheme();
+  const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -110,7 +112,8 @@ export default function AdminJobsWorkspace() {
     else setLoading(true);
     setError(null);
     try {
-      const result = await adminJobsService.fetchJobs();
+      const result = await adminJobsService.fetchJobs(reviewId);
+      if (reviewId && !isRefresh) setSelectedJob(result.jobs[0] ?? null);
       setJobs(result.jobs);
       setIsTruncated(result.isTruncated);
     } catch (loadError: unknown) {
@@ -120,7 +123,7 @@ export default function AdminJobsWorkspace() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [reviewId]);
 
   useEffect(() => {
     void load();

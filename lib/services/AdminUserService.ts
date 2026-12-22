@@ -118,22 +118,23 @@ export class AdminUserService {
     return auth.currentUser?.uid ?? null;
   }
 
-  public async fetchUsers(cursor?: string | null): Promise<PageResult<AdminUserRecord>> {
+  public async fetchUsers(cursor?: string | null, matches?: (user: AdminUserRecord) => boolean): Promise<PageResult<AdminUserRecord>> {
+    const filterPage = (page: PageResult<AdminUserRecord>): PageResult<AdminUserRecord> => matches ? { ...page, items: page.items.filter(matches) } : page;
     const search = new URLSearchParams({ limit: '50' });
     if (cursor) search.set('cursor', cursor);
     try {
-      return await this.resolveProfilePictures(await this.fetchUsersFromFirestore(cursor));
+      return await this.resolveProfilePictures(filterPage(await this.fetchUsersFromFirestore(cursor)));
     } catch (firestoreError: unknown) {
       this.logger.warn('AdminUserService', 'users:firestore-fallback', {
         message: firestoreError instanceof Error ? firestoreError.message : 'Unknown Firestore error',
       });
       const response = await this.apiService.request<{ success: boolean; data?: unknown[]; error?: string; pagination?: { hasMore?: boolean; nextCursor?: string | null } }>(`/api/admin/users?${search.toString()}`, { timeoutMs: 18_000 });
       if (!response.success) throw new Error(response.error || 'Unable to load users');
-      return this.resolveProfilePictures(this.createPage(
+      return this.resolveProfilePictures(filterPage(this.createPage(
         response.data ?? [],
         response.pagination?.hasMore === true,
         response.pagination?.nextCursor ?? null,
-      ));
+      )));
     }
   }
 

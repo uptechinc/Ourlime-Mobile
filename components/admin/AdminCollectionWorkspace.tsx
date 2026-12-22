@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Modal, ScrollView, Text, TextInput, View } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -526,6 +526,7 @@ function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onS
 }
 
 export default function AdminCollectionWorkspace({ kind, title, subtitle, segments }: AdminCollectionWorkspaceProps) {
+	const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
 	const [items, setItems] = useState<AdminWorkspaceItem[]>([]);
 	const [query, setQuery] = useState('');
 	const [statusFilter, setStatusFilter] = useState<AdminWorkspaceStatus[]>([]);
@@ -573,9 +574,10 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 			if (mode !== 'silent') setError(null);
 			void refreshStats();
 			try {
-				const page = await workspaceService.fetchWorkspacePage(kind);
+				const page = await workspaceService.fetchWorkspacePage(kind, null, undefined, reviewId);
 				if (loadRequestRef.current !== requestId) return;
 				setItems(page.items);
+				if (reviewId && mode === 'initial') setSelected(page.items[0] ?? null);
 				setNextCursor(page.nextCursor);
 				setError(null);
 			} catch (loadError: unknown) {
@@ -592,7 +594,7 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 				}
 			}
 		},
-		[kind, refreshStats, title]
+		[kind, refreshStats, title, reviewId]
 	);
 
 	useFocusEffect(

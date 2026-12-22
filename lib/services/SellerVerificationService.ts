@@ -212,10 +212,10 @@ export class SellerVerificationService {
     return next;
   }
   /** One page (30) of a status queue, in document-id order; each item carries when it was submitted for sorting. */
-  public async queue(ownerId: string, status: SellerApplication['status'] = 'submitted', cursor: string | null = null): Promise<{ applications: SellerQueueApplication[]; cursor: string | null }> {
+  public async queue(ownerId: string, status: SellerApplication['status'] = 'submitted', cursor: string | null = null, reviewId?: string): Promise<{ applications: SellerQueueApplication[]; cursor: string | null }> {
     await nativeSessionService.ensure(ownerId);
     const reference = collection(db, 'sellerApplications');
-    const snapshot = await getDocs(query(reference, where('status', '==', status), orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(30)));
+    const snapshot = await getDocs(reviewId ? query(reference, where(documentId(), '==', reviewId), where('status', '==', status)) : query(reference, where('status', '==', status), orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(30)));
     nativeSessionService.assertOwner(ownerId);
     return {
       applications: snapshot.docs.map((document: { data: () => unknown }) => {

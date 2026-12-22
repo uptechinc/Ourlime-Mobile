@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text, TextInput, View, type TextStyle } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
@@ -62,6 +63,7 @@ const getInputStyle = (colors: AppThemeColors, multiline = false): TextStyle => 
 });
 
 export default function AdminTestersWorkspace() {
+	const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
 	const { colors } = useAppTheme();
 	const positive = getAdminTone(colors, 'positive');
 	const [overview, setOverview] = useState<AdminBetaOverview>({ records: [], registrationMode: 'invite_only' });
@@ -108,8 +110,8 @@ export default function AdminTestersWorkspace() {
 
 	// "Applications" lists pending applications only, as on the website (it used to list every application).
 	const visible = useMemo(
-		() => sortTesterRecords(filterTesterRecords(overview.records, { query, tab, kind: kindFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
-		[dateRange, kindFilter, overview.records, query, sort, tab]
+		() => sortTesterRecords(filterTesterRecords(overview.records.filter(record => !reviewId || record.id === reviewId), { query, tab, kind: kindFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
+		[reviewId, dateRange, kindFilter, overview.records, query, sort, tab]
 	);
 
 	const handleMode = async () => {

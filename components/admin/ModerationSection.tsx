@@ -7,6 +7,7 @@ import AdminToolbar, { type AdminToolbarProps } from '@/components/admin/AdminTo
 import AdminListRow from '@/components/admin/AdminListRow';
 import AdminState from '@/components/admin/AdminState';
 import AdminDialog from '@/components/admin/AdminDialog';
+import { AdminReasonField } from '@/components/admin/AdminReviewCard';
 import AdminDeletedContentPanel, { useDeletedContent } from '@/components/admin/AdminDeletedContentPanel';
 import AdminBulkDeletionPanel from '@/components/admin/AdminBulkDeletionPanel';
 import AdminRatingsModerationPanel, { useRatingModeration } from '@/components/admin/AdminRatingsModerationPanel';
@@ -87,7 +88,10 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const [appealsError, setAppealsError] = useState<string | null>(null);
 	const [reviewingAppealId, setReviewingAppealId] = useState<string | null>(null);
 	const [expandedAppealId, setExpandedAppealId] = useState<string | null>(null);
-	const [rejectTarget, setRejectTarget] = useState<ContentAppealRecord | null>(null);
+	const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
+	const [decisionTarget, setDecisionTarget] = useState<ContentAppealRecord | null>(null);
+	const [decision, setDecision] = useState<'approved' | 'rejected'>('rejected');
+	const [reviewNote, setReviewNote] = useState('');
 	const [rejectError, setRejectError] = useState<string | null>(null);
 	const hasFocusedRef = useRef(false);
 	/** Ignores an older load's response so it cannot overwrite a newer one. */
@@ -174,13 +178,13 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 		}, [load])
 	);
 
-	const handleReviewAppeal = async (appeal: ContentAppealRecord, decision: 'approved' | 'rejected'): Promise<boolean> => {
+	const handleReviewAppeal = async (appeal: ContentAppealRecord, decision: 'approved' | 'rejected', note: string): Promise<boolean> => {
 		if (reviewingRef.current) return false;
 		reviewingRef.current = true;
 		setReviewingAppealId(appeal.id);
 		try {
 			void interactionFeedbackService.play('post');
-			const res = await adminContentService.reviewAppeal(appeal.id, decision);
+			const res = await adminContentService.reviewAppeal(appeal.id, decision, note);
 			if (!res.success) throw new Error(res.error || 'Failed to update appeal');
 			void interactionFeedbackService.play('success');
 			setAppeals((prev) => prev.filter((item) => item.id !== appeal.id));
@@ -190,8 +194,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 			console.error('[ModerationSection.handleReviewAppeal] Error:', err instanceof Error ? err.message : err);
 			void interactionFeedbackService.play('warning');
 			const message = err instanceof Error ? err.message : 'Failed to review appeal';
-			if (decision === 'rejected') setRejectError(message);
-			else toast.error(message);
+			setRejectError(message);
 			return false;
 		} finally {
 			reviewingRef.current = false;
@@ -199,11 +202,17 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 		}
 	};
 
-	const handleConfirmReject = async () => {
-		if (!rejectTarget) return;
+	const handleOpenDecision = (appeal: ContentAppealRecord, nextDecision: 'approved' | 'rejected') => {
+		setDecisionTarget(appeal);
+		setDecision(nextDecision);
+		setReviewNote('');
 		setRejectError(null);
-		const done = await handleReviewAppeal(rejectTarget, 'rejected');
-		if (done) setRejectTarget(null);
+	};
+	const handleConfirmDecision = async () => {
+		if (!decisionTarget || !reviewNote.trim()) return;
+		setRejectError(null);
+		const done = await handleReviewAppeal(decisionTarget, decision, reviewNote.trim());
+		if (done) setDecisionTarget(null);
 	};
 
 	// The service loads the newest 100 reports; search, filters and sorting cover those.
@@ -214,8 +223,8 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const isReportFiltered = Boolean(search.trim()) || status !== 'all' || severity !== 'all' || contentType !== 'all' || reportDateRange.preset !== 'all';
 
 	const visibleAppeals = useMemo(() => sortAppeals(appeals.filter((appeal) =>
-		(appealType === 'all' || appeal.contentType === appealType)
-		&& matchesQuery(appealSearch, appeal.authorName, appeal.authorEmail, appeal.authorId, appeal.contentId, appeal.deletionReason, appeal.appealReason)), appealSort), [appealSearch, appealSort, appealType, appeals]);
+		(!reviewId || appeal.id === reviewId) && (appealType === 'all' || appeal.contentType === appealType)
+		&& matchesQuery(appealSearch, appeal.authorName, appeal.authorEmail, appeal.authorId, appeal.contentId, appeal.deletionReason, appeal.appealReason)), appealSort), [appealSearch, appealSort, appealType, appeals, reviewId]);
 
 	const handleRefresh = (): Promise<void> => (activeTab === 'deleted' ? deleted.reload('refresh') : activeTab === 'ratings' ? ratings.reload('refresh') : load('refresh'));
 
@@ -288,7 +297,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 			{visibleAppeals.length ? (
 				<View style={{ gap: space.sm }}>
 					{visibleAppeals.map((appeal) => {
-						const isExpanded = expandedAppealId === appeal.id;
+						const isExpanded = expandedAppealId === appeal.id || reviewId === appeal.id;
 						const isReviewing = reviewingAppealId === appeal.id;
 						return (
 							<View key={appeal.id} style={{ gap: space.xs }}>
@@ -304,9 +313,9 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 										label: 'Approve & restore',
 										icon: 'check',
 										tone: 'positive',
-										busy: isReviewing && !rejectTarget,
+										busy: isReviewing && Boolean(decisionTarget),
 										disabled: Boolean(reviewingAppealId),
-										onPress: () => void handleReviewAppeal(appeal, 'approved'),
+										onPress: () => handleOpenDecision(appeal, 'approved'),
 									}}
 									overflowActions={[
 										{
@@ -316,8 +325,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 											tone: 'danger',
 											disabled: Boolean(reviewingAppealId),
 											onPress: () => {
-												setRejectError(null);
-												setRejectTarget(appeal);
+												handleOpenDecision(appeal, 'rejected');
 											},
 										},
 									]}
@@ -360,16 +368,18 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 			) : activeTab === 'appeals' ? renderAppeals() : renderReports()}
 
 			<AdminDialog
-				visible={Boolean(rejectTarget)}
-				tone="danger"
-				icon="x-circle"
-				title="Reject this appeal?"
-				description={rejectTarget ? `The ${rejectTarget.contentType} stays deleted and ${rejectTarget.authorName || 'the author'} is told the appeal was rejected.` : ''}
-				confirmLabel="Reject"
+				visible={Boolean(decisionTarget)}
+				tone={decision === 'approved' ? 'positive' : 'danger'}
+				icon={decision === 'approved' ? 'check' : 'x-circle'}
+				title={decision === 'approved' ? 'Approve and restore content?' : 'Reject this appeal?'}
+				description={decision === 'approved' ? 'The content will be restored.' : 'The content will stay deleted.'}
+				confirmLabel={decision === 'approved' ? 'Approve & restore' : 'Reject'}
+				confirmDisabled={!reviewNote.trim()}
 				busy={Boolean(reviewingAppealId)}
-				onConfirm={() => void handleConfirmReject()}
-				onClose={() => setRejectTarget(null)}
+				onConfirm={() => void handleConfirmDecision()}
+				onClose={() => setDecisionTarget(null)}
 			>
+				<AdminReasonField label="Review note" value={reviewNote} onChangeText={setReviewNote} editable={!reviewingAppealId} />
 				{rejectError ? <AdminState kind="inlineError" message={rejectError} /> : null}
 			</AdminDialog>
 		</AdminScreen>

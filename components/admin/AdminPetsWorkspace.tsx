@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { toast } from 'sonner-native';
 import AdminDialog from './AdminDialog';
 import AdminReviewCard, { AdminReasonField } from './AdminReviewCard';
@@ -20,6 +20,7 @@ const CONTACT_LABELS: Readonly<Record<PetListing['contactPreference'], string>> 
 
 /** The website's /profile/admin/pet-adoption: approve pet listings waiting for review, or decline them with a reason. */
 export default function AdminPetsWorkspace() {
+  const { reviewId } = useLocalSearchParams<{ reviewId?: string }>();
   const router = useRouter();
   const [listings, setListings] = useState<PetListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,8 +40,8 @@ export default function AdminPetsWorkspace() {
   const [sort, setSort] = useState<AdminQueueSort>(DEFAULT_ADMIN_QUEUE_SORT);
 
   const visibleListings = useMemo(
-    () => sortAdminPets(filterAdminPets(listings, { query: search, petType: petTypeFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
-    [dateRange, listings, petTypeFilter, search, sort],
+    () => sortAdminPets(filterAdminPets(listings.filter(record => !reviewId || record.id === reviewId), { query: search, petType: petTypeFilter, bounds: resolveAdminDateRange(dateRange) }), sort),
+    [reviewId, dateRange, listings, petTypeFilter, search, sort],
   );
   const isNarrowed = Boolean(search.trim()) || petTypeFilter !== 'all' || dateRange.preset !== 'all';
   const clearNarrowing = () => {
