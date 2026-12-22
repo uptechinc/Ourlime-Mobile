@@ -1,9 +1,12 @@
 import { AdminApiService, AdminApiError } from './AdminApiService';
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, Timestamp } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocs, limit, orderBy, query, startAfter, where, Timestamp, type QueryConstraint } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
+import type { PageResult } from '@/lib/types/serviceResults';
+import { OPEN_REPORT_STATUSES } from './PendingApprovalsRules';
 import { adminAccessService } from './AdminAccessService';
 
-export type AdminReportStatus = 'pending' | 'under_review' | 'action_taken' | 'resolved' | 'dismissed' | 'escalated' | 'other';
+export type AdminReportStatus = 'pending' | 'under_review' | 'action_taken' | 'resolved' | 'dismissed' | 'escalated' | 'awaiting_info' | 'reopened' | 'appealed' | 'appeal_under_review' | 'other';
+export type AdminReportFilter = AdminReportStatus | 'all' | 'waiting';
 export type AdminModerationAction =
   | 'dismiss' | 'resolved_no_violation' | 'content_removed' | 'content_hidden' | 'content_restored'
   | 'warning_issued' | 'content_restricted' | 'commenting_disabled' | 'messaging_disabled'
@@ -61,6 +64,27 @@ export class AdminModerationService {
     }
   }
 
+  public async fetchReportPage(status: AdminReportFilter = 'waiting', cursor?: string | null): Promise<PageResult<AdminModerationReport>> {
+    await adminAccessService.requireReviewer();
+    try {
+      const constraints: QueryConstraint[] = [orderBy(documentId())];
+      if (status === 'waiting') constraints.push(where('status', 'in', [...OPEN_REPORT_STATUSES]));
+      else if (status !== 'all' && status !== 'other') constraints.push(where('status', '==', status));
+      if (cursor) constraints.push(startAfter(cursor));
+      constraints.push(limit(51));
+      const snapshot = await getDocs(query(collection(db, 'reports'), ...constraints));
+      const documents = snapshot.docs.slice(0, 50);
+      return { items: this.normalizeReports(documents.map(document => ({ ...document.data(), id: document.id }))), hasMore: snapshot.size > 50, nextCursor: snapshot.size > 50 ? documents.at(-1)?.id ?? null : null };
+    } catch (error: unknown) {
+      console.warn('[AdminModerationService.fetchReportPage] Error:', error);
+      const params = new URLSearchParams({ page: '1', status });
+      if (cursor) params.set('cursor', cursor);
+      const response = await this.apiService.request<{ success: boolean; data?: unknown[]; error?: string; pagination?: { hasMore: boolean; nextCursor: string | null } }>('/api/moderation/reports?' + params.toString());
+      if (!response.success || !response.pagination) throw new Error(response.error || 'Report pagination is unavailable');
+      return { items: this.normalizeReports(response.data ?? []), hasMore: response.pagination.hasMore, nextCursor: response.pagination.nextCursor };
+    }
+  }
+
   public async takeAction(reportId: string, action: AdminModerationAction, reason: string, durationMs?: number): Promise<void> {
     try {
       const response = await this.apiService.request<{ success: boolean; error?: string }>(`/api/moderation/reports/${encodeURIComponent(reportId)}/action`, { method: 'POST', body: { action, reason, duration: durationMs, durationLabel: durationMs ? `${Math.round(durationMs / 86_400_000)} days` : undefined } });
@@ -109,7 +133,7 @@ export class AdminModerationService {
       const severityValue = readString(value.severity);
       const severity: AdminModerationReport['severity'] = severityValue === 'low' || severityValue === 'high' || severityValue === 'critical' ? severityValue : 'medium';
       const statusValue = readString(value.status);
-      const status: AdminReportStatus = statusValue === 'pending' || statusValue === 'under_review' || statusValue === 'action_taken' || statusValue === 'resolved' || statusValue === 'dismissed' || statusValue === 'escalated' ? statusValue : 'other';
+      const status: AdminReportStatus = statusValue === 'pending' || statusValue === 'under_review' || statusValue === 'action_taken' || statusValue === 'resolved' || statusValue === 'dismissed' || statusValue === 'escalated' || statusValue === 'awaiting_info' || statusValue === 'reopened' || statusValue === 'appealed' || statusValue === 'appeal_under_review' ? statusValue : 'other';
       const createdAtMs = typeof value.createdAtMs === 'number'
         ? value.createdAtMs
         : value.createdAt instanceof Timestamp ? value.createdAt.toMillis() : 0;

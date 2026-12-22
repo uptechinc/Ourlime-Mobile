@@ -308,7 +308,7 @@ export class AdminUserService {
         if (!isUserSource(value)) return [];
         const id = readString(value.id);
         if (!id) return [];
-        const role = readRole(value.role);
+        const role = value.isAdmin === true ? 'admin' : readRole(value.role);
         return [{
           id,
           firstName: readString(value.firstName),

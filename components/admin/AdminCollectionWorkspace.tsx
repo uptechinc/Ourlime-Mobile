@@ -594,7 +594,7 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 				}
 			}
 		},
-		[kind, refreshStats, title, reviewId]
+		[kind, refreshStats, title, reviewId, setSelected]
 	);
 
 	useFocusEffect(

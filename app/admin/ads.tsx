@@ -48,7 +48,7 @@ export default function AdminAdsRoute() {
     }
   }, [scope, reviewId]);
 
-  useEffect(() => { void load(); return () => { ++request.current; }; }, [load]);
+  useEffect(() => { const requestRef = request; void load(); return () => { ++requestRef.current; }; }, [load]);
 
   const visible = campaigns.filter(campaign => (!reviewId || campaign.id === reviewId)
     && `${campaign.businessName} ${campaign.creative.headline} ${campaign.creative.body}`.toLowerCase().includes(search.trim().toLowerCase()));

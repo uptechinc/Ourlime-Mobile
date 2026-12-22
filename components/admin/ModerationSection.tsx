@@ -6,13 +6,15 @@ import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScre
 import AdminToolbar, { type AdminToolbarProps } from '@/components/admin/AdminToolbar';
 import AdminListRow from '@/components/admin/AdminListRow';
 import AdminState from '@/components/admin/AdminState';
+import AdminButton from '@/components/admin/AdminButton';
 import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminReasonField } from '@/components/admin/AdminReviewCard';
 import AdminDeletedContentPanel, { useDeletedContent } from '@/components/admin/AdminDeletedContentPanel';
 import AdminBulkDeletionPanel from '@/components/admin/AdminBulkDeletionPanel';
 import AdminRatingsModerationPanel, { useRatingModeration } from '@/components/admin/AdminRatingsModerationPanel';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
-import { AdminModerationService, type AdminModerationReport, type AdminReportStatus } from '@/lib/services/AdminModerationService';
+import { AdminModerationService, type AdminModerationReport, type AdminReportFilter } from '@/lib/services/AdminModerationService';
+import { OPEN_REPORT_STATUSES } from '@/lib/services/PendingApprovalsRules';
 import { adminContentService } from '@/lib/services/AdminContentService';
 import type { ContentAppealRecord } from '@/lib/types/adminContent';
 import { getAdminTone, radius, space, type, type AdminToneName } from '@/lib/admin/adminTokens';
@@ -37,8 +39,7 @@ import {
 
 const moderationService = AdminModerationService.getInstance();
 
-// 'other' collects statuses the app doesn't name (e.g. awaiting info, appealed), so those reports can still be found.
-const STATUS_FILTERS: readonly (AdminReportStatus | 'all')[] = ['all', 'pending', 'under_review', 'action_taken', 'resolved', 'dismissed', 'escalated', 'other'];
+const STATUS_FILTERS: readonly AdminReportFilter[] = ['waiting', 'all', 'pending', 'under_review', 'awaiting_info', 'escalated', 'reopened', 'appealed', 'appeal_under_review', 'action_taken', 'resolved', 'dismissed', 'other'];
 const SEVERITY_FILTERS = ['all', 'low', 'medium', 'high', 'critical'] as const;
 
 type ModerationTab = 'reports' | 'appeals' | 'deleted' | 'ratings';
@@ -47,6 +48,7 @@ const isModerationTab = (value: string | undefined): value is ModerationTab => M
 
 const toFilterLabel = (value: string, allLabel: string): string => {
 	if (value === 'all') return allLabel;
+	if (value === 'waiting') return 'Waiting for review';
 	if (value === 'other') return 'Other status';
 	const words = value.replaceAll('_', ' ');
 	return words.charAt(0).toUpperCase() + words.slice(1);
@@ -72,9 +74,11 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const router = useRouter();
 	const [activeTab, setActiveTab] = useState<ModerationTab>(initialTab);
 	const [reports, setReports] = useState<AdminModerationReport[]>([]);
+	const [reportCursor, setReportCursor] = useState<string | null>(null);
+	const [loadingMore, setLoadingMore] = useState(false);
 	const [appeals, setAppeals] = useState<ContentAppealRecord[]>([]);
 	const [search, setSearch] = useState('');
-	const [status, setStatus] = useState<AdminReportStatus | 'all'>('all');
+	const [status, setStatus] = useState<AdminReportFilter>('waiting');
 	const [severity, setSeverity] = useState<(typeof SEVERITY_FILTERS)[number]>('all');
 	const [contentType, setContentType] = useState('all');
 	const [reportDateRange, setReportDateRange] = useState<AdminDateRange>({ preset: 'all' });
@@ -139,6 +143,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	};
 
 	/** 'silent' refreshes on return to the screen (e.g. after acting on a report) without the skeleton or new errors. */
+	const scanAll = Boolean(search.trim() || severity !== 'all' || contentType !== 'all' || reportDateRange.preset !== 'all' || reportSort !== DEFAULT_REPORT_SORT || status === 'other');
 	const load = useCallback(async (mode: LoadMode = 'initial') => {
 		const requestId = loadRequestRef.current + 1;
 		loadRequestRef.current = requestId;
@@ -146,10 +151,20 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 		if (mode === 'refresh') setRefreshing(true);
 		try {
 			// One source failing must not hide the other, and must never be swallowed.
-			const [reportsResult, appealsResult] = await settleAll([moderationService.fetchReports(), adminContentService.getPendingAppeals()]);
+			const loadReports = async () => {
+				let page = await moderationService.fetchReportPage(status);
+				const items = [...page.items];
+				while (scanAll && page.nextCursor && requestId === loadRequestRef.current) {
+					page = await moderationService.fetchReportPage(status, page.nextCursor);
+					items.push(...page.items);
+				}
+				return { ...page, items };
+			};
+			const [reportsResult, appealsResult] = await settleAll([loadReports(), adminContentService.getPendingAppeals()]);
 			if (loadRequestRef.current !== requestId) return;
 			if (reportsResult.status === 'fulfilled') {
-				setReports(reportsResult.value);
+				setReports(reportsResult.value.items);
+				setReportCursor(reportsResult.value.nextCursor);
 				setReportsError(null);
 			} else {
 				console.error('[ModerationSection.load] Error:', reportsResult.reason instanceof Error ? reportsResult.reason.message : reportsResult.reason);
@@ -169,7 +184,21 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 				setRefreshing(false);
 			}
 		}
-	}, []);
+	}, [status, scanAll]);
+
+	const handleLoadMoreReports = async () => {
+		if (!reportCursor || loadingMore) return;
+		const generation = loadRequestRef.current;
+		setLoadingMore(true);
+		try {
+			const page = await moderationService.fetchReportPage(status, reportCursor);
+			if (generation !== loadRequestRef.current) return;
+			setReports(previous => [...previous, ...page.items.filter(report => !previous.some(existing => existing.id === report.id))]);
+			setReportCursor(page.nextCursor);
+		} catch (failure: unknown) {
+			toast.error(failure instanceof Error ? failure.message : 'More reports could not be loaded.');
+		} finally { setLoadingMore(false); }
+	};
 
 	useFocusEffect(
 		useCallback(() => {
@@ -218,7 +247,8 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	// The service loads the newest 100 reports; search, filters and sorting cover those.
 	const visibleReports = useMemo(() => {
 		const { startDate, endDate } = resolveAdminDateRange(reportDateRange);
-		return sortReports(filterReports(reports, { query: search, status, severity, contentType, startDate, endDate }), reportSort);
+		const scoped = status === 'waiting' ? reports.filter(report => OPEN_REPORT_STATUSES.some(openStatus => openStatus === report.status)) : reports;
+		return sortReports(filterReports(scoped, { query: search, status: status === 'waiting' ? 'all' : status, severity, contentType, startDate, endDate }), reportSort);
 	}, [contentType, reportDateRange, reportSort, reports, search, severity, status]);
 	const isReportFiltered = Boolean(search.trim()) || status !== 'all' || severity !== 'all' || contentType !== 'all' || reportDateRange.preset !== 'all';
 
@@ -246,7 +276,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	if (activeTab === 'reports') {
 		toolbarProps.search = { value: search, placeholder: 'Search reports, people, content IDs', onChange: setSearch };
 		toolbarProps.filters = { groups: filterGroups, onApply: handleApplyFilters, title: 'Filter reports', dateRange: { value: reportDateRange, onChange: setReportDateRange, label: 'Date reported' } };
-		toolbarProps.resultSummary = loading ? undefined : `${visibleReports.length} of ${reports.length} reports`;
+		toolbarProps.resultSummary = loading ? undefined : `${visibleReports.length} of ${reports.length} ${reportCursor ? 'loaded ' : ''}reports`;
 	} else if (activeTab === 'deleted') {
 		toolbarProps.search = { value: deleted.searchQuery, placeholder: 'Search title, reason, user, or content ID', onChange: deleted.setSearchQuery };
 		toolbarProps.filters = { groups: deleted.filterGroups, onApply: deleted.applyFilters, title: 'Filter deleted content', dateRange: deleted.dateRange };
@@ -276,7 +306,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 							subtitle={`${report.contentType} · reported by ${report.reporterName}`}
 							// The member the report is about; the reported content itself only opens in the report detail.
 							leading={report.reportedUserId ? { kind: 'avatar', name: report.contentType, userId: report.reportedUserId } : { kind: 'icon', name: 'flag', tone: severityTone(report.severity) }}
-							meta={[toFilterLabel(report.status, ''), report.createdAtMs ? new Date(report.createdAtMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '', report.description].filter(Boolean).join(' · ')}
+							meta={[toFilterLabel(report.status, ''), report.createdAtMs ? new Date(report.createdAtMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' · ')}
 							status={{ label: report.severity, tone: severityTone(report.severity) }}
 							onPress={() => router.push({ pathname: '/admin/reports/[reportId]', params: { reportId: report.id } })}
 							accessibilityHint="Opens the report"
@@ -288,6 +318,7 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 			) : reportsError ? null : (
 				<AdminState kind="empty" icon="shield" title="No reports" description="New member reports appear here." />
 			)}
+			{reportCursor ? <AdminButton label="Load more reports" icon="chevron-down" busy={loadingMore} onPress={() => void handleLoadMoreReports()} /> : null}
 		</View>
 	);
 

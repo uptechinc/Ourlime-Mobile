@@ -291,7 +291,7 @@ export default function UserManagementSection() {
 	};
 
 	const matchesUser = useCallback((user: AdminUserRecord): boolean => {
-		const normalizedQuery = search.trim().toLowerCase();
+		const normalizedQuery = search.trim().toLowerCase().replace(/^@/, '');
 		const { startDate, endDate } = resolveAdminDateRange(joinDate);
 		return (
 			(!normalizedQuery || [user.id, user.firstName + ' ' + user.lastName, user.userName, user.email].some(value => value.toLowerCase().includes(normalizedQuery))) &&
@@ -338,26 +338,12 @@ export default function UserManagementSection() {
 		}
 	}, [hasDirectoryFilters, matchesUser]);
 	useEffect(() => {
+		const generationRef = userSearchGeneration;
 		const timer = setTimeout(() => { void loadUsers(); }, 350);
-		return () => { clearTimeout(timer); ++userSearchGeneration.current; };
+		return () => { clearTimeout(timer); ++generationRef.current; };
 	}, [loadUsers]);
 
-	const filteredUsers = useMemo(() => {
-		const normalizedQuery = search.trim().toLowerCase();
-		const { startDate, endDate } = resolveAdminDateRange(joinDate);
-		return sortAdminUsers(users.filter((user) => {
-			const userStatus = getUserStatus(user);
-			return (
-				(!normalizedQuery || [user.id, user.firstName + ' ' + user.lastName, user.userName, user.email].some(value => value.toLowerCase().includes(normalizedQuery))) &&
-				(statusFilter === 'all' || userStatus === statusFilter) &&
-				(roleFilter === 'all' || user.role === roleFilter) &&
-				(accountFilter === 'all' || user.accountType === accountFilter) &&
-				(verificationFilter === 'all' || getIdentityReviewStatus(user) === verificationFilter) &&
-				(!startDate || user.createdAtMs >= startDate.getTime()) &&
-				(!endDate || user.createdAtMs <= endDate.getTime())
-			);
-		}), userSort);
-	}, [accountFilter, joinDate, roleFilter, search, statusFilter, userSort, users, verificationFilter]);
+	const filteredUsers = useMemo(() => sortAdminUsers(users.filter(matchesUser), userSort), [matchesUser, userSort, users]);
 	const visibleUsers = filteredUsers.slice(0, visibleCount);
 
 	useEffect(() => {

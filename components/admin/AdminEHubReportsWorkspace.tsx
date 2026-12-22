@@ -12,12 +12,12 @@ import type { AdminModerationReport, AdminReportStatus } from '@/lib/services/Ad
 type StatusView = 'open' | 'closed';
 
 const KIND_LABELS: { [kind in EHubReportContentType]: string } = { ehub_product: 'Product', ehub_store: 'Storefront', ehub_provider: 'Provider' };
-const OPEN_STATUSES: readonly AdminReportStatus[] = ['pending', 'under_review', 'escalated'];
+const OPEN_STATUSES: readonly AdminReportStatus[] = ['pending', 'under_review', 'awaiting_info', 'escalated', 'reopened', 'appealed', 'appeal_under_review'];
 const STATUS_LABELS: { [status in AdminReportStatus]: string } = {
-	pending: 'Pending', under_review: 'Under review', action_taken: 'Action taken', resolved: 'Resolved', dismissed: 'Dismissed', escalated: 'Escalated', other: 'Other',
+	pending: 'Pending', under_review: 'Under review', action_taken: 'Action taken', resolved: 'Resolved', dismissed: 'Dismissed', escalated: 'Escalated', awaiting_info: 'Awaiting information', reopened: 'Reopened', appealed: 'Appealed', appeal_under_review: 'Appeal under review', other: 'Other',
 };
 const STATUS_TONES: { [status in AdminReportStatus]: AdminToneName } = {
-	pending: 'pending', under_review: 'pending', action_taken: 'positive', resolved: 'positive', dismissed: 'neutral', escalated: 'danger', other: 'neutral',
+	pending: 'pending', under_review: 'pending', action_taken: 'positive', resolved: 'positive', dismissed: 'neutral', escalated: 'danger', awaiting_info: 'pending', reopened: 'pending', appealed: 'pending', appeal_under_review: 'pending', other: 'neutral',
 };
 
 const snapshotTitle = (report: AdminModerationReport): string => {

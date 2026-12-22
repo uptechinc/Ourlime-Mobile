@@ -47,8 +47,8 @@ type WorkspaceGroup = { id: string; title: string; links: readonly WorkspaceLink
 
 const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
 	{
-		id: 'people',
-		title: 'People',
+		id: 'members',
+		title: 'Members',
 		links: [
 			{ id: 'user-management', title: 'User management', description: 'Roles, account status, archive and restore', icon: 'users', route: '/admin/user-management' },
 			{ id: 'testers', title: 'Testers', description: 'Beta applications and registration mode', icon: 'user-check', route: '/admin/testers' },
@@ -56,14 +56,12 @@ const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
 	},
 	{
 		id: 'content',
-		title: 'Content',
+		title: 'Content and safety',
 		links: [
 			{ id: 'moderation', title: 'Moderation', description: 'Reports, appeals and deleted content', icon: 'flag', route: '/admin/moderation' },
 			{ id: 'communities', title: 'Communities', description: 'Community records and status', icon: 'users', route: '/admin/communities' },
-			{ id: 'community-categories', title: 'Community categories', description: 'Categories shown in the directory', icon: 'layers', route: '/admin/community-categories' },
-			{ id: 'stickers', title: 'Stickers', description: 'Sticker packs and review', icon: 'smile', route: '/admin/stickers' },
-			{ id: 'elearning-review', title: 'E-Learning review', description: 'Instructor applications and courses', icon: 'book-open', route: '/admin/elearning-review' },
-			{ id: 'game-content', title: 'Game content', description: 'Locations and words for games', icon: 'map-pin', route: '/admin/game-content' },
+			{ id: 'child-safety', title: 'Child safety', description: 'Restricted case review', icon: 'shield', route: '/admin/child-safety', badge: { label: 'Restricted', tone: 'pending' } },
+			{ id: 'support', title: 'Support tickets', description: 'Member help requests', icon: 'life-buoy', route: '/admin/support' },
 		],
 	},
 	{
@@ -75,26 +73,36 @@ const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
 			{ id: 'ehub-reports', title: 'E-Hub reports', description: 'Reported products, storefronts and providers', icon: 'flag', route: '/admin/ehub/reports' as Href },
 			{ id: 'ads', title: 'Sponsored posts', description: 'Review submitted advertising', icon: 'flag', route: '/admin/ads' as Href },
 			{ id: 'products', title: 'Products', description: 'Market listings and status', icon: 'shopping-bag', route: '/admin/products' },
-			{ id: 'categories', title: 'Categories', description: 'Market categories', icon: 'tag', route: '/admin/categories' },
 			{ id: 'couriers', title: 'Couriers', description: 'Courier registrations', icon: 'truck', route: '/admin/couriers' },
 			{ id: 'pet-adoption', title: 'Pet adoption', description: 'Adoption listings', icon: 'heart', route: '/admin/pet-adoption' },
 			{ id: 'jobs', title: 'Jobs', description: 'Job listings and approvals', icon: 'briefcase', route: '/admin/jobs' },
 		],
 	},
 	{
-		id: 'safety',
-		title: 'Safety and support',
+		id: 'learning',
+		title: 'Learning',
 		links: [
-			{ id: 'child-safety', title: 'Child safety', description: 'Restricted case review', icon: 'shield', route: '/admin/child-safety', badge: { label: 'Restricted', tone: 'pending' } },
-			{ id: 'support', title: 'Support tickets', description: 'Member help requests', icon: 'life-buoy', route: '/admin/support' },
+			{ id: 'elearning-review', title: 'E-Learning review', description: 'Instructor applications and courses', icon: 'book-open', route: '/admin/elearning-review' },
+			{ id: 'learning-organizations', title: 'Learning organizations', description: 'Verify schools and training providers', icon: 'book-open', route: '/admin/learning-organizations' as Href },
 		],
 	},
 	{
-		id: 'system',
-		title: 'System',
+		id: 'configuration',
+		title: 'Configuration',
 		links: [
+			{ id: 'categories', title: 'Categories', description: 'Market categories', icon: 'tag', route: '/admin/categories' },
+			{ id: 'community-categories', title: 'Community categories', description: 'Categories shown in the directory', icon: 'layers', route: '/admin/community-categories' },
+			{ id: 'stickers', title: 'Stickers', description: 'Sticker packs and review', icon: 'smile', route: '/admin/stickers' },
+			{ id: 'blog-categories', title: 'Blog categories', description: 'Author category options', icon: 'tag', route: '/admin/blog-categories' as Href },
+			{ id: 'game-content', title: 'Game content', description: 'Locations and words for games', icon: 'map-pin', route: '/admin/game-content' },
 			{ id: 'page-access', title: 'Page access', description: 'Availability, maintenance and Coming Soon', icon: 'layers', route: '/admin/page-access' },
 			{ id: 'security', title: 'Security', description: 'IP rules, whitelist and access settings', icon: 'lock', route: '/admin/security' },
+		],
+	},
+	{
+		id: 'insights',
+		title: 'Insights',
+		links: [
 			{ id: 'analytics', title: 'Analytics', description: 'Platform collection totals', icon: 'bar-chart-2', route: '/admin/analytics' },
 			{ id: 'activity-logs', title: 'Activity logs', description: 'Audit trail and restores', icon: 'clock', route: '/admin/activity-logs' },
 		],

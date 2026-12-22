@@ -12,6 +12,8 @@ import type {
   LearningOrganizationDetail,
   LearningOrganizationList,
   LearningOrganizationRole,
+  LearningOrganization,
+  LearningOrganizationStatus,
   OrganizationCertificate,
 } from '@/lib/types/learningCollaboration';
 
@@ -21,8 +23,7 @@ type Request = { action: string; [key: string]: unknown };
  * Round 3 eLearning collaboration for the app (each feature behind a server flag that is off by default; check
  * useLearningFeatures() first): organizations, verified capstones and group assignment projects. Every call goes
  * through the manageLearning callable; the server decides who may do what. The course owner (or an administrator) also
- * sets the capstone criterion and makes assignment groups here. Creating and verifying organizations stays on the
- * website (Admin → Learning organizations).
+ * sets the capstone criterion and makes assignment groups here. Administrators manage organizations through the same callable.
  */
 class LearningCollaborationService {
   private static instance: LearningCollaborationService;
@@ -40,6 +41,14 @@ class LearningCollaborationService {
 
   public listOrganizations(): Promise<LearningOrganizationList> {
     return this.call<LearningOrganizationList>({ action: 'learning_organizations' });
+  }
+
+  public async createOrganization(organizationId: string, name: string): Promise<LearningOrganization> {
+    return (await this.call<{ organization: LearningOrganization }>({ action: 'create_learning_organization', organizationId, name })).organization;
+  }
+
+  public async setOrganizationStatus(organizationId: string, change: { verified?: boolean; status?: LearningOrganizationStatus }, reason: string): Promise<LearningOrganization> {
+    return (await this.call<{ organization: LearningOrganization }>({ action: 'set_learning_organization_status', organizationId, ...change, reason })).organization;
   }
 
   public getOrganization(organizationId: string): Promise<LearningOrganizationDetail> {

@@ -54,7 +54,7 @@ export const REPORT_SORT_OPTIONS: SortOption<ReportSortValue, ReportColumn>[] = 
   { value: 'type_asc', label: 'Content type A–Z', column: 'type', direction: 'ascending' },
   { value: 'status_asc', label: 'Status A–Z', column: 'status', direction: 'ascending' },
 ];
-export const DEFAULT_REPORT_SORT: ReportSortValue = 'newest';
+export const DEFAULT_REPORT_SORT: ReportSortValue = 'severity_high';
 
 export type SortableReport = { createdAtMs: number; severity: string; reason: string; contentType: string; status: string };
 const SEVERITY_RANK: Record<string, number> = { low: 1, medium: 2, high: 3, critical: 4 };
