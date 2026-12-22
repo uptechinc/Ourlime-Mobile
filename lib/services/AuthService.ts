@@ -7,7 +7,6 @@ import {
   sendPasswordResetEmail,
   verifyPasswordResetCode,
   confirmPasswordReset,
-  sendEmailVerification,
   User as FirebaseUser,
   Unsubscribe,
 } from 'firebase/auth';
@@ -201,7 +200,7 @@ export class AuthService {
           .catch((error: unknown) => this.logger.warn('AuthService', 'login:finish-registration', { error: error instanceof Error ? error.message : String(error) }));
       }
       if (!credential.user.emailVerified) {
-        await sendEmailVerification(credential.user, this.emailVerificationSettings).catch(() => undefined);
+        await this.sendOurlimeVerificationEmail(credential.user.uid).catch(() => undefined);
         await signOut(auth);
         throw new AuthServiceError('EMAIL_NOT_VERIFIED', 'Verify your email before signing in. A new verification email was sent.');
       }
@@ -218,10 +217,12 @@ export class AuthService {
   }
 
   /**
-   * Where Firebase's "email verified" page continues to: the website's success page, which offers to open the app.
-   * (The website's /verify-email expects its own ?token=&userId= link and shows "Verification Failed" without one.)
+   * Sends the same Ourlime verification email as the website (an ourlime.com/verify-email link),
+   * instead of Firebase's built-in email whose link opens a firebaseapp.com page.
    */
-  private readonly emailVerificationSettings = { url: 'https://ourlime.com/verify-email/success' };
+  private async sendOurlimeVerificationEmail(userId: string): Promise<void> {
+    await appServerService.call('resendVerificationEmail', { userId }, 30_000);
+  }
 
   /** The website's /forgot-password messages for a failed reset request. */
   public getPasswordResetRequestErrorMessage(error: unknown): string {
@@ -264,7 +265,7 @@ export class AuthService {
   public async resendEmailVerification(email: string, password: string): Promise<void> {
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
     try {
-      if (!credential.user.emailVerified) await sendEmailVerification(credential.user, this.emailVerificationSettings);
+      if (!credential.user.emailVerified) await this.sendOurlimeVerificationEmail(credential.user.uid);
     } finally {
       await signOut(auth);
     }
@@ -447,7 +448,7 @@ export class AuthService {
       }
 
       let verificationEmailSent = true;
-      await sendEmailVerification(user, this.emailVerificationSettings).catch((error: unknown) => {
+      await this.sendOurlimeVerificationEmail(user.uid).catch((error: unknown) => {
         verificationEmailSent = false;
         this.logger.warn('AuthService', 'register:verification-email', { error: error instanceof Error ? error.message : String(error) });
       });
@@ -480,7 +481,7 @@ export class AuthService {
   }
 
   public async resendRegistrationVerificationEmail(userId: string): Promise<void> {
-    await appServerService.call('resendVerificationEmail', { userId }, 30_000);
+    await this.sendOurlimeVerificationEmail(userId);
   }
 
   private async assertAccountCanSignIn(account: DocumentData | undefined, userId: string): Promise<void> {

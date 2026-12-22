@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { authService } from '@/lib/services/AuthService';
 import ProfileHeader from '@/components/profile/ProfileHeader';
+import IdentityVerificationModal from '@/components/jobs/IdentityVerificationModal';
 import TimelineTab from '@/components/profile/TimelineTab';
 import LimesTab from '@/components/profile/LimesTab';
 import ProfileRepostsTab from '@/components/profile/ProfileRepostsTab';
@@ -65,6 +66,8 @@ export default function ProfileScreen() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   // Website "Profile Customization": choose which uploaded image is used where.
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  // Website profile menu "Verify Account": start or check identity verification from your own profile.
+  const [verificationOpen, setVerificationOpen] = useState(false);
   const stats = resource.data?.stats ?? { posts: 0, friends: 0, followers: 0, following: 0 };
   const error = resource.error?.message ?? null;
 
@@ -156,6 +159,26 @@ export default function ProfileScreen() {
               Premium trial · Ends {new Date(premiumTrialExpiresAt).toLocaleDateString()}
             </Text>
           )}
+          {profile.identityVerificationStatus !== 'verified' && profile.verificationStatus !== 'verified' ? (
+            <TouchableOpacity
+              onPress={() => setVerificationOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={profile.verificationStatus === 'pending' ? 'Verification pending, view status' : 'Verify your account'}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.successSurface }}
+            >
+              <Ionicons name="shield-checkmark-outline" size={20} color={colors.successText} />
+              <Text style={{ flex: 1, color: colors.successText, fontSize: 14, fontWeight: '700' }}>
+                {profile.verificationStatus === 'pending' ? 'Verification pending · View status' : 'Verify your account'}
+              </Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.successText} />
+            </TouchableOpacity>
+          ) : null}
+          <IdentityVerificationModal
+            isOpen={verificationOpen}
+            onClose={() => setVerificationOpen(false)}
+            verificationStatus={profile.verificationStatus}
+            message={['pending', 'rejected', 'expired'].includes(profile.verificationStatus ?? '') ? undefined : 'Verify your identity to post, apply for jobs, create listings and take part fully on Ourlime.'}
+          />
           {error ? <TouchableOpacity onPress={() => void refresh()} style={{ marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: colors.warningSurface }}><Text style={{ color: colors.warningText, textAlign: 'center', fontSize: 12, fontWeight: '700' }}>Showing saved profile · Tap to retry</Text></TouchableOpacity> : null}
           <EditProfileModal
             visible={editModalOpen}

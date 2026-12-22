@@ -352,12 +352,7 @@ export default function Register() {
     cityAbortRef.current = controller;
 
     try {
-      const res = await fetch('https://countriesnow.space/api/v0.1/countries/cities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ country: countryName }),
-        signal: controller.signal,
-      });
+      const res = await fetch(`https://countriesnow.space/api/v0.1/countries/cities/q?country=${encodeURIComponent(countryName)}`, { signal: controller.signal });
       const data = await res.json();
       if (!data.error && Array.isArray(data.data)) {
         setCities(data.data.filter((c: string) => c && c.trim()));
@@ -377,12 +372,7 @@ export default function Register() {
     stateAbortRef.current = controller;
 
     try {
-      const res = await fetch('https://countriesnow.space/api/v0.1/countries/states', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ country: countryName }),
-        signal: controller.signal,
-      });
+      const res = await fetch(`https://countriesnow.space/api/v0.1/countries/states/q?country=${encodeURIComponent(countryName)}`, { signal: controller.signal });
       const data = await res.json();
       if (!data.error && Array.isArray(data.data?.states)) {
         setStates(data.data.states);
@@ -402,12 +392,7 @@ export default function Register() {
     cityAbortRef.current = controller;
 
     try {
-      const res = await fetch('https://countriesnow.space/api/v0.1/countries/state/cities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ country: countryName, state: stateName }),
-        signal: controller.signal,
-      });
+      const res = await fetch(`https://countriesnow.space/api/v0.1/countries/state/cities/q?country=${encodeURIComponent(countryName)}&state=${encodeURIComponent(stateName)}`, { signal: controller.signal });
       const data = await res.json();
       if (!data.error && Array.isArray(data.data) && data.data.length > 0) {
         setCities(data.data.filter((c: string) => c && c.trim()));
@@ -1423,7 +1408,7 @@ export default function Register() {
         loading={statesLoading}
         items={states.map(s => ({ label: s.name, value: s.name, subtitle: s.state_code }))}
         selectedValue={formData.state}
-        emptyText="No states found in database. Tap below to use your input."
+        emptyText="No states found. Type your state and tap below to use your input."
         onSelect={handleStateSelect}
         onClose={() => setIsStateModalOpen(false)}
       />
@@ -1435,7 +1420,7 @@ export default function Register() {
         loading={citiesLoading}
         items={cities.map(c => ({ label: c, value: c }))}
         selectedValue={formData.city}
-        emptyText="No cities found in database. Tap below to use your input."
+        emptyText="No cities found. Type your city and tap below to use your input."
         onSelect={handleCitySelect}
         onClose={() => setIsCityModalOpen(false)}
       />
