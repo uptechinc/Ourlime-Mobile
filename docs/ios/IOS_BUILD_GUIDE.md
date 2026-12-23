@@ -61,6 +61,8 @@ When the build says `FINISHED`:
 npx eas-cli@latest submit --platform ios --profile production --latest
 ```
 
+- `ascAppId` (6842477470, the Ourlime app in App Store Connect) is already set in `eas.json`.
+- App Store Connect API access isn't enabled for the team yet (Users and Access → Integrations shows "Request Access"). Until the account holder enables it and a key is saved on Expo, `eas submit` can't run with `--non-interactive`. Run it without that flag and sign in with your Apple ID; it can then save an API key on Expo for later uploads.
 - The first time, EAS asks for an App Store Connect API key or an Apple sign-in. The person who owns the Apple account should do this step. Don't type an Apple password or a one-time code for someone else.
 - To make later submits run without questions, add the App Store Connect app ID and an API key to `eas.json` under `submit.production.ios`:
   ```json
@@ -121,7 +123,7 @@ There's no `ios/` folder in git. EAS creates it on every build (`expo prebuild`)
   ```
   Delete the generated `ios/` folder afterwards.
 
-## 8. Fixes already in place (from the first iOS builds, 22–23 Dec 2026)
+## 8. Fixes already in place (from the 1.3.4 iOS builds on Expo, 22–23 Dec 2026)
 
 | Error in the build log | Cause | Fix (commit) |
 |---|---|---|
