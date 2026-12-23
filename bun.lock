@@ -38,6 +38,8 @@
         "expo-build-properties": "~57.0.17",
         "expo-camera": "~57.0.5",
         "expo-constants": "~57.0.18",
+        "expo-contacts": "~57.0.9",
+        "expo-crypto": "~57.0.4",
         "expo-dev-client": "~57.0.19",
         "expo-device": "~57.0.2",
         "expo-document-picker": "~57.0.2",
@@ -63,6 +65,7 @@
         "expo-video-thumbnails": "~57.0.2",
         "expo-web-browser": "~57.0.3",
         "firebase": "12.1.0",
+        "libphonenumber-js": "^1.13.18",
         "lucide-react-native": "^0.483.0",
         "nativewind": "^4.1.23",
         "react": "19.2.3",
@@ -1209,6 +1212,10 @@
 
     "expo-constants": ["expo-constants@57.0.24", "", { "dependencies": { "@expo/env": "~2.4.4" }, "peerDependencies": { "expo": "*", "react-native": "*" } }, "sha512-KtJ4vCz0h5BbrC3vt4Qfi4VNvzjjWzvT4Hufo+hmOtW3VHHU0Bp1Jj7PRhVAhgFhKmry5QuzZ80ocInhoJB8hQ=="],
 
+    "expo-contacts": ["expo-contacts@57.0.9", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-i2CfPIz675E/IAfJo5z+bNPwWGtESR0W/cr/SWDPqY9bj3lVQbbw7rCNJD463MJHT78LH3ASQzqvlGjTcZSgpA=="],
+
+    "expo-crypto": ["expo-crypto@57.0.4", "", { "peerDependencies": { "expo": "*" } }, "sha512-LqMMs/N6wvwZyw4deVmcl3AgXgqMwCVQ9WyWf2eaWyrk99TXSKk5da3QspiLOOjnn5Qv9f8C50cDNuoyLThpdw=="],
+
     "expo-dev-client": ["expo-dev-client@57.0.21", "", { "dependencies": { "expo-dev-launcher": "~57.0.22", "expo-dev-menu": "~57.0.21", "expo-dev-menu-interface": "~57.0.0", "expo-manifests": "~57.0.2", "expo-updates-interface": "~57.0.2" }, "peerDependencies": { "expo": "*" } }, "sha512-IWsfmUX71DuHJSpKpr7njBPuqNSSlvxTpTlrTVw7DVvIrZTckimI3hZvwGry24d3YTMGedLn+mUQ7nguJqcYkA=="],
 
     "expo-dev-launcher": ["expo-dev-launcher@57.0.22", "", { "dependencies": { "@expo/schema-utils": "^57.0.3", "expo-dev-menu": "~57.0.21", "expo-manifests": "~57.0.2" }, "peerDependencies": { "expo": "*", "react-native": "*" } }, "sha512-6Z9j2ZJNp8gEGkdVBqRtqGqBTaIFvD/q2fsq1PVCHG535RcqsXuSMxMgO1ODBhyimFGucAPOp8SoVo4GlnVmnw=="],
@@ -1582,6 +1589,8 @@
     "leven": ["leven@3.1.0", "", {}, "sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A=="],
 
     "levn": ["levn@0.4.1", "", { "dependencies": { "prelude-ls": "^1.2.1", "type-check": "~0.4.0" } }, "sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ=="],
+
+    "libphonenumber-js": ["libphonenumber-js@1.13.19", "", {}, "sha512-8M4x3urCocM+QsOy5jX4GQkWFBMCBQEw9GUO8ydnWmeiZhRV9cRLFAnDR/dkwEnlJWNGfe8sBL2/xaAiOf4yNw=="],
 
     "lie": ["lie@3.3.0", "", { "dependencies": { "immediate": "~3.0.5" } }, "sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ=="],
 
