@@ -186,14 +186,26 @@ function patchSwiftAppDelegate(source) {
   if (source.includes('OURLIME_NATIVE_CALLING')) return source;
   let next = source;
   next = next.replace('import Expo', 'import Expo\nimport PushKit\nimport RNCallKeep\nimport RNVoipPushNotification');
+  // RNFB's Swift plugin may add configure twice; install the provider before configuring Firebase.
+  if (next.includes('RNFBAppCheckModule.sharedInstance()')) {
+    next = next.replace(/^[ \t]*RNFBAppCheckModule\.sharedInstance\(\)[ \t]*\r?\n/gm, '');
+    let configured = false;
+    next = next.replace(/^([ \t]*)FirebaseApp\.configure\(\)[ \t]*$/gm, (_match, indent) => {
+      if (configured) return '';
+      configured = true;
+      return `${indent}RNFBAppCheckModule.sharedInstance()\n${indent}FirebaseApp.configure()`;
+    });
+  }
   next = next.replace(/class AppDelegate:\s*ExpoAppDelegate\s*\{/, 'class AppDelegate: ExpoAppDelegate, PKPushRegistryDelegate {');
   const launchMarker = 'public override func application(';
   const launchIndex = next.indexOf(launchMarker);
   if (launchIndex >= 0) {
     const returnIndex = next.indexOf('return super.application', launchIndex);
-    if (returnIndex >= 0) next = `${next.slice(0, returnIndex)}RNVoipPushNotificationManager.voipRegistration()\n    ${next.slice(returnIndex)}`;
+    if (returnIndex >= 0) next = `${next.slice(0, returnIndex)}RNCallKeep.setup(["appName": "Ourlime", "supportsVideo": true, "maximumCallGroups": "1", "maximumCallsPerCallGroup": "1", "includesCallsInRecents": true])\n    RNVoipPushNotificationManager.voipRegistration()\n    ${next.slice(returnIndex)}`;
   }
-  const finalBrace = next.lastIndexOf('}');
+  // The Expo template declares ReactNativeDelegate after AppDelegate.
+  const reactDelegateIndex = next.indexOf('\nclass ReactNativeDelegate');
+  const finalBrace = reactDelegateIndex < 0 ? next.lastIndexOf('}') : next.lastIndexOf('}', reactDelegateIndex);
   if (finalBrace < 0) return next;
   const methods = `
 
@@ -209,7 +221,6 @@ function patchSwiftAppDelegate(source) {
     guard let callId = data["callId"] as? String else { completion(); return }
     RNVoipPushNotificationManager.didReceiveIncomingPush(withPayload: payload, forType: type.rawValue)
     guard (data["type"] as? String) == "incoming_call" else { completion(); return }
-    RNVoipPushNotificationManager.addCompletionHandler(callId, completionHandler: completion)
     let callerName = data["callerName"] as? String ?? "Ourlime call"
     let handle = data["callerUserName"] as? String ?? callerName
     let isVideo = (data["callType"] as? String) == "video"
@@ -225,7 +236,7 @@ function patchSwiftAppDelegate(source) {
       supportsUngrouping: false,
       fromPushKit: true,
       payload: data,
-      withCompletionHandler: nil
+      withCompletionHandler: completion
     )
     let expiresAtMs = (data["expiresAtMs"] as? NSNumber)?.doubleValue ?? ((Date().timeIntervalSince1970 * 1000) + 45000)
     let remainingSeconds = max(0, (expiresAtMs - (Date().timeIntervalSince1970 * 1000)) / 1000)

@@ -196,6 +196,11 @@
         {
           "ios": {
             "useFrameworks": "static",
+            "extraPods": [
+              { "name": "RNFBAppCheck", "path": "../node_modules/@react-native-firebase/app-check", "modular_headers": true },
+              { "name": "RNVoipPushNotification", "path": "../node_modules/react-native-voip-push-notification", "modular_headers": true },
+              { "name": "RNCallKeep", "path": "../node_modules/react-native-callkeep", "modular_headers": true }
+            ],
             "privacyManifestAggregationEnabled": true
           },
           "android": {
