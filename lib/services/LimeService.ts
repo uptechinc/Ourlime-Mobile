@@ -401,7 +401,8 @@ export class LimeService {
       ? (await getDoc(doc(db, 'friendIndex', `${viewerId}_${userId}`)).catch(() => null))?.exists() === true
       : false;
     const audience = viewerId === userId ? [] : [where('visibility', 'in', isFriend ? ['public', 'friends'] : ['public'])];
-    const snapshot = await getDocs(query(collection(db, 'reels'), where('userId', '==', userId), ...audience, limit(maxResults)));
+    // Newest first, so a Lime someone has just posted is the first one on their profile.
+    const snapshot = await getDocs(query(collection(db, 'reels'), where('userId', '==', userId), ...audience, orderBy('createdAt', 'desc'), limit(maxResults)));
     const profile = await this.authService.getUserProfile(userId);
     return limeMediaLinkService.sign(snapshot.docs
       .filter((item) => !isDeletedReelRecord(recordOf(item.data())))

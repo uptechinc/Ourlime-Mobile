@@ -311,9 +311,13 @@ export default function LimesTab({ userId, refreshKey }: LimesTabProps) {
         <CreateLimeModal
           isOpen={createModalVisible}
           onClose={() => setCreateModalVisible(false)}
-          onSuccess={() => {
+          onSuccess={(publishedLimeId) => {
             setCreateModalVisible(false);
             void loadLimes();
+            // "View My Lime" opens the Lime that was just posted.
+            if (publishedLimeId) {
+              router.push({ pathname: '/profile/limes', params: { userId, limeId: publishedLimeId } });
+            }
           }}
         />
       )}

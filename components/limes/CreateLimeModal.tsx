@@ -67,7 +67,8 @@ type UserSuggestion = {
 type CreateLimeModalProps = {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  /** Called after posting, with the new Lime's id when it was published. */
+  onSuccess: (publishedLimeId?: string) => void;
   /** Open on the drafts list (tapping a draft reminder). */
   initialShowDrafts?: boolean;
 };
@@ -458,6 +459,7 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
   };
 
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [publishedLimeId, setPublishedLimeId] = useState<string | null>(null);
   const [dialogState, setDialogState] = useState<{
     visible: boolean;
     type: 'error' | 'warning' | 'info' | 'success';
@@ -665,7 +667,7 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
         return;
       }
 
-      await limeService.createLime({
+      const publishedLimeId = await limeService.createLime({
         userId: user.uid,
         uri: selectedAsset.uri,
         thumbnailUri,
@@ -684,6 +686,7 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
         void creationDraftService.remove(user.uid, publishedDraftId).then(() => refreshDrafts()).catch(() => undefined);
       }
       void interactionFeedbackService.play('success');
+      setPublishedLimeId(publishedLimeId);
       setShowSuccessModal(true);
     } catch (error: unknown) {
       console.error('[CreateLimeModal] Submit error:', error);
@@ -706,7 +709,9 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
     setSelectedCoverSeconds(null);
     setCaption('');
     setCategory('For You');
-    onSuccess();
+    const limeToOpen = publishedLimeId ?? undefined;
+    setPublishedLimeId(null);
+    onSuccess(limeToOpen);
     onClose();
   };
 
