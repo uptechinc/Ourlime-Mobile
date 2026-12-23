@@ -62,7 +62,15 @@ npx eas-cli@latest submit --platform ios --profile production --latest
 ```
 
 - `ascAppId` (6842477470, the Ourlime app in App Store Connect) is already set in `eas.json`.
-- App Store Connect API access isn't enabled for the team yet (Users and Access → Integrations shows "Request Access"). Until the account holder enables it and a key is saved on Expo, `eas submit` can't run with `--non-interactive`. Run it without that flag and sign in with your Apple ID; it can then save an API key on Expo for later uploads.
+- **Upload key:** the team has an App Store Connect API key, "Ourlime iOS" (Admin): Key ID `JZLG86DJUT`, Issuer ID `0f6e4946-7110-46c6-8ad7-e40ad80e98ff`. Its key file, `AuthKey_JZLG86DJUT.p8`, was downloaded once and sits in the git-ignored `credentials/ios/` folder on the PC that made the first upload. Never commit it or send it in chat. If it's lost, revoke the key in App Store Connect (Users and Access → Integrations) and make a new one.
+- **Upload without questions** (from a PC that has the key file): add these three lines to `submit.production.ios` in `eas.json` for the run, then put `eas.json` back. Don't commit them, because the path only exists on that PC:
+  ```json
+  "ascApiKeyPath": "./credentials/ios/AuthKey_JZLG86DJUT.p8",
+  "ascApiKeyIssuerId": "0f6e4946-7110-46c6-8ad7-e40ad80e98ff",
+  "ascApiKeyId": "JZLG86DJUT"
+  ```
+  Then run `npx eas-cli@latest submit --platform ios --profile production --latest --non-interactive --wait`. iOS 1.3.4 (build 2) was uploaded this way on 23 Dec 2026.
+- **On another computer:** run `npx eas-cli@latest credentials --platform ios`, choose App Store Connect API Key, and add the same key once, so Expo stores it for everyone. Or sign in with your Apple ID when `eas submit` asks.
 - The first time, EAS asks for an App Store Connect API key or an Apple sign-in. The person who owns the Apple account should do this step. Don't type an Apple password or a one-time code for someone else.
 - To make later submits run without questions, add the App Store Connect app ID and an API key to `eas.json` under `submit.production.ios`:
   ```json
