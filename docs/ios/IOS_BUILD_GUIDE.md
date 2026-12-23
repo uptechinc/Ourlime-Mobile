@@ -129,6 +129,7 @@ There's no `ios/` folder in git. EAS creates it on every build (`expo prebuild`)
 | "Unknown error" in **Install dependencies**, second attempt | `bun.lock` was out of date with `package.json` | Regenerated `bun.lock` (96ce66f) |
 | "Some pods require a higher minimum deployment target" | Expo SDK 57 needs iOS 16.4 or later | `expo.ios.deploymentTarget = "16.4"` (86a1dbb) |
 | "no such module 'RNFBAppCheck'" in **Run fastlane** | With static frameworks, these Swift-imported pods need modular headers | `expo-build-properties` → `ios.extraPods` for RNFBAppCheck, RNVoipPushNotification and RNCallKeep with `modular_headers: true`. The calling plugin also places the AppDelegate code correctly and sets up CallKeep (46501c5). |
+| "'didUpdatePushCredentials(_:forType:)' has been renamed to 'didUpdate(_:forType:)'" and "incorrect argument label … expected 'with:forType:'" | Swift renames these Objective-C push library methods | The calling plugin now calls `RNVoipPushNotificationManager.didUpdate(_:forType:)` and `didReceiveIncomingPush(with:forType:)` (8bb7f6f). The next build, f2ee4d6a on 23 Dec 2026, **succeeded**. |
 
 If a build fails, the summary from `build:view` names the step. Open the build on expo.dev and read the full log for that step. "Run fastlane" errors are Xcode compile errors, and the first `error:` line is usually the real one.
 
