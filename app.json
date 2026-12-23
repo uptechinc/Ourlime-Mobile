@@ -22,7 +22,7 @@
     "ios": {
       "bundleIdentifier": "com.ourlime.app",
       "buildNumber": "2",
-      "deploymentTarget": "15.1",
+      "deploymentTarget": "16.4",
       "googleServicesFile": "./GoogleService-Info.plist",
       "supportsTablet": true,
       "associatedDomains": [
