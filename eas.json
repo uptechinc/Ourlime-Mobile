@@ -37,6 +37,9 @@
       "android": {
         "buildType": "app-bundle"
       },
+      "ios": {
+        "bun": "1.4.3"
+      },
       "channel": "production"
     }
   },
