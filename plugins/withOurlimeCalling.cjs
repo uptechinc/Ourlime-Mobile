@@ -211,7 +211,7 @@ function patchSwiftAppDelegate(source) {
 
   // OURLIME_NATIVE_CALLING: PushKit must report CallKit before the JS bridge starts.
   public func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
-    RNVoipPushNotificationManager.didUpdatePushCredentials(pushCredentials, forType: type.rawValue)
+    RNVoipPushNotificationManager.didUpdate(pushCredentials, forType: type.rawValue)
   }
 
   public func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {}
@@ -219,7 +219,7 @@ function patchSwiftAppDelegate(source) {
   public func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload, for type: PKPushType, completion: @escaping () -> Void) {
     let data = payload.dictionaryPayload
     guard let callId = data["callId"] as? String else { completion(); return }
-    RNVoipPushNotificationManager.didReceiveIncomingPush(withPayload: payload, forType: type.rawValue)
+    RNVoipPushNotificationManager.didReceiveIncomingPush(with: payload, forType: type.rawValue)
     guard (data["type"] as? String) == "incoming_call" else { completion(); return }
     let callerName = data["callerName"] as? String ?? "Ourlime call"
     let handle = data["callerUserName"] as? String ?? callerName
