@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Timestamp } from 'firebase/firestore';
+import { newestTime } from '@/lib/services/ChatClearRules';
 import { simpleChatMessageService } from '@/lib/services/SimpleChatMessageService';
 import type { MessageWindowTarget } from '@/lib/services/ChatDataService';
 import type { FullMessage } from '@/lib/messaging/MessagingService';
@@ -46,7 +48,12 @@ type SimpleChatMessagesResult = {
   addMessage: (message: FullMessage) => void;
   /** Takes a message off the screen by id (a sending copy whose send failed). */
   removeMessage: (messageId: string) => void;
-  clearMessages: () => void;
+  /** After deleting the chat: takes everything up to that time (ms) off the screen and keeps newer messages. */
+  clearMessages: (clearedAt: number | null) => void;
+  /** The time of the newest saved message that has arrived on this phone. */
+  newestLoadedTime: () => Timestamp | null;
+  /** The ids of the messages loaded here. */
+  loadedIds: () => string[];
 };
 
 const EMPTY_TIMELINE: ChatTimeline = {
@@ -281,6 +288,23 @@ export function useSimpleChatMessages(peerId: string, chatId: string): SimpleCha
       ...current,
       messages: current.messages.filter((message) => simpleChatMessageService.getMessageId(message) !== messageId),
     })), []),
-    clearMessages: useCallback(() => setTimeline((current) => ({ ...EMPTY_TIMELINE, windowKey: current.windowKey })), []),
+    loadedIds: useCallback(() => [...timeline.messages, ...latestLiveRef.current].flatMap((message) => message.id ?? []), [timeline.messages]),
+    newestLoadedTime: useCallback(() => newestTime([...timeline.messages, ...latestLiveRef.current]
+      .filter((message) => !message.localState)
+      .map((message) => message.timestamp)), [timeline.messages]),
+    clearMessages: useCallback((clearedAt: number | null) => {
+      // Pages requested before the delete must not bring its messages back.
+      generationRef.current += 1;
+      const isNewer = (message: FullMessage): boolean => clearedAt !== null && message.localState !== 'failed' && message.timestamp.toMillis() > clearedAt;
+      const newerMessages = latestLiveRef.current.filter(isNewer);
+      latestLiveRef.current = newerMessages;
+      setTimeline((current) => ({
+        ...EMPTY_TIMELINE,
+        messages: simpleChatMessageService.mergeMessages(current.messages.filter(isNewer), newerMessages),
+        windowKey: current.windowKey,
+      }));
+      // The copy saved on this phone would otherwise show the deleted messages for a moment next time.
+      void simpleChatMessageService.keepLatest(chatId, { messages: newerMessages, cursor: null, hasMore: false }).catch(() => undefined);
+    }, [chatId]),
   };
 }

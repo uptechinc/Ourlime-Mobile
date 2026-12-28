@@ -1,14 +1,18 @@
 import {
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   documentId,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   increment,
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   startAfter,
   startAt,
@@ -26,6 +30,7 @@ import { auth, db } from '@/lib/firebaseConfig';
 import { communityDataService } from './CommunityDataService';
 import { sharedContentMessageService } from './SharedContentMessageService';
 import { appServerService } from './AppServerService';
+import { chatClearTime, hasSeenWholeChat, laterTime, newestTime } from './ChatClearRules';
 import { serverClockService } from './ServerClockService';
 import { nativeChatWriteService } from './NativeChatWriteService';
 import { privateProfileService } from './PrivateProfileService';
@@ -112,13 +117,30 @@ const SEND_PROFILE_CACHE_MS = 30_000;
 const READ_BATCH_SIZE = 400;
 const READ_MAX_BATCHES = 25;
 
+// Deleting a chat also marks this many of its newest messages as deleted for the member (500 writes per transaction).
+const CLEAR_MARK_LIMIT = 300;
+/** Newer messages read at a time while a chat is deleted. */
+const CLEAR_NEWER_PAGE_SIZE = 50;
+/** Tries before giving up when messages keep arriving during a delete. */
+const CLEAR_MAX_ATTEMPTS = 6;
+
 export type ConversationAction = 'read' | 'unread' | 'archive' | 'unarchive' | 'pin' | 'unpin' | 'mute' | 'unmute';
 
 export type MessageAction =
   | { action: 'react'; chatId: string; messageId?: string; timestampSeconds?: number; emoji: string }
   | { action: 'edit'; chatId: string; messageId?: string; timestampSeconds?: number; message: string }
-  | { action: 'delete'; chatId: string; messageId?: string; timestampSeconds?: number; deleteForEveryone: boolean }
-  | { action: 'clear'; chatId: string };
+  | { action: 'delete'; chatId: string; messageId?: string; timestampSeconds?: number; deleteForEveryone: boolean };
+
+function isSameTime(left: unknown, right: unknown): boolean {
+  return left instanceof Timestamp && right instanceof Timestamp ? left.isEqual(right) : left === right;
+}
+
+/** What deleting a chat did: messages up to clearedAt (ms, null for an empty chat) are hidden. */
+export type ChatClearResult = {
+  clearedAt: number | null;
+  /** A message arrived during the delete, so the chat stays in the list. */
+  hasNewerMessage: boolean;
+};
 
 type FriendshipPhase = 'userId1' | 'userId2';
 type FriendsCursor = { phase: FriendshipPhase; afterId: string | null };
@@ -585,7 +607,7 @@ export class ChatDataService {
     }
     if (savedNatively) {
       this.pendingSendIds.delete(sendKey);
-      this.afterMessageSaved(chatId, senderId, sender ?? {}, receiverId, receiver, preview, timestamp);
+      this.afterMessageSaved(chatId, messageId, senderId, sender ?? {}, receiverId, receiver, preview, timestamp);
       return messageRecord;
     }
     // One write, no read first: the rules let a message be created once only (the sender can't overwrite it), so a
@@ -601,6 +623,10 @@ export class ChatDataService {
       const existing = await getDoc(messageRef).catch(() => null);
       if (existing?.exists()) {
         this.pendingSendIds.delete(sendKey);
+        const savedAt: unknown = existing.data().timestamp;
+        if (savedAt instanceof Timestamp && !(await this.isInChatList(senderId, receiverId, savedAt))) {
+          this.afterMessageSaved(chatId, messageId, senderId, sender ?? {}, receiverId, receiver, preview, savedAt);
+        }
         return { ...existing.data(), id: messageId };
       }
       // A refused send may be a block or a restriction made since the profiles were read: read them again next time.
@@ -608,17 +634,27 @@ export class ChatDataService {
       throw error;
     }
     this.pendingSendIds.delete(sendKey);
-    this.afterMessageSaved(chatId, senderId, sender ?? {}, receiverId, receiver, preview, timestamp);
+    this.afterMessageSaved(chatId, messageId, senderId, sender ?? {}, receiverId, receiver, preview, timestamp);
     return messageRecord;
   }
 
+  /** Whether the sender's own chat list already shows a message sent at this time, or a later one. */
+  private async isInChatList(senderId: string, receiverId: string, sentAt: Timestamp): Promise<boolean> {
+    const summary = await getDoc(doc(db, 'users', senderId, 'conversationSummaries', receiverId)).catch(() => null);
+    const lastMessageTime: unknown = summary?.data()?.lastMessageTime;
+    return lastMessageTime instanceof Timestamp && lastMessageTime.toMillis() >= sentAt.toMillis();
+  }
+
   /** Once a message is saved the sender sees the tick at once; both chat lists and the push follow without holding it up. */
-  private afterMessageSaved(chatId: string, senderId: string, sender: DocumentData, receiverId: string, receiver: DocumentData, preview: { preview: string; type: MessageType }, timestamp: Timestamp): void {
-    void this.updateConversationSummaries(chatId, senderId, sender, receiverId, receiver, preview.preview, preview.type, timestamp)
+  private afterMessageSaved(chatId: string, messageId: string, senderId: string, sender: DocumentData, receiverId: string, receiver: DocumentData, preview: { preview: string; type: MessageType }, timestamp: Timestamp): void {
+    const listsUpdated = this.updateConversationSummaries(chatId, senderId, sender, receiverId, receiver, preview.preview, preview.type, timestamp)
       .catch((error: unknown) => console.error('[ChatDataService.afterMessageSaved] Error: conversation summaries not updated', error));
-    // The receiver's device notification is sent by the app's server; a failed push never fails the send.
+    // The receiver's device notification is sent by the app's server; a failed push never fails the send. It follows the
+    // chat lists, because the server also corrects the time they show when this phone's clock is behind.
     if (preview.type !== 'system') {
-      void appServerService.call('sendMessagePush', { receiverId, message: preview.preview || 'Sent you a message' }).catch(() => undefined);
+      void listsUpdated
+        .then(() => appServerService.call('sendMessagePush', { receiverId, messageId, message: preview.preview || 'Sent you a message' }))
+        .catch(() => undefined);
     }
   }
 
@@ -745,6 +781,96 @@ export class ChatDataService {
     }
   }
 
+  /**
+   * Deletes a chat for the signed-in member only, up to `seenUntil`: the newest message they had on screen. A newer one
+   * stays visible and keeps its place in the chat list. Without `seenUntil`, everything saved so far is hidden.
+   * `seenIds` are the messages on screen (none from the chat list), so one that arrives late with an older time stays too.
+   */
+  public async clearConversation(chatId: string, seenUntil: Timestamp | null = null, seenIds: readonly string[] = []): Promise<ChatClearResult> {
+    for (let attempt = 1; ; attempt += 1) {
+      const result = await this.clearUnchangedConversation(chatId, seenUntil, new Set(seenIds));
+      if (result) return result;
+      if (attempt >= CLEAR_MAX_ATTEMPTS) throw new Error('The chat keeps changing. Please try again.');
+    }
+  }
+
+  /** One try of the delete. Null when a message was saved between reading the messages and saving the delete. */
+  private async clearUnchangedConversation(chatId: string, seenUntil: Timestamp | null, seenIds: ReadonlySet<string>): Promise<ChatClearResult | null> {
+    const viewerId = this.requireViewerId();
+    const chatRef = doc(db, 'chats', chatId);
+    // From the server only: without a connection the usual reads return the phone's copy, which can miss the newest messages.
+    const chat = await getDocFromServer(chatRef);
+    if (!chat.exists()) {
+      // A friend's row before the first message: only the row goes.
+      const rowPeerId = chatId.split('_').find((participant) => participant !== viewerId);
+      if (rowPeerId) await deleteDoc(doc(db, 'users', viewerId, 'conversationSummaries', rowPeerId));
+      return { clearedAt: null, hasNewerMessage: false };
+    }
+    const { participants: savedParticipants, messages: savedMessages, lastMessageTime, lastMessage, lastMessageSenderId, updatedAt, clearedAt: savedClearTimes } = chat.data();
+    const participants = readStringList(savedParticipants);
+    if (!participants.includes(viewerId)) throw new Error('Conversation access denied');
+    const peerId = participants.find((participant) => participant !== viewerId);
+
+    const until = seenUntil && !hasSeenWholeChat(seenUntil, lastMessageTime) ? seenUntil : null;
+    // An earlier delete already hides everything up to its time; a new one never brings messages back.
+    const deletedBefore: unknown = isRecord(savedClearTimes) ? savedClearTimes[viewerId] : null;
+    const [existingMessages, hasLaterMessage] = await Promise.all([
+      getDocsFromServer(query(collection(chatRef, 'messages'), ...(until ? [where('timestamp', '<=', until)] : []), orderBy('timestamp', 'desc'), limit(CLEAR_MARK_LIMIT))),
+      until ? this.hasVisibleMessageAfter(chatRef, laterTime(until, deletedBefore), viewerId) : false,
+    ]);
+    const legacyMessages: unknown[] = Array.isArray(savedMessages) ? savedMessages : [];
+    const newestMessageTime = until ?? newestTime([...existingMessages.docs.map((message) => message.data()), ...legacyMessages.filter(isRecord)]
+      .map((message) => message.timestamp)
+      .filter((time): time is Timestamp => time instanceof Timestamp));
+    // The message saved last can carry an older time than what the member saw: a photo that took long to upload, or a
+    // clock that is behind. If it wasn't on screen it stays, and the delete stops just before it.
+    const lateTime = until && lastMessageTime instanceof Timestamp && lastMessageTime.toMillis() < until.toMillis() ? lastMessageTime.toMillis() : null;
+    const lateIds = new Set(lateTime === null ? [] : existingMessages.docs.filter((message) => {
+      const { senderId, timestamp, deletedFor } = message.data();
+      return senderId !== viewerId && timestamp instanceof Timestamp && timestamp.toMillis() === lateTime && !seenIds.has(message.id) && !readStringList(deletedFor).includes(viewerId);
+    }).map((message) => message.id));
+    const hasNewerMessage = hasLaterMessage || lateIds.size > 0;
+    const deletedUntil = lateTime !== null && lateIds.size > 0 ? Timestamp.fromMillis(lateTime - 1) : chatClearTime(newestMessageTime, serverClockService.nowSync());
+    const clearedAt = deletedUntil && laterTime(deletedUntil, deletedBefore);
+
+    const isSaved = await runTransaction(db, async (transaction) => {
+      const summaryRef = peerId ? doc(db, 'users', viewerId, 'conversationSummaries', peerId) : null;
+      const [currentChat, summary] = await Promise.all([transaction.get(chatRef), summaryRef && hasNewerMessage ? transaction.get(summaryRef) : null]);
+      // Every send also writes the chat, so an unchanged chat means the reads above missed nothing.
+      if (!isSameTime(currentChat.data()?.updatedAt, updatedAt) || !isSameTime(currentChat.data()?.lastMessageTime, lastMessageTime)) return false;
+      // Legacy messages kept in the chat doc are hidden by clearedAt; rewriting that array is refused by the rules and would fail the whole clear.
+      if (clearedAt) transaction.set(chatRef, { clearedAt: { [viewerId]: clearedAt }, updatedAt: serverTimestamp() }, { merge: true });
+      if (summaryRef && !hasNewerMessage) transaction.delete(summaryRef);
+      // The row stays for a newer message, and shows that message, so the next delete from the list includes it.
+      const shownTime: unknown = summary?.data()?.lastMessageTime;
+      if (summaryRef && lastMessageTime instanceof Timestamp && shownTime instanceof Timestamp && shownTime.toMillis() < lastMessageTime.toMillis()) {
+        transaction.set(summaryRef, {
+          lastMessageTime,
+          lastActivityAt: lastMessageTime,
+          ...(typeof lastMessage === 'string' ? { lastMessagePreview: lastMessage.slice(0, 240) } : {}),
+          ...(typeof lastMessageSenderId === 'string' ? { lastMessageSenderId } : {}),
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      }
+      existingMessages.docs.forEach((message) => {
+        if (!lateIds.has(message.id) && !readStringList(message.data().deletedFor).includes(viewerId)) transaction.update(message.ref, { deletedFor: arrayUnion(viewerId) });
+      });
+      return true;
+    });
+    return isSaved ? { clearedAt: clearedAt?.toMillis() ?? null, hasNewerMessage } : null;
+  }
+
+  /** Whether a message after this time is still visible to the member; one they deleted before doesn't count. */
+  private async hasVisibleMessageAfter(chatRef: DocumentReference, time: Timestamp, viewerId: string): Promise<boolean> {
+    const newer = query(collection(chatRef, 'messages'), where('timestamp', '>', time), orderBy('timestamp', 'asc'), limit(CLEAR_NEWER_PAGE_SIZE));
+    let page = await getDocsFromServer(newer);
+    for (;;) {
+      if (page.docs.some((message) => !readStringList(message.data().deletedFor).includes(viewerId))) return true;
+      if (page.size < CLEAR_NEWER_PAGE_SIZE) return false;
+      page = await getDocsFromServer(query(newer, startAfter(page.docs[page.size - 1])));
+    }
+  }
+
   // ── Message actions (web POST /api/messaging/actions) ──
 
   public async applyMessageAction(payload: MessageAction): Promise<DocumentData | null> {
@@ -755,19 +881,6 @@ export class ChatDataService {
     const participants = readStringList(chat.data().participants);
     if (!participants.includes(viewerId)) throw new Error('Conversation access denied');
     const peerId = participants.find((participant) => participant !== viewerId);
-
-    if (payload.action === 'clear') {
-      const batch = writeBatch(db);
-      batch.set(chatRef, { clearedAt: { [viewerId]: Timestamp.now() }, updatedAt: serverTimestamp() }, { merge: true });
-      if (peerId) batch.delete(doc(db, 'users', viewerId, 'conversationSummaries', peerId));
-      const existingMessages = await getDocs(query(collection(chatRef, 'messages'), limit(300)));
-      existingMessages.docs.forEach((message) => {
-        if (!readStringList(message.data().deletedFor).includes(viewerId)) batch.update(message.ref, { deletedFor: arrayUnion(viewerId) });
-      });
-      // Legacy messages kept in the chat doc are hidden by clearedAt; rewriting that array is refused by the rules and would fail the whole clear.
-      await batch.commit();
-      return null;
-    }
 
     const matches = (message: Record<string, unknown>): boolean => {
       if (payload.messageId && message.id === payload.messageId) return true;

@@ -1,6 +1,7 @@
-import { collection, limit, onSnapshot, query, where, Timestamp, type DocumentData, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getDoc, limit, onSnapshot, query, where, Timestamp, type DocumentData, type DocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import { MessagingService, type ConversationEntry } from '@/lib/messaging/MessagingService';
+import type { ChatClearResult } from './ChatDataService';
 import { LocalCacheService, type CachedRecord } from './LocalCacheService';
 import { ResourceErrorService } from './ResourceErrorService';
 import { useResourceStore } from '@/lib/store/useResourceStore';
@@ -35,6 +36,8 @@ export class ConversationResourceService {
   private nextCursor: string | null = null;
   /** Conversations the member removed, by peer id, so a late snapshot or refresh cannot bring them back. */
   private readonly removedPeers = new Map<string, number>();
+  /** The rows taken out of the list, until their delete is saved. */
+  private readonly removedEntries = new Map<string, ConversationEntry>();
   private readByPeer = new Map<string, boolean>();
 
   private isRemoved(item: ConversationEntry): boolean {
@@ -224,6 +227,8 @@ export class ConversationResourceService {
     }
     const current = useResourceStore.getState().conversations;
     const currentList = current.data ?? [];
+    const removed = currentList.find((item) => item.uid === peerId);
+    if (removed) this.removedEntries.set(peerId, removed);
     const filtered = currentList.filter((item) => item.uid !== peerId);
     useResourceStore.getState().setConversations({
       ...current,
@@ -233,6 +238,24 @@ export class ConversationResourceService {
       error: null,
     });
     await this.commit(userId, filtered);
+  }
+
+  /**
+   * After removeConversation, once the delete is saved: newer messages bring the chat back to the list. The saved time
+   * replaces the phone's, which may be ahead. A null result means the delete failed, so the chat is shown again.
+   */
+  public async finishRemoval(userId: string, peerId: string, result: ChatClearResult | null): Promise<void> {
+    if (!result) this.removedPeers.delete(peerId);
+    else if (result.clearedAt !== null) this.removedPeers.set(peerId, result.clearedAt);
+    const removed = this.removedEntries.get(peerId);
+    this.removedEntries.delete(peerId);
+    if (result && !result.hasNewerMessage) return;
+    // Read the row itself: a refresh loads only the first page of friends. Offline, the removed row is put back as it was.
+    const summary = await getDoc(doc(db, 'users', userId, 'conversationSummaries', peerId)).catch(() => null);
+    const saved = summary ? this.mapSummary(summary) : null;
+    const current = (this.pendingCommitData?.list ?? useResourceStore.getState().conversations.data ?? []).filter((item) => item.uid !== peerId);
+    const restored = this.mergeSummaries(removed ? [removed] : [], saved ? [saved] : []);
+    this.scheduleCommit(userId, [...current, ...restored]);
   }
 
   public removeUserFromCachedConversations(userId: string, peerId: string): void {
@@ -289,8 +312,9 @@ export class ConversationResourceService {
     await this.cacheService.prune({ userId, namespace: CONVERSATION_NAMESPACE, maximumRecords: 1, maximumExpiredAgeMs: CONVERSATION_RETENTION_MS });
   }
 
-  private mapSummary(document: QueryDocumentSnapshot<DocumentData>): ConversationEntry | null {
+  private mapSummary(document: DocumentSnapshot<DocumentData>): ConversationEntry | null {
     const record = document.data();
+    if (!record) return null;
     const peerId = typeof record.peerId === 'string' ? record.peerId : document.id;
     if (!peerId) return null;
     const timestamp = record.lastMessageTime instanceof Timestamp ? record.lastMessageTime : record.lastActivityAt instanceof Timestamp ? record.lastActivityAt : undefined;
@@ -306,6 +330,7 @@ export class ConversationResourceService {
       lastMessage: typeof record.lastMessagePreview === 'string' ? record.lastMessagePreview : '',
       lastMessageSenderId,
       lastMessageTime: timestamp,
+      hasMessageTime: record.lastMessageTime instanceof Timestamp,
       unreadCount: (this.activeUserId && lastMessageSenderId === this.activeUserId)
         ? 0
         : (typeof record.unreadCount === 'number' ? record.unreadCount : 0),

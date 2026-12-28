@@ -62,8 +62,8 @@ test('featured community also stays in the browse collection, like the website g
 
 test('community permissions come from community roles, never site-admin inheritance', () => {
   const mobile = readMobile('lib/services/CommunityService.ts');
-  const access = readWeb('lib/communities/serverAccess.ts');
-  const directory = readWeb('lib/communities/communityDirectoryServer.ts');
+  const access = readWeb('app/api/lib/services/communities/serverAccess.ts');
+  const directory = readWeb('app/api/lib/services/communities/communityDirectoryServer.ts');
   assert.match(mobile, /getCapabilities\(/);
   assert.doesNotMatch(access, /canManageMembers = [^\n]*isSiteAdmin/);
   assert.doesNotMatch(access, /hasAccess = [^\n]*isSiteAdmin/);

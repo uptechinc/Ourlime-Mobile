@@ -5,13 +5,15 @@ import { readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
 import type { CallEventMessage } from '@/lib/types/call';
 import type { MessageData, ReplyReference } from '@/lib/types/message';
 import type { UserProfile } from '@/lib/services/AuthService';
-import { chatDataService } from '@/lib/services/ChatDataService';
+import { chatDataService, type ChatClearResult } from '@/lib/services/ChatDataService';
 import { nativeChatWriteService } from '@/lib/services/NativeChatWriteService';
 
 export type ConversationEntry = UserProfile & {
     lastMessage?: string;
     lastMessageSenderId?: string;
     lastMessageTime?: Timestamp;
+    /** False when lastMessageTime is only the row's own activity time: the chat was never read for this row. */
+    hasMessageTime?: boolean;
     /** True when the peer has read my last message. */
     lastMessageReadByPeer?: boolean;
     unreadCount: number;
@@ -427,10 +429,10 @@ export class MessagingService {
     }
 
     /**
-     * Clear all messages in a chat room
+     * Deletes the chat for this member only, up to the newest message they had on screen
      */
-    public async clearChatHistory(chatRoomId: string): Promise<void> {
-        await this.chatData.applyMessageAction({ action: 'clear', chatId: chatRoomId });
+    public async clearChatHistory(chatRoomId: string, seenUntil: Timestamp | null, seenIds: readonly string[] = []): Promise<ChatClearResult> {
+        return this.chatData.clearConversation(chatRoomId, seenUntil, seenIds);
     }
 
     /**

@@ -823,6 +823,8 @@ export default function ChatPage() {
         addMessage,
         removeMessage,
         clearMessages,
+        newestLoadedTime,
+        loadedIds,
     } = useSimpleChatMessages(friendId ?? '', chatRoomId);
     const messages = useMemo(
         () => loadedMessages.filter((message) => !(message.deletedFor ?? []).includes(currentUserId)),
@@ -1434,9 +1436,16 @@ export default function ChatPage() {
 
     const handleDeleteChat = useCallback(async () => {
         if (!chatRoomId) return;
-        await messagingService.clearChatHistory(chatRoomId);
-        clearMessages();
-    }, [chatRoomId, clearMessages]);
+        try {
+            const result = await messagingService.clearChatHistory(chatRoomId, newestLoadedTime(), loadedIds());
+            clearMessages(result.clearedAt);
+            await conversationResourceService.finishRemoval(currentUserId, friendId, result);
+        } catch (error: unknown) {
+            console.error('[ChatScreen.handleDeleteChat] Error:', error);
+            toast.error('Could not delete the chat. Please try again.');
+            await conversationResourceService.finishRemoval(currentUserId, friendId, null).catch(() => undefined);
+        }
+    }, [chatRoomId, clearMessages, currentUserId, friendId, loadedIds, newestLoadedTime]);
 
     useEffect(() => {
         if (!highlightedId) return;

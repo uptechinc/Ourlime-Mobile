@@ -21,6 +21,7 @@ import { ChatListSkeleton } from '@/components/chat/ChatSkeletons';
 import { messagingService, type ConversationEntry } from '@/lib/messaging/MessagingService';
 import { simpleChatMessageService } from '@/lib/services/SimpleChatMessageService';
 import { conversationResourceService } from '@/lib/services/ConversationResourceService';
+import { toast } from 'sonner-native';
 import { Timestamp } from 'firebase/firestore';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { useConversations } from '@/lib/hooks/useConversations';
@@ -260,14 +261,22 @@ export default function ChatTabScreen() {
 
   const handleConfirmDelete = async () => {
     const uids = Array.from(selectedUids);
+    // The newest message each row shows: one that hasn't arrived on this phone yet isn't deleted.
+    const seenUntil = new Map(conversations.map((conversation) => [conversation.uid, conversation.hasMessageTime === false ? null : conversation.lastMessageTime ?? null]));
     setShowDeleteConfirm(false);
     handleExitSelection();
     // Remove the rows first so the list never flickers, then clear each chat's history.
     await Promise.all(uids.map((uid) => conversationResourceService.removeConversation(currentUserId, uid)));
-    const results = await settleAll(uids.map((uid) => messagingService.clearChatHistory(messagingService.getChatRoomId(currentUserId, uid))));
-    results.forEach((result) => {
-      if (result.status === 'rejected') console.error('[ChatTabScreen.handleConfirmDelete] Error:', result.reason);
-    });
+    const results = await settleAll(uids.map((uid) => messagingService.clearChatHistory(messagingService.getChatRoomId(currentUserId, uid), seenUntil.get(uid) ?? null)));
+    let failedCount = 0;
+    for (const [index, result] of results.entries()) {
+      if (result.status === 'rejected') {
+        failedCount += 1;
+        console.error('[ChatTabScreen.handleConfirmDelete] Error:', result.reason);
+      }
+      await conversationResourceService.finishRemoval(currentUserId, uids[index], result.status === 'fulfilled' ? result.value : null).catch(() => undefined);
+    }
+    if (failedCount > 0) toast.error(failedCount === 1 ? 'Could not delete a chat. Please try again.' : `Could not delete ${failedCount} chats. Please try again.`);
   };
 
   const allSelectedPinned = Array.from(selectedUids).every((uid) => pinnedUids.has(uid));
