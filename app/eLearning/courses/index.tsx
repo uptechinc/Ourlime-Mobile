@@ -18,6 +18,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { CourseCatalogResultsSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseCard, ELearningChip, ELearningEmptyState, ELearningHeader, ELearningHeaderButton, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
+import { COURSE_MAIN_CATEGORIES } from '@/lib/constants/courseCategories';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
 import { instructorService } from '@/lib/services/InstructorService';
 import type { CatalogPriceFilter, CatalogSort, Course, Enrollment } from '@/lib/types/course';
@@ -61,7 +62,6 @@ export default function CoursesCatalogScreen() {
   }, [activeUserId]);
 
   const [courses, setCourses] = useState<Course[]>([]);
-  const [fallbackCategories, setFallbackCategories] = useState<string[]>([]);
   const [enrollments, setEnrollments] = useState<Map<string, Enrollment>>(new Map());
   const [selectedCategory, setSelectedCategory] = useState(typeof params.category === 'string' && params.category ? params.category : 'All');
   const [subcategory, setSubcategory] = useState(typeof params.subcategory === 'string' ? params.subcategory : '');
@@ -86,12 +86,8 @@ export default function CoursesCatalogScreen() {
   const loadCourses = useCallback(async () => {
     setError('');
     try {
-      const [data, categoryData, enrollmentIndex] = await Promise.all([
+      const [data, enrollmentIndex] = await Promise.all([
         courseService.getCourses(),
-        courseService.getCategories().catch((categoryError: unknown) => {
-          console.warn('[CoursesCatalogScreen.loadCourses] Categories unavailable:', categoryError instanceof Error ? categoryError.message : 'Unknown error');
-          return [];
-        }),
         activeUserId
           ? courseService.getEnrollmentIndex(activeUserId).catch((enrollmentError: unknown) => {
             console.warn('[CoursesCatalogScreen.loadCourses] Enrollments unavailable:', enrollmentError instanceof Error ? enrollmentError.message : 'Unknown error');
@@ -100,7 +96,6 @@ export default function CoursesCatalogScreen() {
           : Promise.resolve(new Map<string, Enrollment>()),
       ]);
       setCourses(data);
-      setFallbackCategories(categoryData.map((category) => category.name));
       setEnrollments(enrollmentIndex);
     } catch (loadError: unknown) {
       console.error('[CoursesCatalogScreen.loadCourses] Error:', loadError instanceof Error ? loadError.message : 'Unknown error');
@@ -113,13 +108,13 @@ export default function CoursesCatalogScreen() {
 
   useEffect(() => { void loadCourses(); }, [loadCourses]);
 
-  // Categories come from the courses themselves (like the website); the courseCategories collection is the fallback.
+  // Categories come from the courses themselves (like the website); an empty catalog shows the main categories.
   const categoryOptions = useMemo(() => {
     const fromCourses = [...new Set(courses.map((course) => course.category).filter(Boolean))].sort((left, right) => left.localeCompare(right));
-    const options = fromCourses.length ? fromCourses : [...new Set(fallbackCategories)];
+    const options: string[] = fromCourses.length || loading || error ? fromCourses : [...COURSE_MAIN_CATEGORIES];
     if (selectedCategory !== 'All' && !options.some((option) => option.toLowerCase() === selectedCategory.toLowerCase())) options.unshift(selectedCategory);
     return ['All', ...options];
-  }, [courses, fallbackCategories, selectedCategory]);
+  }, [courses, loading, error, selectedCategory]);
 
   const filteredCourses = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();

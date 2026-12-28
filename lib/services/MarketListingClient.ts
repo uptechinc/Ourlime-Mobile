@@ -203,24 +203,21 @@ export class MarketListingClient {
     return null;
   }
 
-  /** Admin categories (productCategories; customCategories when readable) first, then the web's built-in ones. */
+  /** Admin categories (productCategories, as on the website) first, then the web's built-in ones. */
   public async getCategories(): Promise<ListingCategoryOption[]> {
     if (this.categoriesCache) return this.categoriesCache;
-    const read = async (name: string): Promise<ListingCategoryOption[]> => {
-      try {
-        const snapshot = await getDocs(collection(db, name));
-        return snapshot.docs.map((entry) => {
-          const data = entry.data();
-          const label = asString(data.name) || asString(data.categoryName);
-          return { value: asString(data.slug) || label.toLowerCase().replace(/\s+/g, '-'), label };
-        }).filter((option) => option.label && option.value);
-      } catch {
-        return [];
-      }
-    };
-    const [product, custom] = await Promise.all([read('productCategories'), read('customCategories')]);
+    let stored: ListingCategoryOption[] = [];
+    try {
+      stored = (await getDocs(collection(db, 'productCategories'))).docs.map((entry) => {
+        const data = entry.data();
+        const label = asString(data.name) || asString(data.categoryName);
+        return { value: asString(data.slug) || label.toLowerCase().replace(/\s+/g, '-'), label };
+      }).filter((option) => option.label && option.value);
+    } catch {
+      stored = [];
+    }
     const combined: ListingCategoryOption[] = [];
-    for (const option of [...product, ...custom, ...DEFAULT_LISTING_CATEGORIES]) {
+    for (const option of [...stored, ...DEFAULT_LISTING_CATEGORIES]) {
       if (!combined.some((entry) => entry.value === option.value || entry.label.toLowerCase() === option.label.toLowerCase())) combined.push(option);
     }
     this.categoriesCache = combined.sort((first, second) => first.label.localeCompare(second.label));

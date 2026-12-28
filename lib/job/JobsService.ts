@@ -225,10 +225,6 @@ export class JobsService {
                 );
             }
 
-            if (jobData.category && jobData.publicationStatus !== 'draft') {
-                await this.updateCategoryCount(jobData.category, true);
-            }
-
             return jobRef.id;
         } catch (error: unknown) {
             console.error('[JobsService.createJob] Error:', error);
@@ -501,42 +497,13 @@ export class JobsService {
             const jobRef = doc(this.db, 'jobs', jobId);
             const jobDoc = await getDoc(jobRef);
             if (!jobDoc.exists()) return false;
-            const categoryName = jobDoc.data()?.basic_info?.category;
             const questionsSnapshot = await getDocs(collection(jobRef, 'questions'));
             await Promise.all(questionsSnapshot.docs.map((questionDoc) => deleteDoc(questionDoc.ref)));
             await deleteDoc(jobRef);
-            if (categoryName) await this.updateCategoryCount(categoryName, false);
             return true;
         } catch (error) {
             console.error('[JobsService.deleteJob] Error:', error);
             throw new Error('Failed to delete job');
-        }
-    }
-
-    public async updateCategoryCount(categoryName: string, increment: boolean) {
-        try {
-            const categoriesRef = collection(this.db, 'jobCategories');
-            const categorySnapshot = await getDocs(query(categoriesRef, where('name', '==', categoryName)));
-
-            if (categorySnapshot.empty) {
-                if (!increment) return;
-                await addDoc(categoriesRef, {
-                    name: categoryName,
-                    count: 1,
-                    createdAt: Timestamp.now(),
-                    updatedAt: Timestamp.now()
-                });
-            } else {
-                const categoryDoc = categorySnapshot.docs[0];
-                const currentCount = categoryDoc.data().count || 0;
-                if (!increment && currentCount <= 0) return;
-                await updateDoc(categoryDoc.ref, {
-                    count: increment ? currentCount + 1 : currentCount - 1,
-                    updatedAt: Timestamp.now()
-                });
-            }
-        } catch (error) {
-            console.error('[JobsService.updateCategoryCount] Error:', error);
         }
     }
 }

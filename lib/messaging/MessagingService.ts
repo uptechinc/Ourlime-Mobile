@@ -161,14 +161,15 @@ export class MessagingService {
         return { items, nextCursor: page.nextCursor };
     }
 
+    /** Mutes live on the chat's summary, which push delivery and the website read. The server copies mutes from older builds there. */
     public async getMuteUntil(currentUserId: string, friendId: string): Promise<number | null> {
-        const snapshot = await getDoc(doc(this.db, 'users', currentUserId, 'chatMuteSettings', friendId));
+        const snapshot = await getDoc(doc(this.db, 'users', currentUserId, 'conversationSummaries', friendId));
         const value = snapshot.exists() ? snapshot.data().mutedUntil : null;
         return typeof value === 'number' && value > Date.now() ? value : null;
     }
 
-    public async setMuteUntil(currentUserId: string, friendId: string, mutedUntil: number | null): Promise<void> {
-        await setDoc(doc(this.db, 'users', currentUserId, 'chatMuteSettings', friendId), { mutedUntil });
+    public async setMuteUntil(friendId: string, mutedUntil: number | null): Promise<void> {
+        await this.chatData.updateConversation(friendId, mutedUntil === null ? 'unmute' : 'mute', mutedUntil);
     }
 
     /**

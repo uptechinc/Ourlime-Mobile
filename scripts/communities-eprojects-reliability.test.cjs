@@ -101,7 +101,7 @@ test('project controls explain denied actions and task publication has direct fa
   assert.match(board, /writeBlockedReason=\{writeCapability\.allowed \? '' : writeCapability\.reason\}/);
   // Subtasks and comments moved to the task sheet: a denied write shows the reason, and an empty entry cannot be sent.
   const sheet = readMobile('components/projectManagement/TaskDetailSheet.tsx');
-  assert.match(sheet, /if \(!canWrite\) \{ toast\.error\(writeBlockedReason\); return false; \}/);
+  assert.match(sheet, /success\?: string, allowed = canWrite\): Promise<boolean> => \{\s*if \(!allowed\) \{ toast\.error\(writeBlockedReason\); return false; \}/);
   assert.match(sheet, /const title = newSubtask\.trim\(\);\s*if \(!title\) return;/);
   assert.match(sheet, /disabled=\{busy !== null \|\| !newSubtask\.trim\(\)\}/);
   assert.match(sheet, /const content = newComment\.trim\(\);\s*if \(!content\) return;/);

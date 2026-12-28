@@ -115,7 +115,7 @@ export function ChatSettingsMenu({
     const until = duration === 'Always' ? Number.MAX_SAFE_INTEGER : Date.now() + MUTE_MS[duration];
     setMutedUntil(until);
     try {
-      await messagingService.setMuteUntil(currentUserId, friendId, until);
+      await messagingService.setMuteUntil(friendId, until);
       void conversationResourceService.patchConversation(currentUserId, friendId, { isMuted: true, mutedUntil: until });
       const mutedKey = `ourlime_muted_chats_${currentUserId}`;
       const val = await AsyncStorage.getItem(mutedKey);
@@ -147,7 +147,7 @@ export function ChatSettingsMenu({
   const handleUnmute = async () => {
     setMutedUntil(null);
     try {
-      await messagingService.setMuteUntil(currentUserId, friendId, null);
+      await messagingService.setMuteUntil(friendId, null);
       void conversationResourceService.patchConversation(currentUserId, friendId, { isMuted: false, mutedUntil: null });
       const mutedKey = `ourlime_muted_chats_${currentUserId}`;
       const val = await AsyncStorage.getItem(mutedKey);

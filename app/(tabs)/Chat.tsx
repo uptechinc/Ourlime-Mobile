@@ -96,7 +96,7 @@ export default function ChatTabScreen() {
   const activityStatuses = useActivityStatuses(conversationUids);
   const archivedUids = useMemo(() => new Set(conversations.filter((c) => c.isArchived).map((c) => c.uid)), [conversations]);
 
-  // Mute lives in chatMuteSettings, mirrored to storage. Reload on focus so a
+  // Mute lives in conversationSummaries, mirrored to storage. Reload on focus so a
   // change made inside a chat is reflected when returning to this tab.
   useFocusEffect(useCallback(() => {
     if (!currentUserId) return;
@@ -248,7 +248,7 @@ export default function ChatTabScreen() {
     if (currentUserId) {
       for (const uid of uids) {
         const until = allMuted ? null : Number.MAX_SAFE_INTEGER;
-        void messagingService.setMuteUntil(currentUserId, uid, until).catch(() => {});
+        void messagingService.setMuteUntil(uid, until).catch(() => {});
         void conversationResourceService.patchConversation(currentUserId, uid, { isMuted: !allMuted, mutedUntil: until });
       }
     }

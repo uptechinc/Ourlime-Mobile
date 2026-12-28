@@ -367,7 +367,6 @@ export type CourseMediaRequest =
 export type CourseMediaLink = { url: string; expiresAt: string | null; signed: boolean; name: string };
 export type CourseAnnouncement = { id: string; courseId: string; title: string; body: string; authorName: string; authorAvatar?: string; important: boolean; createdAt?: string };
 export type InstructorProfile = { id: string; name: string; avatar?: string; bio?: string; specialties: string[]; rating: number; totalStudents: number; totalCourses: number; isVerified: true };
-export type CourseCategory = { id: string; name: string; description?: string; icon?: string; color?: string; order: number; isActive: boolean; courseCount: number };
 /** `authorDisplayName`: the display-safe name the server stored on newer posts (shown as it is). */
 export type CourseDiscussion = { id: string; courseId: string; authorId: string; authorName?: string; authorDisplayName?: string; title?: string; body: string; replyCount: number; createdAt?: string };
 export type CourseDiscussionReply = { id: string; discussionId: string; courseId: string; authorId: string; authorName?: string; authorDisplayName?: string; body: string; createdAt?: string };

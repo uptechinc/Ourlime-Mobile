@@ -282,7 +282,6 @@ export class JobDataService {
     const job = await this.requireOwnedJob(jobId, userId);
     const basicInfo = readObject(job.basic_info);
     const legacyDetails = readObject(job.category_specific);
-    const previousCategory = readString(basicInfo.category);
     const listingUpdate: DocumentData = {};
     JOB_LISTING_FIELDS.forEach((field) => { listingUpdate[`basic_info.${field}`] = basicInfo[field] ?? legacyDetails[field] ?? null; });
     listingUpdate['basic_info.currency'] = input.listing.currency || 'USD';
@@ -309,10 +308,6 @@ export class JobDataService {
       ...(shouldMoveAcknowledgment ? { disclaimerAcknowledgment: legacyAcknowledgment } : {}),
     });
     await this.saveQuestions(jobId, input.questions);
-    if (previousCategory !== input.category) {
-      if (previousCategory) await this.updateCategoryCount(previousCategory, false).catch(() => undefined);
-      if (input.category) await this.updateCategoryCount(input.category, true).catch(() => undefined);
-    }
   }
 
   /** Updates kept questions in place, adds new ones and deletes the ones the poster removed. */
@@ -355,7 +350,7 @@ export class JobDataService {
   /** Web JobsService.deleteJobWithCleanup: applications become job_withdrawn and lose their resume files. */
   public async deleteJob(jobId: string): Promise<void> {
     const userId = this.requireUserId();
-    const job = await this.requireOwnedJob(jobId, userId);
+    await this.requireOwnedJob(jobId, userId);
     const applications = await getDocs(query(collection(db, 'jobApplications'), where('basic_info.jobId', '==', jobId)));
     await Promise.all(applications.docs.map(async (application) => {
       await updateDoc(application.ref, { 'basic_info.status': 'job_withdrawn', 'basic_info.updatedAt': Timestamp.now() }).catch(() => undefined);
@@ -365,19 +360,6 @@ export class JobDataService {
     const questions = await getDocs(collection(db, 'jobs', jobId, 'questions'));
     await Promise.all(questions.docs.map((question) => deleteDoc(question.ref)));
     await deleteDoc(doc(db, 'jobs', jobId));
-    const category = readString(job.basic_info?.category);
-    if (category) await this.updateCategoryCount(category, false).catch(() => undefined);
-  }
-
-  private async updateCategoryCount(categoryName: string, increment: boolean): Promise<void> {
-    const categories = await getDocs(query(collection(db, 'jobCategories'), where('name', '==', categoryName)));
-    if (categories.empty) {
-      if (increment) await addDoc(collection(db, 'jobCategories'), { name: categoryName, count: 1, createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
-      return;
-    }
-    const category = categories.docs[0];
-    const count = typeof category.data().count === 'number' ? category.data().count : 0;
-    await updateDoc(category.ref, { count: increment ? count + 1 : Math.max(count - 1, 0), updatedAt: Timestamp.now() });
   }
 
   /** Employer status change with the website's transition rules and audit entry. */

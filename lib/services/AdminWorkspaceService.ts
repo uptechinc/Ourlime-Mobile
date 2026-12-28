@@ -194,6 +194,8 @@ const readDateMs = (value: FirebaseDateValue): number => {
   return 0;
 };
 
+const PRODUCT_CATEGORIES_ROUTE = '/api/admin/categories';
+
 function getWorkspaceCollection(kind: AdminWorkspaceKind): string {
   if (kind === 'products') return 'products';
   if (kind === 'communities') return 'communityVariant';
@@ -365,7 +367,7 @@ export class AdminWorkspaceService {
 
   public async fetchCategories(kind: AdminCategoryKind): Promise<AdminCategoryRecord[]> {
     await adminAccessService.requireAdmin();
-    const collectionName = kind === 'products' ? 'customCategories' : 'communityCategories';
+    const collectionName = kind === 'products' ? 'productCategories' : 'communityCategories';
     const snapshot = await getDocs(collection(db, collectionName));
     return snapshot.docs.map((document) => {
       const value = document.data() as AdminDocumentData;
@@ -379,12 +381,16 @@ export class AdminWorkspaceService {
     }).sort((first, second) => first.name.localeCompare(second.name));
   }
 
+  /** Product categories are server-managed: the website's category route checks for duplicates, sets the slug and writes the audit entry. */
   public async createCategory(kind: AdminCategoryKind, name: string, description: string): Promise<AdminCategoryRecord> {
     const administrator = await adminAccessService.requireAdmin();
-    const collectionName = kind === 'products' ? 'customCategories' : 'communityCategories';
     const normalizedName = name.trim();
     if (!normalizedName) throw new Error('Category name is required');
-    const reference = await addDoc(collection(db, collectionName), {
+    if (kind === 'products') {
+      const response = await adminApiService.request<{ data: { id: string } }>(PRODUCT_CATEGORIES_ROUTE, { method: 'POST', body: { name: normalizedName, description: description.trim() } });
+      return { id: response.data.id, name: normalizedName, description: description.trim(), itemCount: 0, createdAtMs: Date.now() };
+    }
+    const reference = await addDoc(collection(db, 'communityCategories'), {
       name: normalizedName,
       categoryName: normalizedName,
       description: description.trim(),
@@ -397,17 +403,23 @@ export class AdminWorkspaceService {
 
   public async updateCategory(kind: AdminCategoryKind, categoryId: string, name: string, description: string): Promise<void> {
     const administrator = await adminAccessService.requireAdmin();
-    const collectionName = kind === 'products' ? 'customCategories' : 'communityCategories';
     const normalizedName = name.trim();
     if (!normalizedName) throw new Error('Category name is required');
-    await setDoc(doc(db, collectionName, categoryId), { name: normalizedName, categoryName: normalizedName, description: description.trim(), updatedAt: serverTimestamp(), updatedBy: administrator.userId }, { merge: true });
+    if (kind === 'products') {
+      await adminApiService.request(`${PRODUCT_CATEGORIES_ROUTE}?id=${encodeURIComponent(categoryId)}`, { method: 'PATCH', body: { name: normalizedName, description: description.trim() } });
+      return;
+    }
+    await setDoc(doc(db, 'communityCategories', categoryId), { name: normalizedName, categoryName: normalizedName, description: description.trim(), updatedAt: serverTimestamp(), updatedBy: administrator.userId }, { merge: true });
     await this.writeAudit(administrator.userId, `admin_${kind}_category_update`, categoryId, normalizedName);
   }
 
   public async deleteCategory(kind: AdminCategoryKind, categoryId: string): Promise<void> {
     const administrator = await adminAccessService.requireAdmin();
-    const collectionName = kind === 'products' ? 'customCategories' : 'communityCategories';
-    await deleteDoc(doc(db, collectionName, categoryId));
+    if (kind === 'products') {
+      await adminApiService.request(`${PRODUCT_CATEGORIES_ROUTE}?id=${encodeURIComponent(categoryId)}`, { method: 'DELETE' });
+      return;
+    }
+    await deleteDoc(doc(db, 'communityCategories', categoryId));
     await this.writeAudit(administrator.userId, `admin_${kind}_category_delete`, categoryId, 'deleted');
   }
 

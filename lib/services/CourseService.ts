@@ -33,12 +33,12 @@ import {
   decodeSessions,
   decodeSubmissionHistory,
 } from './AssignmentPolicy';
-import type { AssignmentFile, AssignmentSubmission, ContentReleaseTarget, Course, CourseVersionHistory, CourseAnnouncement, CourseAssignmentAttachment, CourseCohort, CourseCompletion, CourseNextStep, CourseReview, CourseCategory, CourseModule, CourseLesson, CourseQuizQuestion, CourseQuizQuestionType, CourseResource, CourseSession, CourseWorkspace, Enrollment, GradeAppeal, GradeRow, Gradebook, InstructorProfile, CxcSubject, LearningStats, QuizAttemptRecord, QuizAttemptResult, QuizAttemptSummary, QuizQuestionResult, SubmissionHistory } from '@/lib/types/course';
+import type { AssignmentFile, AssignmentSubmission, ContentReleaseTarget, Course, CourseVersionHistory, CourseAnnouncement, CourseAssignmentAttachment, CourseCohort, CourseCompletion, CourseNextStep, CourseReview, CourseModule, CourseLesson, CourseQuizQuestion, CourseQuizQuestionType, CourseResource, CourseSession, CourseWorkspace, Enrollment, GradeAppeal, GradeRow, Gradebook, InstructorProfile, CxcSubject, LearningStats, QuizAttemptRecord, QuizAttemptResult, QuizAttemptSummary, QuizQuestionResult, SubmissionHistory } from '@/lib/types/course';
 
 type Data = DocumentData;
 type QueryDocument = QueryDocumentSnapshot<Data>;
 /** The hub's data. `enrollments` is the learner's own record by course id (for "Continue learning"); it may be empty. */
-export type LearningOverview = { courses: Course[]; enrollments: Map<string, Enrollment>; announcements: CourseAnnouncement[]; instructors: InstructorProfile[]; categories: CourseCategory[]; stats: LearningStats };
+export type LearningOverview = { courses: Course[]; enrollments: Map<string, Enrollment>; announcements: CourseAnnouncement[]; instructors: InstructorProfile[]; stats: LearningStats };
 type MutationResponse = { id: string };
 /** completeCourseLesson's reply: `score` is the attempt's percentage; `attempt` is the full marked attempt. */
 type LessonCompletionResponse = { id: string; score?: number; attempt?: unknown };
@@ -70,19 +70,18 @@ export class CourseService {
 
   public async getOverview(userId: string): Promise<LearningOverview> {
     this.assertWebSession(userId);
-    // Courses decide whether the page works at all; the learner's enrollments, announcements, tutors and categories are
+    // Courses decide whether the page works at all; the learner's enrollments, announcements and tutors are
     // extras that must not take the whole page down when one of them is refused (the website loads them the same way).
     // Announcements reuse the one enrollment read instead of reading the enrollments again.
     const enrollmentsRequest = this.optional('enrollments', this.getEnrollmentIndex(userId), new Map<string, Enrollment>());
-    const [courses, enrollments, announcements, instructors, categories] = await Promise.all([
+    const [courses, enrollments, announcements, instructors] = await Promise.all([
       this.getCourses(),
       enrollmentsRequest,
       enrollmentsRequest.then((index) => this.optional('announcements', this.getAnnouncementsFor([...index.values()]), [] as CourseAnnouncement[])),
       this.optional('instructors', this.getInstructors(), [] as InstructorProfile[]),
-      this.optional('categories', this.getCategories(), [] as CourseCategory[]),
     ]);
     nativeSessionService.assertOwner(userId);
-    return { courses, enrollments, announcements, instructors, categories, stats: this.getStats(courses) };
+    return { courses, enrollments, announcements, instructors, stats: this.getStats(courses) };
   }
 
   /**
@@ -818,13 +817,6 @@ export class CourseService {
     });
   }
 
-  public async getCategories(): Promise<CourseCategory[]> {
-    this.requireUserId();
-    const snapshot = await getDocs(query(collection(this.database, 'courseCategories'), where('isActive', '==', true), limit(100)));
-    const sorted = [...snapshot.docs].sort((a, b) => this.integer(a.data().order) - this.integer(b.data().order));
-    return sorted.map((item) => this.category(item.id, item.data())).filter((item): item is CourseCategory => item !== null);
-  }
-
   public async getCxcSubjects(): Promise<CxcSubject[]> {
     this.requireUserId();
     const snapshot = await getDocs(query(collection(this.database, 'cxcSubjects'), where('published', '==', true), limit(100)));
@@ -960,11 +952,6 @@ export class CourseService {
     if (!this.text(data.name) || data.isVerified !== true) return null;
     return { id, name: this.text(data.name), avatar: this.optionalText(data.avatar), bio: this.optionalText(data.bio), specialties: this.textList(data.specialties),
       rating: this.number(data.rating), totalStudents: this.integer(data.totalStudents), totalCourses: this.integer(data.totalCourses), isVerified: true };
-  }
-  private category(id: string, data: Data): CourseCategory | null {
-    if (!this.text(data.name)) return null;
-    return { id, name: this.text(data.name), description: this.optionalText(data.description), icon: this.optionalText(data.icon), color: this.optionalText(data.color),
-      order: this.integer(data.order), isActive: data.isActive === true, courseCount: this.integer(data.courseCount) };
   }
   private cxc(id: string, data: Data): CxcSubject | null {
     const level = data.level === 'CSEC' || data.level === 'CAPE' ? data.level : null;
