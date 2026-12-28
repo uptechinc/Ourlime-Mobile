@@ -170,11 +170,12 @@ export class FeedResourceService {
     await communityFeedResourceService.patchPost(updatedPost);
   }
 
-  public async patchAuthor(userId: string, updates: { firstName: string; lastName: string; userName: string; profilePicture: string | null }): Promise<void> {
+  /** Without profilePicture, the posts keep the picture they show. */
+  public async patchAuthor(userId: string, updates: { firstName: string; lastName: string; userName: string; profilePicture?: string | null }): Promise<void> {
     const state = useResourceStore.getState();
     await Promise.all(Object.entries(state.feeds).map(async ([key, resource]) => {
       if (!resource.data) return;
-      const patch = (post: PostItem): PostItem => post.userId !== userId ? post : { ...post, user: { ...post.user, firstName: updates.firstName, lastName: updates.lastName, userName: updates.userName, profileImage: updates.profilePicture ?? undefined } };
+      const patch = (post: PostItem): PostItem => post.userId !== userId ? post : { ...post, user: { ...post.user, firstName: updates.firstName, lastName: updates.lastName, userName: updates.userName, ...(updates.profilePicture === undefined ? {} : { profileImage: updates.profilePicture ?? undefined }) } };
       const nextData = { ...resource.data, posts: resource.data.posts.map(patch), pendingPosts: resource.data.pendingPosts.map(patch) };
       state.setFeed(key, { ...resource, data: nextData });
       await this.cacheService.write(key.split(':')[0], FEED_NAMESPACE, key, nextData, { expiresAt: Date.now() + FEED_RETENTION_MS });

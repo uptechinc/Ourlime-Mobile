@@ -1,12 +1,21 @@
-import { collection, doc, getDoc, getDocs, limit, query, runTransaction, serverTimestamp, where, type DocumentSnapshot } from 'firebase/firestore';
-import { db } from '@/lib/firebaseConfig';
+import { collection, getDocs, limit, query, where, type DocumentSnapshot } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebaseConfig';
+import { apiService, ApiServiceError } from '@/lib/services/ApiService';
 
-const RESERVATIONS = 'usernames';
+export const USERNAME_TAKEN_MESSAGE = 'Username is already taken.';
+
+/** A username that can't be saved. Its message is written for the member, so screens show it as it is. */
+export class UsernameError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = 'UsernameError';
+  }
+}
 
 /**
- * Usernames are matched without case ("Ron" = "ron"). Each name is reserved at usernames/{lowercase} in a
- * transaction, so two people can't take it at once. A reservation keeps pointing at its owner after they rename,
- * so old profile links and @mentions still find them.
+ * Usernames are unique by their exact spelling, like the website: "ron", "Ron" and "RON" are three different names,
+ * but two accounts can never both be "Ron". Sign-up (startRegistration) and renames (the website) check that in the
+ * transaction that saves the name; the app never writes a changed name itself.
  */
 export class UsernameService {
   private static instance: UsernameService;
@@ -18,57 +27,60 @@ export class UsernameService {
     return UsernameService.instance;
   }
 
-  public normalize(userName: string): string {
-    return userName.replace(/^@/, '').trim().toLowerCase();
+  /** The name as typed, without a leading "@" or surrounding spaces. Case is kept: it is part of the name. */
+  public clean(userName: string): string {
+    return userName.trim().replace(/^@/, '').trim();
   }
 
-  /** The user's doc for a username (exact match, then any case, then a former name). */
+  /**
+   * The profile a typed @mention or profile link points to. The exact spelling always wins. Only when nobody has that
+   * exact name: the one profile that has it in another letter case (none when several do, rather than guessing).
+   */
   public async findUserDocument(userName: string): Promise<DocumentSnapshot | null> {
-    const trimmed = userName.replace(/^@/, '').trim();
-    const lower = this.normalize(trimmed);
-    if (!lower) return null;
-    const exact = await getDocs(query(collection(db, 'users'), where('userName', '==', trimmed), limit(1)));
+    const name = this.clean(userName);
+    if (!name) return null;
+    const exact = await getDocs(query(collection(db, 'users'), where('userName', '==', name), limit(1)));
     if (!exact.empty) return exact.docs[0];
-    const reservation = await getDoc(doc(db, RESERVATIONS, lower)).catch(() => null);
-    const reservedUid = reservation?.exists() ? reservation.data().uid : null;
-    if (typeof reservedUid === 'string' && reservedUid) {
-      const user = await getDoc(doc(db, 'users', reservedUid));
-      if (user.exists()) return user;
-    }
-    const byLower = await getDocs(query(collection(db, 'users'), where('userNameLower', '==', lower), limit(1)));
-    return byLower.docs[0] ?? null;
+    const byLower = await getDocs(query(collection(db, 'users'), where('userNameLower', '==', name.toLowerCase()), limit(2)));
+    return byLower.size === 1 ? byLower.docs[0] : null;
   }
 
   public async findUserId(userName: string): Promise<string | null> {
     return (await this.findUserDocument(userName))?.id ?? null;
   }
 
-  /** True when nobody else uses or has reserved this name (any case). */
+  /** True when no other profile has this exact name. currentUserId may keep its own name. */
   public async isAvailable(userName: string, currentUserId?: string): Promise<boolean> {
-    const owner = await this.findUserId(userName);
-    return !owner || owner === currentUserId;
+    const name = this.clean(userName);
+    if (!name) return false;
+    const holders = await getDocs(query(collection(db, 'users'), where('userName', '==', name), limit(2)));
+    return holders.docs.every((user) => user.id === currentUserId);
   }
 
   /**
-   * Reserves the name for this user and saves it on their profile in one transaction.
-   * Throws when someone else already holds it.
+   * Renames this member through the website (PUT /api/profile/username), which checks the exact name and saves it in
+   * one transaction, so two members can't take the same name at the same moment. Returns the name as saved. Throws a
+   * UsernameError: USERNAME_TAKEN_MESSAGE when another member has the name, or the server's reason for refusing it.
    */
-  public async claim(userId: string, userName: string, extraProfileFields: Record<string, string> = {}): Promise<void> {
-    const trimmed = userName.replace(/^@/, '').trim();
-    const lower = this.normalize(trimmed);
-    if (!lower) throw new Error('Username is required.');
-    const exact = await getDocs(query(collection(db, 'users'), where('userName', '==', trimmed), limit(2)));
-    if (exact.docs.some((user) => user.id !== userId)) throw new Error('Username is already taken.');
-    const byLower = await getDocs(query(collection(db, 'users'), where('userNameLower', '==', lower), limit(2)));
-    if (byLower.docs.some((user) => user.id !== userId)) throw new Error('Username is already taken.');
-    await runTransaction(db, async (transaction) => {
-      const reservationRef = doc(db, RESERVATIONS, lower);
-      const reservation = await transaction.get(reservationRef);
-      const holder = reservation.exists() ? reservation.data().uid : null;
-      if (holder && holder !== userId) throw new Error('Username is already taken.');
-      if (!reservation.exists()) transaction.set(reservationRef, { uid: userId, userName: trimmed, createdAt: serverTimestamp() });
-      transaction.update(doc(db, 'users', userId), { ...extraProfileFields, userName: trimmed, userNameLower: lower, updatedAt: serverTimestamp() });
-    });
+  public async claim(userId: string, userName: string): Promise<string> {
+    const name = this.clean(userName);
+    if (!name) throw new UsernameError('Username is required.');
+    if (auth.currentUser?.uid !== userId) throw new UsernameError('Sign in again to change your username.');
+    try {
+      const saved = await apiService.request<{ success: boolean; userName?: string }>('/api/profile/username', {
+        method: 'PUT',
+        authenticated: true,
+        body: { userName: name },
+        availabilityImpact: 'request-only',
+        timeoutMs: 15_000,
+      });
+      return saved.userName || name;
+    } catch (error) {
+      if (error instanceof ApiServiceError && error.status === 409) throw new UsernameError(USERNAME_TAKEN_MESSAGE);
+      // A 4xx answer says what is wrong with the name, except 408 (ApiService's own timeout); anything else is a connection or server problem.
+      const isRefused = error instanceof ApiServiceError && error.status >= 400 && error.status < 500 && error.status !== 408;
+      throw new UsernameError(isRefused ? error.message : 'Couldn\'t change the username. Check your connection and try again.');
+    }
   }
 }
 

@@ -220,7 +220,8 @@ export class NotificationService {
   }): Promise<void> {
     const { actorUserId, actorName, actorProfileImage, content, contentType, postId, commentId } = params;
     if (!content || !actorUserId) return;
-    const mentions = Array.from(content.matchAll(/@([a-zA-Z0-9._]+)/g), (match) => match[1].toLowerCase());
+    // Exact spelling: "@Ron" and "@ron" can be two different members.
+    const mentions = Array.from(content.matchAll(/@([a-zA-Z0-9._]+)/g), (match) => match[1]);
     const uniqueMentions = [...new Set(mentions)].filter(Boolean);
     if (uniqueMentions.length === 0) return;
 

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "1.3.5",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "app",
+      "date": "2026-12-28",
+      "notes": [
+        "Usernames: capital letters are kept as you type them, so \"Ron\" stays \"Ron\". Mentions and profile links open the exact person you typed.",
+        "Settings: when a username can't be saved, you now see why, such as \"Username is already taken.\"",
+        "Fixes: a username typed with @ at sign-up is saved without it, and an empty username can no longer be saved by mistake."
+      ]
+    },
+    {
       "id": "1.3.4-ota-2026-12-28-2",
       "version": "1.3.4",
       "versionCode": 13,

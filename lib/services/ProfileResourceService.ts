@@ -37,7 +37,8 @@ export class ProfileResourceService {
   }
 
   public getKey(identifier: ProfileResourceIdentifier): string {
-    return identifier.kind === 'own' ? `own:${identifier.userId}` : `public:${identifier.username.replace(/^@/, '').toLowerCase()}`;
+    // Exact spelling: "Ron" and "ron" can be two different members, so they can't share a cache entry.
+    return identifier.kind === 'own' ? `own:${identifier.userId}` : `public:${identifier.username.replace(/^@/, '').trim()}`;
   }
 
   public async hydrate(identifier: ProfileResourceIdentifier): Promise<void> {

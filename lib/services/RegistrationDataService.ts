@@ -45,7 +45,7 @@ export class RegistrationDataService {
   /** Signed-out visitors cannot query members, so the server answers whether a username is free. */
   public async isUsernameAvailable(userName: string): Promise<boolean> {
     const result = await appServerService.call<{ userNameAvailable?: boolean }>('checkRegistration', {
-      userName: userName.replace(/^@/, '').trim(),
+      userName: userName.trim().replace(/^@/, '').trim(),
     });
     return result.userNameAvailable === true;
   }

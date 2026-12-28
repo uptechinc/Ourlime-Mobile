@@ -27,17 +27,18 @@ export class BasicInformationService {
     }
 
     async checkUsernameAvailability(userName: string, currentUserId: string): Promise<boolean> {
-        // Any case counts as taken ("Ron" = "ron"), and reserved former names stay with their owner.
+        // Exact spelling, like the website: "ron", "Ron" and "RON" are different names; only an identical one is taken.
         return usernameService.isAvailable(userName, currentUserId);
     }
 
     async updateBasicInfo(userId: string, data: UpdateBasicInfoData) {
-        // Reserves the username in a transaction, so two people can't take the same name at once.
-        await usernameService.claim(userId, data.userName);
+        // Saves the username first, through the website; throws when another member has it.
+        const { userName, ...otherData } = data;
+        await usernameService.claim(userId, userName);
 
         const userRef = doc(this.db, 'users', userId);
         await updateDoc(userRef, {
-            ...data,
+            ...otherData,
             updatedAt: Timestamp.now()
         });
 

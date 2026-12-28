@@ -84,8 +84,8 @@ export default function EditLimeModal({ visible, reel, onClose, onSaved }: EditL
 	const activeMentionQuery = useMemo(() => {
 		const beforeCursor = caption;
 		const match = beforeCursor.match(/@([\w.-]{1,30})$/);
-		if (match) return match[1].toLowerCase();
-		const inputClean = mentionInput.trim().replace(/^@/, '').toLowerCase();
+		if (match) return match[1];
+		const inputClean = mentionInput.trim().replace(/^@/, '');
 		return inputClean.length > 0 ? inputClean : null;
 	}, [caption, mentionInput]);
 

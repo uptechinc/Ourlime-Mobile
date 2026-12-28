@@ -113,10 +113,11 @@ export default function EditProfileModal({
         finalAvatar = (await profileMediaService.uploadAndAssign(profile.uid, profilePicture, 'avatar')).imageUrl;
       }
 
-      await authService.updateUserProfile(profile.uid, {
+      // Usernames keep their exact spelling ("Ron" and "ron" are different names).
+      const savedUserName = await authService.updateUserProfile(profile.uid, {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        userName: userName.trim().toLowerCase(),
+        ...(userName.trim() === (profile.userName || '').trim() ? {} : { userName }),
         bio: bio.trim(),
         location: location.trim(),
         profilePicture: finalAvatar || null,
@@ -125,7 +126,7 @@ export default function EditProfileModal({
       const immediateUpdates = {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        userName: userName.trim().toLowerCase(),
+        userName: savedUserName,
         bio: bio.trim(),
         location: location.trim(),
         profilePicture: finalAvatar || null,

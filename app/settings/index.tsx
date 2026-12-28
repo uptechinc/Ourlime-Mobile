@@ -15,6 +15,9 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useRouter, type Href } from 'expo-router';
 import { AuthService } from '@/lib/services/AuthService';
 import { SettingsService, type BlockedUserSummary } from '@/lib/profile/settings/SettingsService';
+import { UsernameError } from '@/lib/services/UsernameService';
+import { profileResourceService } from '@/lib/services/ProfileResourceService';
+import { feedResourceService } from '@/lib/services/FeedResourceService';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import DeleteAccountModal from '@/components/settings/DeleteAccountModal';
 import { accountLifecycleService } from '@/lib/services/AccountLifecycleService';
@@ -123,11 +126,18 @@ export default function SettingsScreen() {
     if (!userId) return;
     setSaving(true);
     try {
-      await settingsService.updateMobileSettings(userId, {
+      const savedUserName = await settingsService.updateMobileSettings(userId, {
         firstName, lastName, userName, bio, theme, visibility, activityStatus, searchVisibility, messagePermissions, showEmailOnProfile, allowDirectMessages,
         analyticsSharing, marketingSharing, thirdPartySharing, pushEnabled, emailEnabled, smsEnabled, mentionAlerts, newMessageAlerts, newCommentAlerts,
         loginNotifications, suspiciousActivityAlerts, twoFactorEnabled, twoFactorMethod: twoFactorEnabled ? 'email' : null,
       });
+      setUserName(savedUserName);
+      // The Profile tab and feed keep their own copies.
+      const savedNames = { firstName: firstName.trim(), lastName: lastName.trim(), userName: savedUserName };
+      await Promise.all([
+        profileResourceService.patchOwnProfile(userId, { ...savedNames, bio: bio.trim() }),
+        feedResourceService.patchAuthor(userId, savedNames),
+      ]).catch((cacheError: unknown) => console.warn('[Settings.handleSaveAccount] Cache update:', cacheError instanceof Error ? cacheError.message : 'Unknown error'));
 
       const webPrivacy: WebPrivacySettings = { searchVisibility, showEmailOnProfile, messagePermissions };
       const webPrivacyChanged = !savedWebPrivacy
@@ -147,7 +157,7 @@ export default function SettingsScreen() {
       setModal({ visible: true, type: 'success', title: 'Settings saved', message: 'Your profile and preference settings have been updated.' });
     } catch (err) {
       console.error('[Settings] Save error:', err);
-      setModal({ visible: true, type: 'danger', title: 'Settings not saved', message: 'Could not save settings. Please try again.' });
+      setModal({ visible: true, type: 'danger', title: 'Settings not saved', message: err instanceof UsernameError ? err.message : 'Could not save settings. Please try again.' });
     } finally {
       setSaving(false);
     }

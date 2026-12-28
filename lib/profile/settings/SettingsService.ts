@@ -2,6 +2,7 @@ import { arrayRemove, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'fi
 import { db } from '@/lib/firebaseConfig';
 import { sharedDocumentReader } from '@/lib/services/SharedDocumentReader';
 import { AuthService } from '@/lib/services/AuthService';
+import { usernameService } from '@/lib/services/UsernameService';
 
 export type SettingsVisibility = 'public' | 'friends' | 'private';
 export type SettingsTheme = 'system' | 'light' | 'dark';
@@ -148,12 +149,17 @@ export class SettingsService {
     };
   }
 
-  public async updateMobileSettings(userId: string, settings: MobileSettingsUpdate): Promise<void> {
+  /** Returns the username as saved. */
+  public async updateMobileSettings(userId: string, settings: MobileSettingsUpdate): Promise<string> {
+    // A changed username (exact spelling: "Ron" to "ron" is a change) is saved first, by the website; it throws a
+    // UsernameError when the name is empty or another member has it, before any other setting is written.
+    const storedUserName: unknown = (await getDoc(doc(db, 'users', userId))).data()?.userName;
+    const currentUserName = typeof storedUserName === 'string' ? storedUserName : '';
+    const savedUserName = settings.userName.trim() === currentUserName.trim() ? currentUserName : await usernameService.claim(userId, settings.userName);
     await Promise.all([
       updateDoc(doc(db, 'users', userId), {
         firstName: settings.firstName.trim(),
         lastName: settings.lastName.trim(),
-        userName: settings.userName.trim().toLowerCase(),
         bio: settings.bio.trim(),
         visibility: settings.visibility,
         allowDirectMessages: settings.allowDirectMessages,
@@ -195,6 +201,7 @@ export class SettingsService {
     ]);
     sharedDocumentReader.invalidate(`users/${userId}`);
     sharedDocumentReader.invalidate(`users/${userId}/userSettings/account`);
+    return savedUserName;
   }
 
   /**

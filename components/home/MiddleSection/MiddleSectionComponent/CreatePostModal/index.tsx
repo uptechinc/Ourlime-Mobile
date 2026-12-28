@@ -123,9 +123,10 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
 
   // The "Mention friends" box wins; otherwise the "@word" being typed in the caption (a bare "@" lists friends).
   const activeMentionQuery = useMemo(() => {
-    const cleanMentionInput = mentionInput.trim().replace(/^@/, '').toLowerCase();
+    // Case is kept: the member search looks for the exact spelling first, and the friend matches ignore case.
+    const cleanMentionInput = mentionInput.trim().replace(/^@/, '');
     if (cleanMentionInput.length > 0) return cleanMentionInput;
-    return inlineMention ? inlineMention.query.toLowerCase() : null;
+    return inlineMention ? inlineMention.query : null;
   }, [inlineMention, mentionInput]);
 
   // Friends show instantly (best match first); other members follow after a short pause.
@@ -154,7 +155,8 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
   const mentionSuggestions = useMemo(() => activeMentionQuery === null ? [] : searchedUsers, [activeMentionQuery, searchedUsers]);
 
   const handleAddMentionTag = (usernameToAdd: string) => {
-    const clean = usernameToAdd.trim().replace(/^@/, '').toLowerCase();
+    // Exact spelling: "Ron" and "ron" can be two different members.
+    const clean = usernameToAdd.trim().replace(/^@/, '');
     if (clean && !taggedMentions.includes(clean)) {
       setTaggedMentions((prev) => [...prev, clean]);
     }

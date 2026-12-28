@@ -86,7 +86,7 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 
 	// Mention search with debounce
 	const activeMentionQuery = useMemo(() => {
-		const clean = mentionInput.trim().replace(/^@/, '').toLowerCase();
+		const clean = mentionInput.trim().replace(/^@/, '');
 		return clean.length > 0 ? clean : null;
 	}, [mentionInput]);
 
@@ -108,7 +108,7 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 					friendshipStatus: 'none',
 				}));
 				const extraLocal = friends.filter((friend) =>
-					`${friend.userName} ${friend.firstName} ${friend.lastName}`.toLowerCase().includes(activeMentionQuery)
+					`${friend.userName} ${friend.firstName} ${friend.lastName}`.toLowerCase().includes(activeMentionQuery.toLowerCase())
 				);
 				const merged = [...found];
 				for (const local of extraLocal) {

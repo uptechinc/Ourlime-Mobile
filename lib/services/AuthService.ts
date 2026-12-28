@@ -309,10 +309,12 @@ export class AuthService {
       throw new AuthServiceError('UNKNOWN', 'Accept all required Ourlime policies before registering.');
     }
 
+    // Without a leading "@", like the availability check: the server and the profile below must save the same name.
+    const userName = usernameService.clean(formData.userName);
     const startResponse = await appServerService.call<RegistrationStartResponse>('startRegistration', {
       firstName: formData.firstName,
       lastName: formData.lastName,
-      userName: formData.userName,
+      userName,
       email: formData.email,
       password: formData.password,
       accountType: formData.accountType,
@@ -344,7 +346,8 @@ export class AuthService {
         uid: user.uid,
         firstName: formData.firstName.trim(),
         lastName: formData.lastName.trim(),
-        userName: formData.userName.trim(),
+        userName,
+        userNameLower: userName.toLowerCase(),
         accountType: formData.accountType,
         gender: formData.gender || '',
         country: formData.country || '',
@@ -466,10 +469,6 @@ export class AuthService {
         updatedAt: serverTimestamp(),
       }, { merge: true });
       await profileBatch.commit();
-
-      await usernameService.claim(user.uid, formData.userName).catch((error: unknown) => {
-        this.logger.warn('AuthService', 'register:reserve-username', { error: error instanceof Error ? error.message : String(error) });
-      });
 
       if (verificationType === 'guardian' && formData.guardianEmail?.trim()) {
         await appServerService.call('notifyGuardian').catch((error: unknown) => {
@@ -797,19 +796,24 @@ export class AuthService {
     return user?.emailVerified === true;
   }
 
-  /** Name, username, bio, location and picture. Covers are a set managed by ProfileMediaService. */
-  public async updateUserProfile(userId: string, updates: Pick<UserProfile, 'firstName' | 'lastName' | 'userName' | 'bio' | 'location' | 'profilePicture'>): Promise<void> {
-    // A changed username is reserved first (fails with "Username is already taken." if someone has it).
+  /**
+   * Name, username, bio, location and picture. Leave userName out when the member did not edit it, so an old copy on
+   * screen can't undo a rename made elsewhere. Returns the username as saved. Covers are a set managed by
+   * ProfileMediaService.
+   */
+  public async updateUserProfile(userId: string, updates: Pick<UserProfile, 'firstName' | 'lastName' | 'bio' | 'location' | 'profilePicture'> & { userName?: string }): Promise<string> {
+    // A changed username (exact spelling: "Ron" to "ron" is a change) is saved first, by the website; it fails when the
+    // name is empty or another member has it. The rest is saved here.
+    const { userName, ...otherUpdates } = updates;
     const current = await getDoc(doc(db, 'users', userId));
     const currentUserName = typeof current.data()?.userName === 'string' ? String(current.data()?.userName) : '';
-    if (updates.userName && updates.userName.trim() !== currentUserName) {
-      await usernameService.claim(userId, updates.userName);
-    }
+    const savedUserName = userName === undefined || userName.trim() === currentUserName.trim() ? currentUserName : await usernameService.claim(userId, userName);
     await updateDoc(doc(db, 'users', userId), {
-      ...updates,
+      ...otherUpdates,
       updatedAt: serverTimestamp(),
     });
     sharedDocumentReader.invalidate(`users/${userId}`);
+    return savedUserName;
   }
 
   /**
