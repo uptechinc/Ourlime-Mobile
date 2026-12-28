@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "1.3.4-ota-2026-12-28",
+      "version": "1.3.4",
+      "versionCode": 13,
+      "kind": "ota",
+      "date": "2026-12-28",
+      "notes": [
+        "Chat: deleting a chat no longer hides a message that arrives while you delete it. New messages stay, and the chat stays in your list.",
+        "Fixes: a chat with no messages yet can be deleted from the list."
+      ]
+    },
+    {
       "id": "1.3.4-ota-2026-12-23",
       "version": "1.3.4",
       "versionCode": 13,
