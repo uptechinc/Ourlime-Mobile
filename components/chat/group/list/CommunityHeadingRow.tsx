@@ -10,7 +10,7 @@ export default function CommunityHeadingRow({ title, imageUrl, onPress }: Commun
   const { colors } = useAppTheme();
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={`${title}, all chats`} onPress={onPress} android_ripple={{ color: colors.control }}
+      accessibilityRole="button" accessibilityLabel={`${title}, all groups`} onPress={onPress} android_ripple={{ color: colors.control }}
       style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}
     >
       <GroupChatAvatar name={title} imageUrl={imageUrl} size={28} />

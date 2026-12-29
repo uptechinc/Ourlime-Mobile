@@ -27,7 +27,7 @@ export default function ConversationHeader({ chat, row, typingText, onBack, onOp
     <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
       <ProjectIconButton size={44} accessibilityLabel="Go back" onPress={onBack}><ArrowLeft size={24} color={colors.icon} /></ProjectIconButton>
       {shown ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${shown.name}, ${typingText || about}`} accessibilityHint="Opens chat info" onPress={onOpenInfo} android_ripple={PROJECT_RIPPLE} style={styles.identity}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${shown.name}, ${typingText || about}`} accessibilityHint="Opens group info" onPress={onOpenInfo} android_ripple={PROJECT_RIPPLE} style={styles.identity}>
           <GroupChatAvatar name={shown.name} imageUrl={shown.imageUrl} communityImageUrl={shown.communityImageUrl} kind={shown.kind} size={40} />
           <View style={styles.copy}>
             <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>{shown.name}</Text>
@@ -35,7 +35,7 @@ export default function ConversationHeader({ chat, row, typingText, onBack, onOp
           </View>
         </Pressable>
       ) : <ChatHeaderIdentitySkeleton />}
-      <ProjectIconButton accessibilityLabel="Search this chat" onPress={onOpenSearch} isDisabled={!shown}><Search size={22} color={colors.icon} /></ProjectIconButton>
+      <ProjectIconButton accessibilityLabel="Search this group" onPress={onOpenSearch} isDisabled={!shown}><Search size={22} color={colors.icon} /></ProjectIconButton>
     </View>
   );
 }
@@ -47,7 +47,7 @@ export function ConversationSearchHeader({ text, onChangeText, onClose }: Conver
   return (
     <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
       <ProjectIconButton size={44} accessibilityLabel="Close search" onPress={onClose}><ArrowLeft size={24} color={colors.icon} /></ProjectIconButton>
-      <TextInput autoFocus value={text} onChangeText={onChangeText} placeholder="Search this chat" placeholderTextColor={colors.mutedText} accessibilityLabel="Search this chat" returnKeyType="search" autoCorrect={false} maxLength={100} style={[styles.input, { color: colors.text }]} />
+      <TextInput autoFocus value={text} onChangeText={onChangeText} placeholder="Search this group" placeholderTextColor={colors.mutedText} accessibilityLabel="Search this group" returnKeyType="search" autoCorrect={false} maxLength={100} style={[styles.input, { color: colors.text }]} />
       {text ? <ProjectIconButton accessibilityLabel="Clear search" onPress={() => onChangeText('')}><X size={20} color={colors.icon} /></ProjectIconButton> : null}
     </View>
   );

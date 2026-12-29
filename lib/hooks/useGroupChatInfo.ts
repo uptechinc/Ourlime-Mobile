@@ -105,10 +105,10 @@ export function useGroupChatInfo(chatId: string, viewerId: string) {
       if (isDone) toast.success('Chat cleared.');
     },
     leave: async (): Promise<void> => {
-      if (await run(() => groupChatResourceService.leaveChat(chatId), 'Could not leave the chat. Try again.')) goToChats();
+      if (await run(() => groupChatResourceService.leaveChat(chatId), 'Could not leave the group. Try again.')) goToChats();
     },
     deleteChat: async (): Promise<void> => {
-      if (await run(() => groupChatService.call<'delete_chat'>({ action: 'delete_chat', chatId }), 'Could not delete the chat. Try again.')) goToChats();
+      if (await run(() => groupChatService.call<'delete_chat'>({ action: 'delete_chat', chatId }), 'Could not delete the group. Try again.')) goToChats();
     },
   };
 }

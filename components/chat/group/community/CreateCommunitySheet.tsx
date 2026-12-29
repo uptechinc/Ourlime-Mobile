@@ -44,7 +44,7 @@ function CreateCommunityContent({ viewerId, onClose }: CreateCommunitySheetProps
 
   return (
     <FormSheet isTall={false} title="New community" actionLabel="Create" isActionDisabled={identity.name.trim().length < NAME_MINIMUM} isSaving={isSaving} savingLabel="Creating the Community…" errorMessage={errorMessage} onAction={() => void create()} onClose={onClose}>
-      <SheetNote text="A private place for your company, club or family. It starts with an Announcements chat and a General chat; add more chats at any time." />
+      <SheetNote text="A private place for your company, club or family. It starts with Announcements and General; add more groups at any time." />
       <ChatIdentityFields
         photoUri={identity.photoUri} onPickPhoto={() => void identity.pickPhoto()} onRemovePhoto={identity.removePhoto}
         name={identity.name} onChangeName={identity.setName} nameLabel="Community name"

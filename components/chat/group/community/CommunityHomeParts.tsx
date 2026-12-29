@@ -40,7 +40,7 @@ export function CommunityHomeRow({ row, state, viewerId, openSheet }: CommunityH
   }
   if (row.kind === 'requests') return <RequestsRow chatId={row.chat.id} name={row.chat.name} count={row.chat.pendingRequests} onAnswered={() => void state.refresh()} />;
   const actions: QuickAction[] = [
-    ...(home?.canCreate ? [{ label: 'New chat', Icon: MessageSquarePlus, onPress: () => openSheet('create') }] : []),
+    ...(home?.canCreate ? [{ label: 'New group', Icon: MessageSquarePlus, onPress: () => openSheet('create') }] : []),
     ...(home?.canManage ? [{ label: 'Add people', Icon: UserPlus, onPress: () => openSheet('people') }, { label: 'Invite link', Icon: Link2, onPress: () => openSheet('invite') }] : []),
     ...(state.mine.length > 0 ? [state.isEveryChatMuted
       ? { label: 'Unmute all', Icon: Bell, onPress: () => void state.muteAll(0) }
@@ -92,7 +92,7 @@ export function CommunityHomeSheetHost({ state, communityId, title, viewerId, sh
         viewerId={viewerId} onSubmit={(people) => void state.addPeople(people)} onClose={closeSheet}
       />
       <InviteLinkSheet visible={sheet === 'invite'} communityId={communityId} name={title} onClose={closeSheet} />
-      <MuteSheet visible={sheet === 'mute'} title="Mute all chats here" onSelect={(mutedUntil) => void state.muteAll(mutedUntil)} onClose={closeSheet} />
+      <MuteSheet visible={sheet === 'mute'} title="Mute all groups here" onSelect={(mutedUntil) => void state.muteAll(mutedUntil)} onClose={closeSheet} />
     </>
   );
 }

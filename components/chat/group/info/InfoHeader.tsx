@@ -54,7 +54,7 @@ export default function InfoHeader({ info, chat, requestCount, isLoadingMedia, s
         {chat.description ? <Text selectable style={[styles.description, { color: colors.secondaryText }]}>{chat.description}</Text> : null}
       </View>
       <QuickActions actions={actions} />
-      <PickerRow role="button" label={chat.communityTitle || 'Community'} detail="All chats of this Community" leading={<UsersRound size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(communityChatsRoute(chat.communityId))} />
+      <PickerRow role="button" label={chat.communityTitle || 'Community'} detail="All groups of this Community" leading={<UsersRound size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(communityChatsRoute(chat.communityId))} />
       <PickerRow role="button" label="Media, links and files" leading={<ImageIcon size={20} color={colors.icon} />} trailing={isLoadingMedia ? <ActivityIndicator color={colors.accent} /> : arrow} isDisabled={isLoadingMedia} onPress={onOpenMedia} />
       <PickerRow role="button" label="Starred messages" leading={<Star size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(groupChatStarredRoute(chat.id))} />
       {requestCount > 0 ? <PickerRow role="button" label="Requests to join" detail={`${peopleCount(requestCount)} waiting`} leading={<UserPlus size={20} color={colors.accentText} />} trailing={arrow} onPress={() => openSheet('requests')} /> : null}

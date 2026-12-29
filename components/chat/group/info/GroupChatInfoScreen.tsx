@@ -52,7 +52,7 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${isViewer ? 'You' : item.name}${item.role === 'admin' ? ', chat admin' : ''}`}
+        accessibilityLabel={`${isViewer ? 'You' : item.name}${item.role === 'admin' ? ', group admin' : ''}`}
         disabled={isViewer}
         onPress={() => setChosen(item)}
         android_ripple={{ color: colors.control }}
@@ -71,11 +71,11 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
       <ScreenHeader
-        title="Chat info"
+        title="Group info"
         trailing={isReady ? (
           <>
             {info.canEditInfo ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit chat" onPress={() => sheets.openSheet('edit')} style={styles.headerButton}><Text style={{ color: colors.accentText, fontSize: 16, fontWeight: '700' }}>Edit</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Edit group" onPress={() => sheets.openSheet('edit')} style={styles.headerButton}><Text style={{ color: colors.accentText, fontSize: 16, fontWeight: '700' }}>Edit</Text></Pressable>
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="More actions" onPress={() => sheets.openSheet('more')} style={styles.headerButton}><Ellipsis size={24} color={colors.icon} /></Pressable>
           </>
@@ -83,8 +83,8 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
       />
       {!isReady ? (
         status === 'loading' || status === 'ready' ? <InfoSkeleton /> : status === 'missing'
-          ? <ChatListNotice Icon={CircleAlert} title="You are not in this chat" message="It was deleted, or you left it." />
-          : <ChatListNotice Icon={CircleAlert} isError title="Chat info is unavailable" message={info.errorMessage ?? 'Could not load this chat.'} />
+          ? <ChatListNotice Icon={CircleAlert} title="You are not in this group" message="It was deleted, or you left it." />
+          : <ChatListNotice Icon={CircleAlert} isError title="Group info is unavailable" message={info.errorMessage ?? 'Could not load this group.'} />
       ) : (
         <>
           <FlashList

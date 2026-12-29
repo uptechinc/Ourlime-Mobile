@@ -14,7 +14,7 @@ export function ChatListHeader({ search, onChangeSearch, onNewPress }: ChatListH
     <View style={styles.header}>
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Chats</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="New chat or community" onPress={onNewPress} android_ripple={{ color: colors.control, borderless: true }} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="New chat, community or group" onPress={onNewPress} android_ripple={{ color: colors.control, borderless: true }} style={styles.iconButton}>
           <SquarePen size={22} color={colors.accentText} />
         </Pressable>
       </View>

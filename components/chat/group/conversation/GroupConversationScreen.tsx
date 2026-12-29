@@ -85,12 +85,12 @@ function ConversationContent({ chatId, userId, openMessageId = '', openedAt = ''
           {status === 'missing' ? (
             <ProjectEmptyState
               icon={<MessageCircle size={28} color={colors.mutedText} />}
-              title="You are not in this chat"
+              title="You are not in this group"
               hint="It was deleted, or you left or were removed."
-              actionLabel={communityId ? 'See the Community\'s chats' : 'Go back'}
+              actionLabel={communityId ? 'See the Community\'s groups' : 'Go back'}
               onAction={() => (communityId ? router.replace(communityChatsRoute(communityId)) : handleBack())}
             />
-          ) : <ProjectEmptyState icon={<WifiOff size={28} color={colors.mutedText} />} title={conversation.errorMessage ?? 'Could not load this chat.'} actionLabel="Try again" onAction={onRetry} />}
+          ) : <ProjectEmptyState icon={<WifiOff size={28} color={colors.mutedText} />} title={conversation.errorMessage ?? 'Could not load this group.'} actionLabel="Try again" onAction={onRetry} />}
         </View>
       ) : (
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>

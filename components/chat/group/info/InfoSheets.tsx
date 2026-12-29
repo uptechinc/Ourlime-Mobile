@@ -41,15 +41,15 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
       <EditChatSheet visible={sheet === 'edit'} chat={chat} onSave={info.saveSettings} onClose={closeSheet} />
       <PeoplePickerSheet
         visible={sheet === 'people'} title={`Add people to ${chat.name}`} actionLabel="Add" first={communityMembers} outsideNote={announcementsChatId ? 'Not in the Community yet' : undefined}
-        alreadyIn={memberIds} alreadyInNote="Already in this chat" viewerId={viewerId} onSubmit={(people) => void info.addPeople(people)} onClose={closeSheet}
+        alreadyIn={memberIds} alreadyInNote="Already in this group" viewerId={viewerId} onSubmit={(people) => void info.addPeople(people)} onClose={closeSheet}
       />
       <InviteLinkSheet visible={sheet === 'invite'} communityId={chat.communityId} chatId={chat.id} name={`${chat.name} in ${chat.communityTitle}`} onClose={closeSheet} />
       <MuteSheet visible={sheet === 'mute'} onSelect={(mutedUntil) => void info.mute(mutedUntil)} onClose={closeSheet} />
       <RequestsSheet visible={sheet === 'requests'} chatId={chat.id} chatName={chat.name} onClose={() => { closeSheet(); onRequestsClosed(); }} />
       <PickerSheet visible={sheet === 'more'} title={chat.name} onClose={closeSheet}>
         <PickerRow role="button" label="Clear chat" detail="Removes the messages for you" leading={<Eraser size={20} color={colors.icon} />} onPress={() => openSheet('clear')} />
-        <PickerRow role="button" label="Leave chat" detail="You stay in the Community" leading={<LogOut size={20} color={colors.destructiveText} />} onPress={() => openSheet('leave')} />
-        {info.isAdmin && chat.kind === 'group' ? <PickerRow role="button" label="Delete chat" detail="For everyone" leading={<Trash2 size={20} color={colors.destructiveText} />} onPress={() => openSheet('delete')} /> : null}
+        <PickerRow role="button" label="Leave group" detail="You stay in the Community" leading={<LogOut size={20} color={colors.destructiveText} />} onPress={() => openSheet('leave')} />
+        {info.isAdmin && chat.kind === 'group' ? <PickerRow role="button" label="Delete group" detail="For everyone" leading={<Trash2 size={20} color={colors.destructiveText} />} onPress={() => openSheet('delete')} /> : null}
       </PickerSheet>
       <CustomModal
         visible={sheet === 'clear'} type="danger" title="Clear this chat?" message="The messages are removed for you on all your devices. Other people keep theirs."
@@ -60,7 +60,7 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
         confirmText="Leave" cancelText="Cancel" onConfirm={() => confirm(info.leave)} onClose={closeSheet}
       />
       <CustomModal
-        visible={sheet === 'delete'} type="danger" title={`Delete ${chat.name}?`} message="The chat and all its messages are deleted for everyone. This cannot be undone."
+        visible={sheet === 'delete'} type="danger" title={`Delete ${chat.name}?`} message="The group and all its messages are deleted for everyone. This cannot be undone."
         confirmText="Delete" cancelText="Cancel" onConfirm={() => confirm(info.deleteChat)} onClose={closeSheet}
       />
     </>

@@ -52,7 +52,7 @@ export function useCommunityHome(communityId: string): CommunityHomeState {
       if (latestRequest.current === request) setLoaded({ communityId, home: fresh, errorMessage: null });
     } catch (error: unknown) {
       if (latestRequest.current !== request) return;
-      const errorMessage = groupChatErrorMessage(error, 'Could not load the chats.');
+      const errorMessage = groupChatErrorMessage(error, 'Could not load the groups.');
       setLoaded((previous) => ({ communityId, home: previous?.communityId === communityId ? previous.home : null, errorMessage }));
     }
   }, [communityId]);
@@ -103,10 +103,10 @@ export function useCommunityHome(communityId: string): CommunityHomeState {
           router.push(groupChatRoute(chat.id));
         } else {
           patchChat(chat.id, { hasRequested: true });
-          toast.success(`Asked to join ${chat.name}. A chat admin will answer.`);
+          toast.success(`Asked to join ${chat.name}. A group admin will answer.`);
         }
       } catch (error: unknown) {
-        toast.error(groupChatErrorMessage(error, 'Could not join the chat. Try again.'));
+        toast.error(groupChatErrorMessage(error, 'Could not join the group. Try again.'));
       }
       setBusyChatId('');
     },
@@ -139,9 +139,9 @@ export function useCommunityHome(communityId: string): CommunityHomeState {
           return;
         }
         const stillMuted = await communityMuteService.unmuteAll(communityId, mine);
-        if (stillMuted.length > 0) toast.success(`${stillMuted.length === 1 ? `${stillMuted[0]} stays` : `${stillMuted.length} chats stay`} muted, as you set before.`);
+        if (stillMuted.length > 0) toast.success(`${stillMuted.length === 1 ? `${stillMuted[0]} stays` : `${stillMuted.length} groups stay`} muted, as you set before.`);
       } catch (error: unknown) {
-        toast.error(groupChatErrorMessage(error, mutedUntil === 0 ? 'Could not unmute the chats. Try again.' : 'Could not mute the chats. Try again.'));
+        toast.error(groupChatErrorMessage(error, mutedUntil === 0 ? 'Could not unmute the groups. Try again.' : 'Could not mute the groups. Try again.'));
       }
     },
   };

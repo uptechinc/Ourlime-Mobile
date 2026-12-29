@@ -17,7 +17,7 @@ export default function NewChatMenu({ visible, onNewChat, onNewCommunity, onNewC
     <PickerSheet visible={visible} title="New" onClose={onClose}>
       <PickerRow role="button" label="New chat" detail="Message a friend" leading={<MessageCircle size={20} color={colors.icon} />} onPress={onNewChat} />
       <PickerRow role="button" label="New community" detail="For a company, club or family" leading={<UsersRound size={20} color={colors.icon} />} onPress={onNewCommunity} />
-      <PickerRow role="button" label="New community chat" detail="In a Community you belong to" leading={<MessagesSquare size={20} color={colors.icon} />} onPress={onNewCommunityChat} />
+      <PickerRow role="button" label="New group" detail="In a Community you belong to" leading={<MessagesSquare size={20} color={colors.icon} />} onPress={onNewCommunityChat} />
     </PickerSheet>
   );
 }

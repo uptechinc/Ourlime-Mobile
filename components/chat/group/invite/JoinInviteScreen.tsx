@@ -21,7 +21,7 @@ export default function JoinInviteScreen({ token }: { token: string }) {
   const { rows } = useGroupChatRows();
   // A chat's link can be opened by someone who is in the Community but not yet in that chat.
   const isInCommunity = rows.some((row) => row.communityId === preview?.communityId);
-  const joinsNote = preview?.alreadyMember ? 'You are already in.' : !preview?.chatName ? 'You join its Announcements and General chats.' : isInCommunity ? '' : 'You also join the Community and its Announcements.';
+  const joinsNote = preview?.alreadyMember ? 'You are already in.' : !preview?.chatName ? 'You join its Announcements, General and other groups for everyone.' : isInCommunity ? '' : 'You also join the Community and its Announcements.';
   const name = preview?.chatName || preview?.title || '';
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
@@ -35,7 +35,7 @@ export default function JoinInviteScreen({ token }: { token: string }) {
               <GroupChatAvatar name={name} imageUrl={preview.imageUrl} size={96} />
               <Text accessibilityRole="header" style={[styles.name, { color: colors.text }]}>{name}</Text>
               <Text style={[styles.detail, { color: colors.mutedText }]}>
-                {preview.chatName ? `A chat in ${preview.title}` : `Community · ${peopleCount(preview.memberCount)}`}
+                {preview.chatName ? `A group in ${preview.title}` : `Community · ${peopleCount(preview.memberCount)}`}
               </Text>
               {joinsNote ? <Text style={[styles.detail, { color: colors.secondaryText }]}>{joinsNote}</Text> : null}
             </View>

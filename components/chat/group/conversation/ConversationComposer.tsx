@@ -30,7 +30,7 @@ type ConversationComposerProps = {
   onNewTask: () => void;
 };
 
-const EVERYONE: MentionCandidate = { id: '', firstName: 'Everyone in this chat', lastName: '', userName: 'all' };
+const EVERYONE: MentionCandidate = { id: '', firstName: 'Everyone in this group', lastName: '', userName: 'all' };
 
 /** The message box of a community chat, with the @name list above it. It keeps its own typing state. */
 export default function ConversationComposer({

@@ -65,7 +65,7 @@ export function useGroupChat(chatId: string, userId: string): GroupChatState {
       setChat((current) => ({
         key: chatId,
         value: !isMissing && current?.key === chatId ? current.value : null,
-        errorMessage: groupChatErrorMessage(error, 'Could not load this chat.'),
+        errorMessage: groupChatErrorMessage(error, 'Could not load this group.'),
         isMissing,
       }));
     });
@@ -80,7 +80,7 @@ export function useGroupChat(chatId: string, userId: string): GroupChatState {
     if (!chatId || !userId || isListed) return;
     return groupChatLiveService.subscribeRow(userId, chatId, (value) => {
       setExtraRow({ key: chatId, value, errorMessage: null, isMissing: value === null });
-    }, (error) => setExtraRow({ key: chatId, value: null, errorMessage: groupChatErrorMessage(error, 'Could not load this chat.'), isMissing: isGroupChatRefusal(error) }));
+    }, (error) => setExtraRow({ key: chatId, value: null, errorMessage: groupChatErrorMessage(error, 'Could not load this group.'), isMissing: isGroupChatRefusal(error) }));
   }, [chatId, isListed, userId]);
 
   const currentChat = chat?.key === chatId ? chat : null;

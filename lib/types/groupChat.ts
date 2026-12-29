@@ -32,6 +32,11 @@ export type GroupChat = {
   description: string;
   imageUrl: string;
   visibility: GroupChatVisibility;
+  /**
+   * A group for the whole Community: everyone in it is added, and so is whoever joins later, except people who left the group
+   * or were taken out. Always open. Missing on groups made before this existed, and always false on Announcements and General.
+   */
+  isForEveryone: boolean;
   /** Who may send messages, change the name/photo/pins, and add people. */
   whoCanSend: GroupChatWho;
   whoCanEdit: GroupChatWho;
@@ -180,7 +185,10 @@ export type GroupChatSettingsInput = {
   name?: string;
   description?: string;
   imageUrl?: string;
+  /** Anything but open also ends isForEveryone. */
   visibility?: GroupChatVisibility;
+  /** true opens the group and adds everyone who is not in it. Community staff only. false keeps the people who are in it. */
+  isForEveryone?: boolean;
   whoCanSend?: GroupChatWho;
   whoCanEdit?: GroupChatWho;
   whoCanAdd?: GroupChatWho;
@@ -196,7 +204,8 @@ export type GroupChatInput =
   | { action: 'my_communities' }
   /** id: a UUID made on the device once per form, so a retry finds what the first attempt made instead of making a second. */
   | { action: 'create_community'; id: string; title: string; description: string; imageUrl: string; memberIds: string[] }
-  | { action: 'create'; id: string; communityId: string; name: string; description: string; imageUrl: string; visibility: GroupChatVisibility; whoCanSend: GroupChatWho; memberIds: string[] }
+  /** isForEveryone: the whole Community, so visibility and memberIds are not used. Older apps leave it out, which means false. */
+  | { action: 'create'; id: string; communityId: string; name: string; description: string; imageUrl: string; visibility: GroupChatVisibility; whoCanSend: GroupChatWho; memberIds: string[]; isForEveryone?: boolean }
   | { action: 'update'; chatId: string; settings: GroupChatSettingsInput }
   | { action: 'delete_chat'; chatId: string }
   | { action: 'join'; chatId: string }

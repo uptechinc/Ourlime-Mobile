@@ -39,14 +39,14 @@ export default function MemberActionsSheet({ member, viewerIsAdmin, canRemove, o
           {isFriend ? <PickerRow role="button" label="Message" leading={<MessageCircle size={20} color={colors.icon} />} onPress={() => run(() => router.push({ pathname: '/chat/[id]', params: { id: member.userId } }))} /> : null}
           {viewerIsAdmin ? (
             <PickerRow
-              role="button" label={member.role === 'admin' ? 'Remove as chat admin' : 'Make chat admin'}
+              role="button" label={member.role === 'admin' ? 'Remove as group admin' : 'Make group admin'}
               leading={member.role === 'admin' ? <ShieldOff size={20} color={colors.icon} /> : <Shield size={20} color={colors.icon} />}
               onPress={() => run(() => onSetRole(member, member.role === 'admin' ? 'member' : 'admin'))}
             />
           ) : null}
-          {viewerIsAdmin && canRemove ? <PickerRow role="button" label="Remove from chat" leading={<UserMinus size={20} color={colors.destructiveText} />} onPress={() => setAsking(member)} /> : null}
+          {viewerIsAdmin && canRemove ? <PickerRow role="button" label="Remove from group" leading={<UserMinus size={20} color={colors.destructiveText} />} onPress={() => setAsking(member)} /> : null}
           <CustomModal
-            visible={asking !== null} type="danger" title={`Remove ${member.name}?`} message="They stop getting messages from this chat. They stay in the Community."
+            visible={asking !== null} type="danger" title={`Remove ${member.name}?`} message="They stop getting messages from this group. They stay in the Community."
             confirmText="Remove" cancelText="Cancel" onConfirm={() => { setAsking(null); run(() => onRemove(member)); }} onClose={() => setAsking(null)}
           />
         </PickerSheet>

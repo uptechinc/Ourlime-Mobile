@@ -47,7 +47,7 @@ export default function ConversationDialogs({ chatId, userId, conversation }: Co
   if (dialog.kind === 'readers') {
     const { read, waiting } = splitReaders(members, message);
     const sections = [{ key: 'read', title: 'Read', people: read.map(toPerson) }, { key: 'waiting', title: 'Not read yet', people: waiting.map(toPerson) }];
-    return <PeopleSectionsSheet title="Read by" sections={sections.filter((section) => section.people.length > 0)} emptyText="Nobody else is in this chat." onClose={handleClose} />;
+    return <PeopleSectionsSheet title="Read by" sections={sections.filter((section) => section.people.length > 0)} emptyText="Nobody else is in this group." onClose={handleClose} />;
   }
   if (dialog.kind === 'votes') {
     // From the timeline, so votes that arrive while it is open show too.

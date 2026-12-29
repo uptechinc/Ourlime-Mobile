@@ -37,13 +37,13 @@ export const COMMUNITY_MODULE_DEFAULTS: { [moduleId in CommunityModuleId]: boole
 };
 
 export const COMMUNITY_MODULE_LABELS: { [moduleId in CommunityModuleId]: string } = {
-  feed: 'Posts', chats: 'Chats', noticeboard: 'Noticeboard', discussions: 'Discussions', events: 'Events', calendar: 'Calendar', polls: 'Polls',
+  feed: 'Posts', chats: 'Groups', noticeboard: 'Noticeboard', discussions: 'Discussions', events: 'Events', calendar: 'Calendar', polls: 'Polls',
   resources: 'Resources', forms: 'Forms', committees: 'Committees', members: 'Members', projects: 'Projects', learning: 'Learning',
 };
 
 export const COMMUNITY_MODULE_DESCRIPTIONS: { [moduleId in CommunityModuleId]: string } = {
   feed: 'Posts, comments and reactions.',
-  chats: 'Announcements and group chats for members.',
+  chats: 'Announcements and groups for members.',
   noticeboard: 'Official notices members can acknowledge.',
   discussions: 'Forum threads with replies.',
   events: 'Events members host and attend.',
@@ -162,7 +162,7 @@ export const COMMUNITY_OVERRIDE_LABELS: { [action: string]: string } = {
   'form.create': 'Create forms',
   'form.viewResponses': 'See form responses',
   'directory.view': 'See the member directory',
-  'chat.create': 'Create chats',
+  'chat.create': 'Create groups',
 };
 
 /** Keeps only known roles, overridable actions and boolean values. */

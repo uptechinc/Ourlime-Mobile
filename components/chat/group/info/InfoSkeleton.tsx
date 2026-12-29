@@ -4,7 +4,7 @@ import { Skeleton, SkeletonCircle } from '@/components/ui/Skeleton';
 /** Chat info while it loads: photo, name, actions and the first people. */
 export default function InfoSkeleton() {
   return (
-    <View accessible accessibilityLabel="Loading chat info" style={{ paddingVertical: 24, gap: 16 }}>
+    <View accessible accessibilityLabel="Loading group info" style={{ paddingVertical: 24, gap: 16 }}>
       <View style={{ alignItems: 'center', gap: 12 }}>
         <Skeleton width={96} height={96} borderRadius={27} />
         <Skeleton width={160} height={20} borderRadius={6} />

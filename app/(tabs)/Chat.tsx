@@ -105,7 +105,7 @@ export default function ChatTabScreen() {
     if (isSearching) return <ChatListNotice Icon={Search} title="No chats found" message={`Nothing matches "${search.trim()}".`} />;
     if (filter === 'unread') return <ChatListNotice Icon={MessageCircle} title="You're all caught up" message="Chats with new messages appear here." />;
     if (filter === 'archived') return <ChatListNotice Icon={Archive} title="No archived chats" message="Swipe a chat to the left to archive it." />;
-    if (filter === 'communities') return <ChatListNotice Icon={UsersRound} title="No community chats yet" message="Create a Community for your company, club or family, or join one with an invite link." actionLabel="New community" onAction={() => openSheet('community')} />;
+    if (filter === 'communities') return <ChatListNotice Icon={UsersRound} title="No Communities yet" message="Create a Community for your company, club or family, or join one with an invite link." actionLabel="New community" onAction={() => openSheet('community')} />;
     return <ChatListNotice Icon={MessageCircle} title="No chats yet" message="Message a friend, or create a Community to chat with a group." actionLabel="New chat" onAction={() => openSheet('person')} />;
   };
 

@@ -50,21 +50,21 @@ export function useChatSelection(userId: string, items: readonly ChatListItem[])
   };
 
   /** Answers whether everything was saved; it says why when it was not. */
-  const change = async (chosen: ChatListItem[], save: (chosen: ChatListItem[]) => Promise<number>, verb: string): Promise<boolean> => {
+  const change = async (chosen: ChatListItem[], save: (chosen: ChatListItem[]) => Promise<number>, verb: string, noun = 'chat'): Promise<boolean> => {
     if (chosen.length === 0) return false;
     try {
       const failed = await save(chosen);
-      if (failed > 0) toast.error(failed === 1 ? `Could not ${verb} the chat. Try again.` : `Could not ${verb} ${failed} chats. Try again.`);
+      if (failed > 0) toast.error(failed === 1 ? `Could not ${verb} the ${noun}. Try again.` : `Could not ${verb} ${failed} ${noun}s. Try again.`);
       return failed === 0;
     } catch (error: unknown) {
-      toast.error(groupChatErrorMessage(error, `Could not ${verb} the chat. Try again.`));
+      toast.error(groupChatErrorMessage(error, `Could not ${verb} the ${noun}. Try again.`));
       return false;
     }
   };
-  const run = async (save: (chosen: ChatListItem[]) => Promise<number>, verb: string): Promise<void> => {
+  const run = async (save: (chosen: ChatListItem[]) => Promise<number>, verb: string, noun?: string): Promise<void> => {
     const chosen = selected;
     stop();
-    await change(chosen, save, verb);
+    await change(chosen, save, verb, noun);
   };
   const setArchived = async (chosen: ChatListItem[], isArchived: boolean): Promise<void> => {
     const save = (value: boolean): Promise<boolean> => change(chosen, (items) => chatListActionService.setArchived(userId, items, value), value ? 'archive' : 'unarchive');
@@ -97,7 +97,7 @@ export function useChatSelection(userId: string, items: readonly ChatListItem[])
     },
     mute: (mutedUntil) => void run((chosen) => chatListActionService.setMuted(userId, chosen, mutedUntil), mutedUntil === 0 ? 'unmute' : 'mute'),
     clear: () => void run((chosen) => chatListActionService.clear(userId, chosen), 'clear'),
-    leave: () => void run((chosen) => chatListActionService.leave(chosen), 'leave'),
+    leave: () => void run((chosen) => chatListActionService.leave(chosen), 'leave', 'group'),
     swipe: {
       toggleRead: (item) => void setRead([item], item.unreadCount > 0),
       toggleArchive: (item) => void setArchived([item], !item.isArchived),

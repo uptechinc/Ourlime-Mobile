@@ -58,7 +58,7 @@ function InviteLinkContent({ communityId, chatId = '', name, onClose }: InviteLi
     <PickerSheet visible title="Invite link" onClose={onClose}>
       <ScrollView style={styles.scroll}>
         <Text style={[styles.note, { color: colors.mutedText }]}>
-          {chatId ? 'Anyone with this link or code can join this chat and its Community.' : 'Anyone with this link or code can join the Community and its chats.'}
+          {chatId ? 'Anyone with this link or code can join this group and its Community.' : 'Anyone with this link or code can join the Community and its groups.'}
         </Text>
         {link ? (
           <View style={[styles.code, { opacity: isLoading ? 0.4 : 1 }]}>

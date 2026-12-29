@@ -24,7 +24,7 @@ export default function JoinableChatRow({ chat, canManage, isBusy, onJoin, onCan
       <View style={styles.copy}>
         <View style={styles.nameLine}>
           <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.text, fontSize: 16, fontWeight: '600' }}>{chat.name}</Text>
-          {chat.visibility === 'hidden' ? <EyeOff size={16} color={colors.mutedText} accessibilityLabel="Hidden chat" /> : null}
+          {chat.visibility === 'hidden' ? <EyeOff size={16} color={colors.mutedText} accessibilityLabel="Hidden group" /> : null}
         </View>
         <Text numberOfLines={2} style={{ color: colors.mutedText, fontSize: 14 }}>{chat.description || peopleCount(chat.memberCount)}</Text>
       </View>

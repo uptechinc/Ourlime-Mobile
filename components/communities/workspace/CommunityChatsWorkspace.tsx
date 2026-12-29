@@ -23,7 +23,7 @@ export default function CommunityChatsWorkspace({ communityId, title, viewerId }
     <View style={{ backgroundColor: colors.surface, paddingBottom: 16 }}>
       {!hasContent ? (
         state.isLoading ? <ChatListSkeleton count={4} isSquare /> : (
-          <ChatListNotice Icon={CircleAlert} isError title="Chats are unavailable" message={state.errorMessage ?? 'Could not load the chats.'} actionLabel="Try again" onAction={() => void state.refresh()} />
+          <ChatListNotice Icon={CircleAlert} isError title="Groups are unavailable" message={state.errorMessage ?? 'Could not load the groups.'} actionLabel="Try again" onAction={() => void state.refresh()} />
         )
       ) : (
         <>

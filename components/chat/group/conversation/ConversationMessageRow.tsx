@@ -99,7 +99,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         animateEntry={isEntering}
         isStarred={isStarred}
         showEdited
-        deletedText={message.deletedBy ? 'A chat admin removed this message' : isOwn ? 'You deleted this message' : 'This message was deleted'}
+        deletedText={message.deletedBy ? 'A group admin removed this message' : isOwn ? 'You deleted this message' : 'This message was deleted'}
         canDeleteForEveryone={isAdmin}
         onImagePress={handlers.openImage}
         onPreviewDoc={handlers.openDocument}

@@ -19,7 +19,7 @@ const START_AT_TOP = { disabled: true } as const;
 
 type CommunityChatsScreenProps = { communityId: string; viewerId: string };
 
-/** A Community as a place to chat: Announcements, the person's chats, and the ones to join. */
+/** A Community as a place to chat: Announcements, the person's groups, and the ones to join. */
 export default function CommunityChatsScreen({ communityId, viewerId }: CommunityChatsScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -48,7 +48,7 @@ export default function CommunityChatsScreen({ communityId, viewerId }: Communit
       />
       {!hasContent ? (
         state.isLoading ? <ChatListSkeleton isSquare /> : (
-          <ChatListNotice Icon={CircleAlert} isError title="Chats are unavailable" message={state.errorMessage ?? 'Could not load the chats.'} actionLabel="Try again" onAction={() => void state.refresh()} />
+          <ChatListNotice Icon={CircleAlert} isError title="Groups are unavailable" message={state.errorMessage ?? 'Could not load the groups.'} actionLabel="Try again" onAction={() => void state.refresh()} />
         )
       ) : (
         <FlashList

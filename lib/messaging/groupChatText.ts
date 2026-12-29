@@ -14,13 +14,13 @@ export const MUTE_CHOICES = [
 
 export const VISIBILITY_CHOICES: readonly { value: GroupChatVisibility; label: string; detail: string }[] = [
   { value: 'open', label: 'Open', detail: 'Anyone in the Community can join' },
-  { value: 'request', label: 'Ask to join', detail: 'A chat admin approves each person' },
-  { value: 'hidden', label: 'Hidden', detail: 'Only people in the chat can find it' },
+  { value: 'request', label: 'Ask to join', detail: 'A group admin approves each person' },
+  { value: 'hidden', label: 'Hidden', detail: 'Only people in the group can find it' },
 ];
 
 export const WHO_CHOICES: readonly { value: GroupChatWho; label: string }[] = [
-  { value: 'all', label: 'Everyone in the chat' },
-  { value: 'admins', label: 'Only chat admins' },
+  { value: 'all', label: 'Everyone in the group' },
+  { value: 'admins', label: 'Only group admins' },
 ];
 
 export const labelOf = <TValue extends string>(choices: readonly { value: TValue; label: string }[], value: TValue): string => choices.find((choice) => choice.value === value)?.label ?? '';
@@ -30,7 +30,7 @@ export const peopleCount = (count: number): string => `${count} ${count === 1 ? 
 const SKIP_REASONS: { [reason in GroupChatAddSkip['reason']]: string } = {
   banned: 'banned from the Community',
   unavailable: 'cannot be added',
-  full: 'the chat is full',
+  full: 'the group is full',
   limit: 'you added many people this hour, try again later',
 };
 

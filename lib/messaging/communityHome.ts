@@ -43,7 +43,7 @@ export function chatsOfViewer(home: GroupChatHome | null, rows: readonly GroupCh
     .sort(compareInCommunity);
 }
 
-/** Who waits for an answer first, then Announcements, "Your chats", and the chats to join. */
+/** Who waits for an answer first, then Announcements, the groups the person is in, and the ones to join. */
 export function communityHomeRows(home: GroupChatHome | null, mine: readonly CommunityChatItem[]): CommunityHomeRow[] {
   const mineIds = new Set(mine.map((item) => item.chat.chatId));
   const announcements = mine.filter((item) => item.chat.kind === 'announcements');
@@ -55,9 +55,9 @@ export function communityHomeRows(home: GroupChatHome | null, mine: readonly Com
     { kind: 'actions', key: 'actions' },
     ...requests.map((chat): CommunityHomeRow => ({ kind: 'requests', key: `requests:${chat.id}`, chat })),
     ...announcements.map(toRow),
-    ...(chats.length > 0 ? [{ kind: 'section', key: 'section:mine', title: 'Your chats' } as const] : []),
+    ...(chats.length > 0 ? [{ kind: 'section', key: 'section:mine', title: 'Groups you\'re in' } as const] : []),
     ...chats.map(toRow),
-    ...(joinable.length > 0 ? [{ kind: 'section', key: 'section:joinable', title: 'Chats you can join' } as const] : []),
+    ...(joinable.length > 0 ? [{ kind: 'section', key: 'section:joinable', title: 'Groups you can join' } as const] : []),
     ...joinable.map((chat): CommunityHomeRow => ({ kind: 'joinable', key: `joinable:${chat.id}`, chat })),
   ];
 }

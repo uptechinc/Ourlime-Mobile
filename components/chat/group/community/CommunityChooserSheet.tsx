@@ -13,7 +13,7 @@ export type ChosenCommunity = GroupChatResult['my_communities']['communities'][n
 
 type CommunityChooserSheetProps = { visible: boolean; onSelect: (community: ChosenCommunity) => void; onClose: () => void };
 
-/** In which Community the new chat goes: those where this person may make one. */
+/** In which Community the new group goes: those where this person may make one. */
 export default function CommunityChooserSheet(props: CommunityChooserSheetProps) {
   return props.visible ? <CommunityChooserContent {...props} /> : null;
 }
@@ -44,7 +44,7 @@ function CommunityChooserContent({ onSelect, onClose }: CommunityChooserSheetPro
       ) : communities === null ? (
         <ActivityIndicator accessibilityLabel="Loading your Communities" color={colors.accent} style={{ paddingVertical: 24 }} />
       ) : communities.length === 0 ? (
-        <SheetNote text="You are not in a Community where you can start a chat. Create one with New community." />
+        <SheetNote text="You are not in a Community where you can make a group. Start your own with New community." />
       ) : (
         <ScrollView>
           {communities.map((community) => (

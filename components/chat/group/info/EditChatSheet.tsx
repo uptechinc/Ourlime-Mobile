@@ -38,10 +38,10 @@ function EditChatContent({ chat, onSave, onClose }: EditChatSheetProps) {
   };
 
   return (
-    <FormSheet title="Edit chat" actionLabel="Save" isActionDisabled={!identity.name.trim() || !identity.isChanged} isSaving={isSaving} savingLabel="Saving…" errorMessage={errorMessage} onAction={() => void save()} onClose={onClose}>
+    <FormSheet title="Edit group" actionLabel="Save" isActionDisabled={!identity.name.trim() || !identity.isChanged} isSaving={isSaving} savingLabel="Saving…" errorMessage={errorMessage} onAction={() => void save()} onClose={onClose}>
       <ChatIdentityFields
         photoUri={identity.photoUri} onPickPhoto={() => void identity.pickPhoto()} onRemovePhoto={identity.removePhoto}
-        name={identity.name} onChangeName={identity.setName} nameLabel="Chat name"
+        name={identity.name} onChangeName={identity.setName} nameLabel="Group name"
         description={identity.description} onChangeDescription={identity.setDescription} descriptionLimit={GROUP_CHAT_LIMITS.descriptionLength} isDisabled={isSaving}
       />
     </FormSheet>

@@ -3,13 +3,12 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { toast } from 'sonner-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
-import { WorkspaceToggle } from '@/components/communities/workspace/WorkspaceParts';
 import { useChatIdentity } from '@/lib/hooks/useChatIdentity';
 import { useGroupChatMembers } from '@/lib/hooks/useGroupChat';
-import { describeSkipped, VISIBILITY_CHOICES } from '@/lib/messaging/groupChatText';
+import { describeSkipped, VISIBILITY_CHOICES, WHO_CHOICES } from '@/lib/messaging/groupChatText';
 import { groupChatRoute } from '@/lib/navigation/groupChatRoutes';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
-import { GROUP_CHAT_LIMITS, type GroupChatPerson, type GroupChatVisibility } from '@/lib/types/groupChat';
+import { GROUP_CHAT_LIMITS, type GroupChatPerson, type GroupChatVisibility, type GroupChatWho } from '@/lib/types/groupChat';
 import SectionLabel from '../info/SectionLabel';
 import PeoplePickerSheet from '../invite/PeoplePickerSheet';
 import ChatIdentityFields from './ChatIdentityFields';
@@ -35,14 +34,15 @@ function CreateGroupChatContent({ communityId, communityTitle, announcementsChat
   const router = useRouter();
   const identity = useChatIdentity();
   const [id] = useState(() => groupChatService.newId());
-  const { members } = useGroupChatMembers(announcementsChatId);
+  const [isForEveryone, setIsForEveryone] = useState(true);
+  const { members } = useGroupChatMembers(isForEveryone ? '' : announcementsChatId);
   const [people, setPeople] = useState<GroupChatPerson[]>([]);
   const [visibility, setVisibility] = useState<GroupChatVisibility>('open');
-  const [isAdminsOnly, setIsAdminsOnly] = useState(false);
+  const [whoCanSend, setWhoCanSend] = useState<GroupChatWho>('all');
   const [isPicking, setIsPicking] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const nameById = useMemo(() => new Map(people.map((person) => [person.userId, person.name])), [people]);
+  const nameById = useMemo(() => new Map([...members, ...people].map((person) => [person.userId, person.name])), [members, people]);
 
   const create = async (): Promise<void> => {
     setIsSaving(true);
@@ -50,7 +50,8 @@ function CreateGroupChatContent({ communityId, communityTitle, announcementsChat
     try {
       const values = await identity.prepare();
       const { chatId, skipped } = await groupChatService.call<'create'>({
-        action: 'create', id, communityId, ...values, visibility, whoCanSend: isAdminsOnly ? 'admins' : 'all', memberIds: people.map((person) => person.userId),
+        action: 'create', id, communityId, ...values, isForEveryone, whoCanSend,
+        visibility: isForEveryone ? 'open' : visibility, memberIds: isForEveryone ? [] : people.map((person) => person.userId),
       });
       onClose();
       onCreated?.();
@@ -58,28 +59,39 @@ function CreateGroupChatContent({ communityId, communityTitle, announcementsChat
       const notice = describeSkipped(skipped, (userId) => nameById.get(userId) ?? '');
       if (notice) toast.warning(notice);
     } catch (error: unknown) {
-      setErrorMessage(groupChatErrorMessage(error, 'Could not create the chat. Try again.'));
+      setErrorMessage(groupChatErrorMessage(error, 'Could not create the group. Try again.'));
       setIsSaving(false);
     }
   };
 
   return (
-    <FormSheet title={`New chat in ${communityTitle}`} actionLabel="Create" isActionDisabled={!identity.name.trim()} isSaving={isSaving} savingLabel="Creating the chat…" errorMessage={errorMessage} onAction={() => void create()} onClose={onClose}>
+    <FormSheet title={`New group in ${communityTitle}`} actionLabel="Create" isActionDisabled={!identity.name.trim()} isSaving={isSaving} savingLabel="Creating the group…" errorMessage={errorMessage} onAction={() => void create()} onClose={onClose}>
       <ChatIdentityFields
         photoUri={identity.photoUri} onPickPhoto={() => void identity.pickPhoto()} onRemovePhoto={identity.removePhoto}
-        name={identity.name} onChangeName={identity.setName} nameLabel="Chat name"
+        name={identity.name} onChangeName={identity.setName} nameLabel="Group name"
         description={identity.description} onChangeDescription={identity.setDescription} descriptionLimit={GROUP_CHAT_LIMITS.descriptionLength} isDisabled={isSaving}
       />
-      <ChosenPeopleRow people={people} isDisabled={isSaving} onPress={() => setIsPicking(true)} />
-      <SectionLabel text="Who can join" />
+      <SectionLabel text="Who is in it" />
       <View accessibilityRole="radiogroup">
-        {VISIBILITY_CHOICES.map((choice) => (
-          <PickerRow key={choice.value} label={choice.label} detail={choice.detail} isSelected={visibility === choice.value} isDisabled={isSaving} onPress={() => setVisibility(choice.value)} />
-        ))}
+        <PickerRow label={`Everyone in ${communityTitle}`} isSelected={isForEveryone} isDisabled={isSaving} onPress={() => setIsForEveryone(true)} />
+        <PickerRow label="Only people I pick" isSelected={!isForEveryone} isDisabled={isSaving} onPress={() => setIsForEveryone(false)} />
       </View>
-      <SectionLabel text="Sending" />
-      <View style={{ paddingHorizontal: 16 }}>
-        <WorkspaceToggle label="Only admins can send messages" value={isAdminsOnly} onValueChange={setIsAdminsOnly} />
+      {isForEveryone ? null : (
+        <>
+          <ChosenPeopleRow people={people} isDisabled={isSaving} onPress={() => setIsPicking(true)} />
+          <SectionLabel text="Who can join" />
+          <View accessibilityRole="radiogroup">
+            {VISIBILITY_CHOICES.map((choice) => (
+              <PickerRow key={choice.value} label={choice.label} detail={choice.detail} isSelected={visibility === choice.value} isDisabled={isSaving} onPress={() => setVisibility(choice.value)} />
+            ))}
+          </View>
+        </>
+      )}
+      <SectionLabel text="Who can send" />
+      <View accessibilityRole="radiogroup">
+        {WHO_CHOICES.map((choice) => (
+          <PickerRow key={choice.value} label={choice.label} isSelected={whoCanSend === choice.value} isDisabled={isSaving} onPress={() => setWhoCanSend(choice.value)} />
+        ))}
       </View>
       <PeoplePickerSheet
         visible={isPicking} title="Add people" actionLabel="Done" first={members} outsideNote="Not in the Community yet" initial={people}

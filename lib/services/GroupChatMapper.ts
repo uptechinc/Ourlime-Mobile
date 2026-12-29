@@ -107,6 +107,7 @@ export function mapGroupChat(id: string, value: unknown): GroupChat {
     description: text(chat.description),
     imageUrl: text(chat.imageUrl),
     visibility: oneOf(chat.visibility, VISIBILITIES, 'hidden'),
+    isForEveryone: chat.isForEveryone === true,
     whoCanSend: who(chat.whoCanSend, 'admins'),
     whoCanEdit: who(chat.whoCanEdit, 'admins'),
     whoCanAdd: who(chat.whoCanAdd, 'admins'),

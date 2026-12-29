@@ -81,7 +81,7 @@ export class GroupChatResourceService {
       this.unsubscribe = null;
       if (this.userId !== userId) return;
       const { rows, setRows } = useGroupChatStore.getState();
-      setRows({ ...rows, status: rows.data ? 'ready' : 'error', isStale: true, error: this.errorService.normalize(error, 'Could not load your community chats.') });
+      setRows({ ...rows, status: rows.data ? 'ready' : 'error', isStale: true, error: this.errorService.normalize(error, 'Could not load your groups.') });
     });
     this.readRetries = 0;
     this.sendFailedReads();
