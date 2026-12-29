@@ -1,9 +1,11 @@
 import { auth } from '@/lib/firebaseConfig';
 import { jobDataService } from '@/lib/services/JobDataService';
 import { appServerService } from '@/lib/services/AppServerService';
+import { canEmployerChangeApplicationStatus, getDraftProblems, type JobStateAction } from '@/lib/job/JobRules';
+import { readJobCompany, readJobDeliverables, readJobPaymentPeriod } from '@/lib/job/jobListing';
 import { localCacheService } from '@/lib/services/LocalCacheService';
 
-export type ManagedJobStatus = 'draft' | 'pending_review' | 'published' | 'active' | 'paused' | 'closed' | 'archived' | 'rejected';
+export type ManagedJobStatus = 'draft' | 'pending_review' | 'published' | 'active' | 'paused' | 'closed' | 'archived' | 'rejected' | 'removed';
 export type ApplicationStatus = 'pending' | 'reviewing' | 'interviewing' | 'offer' | 'accepted' | 'rejected' | 'withdrawn' | 'job_withdrawn';
 export type InterviewType = 'video' | 'phone' | 'in-person';
 export type JobApplicationAnswer = string | string[];
@@ -83,7 +85,7 @@ export const JOB_MAJOR_CHANGE_LABELS: { [change in JobMajorChange]: string } = {
   company: 'Company Information',
   type: 'Employment Type',
 };
-export type JobStateAction = 'close' | 'archive' | 'reopen' | 'publish' | 'pause' | 'resume';
+export type { JobStateAction };
 
 export type ManagedJob = {
   id: string;
@@ -99,6 +101,12 @@ export type ManagedJob = {
   skills: string[];
   requirements: string[];
   qualifications: string[];
+  /** Responsibilities of a professional job; empty for quick tasks, whose deliverables the editor leaves alone. */
+  deliverables: string[];
+  /** Why an administrator rejected or removed the listing. */
+  rejectionReason: string;
+  /** What a draft still needs before it can be published. */
+  draftProblems: string[];
   categoryDetails: ManagedJobCategoryDetails;
   listingDetails: ManagedJobListingDetails;
   questions: ManagedJobQuestion[];
@@ -114,6 +122,8 @@ export type UpdateManagedJobInput = {
   skills: string[];
   requirements: string[];
   qualifications: string[];
+  /** Left out for quick tasks. */
+  deliverables?: string[];
   categoryDetails: ManagedJobCategoryDetails;
   listingDetails: ManagedJobListingDetails;
   questions: ManagedJobQuestion[];
@@ -144,6 +154,8 @@ export type ScheduleInterviewInput = {
   jobId: string;
   applicantId: string;
   applicantName: string;
+  /** The application's status when the interview is booked. */
+  applicationStatus: ApplicationStatus;
   jobTitle: string;
   scheduledAt: string;
   duration: number;
@@ -182,9 +194,9 @@ type ApiManagedJob = {
     category?: string;
     priceRange?: { from?: number; to?: number };
     employmentType?: string | null; experienceLevel?: string | null; currency?: string; paymentPeriod?: string; contactPreference?: string;
-    closingDate?: ApiTimestamp | null;
+    closingDate?: ApiTimestamp | null; rejectionReason?: string;
   };
-  details?: { skills?: string[]; requirements?: string[]; qualifications?: string[] };
+  details?: { skills?: string[]; requirements?: string[]; qualifications?: string[]; deliverables?: string[] };
   category_specific?: {
     name?: string; industry?: string; size?: string | number; urgency?: string; duration?: string; expectedDuration?: string; complexity?: string;
     companyDetails?: { name?: string; industry?: string; size?: string }; company?: { name?: string; industry?: string; size?: string };
@@ -197,11 +209,10 @@ type ApiManagedJob = {
 type ApiEmployerNote = { id?: string; jobId?: string; applicationId?: string; employerId?: string; content?: string; createdAt?: ApiTimestamp };
 type ApiAuditEntry = { id?: string; jobId?: string; applicationId?: string; action?: string; details?: string; previousValue?: string; newValue?: string; createdAt?: ApiTimestamp };
 type MutationResponse = { status: 'success' | 'error'; message?: string; succeeded?: number; failed?: number };
-type ApplicationMutationContext = { jobId: string; previousStatus?: ApplicationStatus };
 
 const CACHE_NAMESPACE = 'jobs-management';
 const CACHE_KEY = 'current-user-jobs';
-const CACHE_SCHEMA_VERSION = 4;
+const CACHE_SCHEMA_VERSION = 5;
 const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export class JobManagementService {
@@ -235,26 +246,18 @@ export class JobManagementService {
     return jobs;
   }
 
-  public async changeJobState(jobId: string, action: JobStateAction): Promise<void> {
-    await jobDataService.setJobState(jobId, action);
+  /** Returns the stored status: publishing a professional draft sends it for review instead of putting it up. */
+  public async changeJobState(jobId: string, action: JobStateAction): Promise<string> {
+    const status = await jobDataService.setJobState(jobId, action);
     const pastTense: { [state in JobStateAction]: string } = { close: 'closed', archive: 'archived', reopen: 'reopened', publish: 'published', pause: 'paused', resume: 'resumed' };
-    await this.logAudit({ jobId, action: `job_${action}`, details: `Job ${pastTense[action]}` });
+    await this.logAudit({ jobId, action: `job_${action}`, details: status === 'pending_review' ? 'Job sent for review' : `Job ${pastTense[action]}` });
     await this.invalidateCache();
+    return status;
   }
 
-  public async updateApplication(applicationId: string, status: ApplicationStatus, context?: ApplicationMutationContext): Promise<void> {
+  public async updateApplication(applicationId: string, status: ApplicationStatus): Promise<void> {
     if (status === 'job_withdrawn') throw new Error('This status cannot be set by an employer.');
     await jobDataService.updateApplicationStatus(applicationId, status);
-    if (context) {
-      await this.logAudit({
-        jobId: context.jobId,
-        applicationId,
-        action: `status_${status}`,
-        details: `Application status changed to ${status}`,
-        previousValue: context.previousStatus,
-        newValue: status,
-      });
-    }
     await this.invalidateCache();
   }
 
@@ -292,6 +295,7 @@ export class JobManagementService {
       skills: input.skills,
       requirements: input.requirements,
       qualifications: input.qualifications,
+      ...(input.deliverables ? { deliverables: input.deliverables } : {}),
       listing: {
         currency: input.listingDetails.currency,
         paymentPeriod: input.listingDetails.paymentPeriod,
@@ -331,15 +335,28 @@ export class JobManagementService {
       .catch((error: unknown) => console.error('[JobManagementService.notifyApplicantsOfMajorChanges] Error:', error));
   }
 
-  public async scheduleInterview(input: ScheduleInterviewInput): Promise<void> {
-    await jobDataService.scheduleInterview(input);
-    await this.updateApplication(input.applicationId, 'interviewing', { jobId: input.jobId });
+  /**
+   * Books the interview and moves the application to Interview when it can go there. The server tells the applicant.
+   * Returns false when the interview is booked but the status could not be changed.
+   */
+  public async scheduleInterview(input: ScheduleInterviewInput): Promise<boolean> {
+    await jobDataService.scheduleInterview({ ...input, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    let isStatusCurrent = true;
+    if (canEmployerChangeApplicationStatus(input.applicationStatus, 'interviewing')) {
+      try {
+        await this.updateApplication(input.applicationId, 'interviewing');
+      } catch (error: unknown) {
+        console.error('[JobManagementService.scheduleInterview] Error: status', error);
+        isStatusCurrent = false;
+      }
+    }
     await this.logAudit({
       jobId: input.jobId,
       applicationId: input.applicationId,
       action: 'interview_scheduled',
       details: `Interview scheduled for ${new Date(input.scheduledAt).toLocaleString()}`,
     });
+    return isStatusCurrent;
   }
 
   public async listNotes(applicationId: string): Promise<EmployerNote[]> {
@@ -400,24 +417,29 @@ export class JobManagementService {
       ? { type: locationValue.type ?? 'remote', address: locationValue.address ?? '', city: locationValue.city ?? '', country: locationValue.country ?? '' }
       : { type: typeof locationValue === 'string' ? locationValue : 'remote', address: '', city: '', country: '' };
     const categoryDetails = job.category_specific;
+    const company = readJobCompany(categoryDetails);
+    const status = this.readJobStatus(basicInfo?.status);
     const applications = (job.applications ?? []).map((application) => this.normalizeApplication(application));
     return {
       id: job.id ?? '', title: basicInfo?.title?.trim() || 'Untitled opportunity',
-      type: basicInfo?.type === 'quickTask' ? 'quickTask' : 'professional', status: this.readJobStatus(basicInfo?.status),
+      type: basicInfo?.type === 'quickTask' ? 'quickTask' : 'professional', status,
       createdAtMs: this.readTimestampMs(basicInfo?.createdAt), description: basicInfo?.description ?? '', category: basicInfo?.category ?? '', location,
       locationDetails: normalizedLocation,
       priceRange: { from: basicInfo?.priceRange?.from ?? 0, to: basicInfo?.priceRange?.to ?? 0 },
       skills: job.details?.skills ?? [], requirements: job.details?.requirements ?? [], qualifications: job.details?.qualifications ?? [],
+      deliverables: basicInfo?.type === 'quickTask' ? [] : readJobDeliverables(job.details, categoryDetails),
+      rejectionReason: basicInfo?.rejectionReason ?? '',
+      draftProblems: status === 'draft' ? getDraftProblems(job, Date.now()) : [],
       categoryDetails: {
-        name: categoryDetails?.name || categoryDetails?.companyDetails?.name || categoryDetails?.company?.name || '',
-        industry: categoryDetails?.industry || categoryDetails?.companyDetails?.industry || categoryDetails?.company?.industry || '',
-        size: String(categoryDetails?.size || categoryDetails?.companyDetails?.size || categoryDetails?.company?.size || ''),
+        name: company.name,
+        industry: company.industry,
+        size: company.size || String(categoryDetails?.size || ''),
         urgency: categoryDetails?.urgency ?? '', duration: categoryDetails?.duration || categoryDetails?.expectedDuration || '', complexity: categoryDetails?.complexity ?? '',
       },
       // basic_info first (the website's shape), then where the app used to keep them.
       listingDetails: {
         employmentType: basicInfo?.employmentType || categoryDetails?.employmentType || '', experienceLevel: basicInfo?.experienceLevel || categoryDetails?.experienceLevel || '',
-        currency: basicInfo?.currency || categoryDetails?.currency || '', paymentPeriod: basicInfo?.paymentPeriod || categoryDetails?.paymentPeriod || '',
+        currency: basicInfo?.currency || categoryDetails?.currency || '', paymentPeriod: readJobPaymentPeriod({ type: basicInfo?.type, paymentPeriod: basicInfo?.paymentPeriod || categoryDetails?.paymentPeriod }, categoryDetails),
         contactPreference: basicInfo?.contactPreference || categoryDetails?.contactPreference || '',
         closingDateMs: this.readTimestampMs(basicInfo?.closingDate ?? categoryDetails?.closingDate ?? undefined) || null,
       },
@@ -462,7 +484,7 @@ export class JobManagementService {
   }
 
   private readJobStatus(value: unknown): ManagedJobStatus {
-    if (value === 'draft' || value === 'pending_review' || value === 'paused' || value === 'closed' || value === 'archived' || value === 'active' || value === 'rejected') return value;
+    if (value === 'draft' || value === 'pending_review' || value === 'paused' || value === 'closed' || value === 'archived' || value === 'active' || value === 'rejected' || value === 'removed') return value;
     return 'published';
   }
 

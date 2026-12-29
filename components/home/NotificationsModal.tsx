@@ -77,6 +77,9 @@ const FILTER_OPTIONS: { id: FilterCategory; label: string }[] = [
   { id: 'event_cancelled', label: 'Cancelled Events' },
   { id: 'project_invite', label: 'E-Project Invites' },
   { id: 'community_project_link', label: 'Project Link Requests' },
+  { id: 'job_application_update', label: 'Job Applications' },
+  { id: 'job_interview', label: 'Job Interviews' },
+  { id: 'job_review', label: 'Job Reviews' },
 ];
 type NotificationSection = 'unread' | 'read';
 type NotificationListRow =

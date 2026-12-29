@@ -1,6 +1,7 @@
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { auth, db, storage } from '@/lib/firebaseConfig';
+import type { ApplicantInterview } from '@/lib/job/JobRules';
 import { jobDataService } from '@/lib/services/JobDataService';
 
 export type JobApplicationAnswer = string | string[];
@@ -27,6 +28,7 @@ export type MyJobApplication = {
   updatedAtMs: number;
   coverLetter: string;
   resumeUrl: string;
+  interview: ApplicantInterview | null;
 };
 
 type ApiTimestamp = { seconds?: number; _seconds?: number };
@@ -42,6 +44,7 @@ type ApiMyJobApplication = {
   updatedAt?: ApiTimestamp;
   coverLetter?: string;
   resumeUrl?: string;
+  interview?: ApplicantInterview | null;
 };
 type JobApplicationDocument = {
   basic_info?: {
@@ -108,14 +111,15 @@ export class JobApplicationService {
       id: application.id ?? '',
       jobId: application.jobId ?? '',
       jobTitle: application.jobTitle?.trim() || 'Unavailable opportunity',
-      jobCategory: application.jobCategory?.trim() || 'Uncategorized',
-      employerName: application.employerName?.trim() || 'Employer',
+      jobCategory: application.jobCategory?.trim() || '',
+      employerName: application.employerName?.trim() || '',
       status: this.readStatus(application.status),
       jobType: application.jobType === 'quickTask' ? 'quickTask' : 'professional',
       createdAtMs: this.readTimestampMs(application.createdAt),
       updatedAtMs: this.readTimestampMs(application.updatedAt),
       coverLetter: application.coverLetter ?? '',
       resumeUrl: application.resumeUrl ?? '',
+      interview: application.interview ?? null,
     };
   }
 

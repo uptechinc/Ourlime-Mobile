@@ -283,6 +283,13 @@ export class NotificationDestinationRegistry {
 		if (type === 'content_deleted_by_admin' && data.contentId) {
 			return this.navigate(`/notifications?removalId=${encodeURIComponent(data.contentId)}`, fallbackRoute, data);
 		}
+		// Job applications, interviews and review results carry only a link. Before the push's generic "notifications" kind,
+		// which would stop at the list.
+		const jobLink = [data.path, data.actionUrl].find((link) => /^\/(?:profile\/)?jobs(?:[/?]|$)/.test(link ?? ''));
+		if (jobLink) {
+			const jobDestination = deepLinkService.resolve(jobLink);
+			if (jobDestination.kind === 'internal') return this.navigate(jobDestination.route as Href, fallbackRoute, data);
+		}
 		if (type === 'community_removed' || type === 'event_cancelled') {
 			return this.navigate(fallbackRoute, fallbackRoute, data);
 		}

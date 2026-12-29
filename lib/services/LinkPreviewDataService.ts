@@ -1,3 +1,4 @@
+import { readJobCompany } from '@/lib/job/jobListing';
 import { collection, doc, getDoc, getDocs, limit, query, where, type DocumentData, type DocumentSnapshot } from 'firebase/firestore';
 import { limeMediaLinkService } from '@/lib/services/LimeMediaLinkService';
 import { auth, db } from '@/lib/firebaseConfig';
@@ -344,11 +345,13 @@ export class LinkPreviewDataService {
     const job = jobDocument.data();
     const basicInfo = isObject(job.basic_info) ? job.basic_info : {};
     const categoryInfo = isObject(job.category_specific) ? job.category_specific : {};
-    const company = isObject(job.company) ? job.company : {};
+    const company = readJobCompany(categoryInfo);
+    // Logos are usually stored inside the job as data, which a link preview can't show.
+    const companyLogo = /^https?:/i.test(company.logo) ? company.logo : '';
     const status = readString(basicInfo.status);
     if (status && status !== 'published') return null;
     const title = readString(basicInfo.title) || 'Ourlime Job Opportunity';
-    const companyName = readString(company.name) || readString(categoryInfo.companyName) || readString(categoryInfo.name);
+    const companyName = company.name || readString(categoryInfo.companyName);
     const location = basicInfo.location;
     const locationText = typeof location === 'string'
       ? location
@@ -362,7 +365,7 @@ export class LinkPreviewDataService {
       description: truncate(readString(basicInfo.description) || [companyName, locationText, 'View this opportunity on Ourlime.'].filter(Boolean).join(' • '), 160),
       canonicalPath: `/jobs/${encodeURIComponent(jobId)}`,
       siteName: 'Ourlime Jobs',
-      imageUrl: readString(company.logo) || readString(categoryInfo.companyLogo) || readString(categoryInfo.logo) || creatorImage || profileImage || undefined,
+      imageUrl: companyLogo || readString(categoryInfo.companyLogo) || creatorImage || profileImage || undefined,
     };
   }
 

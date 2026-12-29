@@ -119,7 +119,7 @@ export default function JobDetailsBody({ job, onReport }: JobDetailsBodyProps) {
         styles={styles}
         title={isQuickTask ? 'Deliverables' : 'Responsibilities'}
         icon={<FileText size={16} color={colors.accentText} />}
-        items={[...listDeliverables, ...specificDeliverables.map((deliverable) => `${deliverable.description}${deliverable.quantity ? ` (${deliverable.quantity} ${deliverable.unit})` : ''}`)]}
+        items={listDeliverables.length > 0 ? listDeliverables : specificDeliverables.map((deliverable) => `${deliverable.description}${deliverable.quantity ? ` (${deliverable.quantity} ${deliverable.unit})` : ''}`)}
       />
       <BulletSection styles={styles} title="Acceptance criteria" icon={<ListChecks size={16} color={colors.accentText} />} items={job.category_specific.acceptanceCriteria ?? []} />
       <BulletSection styles={styles} title="Cancellation terms" icon={<Undo2 size={16} color={colors.accentText} />} items={(job.category_specific.cancellationTerms ?? []).map((term) => `${term.trigger}: ${term.refundPercentage}% refund${term.description ? ` — ${term.description}` : ''}`)} />

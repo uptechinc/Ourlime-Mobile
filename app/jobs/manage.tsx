@@ -10,7 +10,7 @@ import FilterBar from '@/components/ui/FilterBar';
 import { JobManagementSkeleton } from '@/components/jobs/JobsSkeletons';
 import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS, JobStatusPill, getApplicationStatusPresentation, getListingStatusPresentation } from '@/components/jobs/JobCardParts';
 import JobDeleteModal, { type JobDeleteMode } from '@/components/jobs/manage/JobDeleteModal';
-import { JobManagementAuditSheet, JobManagementEditSheet, JobManagementInterviewSheet, JobManagementNotesSheet } from '@/components/jobs/manage/JobManagementSheets';
+import { JobManagementAuditSheet, JobManagementEditSheet, JobManagementInterviewSheet, JobManagementNotesSheet, JobManagementPublishSheet } from '@/components/jobs/manage/JobManagementSheets';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import {
   jobManagementService,
@@ -20,6 +20,7 @@ import {
   type ManagedJobApplication,
 } from '@/lib/services/JobManagementService';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
+import { getModerationNotice, resolveJobAction } from '@/lib/job/JobRules';
 
 type ApplicationFilter = 'all' | ApplicationStatus;
 type ApplicationSort = 'newest' | 'oldest' | 'name';
@@ -32,6 +33,8 @@ type ConfirmCopy = { title: string; message: string; confirmText: string; type: 
 
 /** Pressable feedback; NativeWind drops Pressable style functions, so styles stay static. */
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
+/** iOS can't present the editor while the publish sheet is still closing. */
+const AFTER_CLOSE_MS = 400;
 /** Statuses an applicant can't be moved out of (see getAllowedApplicationStatuses). */
 const FINAL_APPLICATION_STATUSES: ApplicationStatus[] = ['accepted', 'rejected'];
 
@@ -74,6 +77,7 @@ export default function ManageJobsScreen() {
   const [interviewApplication, setInterviewApplication] = useState<ManagedJobApplication | null>(null);
   const [auditJob, setAuditJob] = useState<ManagedJob | null>(null);
   const [editJob, setEditJob] = useState<ManagedJob | null>(null);
+  const [publishJob, setPublishJob] = useState<ManagedJob | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ job: ManagedJob; mode: JobDeleteMode } | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
@@ -162,10 +166,10 @@ export default function ManageJobsScreen() {
     }
   };
 
-  // Web /profile/jobs/delete: a live listing is closed first so its applications are preserved; closed, draft and
-  // archived listings can then be deleted once their title is typed (applications become "Job withdrawn").
+  // Web /profile/jobs/delete: a live listing is closed first so its applications are preserved; any other listing
+  // (one in review, not approved or removed can't be closed) can be deleted once their title is typed (applications become "Job withdrawn").
   const handleDeleteJob = (job: ManagedJob) => {
-    const isLive = job.status === 'published' || job.status === 'pending_review' || job.status === 'active' || job.status === 'paused';
+    const isLive = job.status === 'published' || job.status === 'active' || job.status === 'paused';
     setDeleteTarget({ job, mode: isLive ? 'close' : 'delete' });
   };
 
@@ -180,7 +184,7 @@ export default function ManageJobsScreen() {
     setWorkingId(application.id);
     setError('');
     try {
-      await jobManagementService.updateApplication(application.id, status, { jobId: selectedJob.id, previousStatus: application.status });
+      await jobManagementService.updateApplication(application.id, status);
       await load();
     } catch (applicationError: unknown) {
       setError(applicationError instanceof Error ? applicationError.message : 'The application could not be updated.');
@@ -284,6 +288,9 @@ export default function ManageJobsScreen() {
     if (groupKey === 'sort') setSort('newest');
   };
 
+  const canDo = (action: JobStateAction): boolean => selectedJob !== null && resolveJobAction(selectedJob.type, selectedJob.status, action) !== null;
+  const moderationNotice = selectedJob ? getModerationNotice(selectedJob.status, selectedJob.rejectionReason) : '';
+
   const listHeader = <>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jobSelector}>
       {jobs.map((job) => <Pressable android_ripple={RIPPLE}key={job.id} accessibilityRole="button" accessibilityLabel={`${job.title}, ${job.applications.length} applicants`} accessibilityState={{ selected: selectedJobId === job.id }} onPress={() => setSelectedJobId(job.id)} style={[styles.jobChip, selectedJobId === job.id && styles.jobChipActive]}><Text numberOfLines={1} style={[styles.jobChipText, selectedJobId === job.id && styles.jobChipTextActive]}>{job.title}</Text><View style={[styles.jobChipCountBox, selectedJobId === job.id && styles.jobChipCountBoxActive]}><Text style={[styles.jobChipCount, selectedJobId === job.id && styles.jobChipTextActive]}>{job.applications.length}</Text></View></Pressable>)}
@@ -300,7 +307,8 @@ export default function ManageJobsScreen() {
         <JobStatusPill presentation={getListingStatusPresentation(selectedJob.status)} />
         <Text numberOfLines={1} style={styles.jobStats}><Text style={styles.jobStatsStrong}>{selectedJob.applications.length}</Text> {selectedJob.applications.length === 1 ? 'applicant' : 'applicants'}{newApplicationCount ? <Text> · <Text style={styles.jobStatsNew}>{newApplicationCount} new</Text></Text> : null}</Text>
       </View>
-      <View style={styles.actions}><Pressable android_ripple={RIPPLE}accessibilityRole="button" onPress={() => setEditJob(selectedJob)} style={styles.editAction}><Edit3 size={16} color={colors.icon} /><Text style={styles.editActionText}>Edit</Text></Pressable>{selectedJob.status === 'draft' ? <Action label="Publish" icon="reopen" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'publish')} /> : selectedJob.status === 'closed' || selectedJob.status === 'archived' || selectedJob.status === 'active' ? <Action label="Reopen" icon="reopen" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'reopen')} /> : null}{selectedJob.status === 'published' ? <Action label="Pause" icon="pause" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'pause')} /> : selectedJob.status === 'paused' ? <Action label="Resume" icon="resume" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'resume')} /> : null}{selectedJob.status !== 'closed' && selectedJob.status !== 'archived' && selectedJob.status !== 'draft' ? <Action label="Close" icon="close" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'close' })} /> : null}{selectedJob.status !== 'archived' ? <Action label="Archive" icon="archive" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'archive' })} /> : null}<Action label="Delete" icon="delete" danger disabled={workingId === selectedJob.id} onPress={() => handleDeleteJob(selectedJob)} /></View>
+      {moderationNotice ? <Text style={styles.moderationNotice}>{moderationNotice}</Text> : selectedJob.status === 'pending_review' ? <Text style={styles.meta}>An administrator is reviewing this job. We will tell you when it is approved.</Text> : null}
+      <View style={styles.actions}><Pressable android_ripple={RIPPLE}accessibilityRole="button" onPress={() => setEditJob(selectedJob)} style={styles.editAction}><Edit3 size={16} color={colors.icon} /><Text style={styles.editActionText}>Edit</Text></Pressable>{canDo('publish') ? <Action label={selectedJob.type === 'quickTask' ? 'Publish' : 'Submit for review'} icon="reopen" disabled={workingId === selectedJob.id} onPress={() => setPublishJob(selectedJob)} /> : null}{canDo('reopen') ? <Action label="Reopen" icon="reopen" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'reopen')} /> : null}{canDo('pause') ? <Action label="Pause" icon="pause" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'pause')} /> : null}{canDo('resume') ? <Action label="Resume" icon="resume" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'resume')} /> : null}{canDo('close') ? <Action label="Close" icon="close" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'close' })} /> : null}{canDo('archive') ? <Action label="Archive" icon="archive" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'archive' })} /> : null}<Action label="Delete" icon="delete" danger disabled={workingId === selectedJob.id} onPress={() => handleDeleteJob(selectedJob)} /></View>
     </View> : null}
     <View style={styles.searchBox}><Search size={18} color={colors.mutedText} /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="Search applicants" placeholderTextColor={colors.mutedText} accessibilityLabel="Search applicants, cover letters and answers" style={styles.searchInput} /></View>
     <View style={styles.filterBar}><FilterBar groups={filterGroups} onOpen={() => setFiltersOpen(true)} onClear={handleClearFilter} /></View>
@@ -352,6 +360,12 @@ export default function ManageJobsScreen() {
     <FilterSheet visible={filtersOpen} title="Filter applicants" groups={filterGroups} applyLabel="Show applicants" onApply={handleApplyFilters} onClose={() => setFiltersOpen(false)} />
     <JobManagementAuditSheet job={auditJob} onClose={() => setAuditJob(null)} />
     <JobManagementEditSheet job={editJob} onClose={() => setEditJob(null)} onSaved={async () => { await load(); }} />
+    <JobManagementPublishSheet
+      job={publishJob}
+      onClose={() => setPublishJob(null)}
+      onEdit={() => { const draft = publishJob; setPublishJob(null); setTimeout(() => setEditJob(draft), AFTER_CLOSE_MS); }}
+      onPublished={async () => { await load(); }}
+    />
     <JobDeleteModal
       visible={Boolean(deleteTarget)}
       mode={deleteTarget?.mode ?? 'delete'}
@@ -397,7 +411,7 @@ function ApplicationCard({ application, questionTextById, selected, expanded, wo
   const styles = useMemo(() => createStyles(colors), [colors]);
   const answers = Object.entries(application.answers);
   const allowedStatuses = getAllowedApplicationStatuses(application.status);
-  const canScheduleInterview = application.status === 'reviewing';
+  const canScheduleInterview = application.status === 'reviewing' || application.status === 'interviewing' || application.status === 'offer';
   return <View style={[styles.applicationCard, selected && styles.applicationSelected]}>
     <View style={styles.applicationHeader}><Pressable android_ripple={RIPPLE}accessibilityRole="checkbox" accessibilityLabel={`Select ${application.applicant.name}`} accessibilityState={{ checked: selected }} onPress={onToggleSelected} style={styles.checkboxButton}>{selected ? <CheckSquare size={22} color={colors.accent} /> : <Square size={22} color={colors.mutedText} />}</Pressable><Pressable android_ripple={RIPPLE}accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${application.applicant.name}, ${formatApplicationStatus(application.status)}. ${expanded ? 'Hide' : 'Show'} application`} style={styles.flex} onPress={onToggleExpanded}><Text numberOfLines={1} style={styles.applicantName}>{application.applicant.name}</Text><Text numberOfLines={1} style={styles.meta}>{application.applicant.email || 'No public email'}</Text><Text numberOfLines={1} style={styles.meta}>Applied {formatDate(application.createdAtMs)}</Text></Pressable><Pressable android_ripple={RIPPLE}accessibilityRole="button" accessibilityLabel={expanded ? 'Hide application' : 'Show application'} onPress={onToggleExpanded} style={styles.chevronButton}>{expanded ? <ChevronUp size={22} color={colors.icon} /> : <ChevronDown size={22} color={colors.icon} />}</Pressable></View>
     <View style={styles.applicationToolbar}><View style={styles.flex}><JobStatusPill presentation={getApplicationStatusPresentation(application.status, 'poster')} /></View><Pressable android_ripple={RIPPLE}accessibilityRole="button" accessibilityLabel={`Notes on ${application.applicant.name}`} onPress={onNotes} style={styles.smallAction}><StickyNote size={16} color={colors.warningText} /><Text style={styles.noteActionText}>Notes</Text></Pressable>{canScheduleInterview ? <Pressable android_ripple={RIPPLE}accessibilityRole="button" accessibilityLabel={`Schedule an interview with ${application.applicant.name}`} onPress={onInterview} style={styles.smallAction}><CalendarClock size={16} color={colors.accentText} /><Text style={styles.interviewActionText}>Interview</Text></Pressable> : null}</View>
@@ -453,6 +467,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   jobTitle: { color: colors.text, fontSize: 17, lineHeight: 22, fontWeight: '900' },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   meta: { color: colors.mutedText, fontSize: 12, lineHeight: 17 },
+  moderationNotice: { color: colors.destructiveText, backgroundColor: colors.destructiveSurface, borderRadius: 12, padding: 12, fontSize: 13, lineHeight: 19 },
   jobStatsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   jobStats: { flexShrink: 1, color: colors.mutedText, fontSize: 13 },
   jobStatsStrong: { color: colors.text, fontWeight: '900' },

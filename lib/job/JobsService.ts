@@ -7,6 +7,7 @@ import {
     getDoc,
     doc,
     addDoc,
+    setDoc,
     updateDoc,
     deleteDoc,
     serverTimestamp,
@@ -16,6 +17,8 @@ import {
     type DocumentData
 } from 'firebase/firestore';
 import { firestoreBatchReadService } from '@/lib/services/FirestoreBatchReadService';
+import { getJobsBlockMessage } from '@/lib/job/JobRules';
+import { readJobCompany, readJobDeliverables, readJobPaymentPeriod, screeningQuestionId, statusWhenPublishingDraft } from '@/lib/job/jobListing';
 import { accountLifecycleVisibilityService } from '@/lib/services/AccountLifecycleVisibilityService';
 
 const MAX_PUBLISHED_JOB_SCAN = 500;
@@ -24,7 +27,7 @@ export const JOB_POSTER_DISCLAIMER_VERSION = '1.0';
 export const JOBS_POLICY_VERSION = '1.0';
 
 export type JobListingType = 'professional' | 'quickTask';
-export type JobPublicationStatus = 'draft' | 'pending_review' | 'published' | 'paused' | 'closed' | 'archived' | 'active' | 'rejected' | 'expired' | 'deleted';
+export type JobPublicationStatus = 'draft' | 'pending_review' | 'published' | 'paused' | 'closed' | 'archived' | 'active' | 'rejected' | 'removed' | 'expired' | 'deleted';
 
 export type JobDeliverable = { description: string; quantity: string | number; unit: string };
 export type JobCancellationTerm = { trigger: string; refundPercentage: number; description: string };
@@ -136,6 +139,9 @@ export type UpdateJobInput = {
     questions: JobQuestionInput[];
 };
 
+/** Whether a member may post and apply: their verification status, and why an administrator blocked them ('' when not). */
+export type JobsAccess = { verificationStatus: string; postingBlock: string; applyingBlock: string };
+
 type CreatorLookup = { users: Map<string, DocumentData>; profileImages: Map<string, string> };
 
 const readString = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -168,7 +174,11 @@ export class JobsService {
             if (jobData.publicationStatus !== 'draft' && !jobData.disclaimerAccepted) {
                 throw new Error('You must acknowledge the current job poster disclaimer.');
             }
-            const identityVerificationStatus = jobData.publicationStatus !== 'draft' ? this.normalizeVerificationStatus(await this.getVerificationStatus(jobData.userId)) : '';
+            const access = this.toJobsAccess((await getDoc(doc(this.db, 'users', jobData.userId))).data() ?? {});
+            if (access.postingBlock) throw new Error(access.postingBlock);
+            const identityVerificationStatus = this.normalizeVerificationStatus(access.verificationStatus);
+            // A professional job always waits for an administrator.
+            const status = jobData.publicationStatus === 'published' ? statusWhenPublishingDraft(jobData.jobCategory) : jobData.publicationStatus;
 
             const jobRef = await addDoc(collection(this.db, 'jobs'), {
                 basic_info: {
@@ -176,7 +186,7 @@ export class JobsService {
                     description: jobData.jobDescription,
                     type: jobData.jobCategory,
                     category: jobData.category,
-                    status: jobData.publicationStatus,
+                    status,
                     createdAt: Timestamp.now(),
                     updatedAt: Timestamp.now(),
                     userId: jobData.userId,
@@ -214,9 +224,10 @@ export class JobsService {
             const questions = (jobData.questions ?? []).filter((question) => question.question.trim());
             if (questions.length > 0) {
                 const questionsCollection = collection(jobRef, 'questions');
+                const createdAt = Date.now();
                 await Promise.all(
-                    questions.map((question) =>
-                        addDoc(questionsCollection, {
+                    questions.map((question, index) =>
+                        setDoc(doc(questionsCollection, screeningQuestionId(createdAt, index)), {
                             question: question.question.trim(),
                             type: question.answerType,
                             options: question.answerType !== 'input' ? question.options.map((option) => option.trim()).filter(Boolean) : [],
@@ -306,6 +317,7 @@ export class JobsService {
         const details = readObject(data.details);
         const categorySpecific = readObject(data.category_specific);
         const company = { ...readObject(categorySpecific.company), ...readObject(categorySpecific.companyDetails) };
+        const { name, logo, industry, size, description } = readJobCompany(categorySpecific);
         const userId = readString(basicInfo.userId);
         const userData = creators.users.get(userId);
         const priceRange = readObject(basicInfo.priceRange);
@@ -348,7 +360,7 @@ export class JobsService {
                 jobType: readString(basicInfo.jobType) || undefined,
                 status: status || 'published',
                 currency: pick('currency'),
-                paymentPeriod: pick('paymentPeriod'),
+                paymentPeriod: readJobPaymentPeriod({ type: basicInfo.type, paymentPeriod: pick('paymentPeriod') }, categorySpecific),
                 contactPreference: pick('contactPreference'),
                 employmentType: pick('employmentType'),
                 experienceLevel: pick('experienceLevel'),
@@ -358,16 +370,16 @@ export class JobsService {
                 skills: readStringArray(details.skills),
                 requirements: readStringArray(details.requirements),
                 qualifications: readStringArray(details.qualifications),
-                deliverables: readStringArray(details.deliverables),
+                deliverables: readJobDeliverables(details, categorySpecific),
             },
             category_specific: {
                 ...categorySpecific,
-                name: readString(categorySpecific.name) || readString(company.name) || readString(categorySpecific.companyName) || undefined,
-                industry: readString(categorySpecific.industry) || readString(company.industry) || undefined,
-                size: readString(categorySpecific.size) || readString(company.size) || undefined,
+                name: name || readString(categorySpecific.companyName) || undefined,
+                industry: industry || undefined,
+                size: size || undefined,
                 website: readString(company.website) || undefined,
-                logo: readString(company.logo) || undefined,
-                companyDescription: readString(company.description) || undefined,
+                logo: logo || undefined,
+                companyDescription: description || undefined,
                 benefits: readStringArray(categorySpecific.benefits).length ? readStringArray(categorySpecific.benefits) : readStringArray(company.benefits),
                 urgency: urgency === 'low' || urgency === 'medium' || urgency === 'high' || urgency === 'critical' ? urgency : undefined,
                 duration: readString(categorySpecific.duration) || readString(categorySpecific.expectedDuration) || readString(categorySpecific.timeline) || undefined,
@@ -440,16 +452,23 @@ export class JobsService {
         return `data:image/jpeg;base64,${image.base64}`;
     }
 
-    /** The signed-in user's identity verification status (web useProfileStore.verificationStatus). */
-    public async getVerificationStatus(userId: string): Promise<string> {
-        if (!userId) return 'not_started';
+    /** What the signed-in user may do in Jobs (web useProfileStore.verificationStatus, plus any administrator block). */
+    public async getJobsAccess(userId: string): Promise<JobsAccess> {
+        if (!userId) return this.toJobsAccess({});
         try {
-            const user = (await getDoc(doc(this.db, 'users', userId))).data() ?? {};
-            return readString(user.identityVerificationStatus) || readString(user.verificationStatus) || 'not_started';
+            return this.toJobsAccess((await getDoc(doc(this.db, 'users', userId))).data() ?? {});
         } catch (error: unknown) {
-            console.error('[JobsService.getVerificationStatus] Error:', error);
-            return 'not_started';
+            console.error('[JobsService.getJobsAccess] Error:', error);
+            return this.toJobsAccess({});
         }
+    }
+
+    private toJobsAccess(user: DocumentData): JobsAccess {
+        return {
+            verificationStatus: readString(user.identityVerificationStatus) || readString(user.verificationStatus) || 'not_started',
+            postingBlock: getJobsBlockMessage(user, 'posting', Date.now()),
+            applyingBlock: getJobsBlockMessage(user, 'applying', Date.now()),
+        };
     }
 
     /** Web JobsAuthorizationService: anything outside the known statuses counts as not_started. */
@@ -477,8 +496,9 @@ export class JobsService {
             const questionsCollection = collection(jobRef, 'questions');
             const existingQuestions = await getDocs(questionsCollection);
             await Promise.all(existingQuestions.docs.map((questionDoc) => deleteDoc(questionDoc.ref)));
-            await Promise.all(jobData.questions.map(async (question) => {
-                await addDoc(questionsCollection, {
+            const createdAt = Date.now();
+            await Promise.all(jobData.questions.map(async (question, index) => {
+                await setDoc(doc(questionsCollection, screeningQuestionId(createdAt, index)), {
                     question: question.question,
                     type: question.answerType,
                     options: question.answerType !== 'input' ? question.options : []

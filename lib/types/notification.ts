@@ -5,6 +5,7 @@ export const NOTIFICATION_TYPES = [
   'child_safety_case', 'support_ticket',
   'task_assigned', 'project_update', 'project_reminder',
   'content_deleted_by_admin', 'content_restored_by_admin', 'appeal_approved', 'appeal_rejected',
+  'job_application_update', 'job_interview', 'job_review',
 ] as const;
 
 export type NotificationType = typeof NOTIFICATION_TYPES[number];

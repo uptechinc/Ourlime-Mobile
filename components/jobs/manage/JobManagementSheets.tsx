@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { AlertTriangle, CalendarClock, Check, History, Plus, RotateCcw, StickyNote, Trash2 } from 'lucide-react-native';
+import { AlertTriangle, CalendarClock, Check, Edit3, History, Plus, RotateCcw, Send, StickyNote, Trash2 } from 'lucide-react-native';
+import { toast } from 'sonner-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
@@ -11,10 +12,10 @@ import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS } from '@/components/jobs/JobCardPa
 import { FooterButton, JobSheetHeader } from '@/components/jobs/createJobsModal/JobFormShell';
 import { AddRowButton, AgreementCheckbox, ChoicePills, DisclaimerBox, FieldError, FormField, FormSection, RemovableRow, type ChoiceOption } from '@/components/jobs/createJobsModal/JobFormParts';
 import DateTimeField from '@/components/ui/DateTimeField';
-import { endOfLocalDay } from '@/lib/job/JobRules';
+import { endOfLocalDay, getModerationNotice } from '@/lib/job/JobRules';
 import {
-  ANSWER_TYPES, COMPANY_SIZES, COMPLEXITY_OPTIONS, CONTACT_OPTIONS, CURRENCIES, EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, JOB_POSTER_DISCLAIMER,
-  LOCATION_TYPES, PAYMENT_PERIODS, URGENCY_OPTIONS,
+  ANSWER_TYPES, COMPANY_SIZES, COMPLEXITY_OPTIONS, CONTACT_OPTIONS, CURRENCIES, EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, JOB_POSTER_AGREEMENT, JOB_POSTER_DISCLAIMER,
+  LOCATION_TYPES, PAYMENT_PERIODS, TASK_POSTER_AGREEMENT, TASK_POSTER_DISCLAIMER, URGENCY_OPTIONS,
 } from '@/lib/job/JobFormOptions';
 import {
   JOB_MAJOR_CHANGE_LABELS,
@@ -341,6 +342,7 @@ export function JobManagementInterviewSheet({ application, job, onClose, onSched
         jobId: job.id,
         applicantId: application.userId,
         applicantName: application.applicant.name,
+        applicationStatus: application.status,
         jobTitle: job.title,
         scheduledAt: scheduledDate.toISOString(),
         duration,
@@ -348,7 +350,8 @@ export function JobManagementInterviewSheet({ application, job, onClose, onSched
         ...(location.trim() ? { location: location.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
-      await jobManagementService.scheduleInterview(input);
+      const isStatusCurrent = await jobManagementService.scheduleInterview(input);
+      if (!isStatusCurrent) toast.error('The interview is booked, but the status did not change. Mark them as Interview yourself.');
       await onScheduled();
       onClose();
     } catch (scheduleError: unknown) {
@@ -388,6 +391,81 @@ export function JobManagementInterviewSheet({ application, job, onClose, onSched
   );
 }
 
+type JobManagementPublishSheetProps = {
+  job: ManagedJob | null;
+  onClose: () => void;
+  /** Opens the editor to finish the draft. */
+  onEdit: () => void;
+  onPublished: () => Promise<void>;
+};
+
+/** Publishing a draft: lists what is still missing, then asks for the poster disclaimer like a new submission does. */
+export function JobManagementPublishSheet({ job, onClose, onEdit, onPublished }: JobManagementPublishSheetProps) {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const [isAccepted, setIsAccepted] = useState(false);
+  const [hasAttempted, setHasAttempted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (job) return;
+    setIsAccepted(false);
+    setHasAttempted(false);
+    setError('');
+  }, [job]);
+
+  const isQuickTask = job?.type === 'quickTask';
+  const problems = job?.draftProblems ?? [];
+
+  const handlePublish = async (): Promise<void> => {
+    if (!job) return;
+    setHasAttempted(true);
+    if (!isAccepted) return;
+    setSaving(true);
+    setError('');
+    try {
+      const status = await jobManagementService.changeJobState(job.id, 'publish');
+      toast.success(status === 'pending_review' ? 'Sent for review. We will tell you when it is approved.' : 'Your quick task is live.');
+      await onPublished();
+      onClose();
+    } catch (publishError: unknown) {
+      console.error('[JobManagementPublishSheet.handlePublish] Error:', publishError);
+      setError(publishError instanceof Error ? publishError.message : 'The listing could not be published.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ManagementSheet visible={Boolean(job)} title={isQuickTask ? 'Post this task' : 'Submit for review'} subtitle={job?.title ?? ''} onRequestClose={onClose} isBusy={saving} swipeLabel="Swipe down to close publishing">
+      <ScrollView style={styles.flex} contentContainerStyle={styles.formContent}>
+        {problems.length > 0 ? (
+          <FormSection tone="warning" title="Finish your draft first">
+            {problems.map((problem) => <Text key={problem} style={styles.majorChangesText}>• {problem}</Text>)}
+          </FormSection>
+        ) : (
+          <FormSection title="Before you publish" description={isQuickTask ? 'Your task goes live straight away.' : 'An administrator checks the job before it goes live.'}>
+            <DisclaimerBox text={isQuickTask ? TASK_POSTER_DISCLAIMER : JOB_POSTER_DISCLAIMER} />
+            <AgreementCheckbox checked={isAccepted} onChange={setIsAccepted} error={hasAttempted && !isAccepted ? 'Accept the disclaimer to continue.' : null}>
+              {isQuickTask ? TASK_POSTER_AGREEMENT : JOB_POSTER_AGREEMENT}
+            </AgreementCheckbox>
+          </FormSection>
+        )}
+      </ScrollView>
+      <View style={styles.footer}>
+        {error ? <FieldError message={error} /> : null}
+        <View style={styles.footerRow}>
+          <FooterButton label="Cancel" variant="secondary" disabled={saving} onPress={onClose} />
+          {problems.length > 0
+            ? <FooterButton flex={2} label="Edit listing" onPress={onEdit} icon={<Edit3 size={18} color="#ffffff" />} />
+            : <FooterButton flex={2} label={isQuickTask ? 'Post task' : 'Submit for review'} isLoading={saving} disabled={saving} onPress={() => void handlePublish()} icon={<Send size={18} color="#ffffff" />} />}
+        </View>
+      </View>
+    </ManagementSheet>
+  );
+}
+
 type JobManagementEditSheetProps = {
   job: ManagedJob | null;
   onClose: () => void;
@@ -418,6 +496,7 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
   const [skills, setSkills] = useState('');
   const [requirements, setRequirements] = useState('');
   const [qualifications, setQualifications] = useState('');
+  const [deliverables, setDeliverables] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [industry, setIndustry] = useState('');
   const [duration, setDuration] = useState('');
@@ -460,6 +539,7 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
     // One requirement or qualification per line: they are sentences that can contain commas.
     setRequirements(job.requirements.join('\n'));
     setQualifications(job.qualifications.join('\n'));
+    setDeliverables(job.deliverables.join('\n'));
     setCompanyName(job.categoryDetails.name);
     setIndustry(job.categoryDetails.industry);
     setDuration(job.categoryDetails.duration);
@@ -509,6 +589,7 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
       skills: splitValues(skills),
       requirements: splitLines(requirements),
       qualifications: splitLines(qualifications),
+      ...(job.type === 'quickTask' ? {} : { deliverables: splitLines(deliverables) }),
       categoryDetails: {
         ...job.categoryDetails,
         name: companyName.trim(),
@@ -595,11 +676,18 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
   };
 
   const isQuickTask = job?.type === 'quickTask';
+  const moderationNotice = job ? getModerationNotice(job.status, job.rejectionReason) : '';
 
   return (
     <ManagementSheet visible={Boolean(job)} title="Edit listing" subtitle={job ? `${isQuickTask ? 'Quick task' : 'Professional job'} · ${job.title}` : ''} onRequestClose={handleRequestClose} isBusy={saving} swipeLabel="Swipe down to close job editor">
       <KeyboardSafeView style={styles.keyboardArea}>
         <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.formContent}>
+          {moderationNotice ? (
+            <View style={styles.notice}>
+              <AlertTriangle size={16} color={colors.warningText} />
+              <Text style={styles.noticeText}>{moderationNotice}</Text>
+            </View>
+          ) : null}
           {job?.applications.length ? (
             <View style={styles.notice}>
               <AlertTriangle size={16} color={colors.warningText} />
@@ -636,6 +724,7 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
 
           <FormSection title="Skills & requirements">
             <FormField label="Skills" value={skills} onChangeText={setSkills} placeholder="TypeScript, Design" hint="Separate skills with commas." />
+            {!isQuickTask ? <FormField label="Responsibilities" multiline value={deliverables} onChangeText={setDeliverables} placeholder={'Answer customer emails\nKeep records up to date'} hint="One per line." /> : null}
             <FormField label="Requirements" multiline value={requirements} onChangeText={setRequirements} placeholder={'2 years of support experience\nFamiliar with Windows, Microsoft 365'} hint="One per line. Commas are fine inside a line." />
             <FormField label="Qualifications" multiline value={qualifications} onChangeText={setQualifications} placeholder={'Diploma in IT\nA+ certification'} hint="One per line." />
           </FormSection>

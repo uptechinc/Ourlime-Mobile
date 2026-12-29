@@ -130,7 +130,7 @@ export class DiscoverResourceService {
     const jobsPromise = this.settleSection('jobs', () => this.jobsService.fetchJobs(12).then((records) => ({ jobs: records.map((job) => ({
       id: job.id,
       role: job.basic_info.title,
-      company: job.creator?.name || 'Ourlime member',
+      company: job.category_specific.name || job.creator?.name || 'Ourlime member',
       type: job.basic_info.type,
       salary: `$${job.basic_info.priceRange.from.toLocaleString()} - $${job.basic_info.priceRange.to.toLocaleString()}`,
       image: job.creator?.profileImage || null,

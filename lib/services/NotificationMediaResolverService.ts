@@ -121,7 +121,10 @@ export class NotificationMediaResolverService {
       type === 'content_restored_by_admin' ||
       type === 'appeal_approved' ||
       type === 'appeal_rejected' ||
-      type === 'report_action'
+      type === 'report_action' ||
+      type === 'job_application_update' ||
+      type === 'job_interview' ||
+      type === 'job_review'
     ) {
       return 'system';
     }
@@ -161,6 +164,11 @@ export class NotificationMediaResolverService {
         return { icon: 'flag', bg: '#ef4444', color: '#ffffff' };
       case 'report_action':
         return { icon: 'shield', bg: '#10b981', color: '#ffffff' };
+      case 'job_application_update':
+      case 'job_review':
+        return { icon: 'check-square', bg: '#10b981', color: '#ffffff' };
+      case 'job_interview':
+        return { icon: 'calendar', bg: '#8b5cf6', color: '#ffffff' };
       case 'event_cancelled':
         return { icon: 'calendar', bg: '#f43f5e', color: '#ffffff' };
       case 'event':

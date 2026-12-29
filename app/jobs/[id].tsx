@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { ArrowLeft, SearchX } from 'lucide-react-native';
+import { ArrowLeft, Lock, SearchX } from 'lucide-react-native';
+import { toast } from 'sonner-native';
 import JobApplicationModal from '@/components/jobs/applyJobs/JobApplicationModal';
 import JobDetailsBody from '@/components/jobs/JobDetailsBody';
 import JobReportSheet from '@/components/jobs/JobReportSheet';
@@ -13,14 +14,17 @@ import { JOBS_ACTION_GREEN } from '@/components/jobs/JobCardParts';
 import { JobDetailBottomBarSkeleton, JobDetailSkeleton } from '@/components/jobs/JobsSkeletons';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useJobsViewer } from '@/lib/hooks/useJobsViewer';
+import { getJobAvailability } from '@/lib/job/JobRules';
 import { JobsService, type JobRecord } from '@/lib/job/JobsService';
 
 const jobsService = JobsService.getInstance();
 
-/** A shared job link (web app/jobs/[id] → /jobs?apply=<id>): the job's details with Apply, Save, Share and Report. */
+const JOB_GONE_MESSAGE = 'This job is no longer available.';
+
+/** A shared or saved job link: the job's details with Apply, Save, Share and Report, or why it can't be opened. */
 export default function JobDetailScreen() {
   const router = useRouter();
-  const { id, apply } = useLocalSearchParams<{ id: string; apply?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const jobId = typeof id === 'string' ? id : '';
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -31,7 +35,6 @@ export default function JobDetailScreen() {
   const [isApplyOpen, setIsApplyOpen] = useState(false);
   const [isVerificationOpen, setIsVerificationOpen] = useState(false);
   const [reportJob, setReportJob] = useState<JobRecord | null>(null);
-  const [hasAutoOpened, setHasAutoOpened] = useState(false);
 
   const loadJob = useCallback(async () => {
     if (!jobId) return;
@@ -39,15 +42,16 @@ export default function JobDetailScreen() {
     setError(null);
     try {
       const found = await jobsService.getJobById(jobId);
-      if (found) setJob(found);
-      else setError('Job posting not found or has expired.');
+      if (found && getJobAvailability(found.basic_info, viewer.userId, Date.now()) !== 'gone') setJob(found);
+      else setError(JOB_GONE_MESSAGE);
     } catch (loadError: unknown) {
       console.error('[JobDetailScreen.loadJob] Error:', loadError);
-      setError('Could not load job details.');
+      const isRefused = loadError instanceof Error && 'code' in loadError && loadError.code === 'permission-denied';
+      setError(isRefused ? JOB_GONE_MESSAGE : 'The job could not be loaded. Check your connection.');
     } finally {
       setLoading(false);
     }
-  }, [jobId]);
+  }, [jobId, viewer.userId]);
 
   useEffect(() => { void loadJob(); }, [loadJob]);
 
@@ -56,16 +60,10 @@ export default function JobDetailScreen() {
   const isOpenForApplications = Boolean(job && jobsService.isAcceptingApplications(job));
 
   const handleApply = useCallback(() => {
+    if (viewer.applyingBlock) { toast.error(viewer.applyingBlock); return; }
     if (!viewer.isVerified) { setIsVerificationOpen(true); return; }
     setIsApplyOpen(true);
-  }, [viewer.isVerified]);
-
-  // /jobs/<id>?apply=1 opens the application straight away, like the website's share link.
-  useEffect(() => {
-    if (!apply || hasAutoOpened || !job || !viewer.isViewerLoaded || isCreator || isApplied || !isOpenForApplications) return;
-    setHasAutoOpened(true);
-    handleApply();
-  }, [apply, handleApply, hasAutoOpened, isApplied, isCreator, isOpenForApplications, job, viewer.isViewerLoaded]);
+  }, [viewer.applyingBlock, viewer.isVerified]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -84,12 +82,20 @@ export default function JobDetailScreen() {
         <SafeAreaView /* discipline-exempt safe-area-edges: bottom bar or sheet, must not pad its top */ edges={['bottom']} style={styles.centerContainer}>
           <View style={styles.errorIcon}><SearchX size={30} color={colors.mutedText} /></View>
           <Text style={styles.errorText}>{error || 'Job not found.'}</Text>
-          <Text style={styles.errorHint}>It may have been filled, closed or removed by the poster.</Text>
+          {error === JOB_GONE_MESSAGE
+            ? <Text style={styles.errorHint}>It was taken down or never published.</Text>
+            : <Pressable accessibilityRole="button" onPress={() => void loadJob()} android_ripple={{ color: colors.control }} style={styles.retryBtn}><Text style={styles.retryText}>Try again</Text></Pressable>}
           <Pressable accessibilityRole="button" onPress={() => router.replace('/jobs')} android_ripple={{ color: 'rgba(255,255,255,0.2)' }} style={styles.backToJobsBtn}><Text style={styles.backToJobsText}>Browse jobs</Text></Pressable>
         </SafeAreaView>
       ) : (
         <>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+            {!isCreator && !isOpenForApplications ? (
+              <View accessibilityRole="alert" style={styles.closedNotice}>
+                <Lock size={16} color={colors.warningText} />
+                <Text style={styles.closedText}>{job.basic_info.status === 'paused' ? 'This job is paused and is not taking applications right now.' : 'This job is closed and no longer takes applications.'}</Text>
+              </View>
+            ) : null}
             <JobDetailsBody job={job} onReport={isCreator ? undefined : () => setReportJob(job)} />
           </ScrollView>
           <JobDetailBottomBar
@@ -123,6 +129,10 @@ function createStyles(colors: AppThemeColors) {
     headerTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '800', paddingHorizontal: 4 },
     headerSpacer: { width: 44 },
     scrollContent: { padding: 16, paddingBottom: 32 },
+    closedNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, marginBottom: 12, borderRadius: 12, backgroundColor: colors.warningSurface },
+    closedText: { flex: 1, color: colors.warningText, fontSize: 13, lineHeight: 18, fontWeight: '700' },
+    retryBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
+    retryText: { color: colors.accentText, fontSize: 14, fontWeight: '800' },
     centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
     errorIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control, marginBottom: 4 },
     errorText: { color: colors.text, fontSize: 17, fontWeight: '900', textAlign: 'center' },

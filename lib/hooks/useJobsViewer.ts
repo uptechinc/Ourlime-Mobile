@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { auth } from '@/lib/firebaseConfig';
-import { JobsService } from '@/lib/job/JobsService';
+import { JobsService, type JobsAccess } from '@/lib/job/JobsService';
 import { jobApplicationService } from '@/lib/services/JobApplicationService';
 
 const jobsService = JobsService.getInstance();
+const UNKNOWN_ACCESS: JobsAccess = { verificationStatus: 'not_started', postingBlock: '', applyingBlock: '' };
 
 export type JobsViewer = {
   userId: string;
   verificationStatus: string;
   isVerified: boolean;
+  /** Why an administrator stopped this member from posting or applying; '' when they may. */
+  postingBlock: string;
+  applyingBlock: string;
   appliedJobIds: Set<string>;
   isViewerLoaded: boolean;
   markApplied: (jobId: string) => void;
@@ -21,17 +25,17 @@ export type JobsViewer = {
  */
 export function useJobsViewer(): JobsViewer {
   const userId = auth.currentUser?.uid ?? '';
-  const [verificationStatus, setVerificationStatus] = useState('not_started');
+  const [access, setAccess] = useState<JobsAccess>(UNKNOWN_ACCESS);
   const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(new Set());
   const [isViewerLoaded, setIsViewerLoaded] = useState(false);
 
   const refreshViewer = useCallback(async () => {
     if (!userId) { setIsViewerLoaded(true); return; }
-    const [status, applied] = await Promise.all([
-      jobsService.getVerificationStatus(userId),
+    const [nextAccess, applied] = await Promise.all([
+      jobsService.getJobsAccess(userId),
       jobApplicationService.getAppliedJobIds(userId),
     ]);
-    setVerificationStatus(status);
+    setAccess(nextAccess);
     setAppliedJobIds(applied);
     setIsViewerLoaded(true);
   }, [userId]);
@@ -42,5 +46,5 @@ export function useJobsViewer(): JobsViewer {
     setAppliedJobIds((current) => new Set(current).add(jobId));
   }, []);
 
-  return { userId, verificationStatus, isVerified: verificationStatus === 'verified', appliedJobIds, isViewerLoaded, markApplied, refreshViewer };
+  return { userId, ...access, isVerified: access.verificationStatus === 'verified', appliedJobIds, isViewerLoaded, markApplied, refreshViewer };
 }

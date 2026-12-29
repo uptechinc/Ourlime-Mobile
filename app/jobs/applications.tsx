@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ExternalLink, FileText, RotateCcw, XCircle } from 'lucide-react-native';
+import { CalendarClock, ExternalLink, FileText, RotateCcw, XCircle } from 'lucide-react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PageHeader from '@/components/ui/PageHeader';
 import CustomModal from '@/components/ui/CustomModal';
+import MessageText from '@/components/chat/MessageText';
 import { ApplicationsSkeleton } from '@/components/jobs/JobsSkeletons';
 import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS, JobStatusPill, formatShortDate, getApplicationStatusPresentation } from '@/components/jobs/JobCardParts';
+import type { ApplicantInterview } from '@/lib/job/JobRules';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import { jobApplicationService, type JobApplicationStatus, type MyJobApplication } from '@/lib/services/JobApplicationService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
@@ -24,6 +26,12 @@ const getTimelineIndex = (status: JobApplicationStatus): number | null => {
 };
 
 const formatDate = (timestampMs: number): string => timestampMs > 0 ? formatShortDate(timestampMs) : 'recently';
+
+const INTERVIEW_TYPE_LABELS: { [type: string]: string } = { video: 'Video call', phone: 'Phone call', 'in-person': 'In person' };
+/** The interview time in this phone's own time zone, with the zone's name. */
+const formatInterviewTime = (timestampMs: number): string => new Date(timestampMs).toLocaleString(undefined, {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+});
 
 export default function MyJobApplicationsScreen() {
   const router = useRouter();
@@ -123,7 +131,7 @@ export default function MyJobApplicationsScreen() {
             <View key={application.id} style={styles.card}>
               <View style={styles.cardTop}>
                 <Text numberOfLines={2} style={styles.jobTitle}>{application.jobTitle}</Text>
-                <Text numberOfLines={1} style={styles.employer}>{application.employerName} · {application.jobType === 'quickTask' ? 'Quick task' : 'Professional'}{application.jobCategory ? ` · ${application.jobCategory}` : ''}</Text>
+                <Text numberOfLines={1} style={styles.employer}>{[application.employerName, application.jobType === 'quickTask' ? 'Quick task' : 'Professional', application.jobCategory].filter(Boolean).join(' · ')}</Text>
               </View>
               <View style={styles.statusRow}>
                 <JobStatusPill presentation={statusPresentation} />
@@ -146,6 +154,7 @@ export default function MyJobApplicationsScreen() {
                   })}
                 </View>
               ) : <Text style={styles.withdrawnNote}>{application.status === 'job_withdrawn' ? 'The poster removed this listing, so the application was closed.' : 'You withdrew this application.'}</Text>}
+              {application.interview && timelineIndex !== null ? <InterviewDetails interview={application.interview} /> : null}
               {application.coverLetter ? <Text numberOfLines={2} style={styles.coverLetter}>{application.coverLetter}</Text> : null}
               <View style={styles.actions}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`View job ${application.jobTitle}`} onPress={() => router.push(`/jobs/${encodeURIComponent(application.jobId)}` as Href)} android_ripple={{ color: colors.control }} style={styles.secondaryButton}>
@@ -187,6 +196,23 @@ export default function MyJobApplicationsScreen() {
   );
 }
 
+/** When, how and where the interview is, with links in the location and notes that open with a tap. */
+function InterviewDetails({ interview }: { interview: ApplicantInterview }) {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const [openedAtMs] = useState(() => Date.now());
+  const isPast = interview.scheduledAtMs + interview.duration * 60_000 < openedAtMs;
+  return (
+    <View style={styles.interview}>
+      <View style={styles.interviewHeader}><CalendarClock size={16} color={colors.accentText} /><Text style={styles.interviewTitle}>{isPast ? 'Past interview' : 'Your interview'}</Text></View>
+      <Text style={styles.interviewTime}>{formatInterviewTime(interview.scheduledAtMs)}</Text>
+      <Text style={styles.interviewMeta}>{INTERVIEW_TYPE_LABELS[interview.type] ?? interview.type} · {interview.duration} minutes</Text>
+      {interview.location ? <><Text style={styles.interviewMeta}>Location</Text><MessageText text={interview.location} color={colors.text} linkColor={colors.accentText} /></> : null}
+      {interview.notes ? <><Text style={styles.interviewMeta}>Notes</Text><MessageText text={interview.notes} color={colors.text} linkColor={colors.accentText} /></> : null}
+    </View>
+  );
+}
+
 function createStyles(colors: AppThemeColors) {
   return StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: colors.canvas },
@@ -217,6 +243,11 @@ function createStyles(colors: AppThemeColors) {
     timelineLabel: { color: colors.mutedText, fontSize: 11, fontWeight: '600' },
     timelineLabelReached: { color: colors.text, fontWeight: '800' },
     withdrawnNote: { color: colors.mutedText, fontSize: 13, lineHeight: 19 },
+    interview: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors.control },
+    interviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    interviewTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
+    interviewTime: { color: colors.text, fontSize: 15, fontWeight: '800' },
+    interviewMeta: { color: colors.mutedText, fontSize: 13 },
     coverLetter: { color: colors.secondaryText, fontSize: 13, lineHeight: 19, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 12 },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     secondaryButton: { flexGrow: 1, minHeight: 44, overflow: 'hidden', borderRadius: 12, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },

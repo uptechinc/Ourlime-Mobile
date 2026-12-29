@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowUpDown, ChevronRight, ClipboardList, MapPin, Plus, Search, Settings2, SlidersHorizontal, Sparkles, X, Zap } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { toast } from 'sonner-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PageHeader from '@/components/ui/PageHeader';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
@@ -106,27 +107,28 @@ export default function JobsPage() {
   const quickFilters = QUICK_FILTERS.filter((quickFilter) => !quickFilter.professionalOnly || activeTab === 'professional');
   const visibleCategories = showAllCategories ? categories : categories.slice(0, COLLAPSED_CATEGORY_COUNT);
 
-  const requireVerified = (): boolean => {
+  const requirePostingAccess = (): boolean => {
+    if (viewer.postingBlock) { toast.error(viewer.postingBlock); return false; }
     if (viewer.isVerified) return true;
     setIsVerificationModalOpen(true);
     return false;
   };
   const handleApply = useCallback((job: JobRecord) => {
+    if (viewer.applyingBlock) { toast.error(viewer.applyingBlock); return; }
     if (!viewer.isVerified) { setIsVerificationModalOpen(true); return; }
     setApplyJob(job);
-  }, [viewer.isVerified]);
+  }, [viewer.applyingBlock, viewer.isVerified]);
 
-  // Shared links: /jobs?apply=<id> opens the application (web), /jobs?job=<id> opens the details.
+  // Shared links (/jobs?job=<id>, older ones /jobs?apply=<id>) open the job's details, on its own screen when it isn't listed here.
   useEffect(() => {
     const linkedJobId = params.apply || params.job;
-    if (!linkedJobId || loading || !viewer.isViewerLoaded || handledLinkJobId === linkedJobId) return;
+    if (!linkedJobId || loading || handledLinkJobId === linkedJobId) return;
     setHandledLinkJobId(linkedJobId);
     const linkedJob = jobs.find((job) => job.id === linkedJobId);
     if (!linkedJob) { router.push(`/jobs/${encodeURIComponent(linkedJobId)}` as Href); return; }
     setActiveTab(linkedJob.basic_info.type);
-    if (params.apply && !viewer.appliedJobIds.has(linkedJob.id) && linkedJob.basic_info.userId !== viewer.userId) handleApply(linkedJob);
-    else setDetailJob(linkedJob);
-  }, [handleApply, handledLinkJobId, jobs, loading, params.apply, params.job, router, viewer.appliedJobIds, viewer.isViewerLoaded, viewer.userId]);
+    setDetailJob(linkedJob);
+  }, [handledLinkJobId, jobs, loading, params.apply, params.job, router]);
 
   const handleCategory = (name: string): void => setActiveCategory((current) => (current === name ? '' : name));
   const handleSearch = (): void => { setSearchQuery(searchTerm); setLocationQuery(locationTerm); };
@@ -157,7 +159,7 @@ export default function JobsPage() {
           <Text style={styles.stateText}>{hasNarrowing ? 'Try removing a filter or searching for something broader.' : 'New listings appear here as soon as they are posted.'}</Text>
           {hasNarrowing
             ? <Pressable accessibilityRole="button" onPress={clearFilters} android_ripple={{ color: 'rgba(255,255,255,0.2)' }} style={styles.stateButton}><Text style={styles.stateButtonText}>Clear all filters</Text></Pressable>
-            : <Pressable accessibilityRole="button" onPress={() => { if (requireVerified()) (activeTab === 'quickTask' ? setIsQuickTaskModalOpen : setIsJobModalOpen)(true); }} android_ripple={{ color: 'rgba(255,255,255,0.2)' }} style={styles.stateButton}><Text style={styles.stateButtonText}>{activeTab === 'quickTask' ? 'Post a quick task' : 'Post a job'}</Text></Pressable>}
+            : <Pressable accessibilityRole="button" onPress={() => { if (requirePostingAccess()) (activeTab === 'quickTask' ? setIsQuickTaskModalOpen : setIsJobModalOpen)(true); }} android_ripple={{ color: 'rgba(255,255,255,0.2)' }} style={styles.stateButton}><Text style={styles.stateButtonText}>{activeTab === 'quickTask' ? 'Post a quick task' : 'Post a job'}</Text></Pressable>}
         </View>
       );
     }
@@ -211,8 +213,8 @@ export default function JobsPage() {
           </View>
 
           <View style={styles.createRow}>
-            <Pressable accessibilityRole="button" onPress={() => { if (requireVerified()) setIsQuickTaskModalOpen(true); }} android_ripple={{ color: colors.control }} style={styles.createQuickTask}><Zap size={17} color={colors.accentText} /><Text numberOfLines={1} style={styles.createQuickTaskText}>Post task</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => { if (requireVerified()) setIsJobModalOpen(true); }} android_ripple={{ color: 'rgba(255,255,255,0.2)' }} style={styles.createJob}><Plus size={17} color="#ffffff" /><Text numberOfLines={1} style={styles.createJobText}>Post job</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => { if (requirePostingAccess()) setIsQuickTaskModalOpen(true); }} android_ripple={{ color: colors.control }} style={styles.createQuickTask}><Zap size={17} color={colors.accentText} /><Text numberOfLines={1} style={styles.createQuickTaskText}>Post task</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => { if (requirePostingAccess()) setIsJobModalOpen(true); }} android_ripple={{ color: 'rgba(255,255,255,0.2)' }} style={styles.createJob}><Plus size={17} color="#ffffff" /><Text numberOfLines={1} style={styles.createJobText}>Post job</Text></Pressable>
           </View>
 
           {categories.length > 0 ? (

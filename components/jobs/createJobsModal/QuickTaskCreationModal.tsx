@@ -144,6 +144,7 @@ export default function QuickTaskCreationModal({ isOpen, onClose, onCreated }: Q
         category,
         priceRange: { from: Number(paymentAmount), to: Number(paymentAmount) },
         currency: paymentCurrency,
+        paymentPeriod: paymentType,
         location: { type: locationType, address: locationAddress.trim(), city: locationCity.trim(), country: locationCountry.trim(), notes: locationNotes.trim() },
         skills: [],
         questions: [],

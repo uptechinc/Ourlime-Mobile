@@ -7,6 +7,7 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import * as DocumentPicker from 'expo-document-picker';
 import { AlertTriangle, Check, Eye, FileText, Link2, Shield, Trash2, X } from 'lucide-react-native';
 import { JOBS_ACTION_GREEN } from '@/components/jobs/JobCardParts';
+import { hasUnansweredQuestion, keepCurrentAnswers } from '@/lib/job/JobRules';
 import { jobApplicationService, type JobApplicationAnswers, type ResumeAsset } from '@/lib/services/JobApplicationService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
@@ -38,10 +39,9 @@ export default function JobApplicationModal({ isOpen, onClose, onApplied, job, j
   const [answers, setAnswers] = useState<JobApplicationAnswers>({}); const [accepted, setAccepted] = useState(false); const [submitting, setSubmitting] = useState(false); const [error, setError] = useState(''); const [success, setSuccess] = useState(false);
   const isQuickTask = jobType === 'quicktasks' || jobType === 'quickTask';
   // Website: a professional application ends on a "Review your application" step; a quick task is a single
-  // "Review & Apply" step without the cover letter, resume or screening questions.
+  // "Review & Apply" step without the cover letter or resume, but with any screening questions its poster added.
   const [step, setStep] = useState<'form' | 'review'>(isQuickTask ? 'review' : 'form');
-  const { questions: loadedQuestions, isLoading: questionsLoading } = useJobQuestions(job.id, job.questions, isOpen && !isQuickTask);
-  const questions = isQuickTask ? [] : loadedQuestions;
+  const { questions, isLoading: questionsLoading, hasFailed: questionsFailed, retry: retryQuestions } = useJobQuestions(job.id, job.questions, isOpen);
 
   // Per-job on-device draft: auto-saved while typing and restored automatically next time (like the website).
   const [wasDraftRestored, setWasDraftRestored] = useState(false);
@@ -87,12 +87,11 @@ export default function JobApplicationModal({ isOpen, onClose, onApplied, job, j
 
   /** The form's own checks; the review step and the submit both rely on them. */
   const validateForm = (): string => {
-    if (isQuickTask) return '';
-    if (coverLetter.trim().length < 100) return 'Your cover letter must be at least 100 characters.';
-    if (!resume) return 'Select a PDF, DOC, or DOCX resume.';
+    if (!isQuickTask && coverLetter.trim().length < 100) return 'Your cover letter must be at least 100 characters.';
+    if (!isQuickTask && !resume) return 'Select a PDF, DOC, or DOCX resume.';
     if (questionsLoading) return 'Screening questions are still loading.';
-    const missingQuestion = questions.find((question) => { const answer = answers[question.id]; return !answer || (Array.isArray(answer) ? answer.length === 0 : !answer.trim()); });
-    return missingQuestion ? 'Answer every screening question.' : '';
+    if (questionsFailed) return 'The screening questions did not load. Try again.';
+    return hasUnansweredQuestion(questions.map((question) => question.id), keepCurrentAnswers(questions, answers)) ? 'Answer every screening question.' : '';
   };
 
   const handleReview = () => {
@@ -104,13 +103,14 @@ export default function JobApplicationModal({ isOpen, onClose, onApplied, job, j
 
   const handleSubmit = async () => {
     const validationError = validateForm();
-    if (validationError) { setError(validationError); setStep('form'); return; }
+    if (validationError) { setError(validationError); if (!isQuickTask) setStep('form'); return; }
     if (!accepted) { setError('Accept the applicant disclaimer before submitting.'); return; }
     setSubmitting(true); setError('');
+    const currentAnswers = keepCurrentAnswers(questions, answers);
     try {
       await jobApplicationService.createApplication(isQuickTask
-        ? { jobId: job.id, jobType: 'quickTask' }
-        : { jobId: job.id, jobType: 'professional', coverLetter, resume: resume ?? undefined, portfolioLink, answers });
+        ? { jobId: job.id, jobType: 'quickTask', answers: currentAnswers }
+        : { jobId: job.id, jobType: 'professional', coverLetter, resume: resume ?? undefined, portfolioLink, answers: currentAnswers });
       setSuccess(true);
       void draft.clear();
       setWasDraftRestored(false);
@@ -118,12 +118,19 @@ export default function JobApplicationModal({ isOpen, onClose, onApplied, job, j
     } catch (submitError: unknown) {
       console.error('[JobApplicationModal.handleSubmit] Error:', submitError);
       setError(submitError instanceof Error ? submitError.message : 'Your application could not be submitted.');
+      // The poster may have added a question while this form was open.
+      retryQuestions();
     }
     finally { setSubmitting(false); }
   };
 
   const handleClose = () => { setSuccess(false); setStep(isQuickTask ? 'review' : 'form'); onClose(); };
   const answeredQuestions = questions.filter((question) => { const answer = answers[question.id]; return Array.isArray(answer) ? answer.length > 0 : Boolean(answer?.trim()); });
+  const questionFields = <>
+      {questionsLoading ? <ActivityIndicator color={colors.accent} style={styles.questionsLoader} accessibilityLabel="Loading screening questions" /> : null}
+      {questions.map((question) => { const answer = answers[question.id]; const textAnswer = typeof answer === 'string' ? answer : ''; return <View key={question.id} style={styles.question}><Text style={styles.label}>{question.question || 'Screening question'}</Text>{question.options?.length ? <View style={styles.options}>{isMultiSelect(question.type) ? <Text style={styles.hint}>Select all that apply.</Text> : null}{question.options.map((option) => { const isPicked = Array.isArray(answer) ? answer.includes(option) : answer === option; return <TouchableOpacity key={option} accessibilityRole={isMultiSelect(question.type) ? 'checkbox' : 'radio'} accessibilityState={{ checked: isPicked }} onPress={() => (isMultiSelect(question.type) ? handleToggleOption(question.id, option) : handleAnswer(question.id, option))} style={[styles.option, isPicked && styles.optionSelected]}><Text style={[styles.optionText, isPicked && styles.optionTextSelected]}>{option}</Text></TouchableOpacity>; })}</View> : <TextInput value={textAnswer} onChangeText={(value) => handleAnswer(question.id, value)} placeholder="Your answer" placeholderTextColor={colors.mutedText} style={styles.input} />}</View>; })}
+    {questionsFailed ? <View style={styles.question}><Text style={styles.error}>The screening questions did not load.</Text><TouchableOpacity accessibilityRole="button" onPress={retryQuestions} style={styles.retryQuestions}><Text style={styles.cancelText}>Try again</Text></TouchableOpacity></View> : null}
+  </>;
   const swipeDismiss = useSwipeDismiss({ visible: isOpen, onDismiss: handleClose, disabled: submitting });
   return <Modal visible={isOpen} transparent animationType="none" onRequestClose={swipeDismiss.dismissWithAnimation}><KeyboardSafeView onKeyboardChange={setIsKeyboardOpen} style={[styles.backdrop, { paddingTop: isKeyboardOpen ? insets.top : 0 }]}><Animated.View style={[styles.sheet, isKeyboardOpen ? styles.sheetWithKeyboard : styles.sheetResting, swipeDismiss.animatedStyle]}>
     <SwipeDismissHandle gesture={swipeDismiss.gesture} color={colors.border} animatedStyle={swipeDismiss.handleAnimatedStyle} accessibilityLabel="Swipe down to close job application" />
@@ -147,11 +154,10 @@ export default function JobApplicationModal({ isOpen, onClose, onApplied, job, j
         {!isQuickTask ? <><Text style={styles.label}>Cover letter</Text><TextInput value={coverLetter} onChangeText={setCoverLetter} placeholder="Explain why you're a strong fit…" placeholderTextColor={colors.mutedText} multiline style={[styles.input, styles.textArea]} /><Text style={[styles.hint, coverLetter.trim().length >= 100 && { color: colors.successText }]}>{coverLetter.trim().length >= 100 ? `${coverLetter.trim().length} characters · minimum reached` : `${coverLetter.trim().length}/100 characters minimum`}</Text>
         <Text style={styles.label}>Resume</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={resume ? `Resume ${resume.name}. Replace resume` : 'Choose a resume file'} onPress={() => void handleFilePick()} style={styles.upload}><FileText size={27} color={resume ? colors.accent : colors.icon} /><Text style={styles.uploadText}>{resume?.name || 'Choose PDF, DOC, or DOCX'}</Text><Text style={styles.hint}>{resume ? 'Tap to replace' : 'PDF, DOC or DOCX, up to 5MB'}</Text></TouchableOpacity>{resume ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Remove resume" onPress={() => setResume(null)} style={styles.removeResume}><Trash2 size={15} color={colors.destructiveText} /><Text style={styles.removeResumeText}>Remove resume</Text></TouchableOpacity> : null}
         <Text style={styles.label}>Portfolio link (optional)</Text><TextInput value={portfolioLink} onChangeText={setPortfolioLink} autoCapitalize="none" keyboardType="url" placeholder="https://…" placeholderTextColor={colors.mutedText} style={styles.input} /></> : null}
-        {questionsLoading ? <ActivityIndicator color={colors.accent} style={styles.questionsLoader} accessibilityLabel="Loading screening questions" /> : null}
-        {questions.map((question) => { const answer = answers[question.id]; const textAnswer = typeof answer === 'string' ? answer : ''; return <View key={question.id} style={styles.question}><Text style={styles.label}>{question.question || 'Screening question'}</Text>{question.options?.length ? <View style={styles.options}>{isMultiSelect(question.type) ? <Text style={styles.hint}>Select all that apply.</Text> : null}{question.options.map((option) => { const isPicked = Array.isArray(answer) ? answer.includes(option) : answer === option; return <TouchableOpacity key={option} accessibilityRole={isMultiSelect(question.type) ? 'checkbox' : 'radio'} accessibilityState={{ checked: isPicked }} onPress={() => (isMultiSelect(question.type) ? handleToggleOption(question.id, option) : handleAnswer(question.id, option))} style={[styles.option, isPicked && styles.optionSelected]}><Text style={[styles.optionText, isPicked && styles.optionTextSelected]}>{option}</Text></TouchableOpacity>; })}</View> : <TextInput value={textAnswer} onChangeText={(value) => handleAnswer(question.id, value)} placeholder="Your answer" placeholderTextColor={colors.mutedText} style={styles.input} />}</View>; })}
+        {questionFields}
         </> : <>
         <Text style={styles.reviewHeading}>{isQuickTask ? 'Review & Apply' : 'Review your application'}</Text>
-        {isQuickTask ? <Text style={styles.hint}>Quick tasks use a short application: accept the applicant disclaimer and submit.</Text> : <>
+        {isQuickTask ? <><Text style={styles.hint}>Quick tasks use a short application: accept the applicant disclaimer and submit.</Text>{questionFields}</> : <>
           <View style={styles.reviewCard}><View style={styles.reviewLabelRow}><FileText size={13} color={colors.mutedText} /><Text style={styles.reviewLabel}>Cover letter</Text></View><Text numberOfLines={4} style={styles.reviewBody}>{coverLetter.trim()}</Text></View>
           {resume ? <View style={styles.reviewCard}><View style={styles.reviewLabelRow}><FileText size={13} color={colors.mutedText} /><Text style={styles.reviewLabel}>Resume</Text></View><Text style={styles.reviewBody}>{resume.name}</Text></View> : null}
           {portfolioLink.trim() ? <View style={styles.reviewCard}><View style={styles.reviewLabelRow}><Link2 size={13} color={colors.mutedText} /><Text style={styles.reviewLabel}>Portfolio</Text></View><Text numberOfLines={1} style={styles.reviewBody}>{portfolioLink.trim()}</Text></View> : null}
@@ -176,7 +182,7 @@ type ThemeColors = ReturnType<typeof useAppTheme>['colors'];
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: colors.modalScrim, justifyContent: 'flex-end' }, sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' }, sheetResting: { maxHeight: '92%', flexShrink: 0 }, sheetWithKeyboard: { maxHeight: '100%', flexShrink: 1 }, header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, headerCopy: { flex: 1, minWidth: 0 }, closeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
-  steps: { paddingHorizontal: 16, paddingTop: 12, gap: 8 }, stepBars: { flexDirection: 'row', gap: 4 }, stepBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.control }, stepBarDone: { backgroundColor: colors.accent }, stepText: { color: colors.mutedText, fontSize: 12 }, stepCount: { color: colors.text, fontWeight: '800' }, title: { color: colors.text, fontSize: 18, fontWeight: '900' }, subtitle: { color: colors.mutedText, marginTop: 3 }, content: { padding: 16, gap: 12 }, label: { color: colors.secondaryText, fontSize: 13, fontWeight: '800' }, input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, color: colors.text, backgroundColor: colors.input }, textArea: { minHeight: 130, textAlignVertical: 'top' }, hint: { color: colors.mutedText, fontSize: 12, lineHeight: 18 }, upload: { minHeight: 92, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, backgroundColor: colors.input, alignItems: 'center', justifyContent: 'center', gap: 7 }, uploadText: { color: colors.secondaryText, fontWeight: '700' }, question: { gap: 8, paddingTop: 8 }, questionsLoader: { paddingTop: 8 }, options: { gap: 7 }, option: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 }, optionSelected: { borderColor: colors.accent, backgroundColor: colors.successSurface }, optionText: { color: colors.secondaryText }, optionTextSelected: { color: colors.successText, fontWeight: '700' }, disclaimer: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 8, paddingVertical: 4 }, checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }, checkboxSelected: { backgroundColor: colors.accent, borderColor: colors.accent }, disclaimerText: { flex: 1, color: colors.secondaryText, fontSize: 12, lineHeight: 18 }, error: { color: colors.destructiveText, backgroundColor: colors.destructiveSurface, padding: 10, borderRadius: 10 }, footer: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }, cancel: { flex: 1, minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' }, cancelText: { color: colors.secondaryText, fontWeight: '800' }, submit: { flex: 1, minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: JOBS_ACTION_GREEN, alignItems: 'center', justifyContent: 'center' }, submitText: { color: '#ffffff', fontSize: 15, fontWeight: '800' }, disabled: { opacity: 0.5 }, success: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 32, gap: 12 }, successBody: { color: colors.secondaryText, fontSize: 14, lineHeight: 21, textAlign: 'center' }, successActions: { alignSelf: 'stretch', flexDirection: 'row', gap: 8, marginTop: 8 }, successIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, successTitle: { color: colors.text, fontSize: 21, fontWeight: '900' },
+  steps: { paddingHorizontal: 16, paddingTop: 12, gap: 8 }, stepBars: { flexDirection: 'row', gap: 4 }, stepBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.control }, stepBarDone: { backgroundColor: colors.accent }, stepText: { color: colors.mutedText, fontSize: 12 }, stepCount: { color: colors.text, fontWeight: '800' }, title: { color: colors.text, fontSize: 18, fontWeight: '900' }, subtitle: { color: colors.mutedText, marginTop: 3 }, content: { padding: 16, gap: 12 }, label: { color: colors.secondaryText, fontSize: 13, fontWeight: '800' }, input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, color: colors.text, backgroundColor: colors.input }, textArea: { minHeight: 130, textAlignVertical: 'top' }, hint: { color: colors.mutedText, fontSize: 12, lineHeight: 18 }, upload: { minHeight: 92, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, backgroundColor: colors.input, alignItems: 'center', justifyContent: 'center', gap: 7 }, uploadText: { color: colors.secondaryText, fontWeight: '700' }, question: { gap: 8, paddingTop: 8 }, questionsLoader: { paddingTop: 8 }, options: { gap: 7 }, retryQuestions: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.control }, option: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 }, optionSelected: { borderColor: colors.accent, backgroundColor: colors.successSurface }, optionText: { color: colors.secondaryText }, optionTextSelected: { color: colors.successText, fontWeight: '700' }, disclaimer: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 8, paddingVertical: 4 }, checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }, checkboxSelected: { backgroundColor: colors.accent, borderColor: colors.accent }, disclaimerText: { flex: 1, color: colors.secondaryText, fontSize: 12, lineHeight: 18 }, error: { color: colors.destructiveText, backgroundColor: colors.destructiveSurface, padding: 10, borderRadius: 10 }, footer: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }, cancel: { flex: 1, minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' }, cancelText: { color: colors.secondaryText, fontWeight: '800' }, submit: { flex: 1, minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: JOBS_ACTION_GREEN, alignItems: 'center', justifyContent: 'center' }, submitText: { color: '#ffffff', fontSize: 15, fontWeight: '800' }, disabled: { opacity: 0.5 }, success: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 32, gap: 12 }, successBody: { color: colors.secondaryText, fontSize: 14, lineHeight: 21, textAlign: 'center' }, successActions: { alignSelf: 'stretch', flexDirection: 'row', gap: 8, marginTop: 8 }, successIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, successTitle: { color: colors.text, fontSize: 21, fontWeight: '900' },
   removeResume: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }, removeResumeText: { color: colors.destructiveText, fontWeight: '700', fontSize: 12 },
   reviewHeading: { color: colors.text, fontSize: 15, fontWeight: '900' },
   reviewCard: { gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input },

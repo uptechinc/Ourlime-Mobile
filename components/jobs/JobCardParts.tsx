@@ -122,6 +122,7 @@ export function getListingStatusPresentation(status: string): JobStatusPresentat
     case 'closed': case 'expired': return { label: 'Closed', tone: 'neutral', icon: Clock };
     case 'archived': return { label: 'Archived', tone: 'neutral', icon: Archive };
     case 'rejected': return { label: 'Not approved', tone: 'danger', icon: XCircle };
+    case 'removed': return { label: 'Removed', tone: 'danger', icon: Ban };
     default: return { label: status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()), tone: 'neutral', icon: Circle };
   }
 }

@@ -213,6 +213,12 @@ export class DeepLinkService {
       const query = profileScreen === '/profile/friends' ? this.pickQuery(url, ['tab']) : '';
       return this.screen(`/${segments.join('/')}${query}`, [profileScreen, ...rest].join('/') + query);
     }
+    // The website's job pages under /profile/jobs (also in job notifications and emails).
+    if (first === 'profile' && segments[1]?.toLowerCase() === 'jobs') {
+      const jobsPage = segments[2]?.toLowerCase() ?? '';
+      const appRoute = jobsPage === 'my-applications' ? '/jobs/applications' : ['manage', 'update', 'delete'].includes(jobsPage) ? '/jobs/manage' : '/jobs';
+      return this.screen(`/${segments.join('/')}`, appRoute);
+    }
     // The website's Seller Center and enquiry inbox live under /profile; the app's are /ehub/seller and /ehub/enquiries.
     if (first === 'profile' && segments[1]?.toLowerCase() === 'ehub' && segments[2]?.toLowerCase() === 'seller') {
       return this.screen('/profile/ehub/seller', '/ehub/seller');
@@ -245,10 +251,8 @@ export class DeepLinkService {
     if ((first === 'limes' || first === 'lime') && segments[1]) return { kind: 'lime', limeId: segments[1] };
     if (first === 'events') return { kind: 'event', eventId: segments[1] ?? url.searchParams.get('targetId') };
     if (first === 'jobs') {
-      // /jobs?apply=<id> (the website's share link) opens the job with its application form.
-      const applyId = url.searchParams.get('apply');
-      if (!segments[1] && applyId) return this.screen(`/jobs?apply=${encodeURIComponent(applyId)}`, `/jobs/${encodeURIComponent(applyId)}?apply=1`);
-      return { kind: 'job', jobId: segments[1] ?? null };
+      // /jobs?job=<id> and /jobs?apply=<id> (older shared and saved links) open the job's details, like /jobs/<id>.
+      return { kind: 'job', jobId: segments[1] ?? (url.searchParams.get('job') || url.searchParams.get('apply')) };
     }
     if (first === 'market') {
       // /market/orders, /market/checkout and /market/pets are pages, not product ids.
