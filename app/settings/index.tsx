@@ -61,6 +61,7 @@ export default function SettingsScreen() {
   const [activityStatus, setActivityStatus] = useState(true);
   const [searchVisibility, setSearchVisibility] = useState(true);
   const [messagePermissions, setMessagePermissions] = useState<MessagePermission>('everyone');
+  const [groupAddPermission, setGroupAddPermission] = useState<MessagePermission>('everyone');
   const [showEmailOnProfile, setShowEmailOnProfile] = useState(false);
   // Last values saved for the fields the website reads, so Save only re-syncs them when they change.
   const [savedWebPrivacy, setSavedWebPrivacy] = useState<WebPrivacySettings | null>(null);
@@ -94,8 +95,8 @@ export default function SettingsScreen() {
         const settings = await settingsService.getMobileSettings(userId);
         setFirstName(settings.firstName); setLastName(settings.lastName); setUserName(settings.userName); setBio(settings.bio);
         setVisibility(settings.visibility); setAllowDirectMessages(settings.allowDirectMessages); setActivityStatus(settings.activityStatus); setSearchVisibility(settings.searchVisibility); setMessagePermissions(settings.messagePermissions);
-        setShowEmailOnProfile(settings.showEmailOnProfile);
-        setSavedWebPrivacy({ searchVisibility: settings.searchVisibility, showEmailOnProfile: settings.showEmailOnProfile, messagePermissions: settings.messagePermissions });
+        setShowEmailOnProfile(settings.showEmailOnProfile); setGroupAddPermission(settings.groupAddPermission);
+        setSavedWebPrivacy({ searchVisibility: settings.searchVisibility, showEmailOnProfile: settings.showEmailOnProfile, messagePermissions: settings.messagePermissions, groupAddPermission: settings.groupAddPermission });
         setAnalyticsSharing(settings.analyticsSharing); setMarketingSharing(settings.marketingSharing); setThirdPartySharing(settings.thirdPartySharing);
         setPushEnabled(settings.pushEnabled); setEmailEnabled(settings.emailEnabled); setSmsEnabled(settings.smsEnabled); setMentionAlerts(settings.mentionAlerts); setNewMessageAlerts(settings.newMessageAlerts); setNewCommentAlerts(settings.newCommentAlerts);
         setLoginNotifications(settings.loginNotifications); setSuspiciousActivityAlerts(settings.suspiciousActivityAlerts); setTwoFactorEnabled(settings.twoFactorEnabled); setBlockedUsers(settings.blockedUsers);
@@ -122,6 +123,16 @@ export default function SettingsScreen() {
     }
   };
 
+  const permissionChoice = (label: string, value: MessagePermission, onChange: (permission: MessagePermission) => void) => (
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {([['everyone', 'Everyone'], ['friends', 'Friends Only'], ['nobody', 'No One']] as const).map(([permission, permissionLabel]) => (
+        <TouchableOpacity key={permission} onPress={() => onChange(permission)} accessibilityRole="radio" accessibilityState={{ checked: value === permission }} accessibilityLabel={`${label}: ${permissionLabel}`} style={[styles.visibilityOption, value === permission && styles.visibilityOptionActive]}>
+          <Text style={[styles.visibilityText, value === permission && styles.visibilityTextActive]}>{permissionLabel}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
   const handleSaveAccount = async () => {
     if (!userId) return;
     setSaving(true);
@@ -139,18 +150,19 @@ export default function SettingsScreen() {
         feedResourceService.patchAuthor(userId, savedNames),
       ]).catch((cacheError: unknown) => console.warn('[Settings.handleSaveAccount] Cache update:', cacheError instanceof Error ? cacheError.message : 'Unknown error'));
 
-      const webPrivacy: WebPrivacySettings = { searchVisibility, showEmailOnProfile, messagePermissions };
+      const webPrivacy: WebPrivacySettings = { searchVisibility, showEmailOnProfile, messagePermissions, groupAddPermission };
       const webPrivacyChanged = !savedWebPrivacy
         || savedWebPrivacy.searchVisibility !== searchVisibility
         || savedWebPrivacy.showEmailOnProfile !== showEmailOnProfile
-        || savedWebPrivacy.messagePermissions !== messagePermissions;
+        || savedWebPrivacy.messagePermissions !== messagePermissions
+        || savedWebPrivacy.groupAddPermission !== groupAddPermission;
       if (webPrivacyChanged) {
         try {
           await settingsService.updateWebPrivacySettings(userId, webPrivacy);
           setSavedWebPrivacy(webPrivacy);
         } catch (webPrivacyError: unknown) {
           console.error('[Settings.handleSaveAccount] Web privacy sync error:', webPrivacyError);
-          setModal({ visible: true, type: 'warning', title: 'Settings partly saved', message: 'Your other settings were saved. Search visibility, Show Email on Profile and message permissions could not be updated from the app yet. Change them in Settings on ourlime.com for now.' });
+          setModal({ visible: true, type: 'warning', title: 'Settings partly saved', message: 'Your other settings were saved. Search visibility, Show Email on Profile, message and group permissions could not be updated from the app yet. Change them in Settings on ourlime.com for now.' });
           return;
         }
       }
@@ -294,7 +306,11 @@ export default function SettingsScreen() {
             <View style={styles.switchRow}><View style={{ flex: 1 }}><Text style={styles.switchLabel}>Search Visibility</Text><Text style={styles.switchSubtext}>Allow others to find you by name or email</Text></View><Switch value={searchVisibility} onValueChange={setSearchVisibility} trackColor={{ true: '#10b981' }} /></View>
             <Text style={styles.label}>Message Permissions</Text>
             <Text style={styles.switchSubtext}>Who can send you direct messages</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>{([['everyone', 'Everyone'], ['friends', 'Friends Only'], ['nobody', 'No One']] as const).map(([permission, permissionLabel]) => <TouchableOpacity key={permission} onPress={() => setMessagePermissions(permission)} style={[styles.visibilityOption, messagePermissions === permission && styles.visibilityOptionActive]}><Text style={[styles.visibilityText, messagePermissions === permission && styles.visibilityTextActive]}>{permissionLabel}</Text></TouchableOpacity>)}</View>
+            {permissionChoice('Message Permissions', messagePermissions, setMessagePermissions)}
+            <Text style={[styles.switchSubtext, { marginTop: 8 }]}>People you have already written to can still message you.</Text>
+            <Text style={styles.label}>Group Permissions</Text>
+            <Text style={styles.switchSubtext}>Who can add you to groups and communities</Text>
+            {permissionChoice('Group Permissions', groupAddPermission, setGroupAddPermission)}
             <Text style={styles.sectionTitle}>Data sharing</Text>
             <View style={styles.switchRow}><Text style={styles.switchLabel}>Product analytics</Text><Switch value={analyticsSharing} onValueChange={setAnalyticsSharing} trackColor={{ true: '#10b981' }} /></View>
             <View style={styles.switchRow}><Text style={styles.switchLabel}>Marketing personalization</Text><Switch value={marketingSharing} onValueChange={setMarketingSharing} trackColor={{ true: '#10b981' }} /></View>

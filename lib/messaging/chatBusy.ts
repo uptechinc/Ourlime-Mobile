@@ -16,3 +16,6 @@ export function notifyBusy(message: string): void {
   toast(message, { id: 'chat-busy' });
   void interactionFeedbackService.play('warning');
 }
+
+/** The chat was left while a file was uploading. */
+export const UPLOAD_KEPT_TEXT = 'Not sent yet. Open the chat to try again.';

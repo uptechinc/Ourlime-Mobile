@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner-native';
+import { peopleCount } from '@/lib/messaging/groupChatText';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
 import type { GroupChatRequest } from '@/lib/types/groupChat';
 
@@ -12,12 +13,16 @@ type GroupChatRequests = {
   reload: () => Promise<void>;
   /** Answers whether it was saved. */
   review: (request: GroupChatRequest, approve: boolean) => Promise<boolean>;
+  /** Lets in everyone who waits. Answers how many could not be let in. */
+  approveAll: () => Promise<number>;
+  isApprovingAll: boolean;
 };
 
 /** Who asked to join a chat, for its admins. Pass '' to load nothing. */
 export function useGroupChatRequests(chatId: string): GroupChatRequests {
   const [loaded, setLoaded] = useState<{ chatId: string; requests: GroupChatRequest[]; errorMessage: string | null } | null>(null);
 
+  const [isApprovingAll, setIsApprovingAll] = useState(false);
   const reload = useCallback(async (): Promise<void> => {
     if (!chatId) return;
     try {
@@ -45,6 +50,30 @@ export function useGroupChatRequests(chatId: string): GroupChatRequests {
         toast.error(groupChatErrorMessage(error, 'Could not answer the request. Try again.'));
         return false;
       }
+    },
+    isApprovingAll,
+    approveAll: async () => {
+      const waiting = current?.requests ?? NONE;
+      setIsApprovingAll(true);
+      let failure: unknown = null;
+      let failed = 0;
+      // One after the other: they all change the same group.
+      for (const request of waiting) {
+        try {
+          await groupChatService.call<'review_request'>({ action: 'review_request', chatId, userId: request.userId, approve: true });
+        } catch (error: unknown) {
+          failure = error;
+          failed += 1;
+        }
+      }
+      if (failed < waiting.length) toast.success(`Let in ${peopleCount(waiting.length - failed)}.`);
+      if (failure) {
+        console.error('[useGroupChatRequests.approveAll] Error:', failure);
+        toast.error(groupChatErrorMessage(failure, 'Not everyone was let in. Try again.'));
+      }
+      await reload();
+      setIsApprovingAll(false);
+      return failed;
     },
   };
 }

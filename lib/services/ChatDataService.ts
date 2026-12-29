@@ -2,6 +2,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   documentId,
   getDoc,
@@ -34,6 +35,7 @@ import { chatClearTime, hasSeenWholeChat, laterTime, newestTime } from './ChatCl
 import { serverClockService } from './ServerClockService';
 import { nativeChatWriteService } from './NativeChatWriteService';
 import { privateProfileService } from './PrivateProfileService';
+import { applyReaction, contactSummary, DELETED_CONTENT_FIELDS, DELETED_MESSAGE_TEXT, locationSummary, type DirectContact, type DirectLocation, type ReactionMap } from '@/lib/messaging/directMessages';
 
 export type ChatFriendRecord = {
   id: string;
@@ -98,6 +100,11 @@ export type OutgoingMessage = {
   stickerData?: Record<string, unknown>;
   voiceNoteData?: Record<string, unknown>;
   isForwarded?: boolean;
+  /** Photos and videos sent together share one. */
+  albumId?: string;
+  /** The card of a shared place or profile; `message` says the same with a link. */
+  location?: DirectLocation;
+  contact?: DirectContact;
   /** The id and time of the copy already on screen, so the saved message replaces it. */
   messageId?: string;
   timestampMillis?: number;
@@ -595,6 +602,9 @@ export class ChatDataService {
       ...(payload.stickerData ? { ...payload.stickerData, type: 'sticker' } : {}),
       ...(payload.voiceNoteData ? { ...payload.voiceNoteData, type: 'voiceNote' } : {}),
       ...(payload.isForwarded ? { isForwarded: true } : {}),
+      ...(payload.albumId ? { albumId: payload.albumId } : {}),
+      ...(payload.location ? { location: payload.location } : {}),
+      ...(payload.contact ? { contact: payload.contact } : {}),
     };
     const messageRef = doc(db, 'chats', chatId, 'messages', messageId);
     // The phone's native SDK confirms a save much sooner than the web SDK's long polling; use it when it is signed in.
@@ -662,6 +672,8 @@ export class ChatDataService {
     if (payload.voiceNoteData) return { preview: 'Voice note', type: 'voiceNote' };
     if (payload.stickerData) return { preview: 'Sticker', type: 'sticker' };
     if (payload.attachment) return { preview: payload.attachment.fileName || 'Attachment', type: 'attachment' };
+    if (payload.location) return { preview: locationSummary(payload.location), type: 'text' };
+    if (payload.contact) return { preview: contactSummary(payload.contact), type: 'text' };
     const sharedContent = sharedContentMessageService.parse(text);
     if (sharedContent) return { preview: sharedContent.summary, type: 'text' };
     return { preview: text, type: text.startsWith('[SYS:') ? 'system' : 'text' };
@@ -910,31 +922,36 @@ export class ChatDataService {
     if (payload.action === 'react') {
       const emoji = payload.emoji.trim();
       if (!emoji) throw new Error('Reaction is required');
-      const reactions: Record<string, unknown> = isRecord(target.reactions) ? { ...target.reactions } : {};
-      const existing = readStringList(reactions[emoji]);
-      const updated = existing.includes(viewerId) ? existing.filter((userId) => userId !== viewerId) : [...existing, viewerId];
-      if (updated.length === 0) delete reactions[emoji];
-      else reactions[emoji] = updated;
-      nextTarget = { ...target, reactions };
+      nextTarget = { ...target, reactions: applyReaction(isRecord(target.reactions) ? target.reactions as ReactionMap : {}, viewerId, emoji) };
     } else if (payload.action === 'edit') {
       const createdAt = target.timestamp instanceof Timestamp ? target.timestamp.toMillis() : 0;
-      if (!createdAt || serverClockService.nowSync() - createdAt > EDIT_WINDOW_MS || target.isDeletedForEveryone === true) throw new Error('This message can no longer be edited');
+      if (!createdAt || serverClockService.nowSync() - createdAt > EDIT_WINDOW_MS || target.isDeletedForEveryone === true || isRecord(target.location) || isRecord(target.contact)) throw new Error('This message can no longer be edited');
       const message = payload.message.trim();
       if (!message) throw new Error('Message is required');
       nextTarget = { ...target, message, isEdited: true, editedAt: Timestamp.now() };
     } else if (payload.deleteForEveryone) {
-      nextTarget = { ...target, message: 'This message was deleted', isDeletedForEveryone: true, type: 'text' };
-      ['attachment', 'stickerData', 'voiceNoteData', 'stickerUrl', 'audioUrl'].forEach((key) => delete nextTarget[key]);
+      nextTarget = { ...target, message: DELETED_MESSAGE_TEXT, isDeletedForEveryone: true, type: 'text' };
+      DELETED_CONTENT_FIELDS.forEach((key) => delete nextTarget[key]);
     } else {
       nextTarget = { ...target, deletedFor: [...new Set([...readStringList(target.deletedFor), viewerId])] };
     }
 
     const batch = writeBatch(db);
-    batch.update(chatRef, legacyTarget
+    // The old array is closed to apps. A copy there of a message that has its own document is left to the server.
+    batch.update(chatRef, legacyTarget && !messageDocument?.exists()
       ? { messages: legacyMessages.map((message) => (message === legacyTarget ? nextTarget : message)), updatedAt: serverTimestamp() }
       : { updatedAt: serverTimestamp() });
     const messageId = readString(target.id) || payload.messageId;
-    if (messageId) batch.set(doc(chatRef, 'messages', messageId), nextTarget, { merge: true });
+    const isRemoved = payload.action === 'delete' && payload.deleteForEveryone;
+    // A merge adds to the reactions and never takes one away, so they are replaced as a whole.
+    if (messageId && messageDocument?.exists() && payload.action === 'react') batch.update(messageDocument.ref, { reactions: nextTarget.reactions });
+    // A merge keeps fields that are left out, so deleted content is removed by name. The server deletes the file and the other copies.
+    else if (messageId) {
+      batch.set(doc(chatRef, 'messages', messageId), {
+        ...nextTarget,
+        ...(isRemoved ? Object.fromEntries(DELETED_CONTENT_FIELDS.filter((key) => key in target).map((key) => [key, deleteField()])) : {}),
+      }, { merge: true });
+    }
     const lastMessageTime = chat.data().lastMessageTime;
     const isLatest = lastMessageTime instanceof Timestamp && lastMessageTime.seconds === readSeconds(target.timestamp);
     if (isLatest && payload.action !== 'react' && peerId) {

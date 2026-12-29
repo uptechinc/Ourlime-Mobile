@@ -1,13 +1,15 @@
 import { Pressable, Text } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import SectionLabel from '../info/SectionLabel';
 import GroupChatAvatar from './GroupChatAvatar';
 
-type CommunityHeadingRowProps = { title: string; imageUrl: string; onPress: () => void };
+type CommunityHeadingRowProps = { title: string; imageUrl: string; /** Left out for the groups outside any Community. */ onPress?: () => void };
 
-/** A Community above its chats, under the Communities chip; opens all its chats. */
+/** A Community above its chats, under the Groups chip; opens all its chats. */
 export default function CommunityHeadingRow({ title, imageUrl, onPress }: CommunityHeadingRowProps) {
   const { colors } = useAppTheme();
+  if (!onPress) return <SectionLabel text={title} />;
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={`${title}, all groups`} onPress={onPress} android_ripple={{ color: colors.control }}

@@ -71,7 +71,7 @@ export class ChatListActionService {
 
   /** Rejects with the server's reason when a single chat was refused, so it can be shown. */
   public async leave(items: readonly ChatListItem[]): Promise<number> {
-    const { chats } = split(items);
+    const chats = split(items).chats.filter(({ chat }) => chat.kind !== 'announcements');
     const results = await settleAll(chats.map(({ chat }) => groupChatResourceService.leaveChat(chat.chatId)));
     const failed = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
     if (chats.length === 1 && failed.length === 1) throw failed[0].reason;

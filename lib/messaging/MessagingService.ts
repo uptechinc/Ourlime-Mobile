@@ -5,6 +5,8 @@ import { readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
 import type { CallEventMessage } from '@/lib/types/call';
 import type { MessageData, ReplyReference } from '@/lib/types/message';
 import type { UserProfile } from '@/lib/services/AuthService';
+import { readContact, readLocation, type DirectContact, type DirectLocation } from '@/lib/messaging/directMessages';
+import { chatContentDisposition } from '@/lib/messaging/ChatAttachmentPolicy';
 import { chatDataService, type ChatClearResult } from '@/lib/services/ChatDataService';
 import { nativeChatWriteService } from '@/lib/services/NativeChatWriteService';
 
@@ -55,7 +57,8 @@ export type ChatUploadOptions = {
 };
 
 export class ChatUploadCancelledError extends Error {
-    public constructor() {
+    /** `isKept`: the chat was left, not the upload cancelled. The message waits there to be tried again. */
+    public constructor(public readonly isKept = false) {
         super('Upload cancelled');
         this.name = 'ChatUploadCancelledError';
     }
@@ -80,6 +83,9 @@ export type FullMessage = MessageData & {
     audioUrl?: string;
     audioDuration?: number;
     callEvent?: CallEventMessage;
+    albumId?: string;
+    location?: DirectLocation;
+    contact?: DirectContact;
     /**
      * App-only, never stored. 'pending': on screen but not saved yet (shows the sending clock). 'failed': the save
      * failed; the bubble stays with "Not sent. Tap to retry".
@@ -94,12 +100,18 @@ export type OutgoingContent = {
     attachment?: Attachment;
     stickerData?: StickerData;
     voiceNoteData?: VoiceNoteData;
+    albumId?: string;
+    location?: DirectLocation;
+    contact?: DirectContact;
 };
 
 /** Lets the saved message keep the id and time of the copy already on screen. */
 export type SendMessageOptions = {
     messageId?: string;
     timestampMillis?: number;
+    albumId?: string;
+    location?: DirectLocation;
+    contact?: DirectContact;
 };
 
 /**
@@ -209,7 +221,7 @@ export class MessagingService {
     ): Promise<Attachment> {
         const safeName = fileName.replace(/[\\/#?]+/g, '_');
         const storagePath = `chats/${userId}/${Date.now()}_${safeName}`;
-        const { url, sizeBytes } = await this.uploadToStorage(uri, storagePath, mimeType, options);
+        const { url, sizeBytes } = await this.uploadToStorage(uri, storagePath, mimeType, options, chatContentDisposition(mimeType, fileName));
         return { url, fileName, fileType: mimeType, fileSize: sizeBytes };
     }
 
@@ -223,7 +235,7 @@ export class MessagingService {
         return { type: 'voiceNote', audioUrl: url, audioDuration: Math.max(1, Math.round(durationSeconds)) };
     }
 
-    private async uploadToStorage(uri: string, storagePath: string, contentType: string, options: ChatUploadOptions): Promise<{ url: string; sizeBytes: number }> {
+    private async uploadToStorage(uri: string, storagePath: string, contentType: string, options: ChatUploadOptions, contentDisposition?: string): Promise<{ url: string; sizeBytes: number }> {
         if (options.signal?.aborted) throw new ChatUploadCancelledError();
         const storageRef = ref(storage, storagePath);
         let data: Blob | Uint8Array;
@@ -238,7 +250,9 @@ export class MessagingService {
         const handleAbort = () => task?.cancel();
         options.signal?.addEventListener('abort', handleAbort);
         try {
-            task = uploadBytesResumable(storageRef, data, { contentType });
+            // Cancelled, or the chat left, while the file was being read.
+            if (options.signal?.aborted) throw new ChatUploadCancelledError();
+            task = uploadBytesResumable(storageRef, data, { contentType, ...(contentDisposition ? { contentDisposition } : {}) });
             await new Promise<void>((resolve, reject) => {
                 task?.on('state_changed', (snapshot) => {
                     // Capped: on a weak connection the SDK re-sends chunks, so bytesTransferred can pass totalBytes (166% was seen).
@@ -301,6 +315,9 @@ export class MessagingService {
             // Stored the same way sendMessage stores them: sticker and voice-note fields at the top level.
             ...(content.stickerData ?? {}),
             ...(content.voiceNoteData ?? {}),
+            ...(content.albumId ? { albumId: content.albumId } : {}),
+            ...(content.location ? { location: content.location } : {}),
+            ...(content.contact ? { contact: content.contact } : {}),
         };
     }
 
@@ -322,6 +339,8 @@ export class MessagingService {
             message: record.message,
             timestamp,
             status: record.status === 'read' || record.status === 'delivered' ? record.status : 'sent',
+            location: readLocation(record.location) ?? undefined,
+            contact: readContact(record.contact) ?? undefined,
         } as FullMessage;
         return normalizedMessage.id
             ? normalizedMessage

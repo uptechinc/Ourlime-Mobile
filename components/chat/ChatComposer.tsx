@@ -51,6 +51,8 @@ export type ChatComposerProps = {
     onStickerSelect: (sticker: Sticker) => void;
     /** More choices in the attach sheet, after photo and document (Poll, Task). */
     attachOptions?: ChatAttachOption[];
+    /** attachOptions is the whole list, with its own camera, photo and document choices. */
+    hasOwnMediaOptions?: boolean;
     /** Shown right above the message box, e.g. the @name suggestions. */
     accessory?: ReactNode;
 };
@@ -62,7 +64,7 @@ const readDraftHasText = (text: string): boolean => text.trim().length > 0;
 /** The message box with everything around it: reply and edit banners, files, stickers, emoji and voice notes. */
 export default function ChatComposer({
     draft, placeholder, disabledReason, disabledTone = 'danger', attachment, uploadProgress, voiceNoteUpload, onCancelUpload, isSending,
-    replyTo, onCancelReply, editingText, onCancelEdit, onChangeText, onSelectionChange, onSend, onSendVoiceNote, onStickerSelect, attachOptions = [], accessory,
+    replyTo, onCancelReply, editingText, onCancelEdit, onChangeText, onSelectionChange, onSend, onSendVoiceNote, onStickerSelect, attachOptions = [], hasOwnMediaOptions = false, accessory,
 }: ChatComposerProps) {
     const { colors } = useAppTheme();
     const insets = useSafeAreaInsets();
@@ -100,7 +102,7 @@ export default function ChatComposer({
     const handleClosePicker = useCallback(() => setIsPickerOpen(false), []);
     const handlePasteImage = useCallback((image: PastedImage) => (busyMessage ? notifyBusy(busyMessage) : addPastedImage(image)), [addPastedImage, busyMessage]);
 
-    const options: ChatAttachOption[] = [
+    const options: ChatAttachOption[] = hasOwnMediaOptions ? attachOptions : [
         { key: 'media', icon: 'image', label: 'Photo or video', description: 'Share photos or videos from your gallery', accessibilityLabel: 'Attach photo or video', color: '#10b981', background: '#dcfce7', onPress: () => void attachment.pickMedia() },
         { key: 'document', icon: 'file-text', label: 'Document', description: 'Share a PDF, Word or other file', accessibilityLabel: 'Attach document', color: '#3b82f6', background: '#eff6ff', onPress: () => void attachment.pickDocument() },
         ...attachOptions,

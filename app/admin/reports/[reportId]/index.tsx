@@ -88,6 +88,7 @@ const CONTENT_TYPE_LABELS: { [contentType: string]: string } = {
 	marketplace_listing: 'Marketplace listing',
 	community_post: 'Community post',
 	chat_message: 'Chat message',
+	group_chat: 'Group',
 	blog_comment: 'Blog comment',
 	event_comment: 'Event comment',
 };
@@ -717,6 +718,27 @@ export default function AdminReportDetailRoute() {
 				return;
 			}
 
+			// 9. A WHOLE GROUP: its name and the newest messages, saved when it was reported. Moderators need not be in it.
+			if (normalizedType === 'group_chat') {
+				const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+				const messages = reportItem.conversationContext.flatMap((entry) => {
+					if (typeof entry !== 'object' || entry === null) return [];
+					const message = entry as { [field: string]: unknown };
+					const words = textOf(message.message) || contentTypeLabel(textOf(message.type) === 'text' ? 'attachment' : textOf(message.type));
+					return [`${textOf(message.senderName) || textOf(message.claimedSenderName) || 'Member'}: ${words}`];
+				});
+				setTargetContent({
+					loading: false,
+					error: null,
+					found: Boolean(targetSnapshot),
+					kind: 'group_chat',
+					title: [textOf(targetSnapshot?.chatName), textOf(targetSnapshot?.communityTitle)].filter(Boolean).join(' · ') || undefined,
+					content: [textOf(targetSnapshot?.description), messages.length ? `Newest messages:\n${messages.join('\n')}` : 'The group had no messages.'].filter(Boolean).join('\n\n'),
+					destinationRoute: String(groupChatRoute(targetId)),
+				});
+				return;
+			}
+
 			// Fallback generic
 			setTargetContent({
 				loading: false,
@@ -841,7 +863,7 @@ export default function AdminReportDetailRoute() {
 					? 'Open profile'
 					: targetContent.kind === 'community'
 						? 'Open community'
-						: targetContent.kind === 'chat_message'
+						: targetContent.kind === 'chat_message' || targetContent.kind === 'group_chat'
 							? 'Open chat'
 							: 'Open content';
 

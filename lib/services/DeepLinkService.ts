@@ -4,6 +4,7 @@ import type {
   DeepLinkResolution,
   PendingDeepLink,
 } from '@/lib/types/deepLink';
+import { isGroupChatId } from '@/lib/navigation/groupChatRoutes';
 import { sharedContentMessageService } from '@/lib/services/SharedContentMessageService';
 
 const CANONICAL_WEB_BASE_URL = 'https://ourlime.com';
@@ -240,11 +241,15 @@ export class DeepLinkService {
     if (first === 'join' && segments[1]?.toLowerCase() === 'community' && segments[2]) {
       return this.screen(`/join/community/${segments[2]}`, `/communities/join/${segments[2]}`);
     }
+    // A group outside any Community. A person's id in the same place opens the list of chats, as before.
+    if (first === 'messages' && isGroupChatId(url.searchParams.get('chat')?.trim() ?? '')) {
+      return this.screen(`/messages${this.pickQuery(url, ['chat', 'message'])}`, `/communities/chat/${url.searchParams.get('chat')?.trim() ?? ''}${this.pickQuery(url, ['message'])}`);
+    }
     // One community chat, or a Community's list of them (groupChatPath in lib/types/groupChat.ts).
     if (first === 'communities' && segments[1] && url.searchParams.get('tab') === 'chats') {
       const chatId = url.searchParams.get('chat')?.trim();
-      const query = this.pickQuery(url, ['tab', 'chat']);
-      return this.screen(`/communities/${segments[1]}${query}`, chatId ? `/communities/chat/${chatId}` : `/communities/${segments[1]}${query}`);
+      const query = this.pickQuery(url, chatId ? ['tab', 'chat', 'message'] : ['tab', 'chat']);
+      return this.screen(`/communities/${segments[1]}${query}`, chatId ? `/communities/chat/${chatId}${this.pickQuery(url, ['message'])}` : `/communities/${segments[1]}${query}`);
     }
     if (first === 'communities') return segments[1] ? { kind: 'community', identifier: segments[1] } : { kind: 'communities' };
     if (first === 'blogs') return segments[1] ? { kind: 'blog', blogId: segments[1] } : { kind: 'blogs' };

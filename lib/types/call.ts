@@ -73,6 +73,8 @@ export type CallEventMessage = {
   callType: CallType;
   state: CallState;
   endReason: CallEndReason | null;
+  /** Seconds both people were connected; on ended calls saved since 2026-12. */
+  durationSec?: number;
 };
 
 export type CreateCallInput = {

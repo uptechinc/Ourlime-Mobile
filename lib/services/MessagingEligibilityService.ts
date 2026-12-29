@@ -25,6 +25,14 @@ class MessagingEligibilityService {
       return { allowed: true };
     }
   }
+
+  /** The plain reason a send was refused (blocked, friends only, no new messages), or null when it failed for another reason. */
+  public async refusalReason(error: unknown, peerId: string): Promise<string | null> {
+    const text = error instanceof Error ? error.message : String(error);
+    if (!/permission|insufficient/i.test(text)) return null;
+    const result = await this.check(peerId);
+    return result.allowed ? null : result.message;
+  }
 }
 
 export const messagingEligibilityService = new MessagingEligibilityService();

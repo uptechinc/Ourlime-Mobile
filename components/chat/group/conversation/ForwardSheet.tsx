@@ -16,15 +16,15 @@ import type { GroupMessage } from '@/lib/types/groupChat';
 /** A send must not scroll the list. */
 const STAY_IN_PLACE = { disabled: true } as const;
 
-type ForwardSheetProps = { message: GroupMessage; userId: string; chatId: string; onClose: () => void };
+type ForwardSheetProps = { messages: readonly GroupMessage[]; userId: string; chatId: string; onClose: () => void };
 type TargetRowProps = { target: ForwardTarget; state: ForwardState | undefined; onSend: () => void };
 
-/** Sending a message on to 1:1 and community chats. Only the Send button sends, so a scroll never does. */
-export default function ForwardSheet({ message, userId, chatId, onClose }: ForwardSheetProps) {
+/** Sending messages on to 1:1 and community chats. Only the Send button sends, so a scroll never does. */
+export default function ForwardSheet({ messages, userId, chatId, onClose }: ForwardSheetProps) {
   const { colors } = useAppTheme();
   const [search, setSearch] = useState('');
-  const preview = describeGroupMessage(message);
-  const { targets, isLoading, states, send } = useForwardTargets(userId, chatId, message, search);
+  const preview = messages.length === 1 ? describeGroupMessage(messages[0]) : `${messages.length} messages`;
+  const { targets, isLoading, states, send } = useForwardTargets(userId, chatId, messages, search);
   return (
     <PickerSheet visible isTall title="Forward to" actionLabel="Done" onClose={onClose}>
       <View accessible accessibilityLabel={`Forwarding: ${preview}`} style={[styles.preview, { backgroundColor: colors.control }]}>

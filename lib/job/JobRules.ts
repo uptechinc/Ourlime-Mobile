@@ -2,7 +2,7 @@
  * Pure Jobs rules shared by the job forms and JobDataService, the same rules as the website's lib/job/JobRules.ts.
  * No Firebase imports, so they can be unit tested (lib/services/JobRules.test.mjs).
  */
-import { isBlockedFromJobs, readJobCompany, readJobDeliverables, statusWhenPublishingDraft, type JobsActivity } from '@/lib/job/jobListing';
+import { isBlockedFromJobs, readJobCompany, readJobDeliverables, statusWhenPublishingDraft, statusWhenReopening, type JobsActivity } from '@/lib/job/jobListing';
 
 type StoredFields = { [field: string]: unknown };
 const readFields = (value: unknown): StoredFields => (value && typeof value === 'object' && !Array.isArray(value) ? value as StoredFields : {});
@@ -33,11 +33,12 @@ export function getJobsBlockMessage(user: unknown, activity: JobsActivity, now: 
 export type JobStateAction = 'close' | 'archive' | 'reopen' | 'publish' | 'pause' | 'resume';
 
 /**
- * The statuses each poster action starts from. A draft can only be published, so it can't go round the review by being
- * closed and reopened; a job in review, or one an administrator rejected or removed, has no action.
+ * The statuses each poster action starts from. A draft can only be published and a rejected job only sent for review
+ * again, so neither can go round the review by being closed and reopened; a job in review, or one an administrator
+ * removed, has no action.
  */
 const JOB_ACTION_SOURCES: { readonly [action in JobStateAction]: readonly string[] } = {
-  publish: ['draft'],
+  publish: ['draft', 'rejected'],
   pause: ['published'],
   resume: ['paused'],
   close: ['published', 'active', 'paused', 'expired'],
@@ -45,19 +46,21 @@ const JOB_ACTION_SOURCES: { readonly [action in JobStateAction]: readonly string
   reopen: ['closed', 'archived', 'active'],
 };
 
-/** The status a poster's action stores, or null when the job can't make that move. */
-export function resolveJobAction(type: unknown, currentStatus: unknown, action: JobStateAction): string | null {
-  if (!JOB_ACTION_SOURCES[action].includes(readText(currentStatus) || 'published')) return null;
-  if (action === 'publish') return statusWhenPublishingDraft(type);
+/**
+ * The status a poster's action stores, or null when the job can't make that move. `approvedAt` is when an administrator
+ * approved the job: without it, a professional job goes to review before it is back up.
+ */
+export function resolveJobAction(job: { type?: unknown; status?: unknown; approvedAt?: unknown }, action: JobStateAction): string | null {
+  if (!JOB_ACTION_SOURCES[action].includes(readText(job.status) || 'published')) return null;
+  if (action === 'publish') return job.status === 'rejected' ? 'pending_review' : statusWhenPublishingDraft(job.type);
   if (action === 'close') return 'closed';
   if (action === 'archive') return 'archived';
-  // Reopening and resuming publish the listing again, so it is back on the Jobs page.
-  return action === 'pause' ? 'paused' : 'published';
+  return action === 'pause' ? 'paused' : statusWhenReopening(job.type, job.approvedAt);
 }
 
 export type StoredJob = { basic_info?: unknown; details?: unknown; category_specific?: unknown };
 
-/** What a saved draft still needs before it can be published: the checks the job forms make before a submission. */
+/** What a saved draft or rejected job still needs before it can be sent on: the checks the job forms make before a submission. */
 export function getDraftProblems(job: StoredJob, now: number): string[] {
   const info = readFields(job.basic_info);
   const details = readFields(job.details);

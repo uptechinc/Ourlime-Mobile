@@ -20,6 +20,14 @@ export function findMentionQuery(text: string, caret: number): MentionQuery | nu
   return match ? { start: caret - match[2].length - 1, end: caret, query: match[2] } : null;
 }
 
+/**
+ * Whom this person may be offered to mention. Where the list of people is hidden, only the admins and whoever wrote
+ * something in the loaded messages: the names below the message box must not give the list away.
+ */
+export function mentionableMembers(members: readonly GroupChatMember[], canSeeMembers: boolean, writerIds: ReadonlySet<string>): readonly GroupChatMember[] {
+  return canSeeMembers ? members : members.filter((member) => member.role === 'admin' || writerIds.has(member.userId));
+}
+
 export function matchMembers(members: readonly GroupChatMember[], query: string, viewerId: string, limit = 20): GroupChatMember[] {
   const wanted = query.trim().toLocaleLowerCase();
   return members.filter((member) => {

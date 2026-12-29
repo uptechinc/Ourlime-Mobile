@@ -73,7 +73,7 @@ function EmojiDraftText({ draft, textColor, placeholderColor }: { draft: EmojiKe
 
 // ─── WhatsApp Emoji Catalog ──────────────────────────────────────────────────
 
-const EMOJI_CATEGORIES: { id: string; name: string; icon: string; emojis: string[] }[] = [
+export const EMOJI_CATEGORIES: { id: string; name: string; icon: string; emojis: string[] }[] = [
   {
     id: 'frequent',
     name: 'Frequent',

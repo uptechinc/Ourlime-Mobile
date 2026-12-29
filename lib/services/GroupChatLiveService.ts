@@ -1,13 +1,15 @@
 import { collection, doc, limit, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebaseConfig';
-import { GROUP_CHAT_LIMITS, type GroupChat, type GroupChatMember, type GroupChatSummary } from '@/lib/types/groupChat';
-import { groupChatTime, mapGroupChat, mapGroupMember, mapGroupSummary } from './GroupChatMapper';
+import { GROUP_CHAT_LIMITS, type GroupAnnouncementReply, type GroupCall, type GroupChat, type GroupChatMember, type GroupChatSummary } from '@/lib/types/groupChat';
+import { groupChatTime, mapAnnouncementReply, mapGroupCall, mapGroupChat, mapGroupMember, mapGroupSummary } from './GroupChatMapper';
 import { GROUP_CHATS_CACHE } from './GroupChatService';
 import { localCacheService } from './LocalCacheService';
 
 const CHAT_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ROW_LIMIT = 200;
 const TYPING_LIMIT = 20;
+/** As many as the rules allow in one read. */
+const REPLY_LIMIT = 100;
 /** How long to wait for the server's list of people before showing the one on the phone. */
 const SAVED_MEMBERS_DELAY_MS = 1_500;
 
@@ -63,7 +65,16 @@ export class GroupChatLiveService {
     const userId = auth.currentUser?.uid;
     if (!userId) return null;
     const cached = await localCacheService.read<GroupChat>(userId, GROUP_CHATS_CACHE, `chat:${chatId}`);
-    return cached && !cached.isExpired ? cached.data : null;
+    // A call that went on when it was saved is probably over.
+    return cached && !cached.isExpired ? { ...cached.data, ongoingCall: undefined } : null;
+  }
+
+  /** Who is in the group's call; null when there is none. */
+  public subscribeCall(chatId: string, onCall: (call: GroupCall | null) => void, onError: (error: Error) => void): Unsubscribe {
+    return onSnapshot(doc(db, 'groupChats', chatId, 'calls', 'current'), (snapshot) => {
+      if (!snapshot.exists() && snapshot.metadata.fromCache) return;
+      onCall(snapshot.exists() ? mapGroupCall(chatId, snapshot.data()) : null);
+    }, (error) => onError(asError(error)));
   }
 
   /** Everyone in the chat, by name. Unchanged people keep the same object, so their rows don't redraw. */
@@ -106,6 +117,19 @@ export class GroupChatLiveService {
         .map((ping) => ({ userId: ping.id, at: groupChatTime(ping.data({ serverTimestamps: 'estimate' }).at) }))
         .filter((ping) => ping.userId !== viewerId && ping.at > 0));
     }, () => onTyping([]));
+  }
+
+  /** The newest replies to one announcement, oldest first. */
+  public subscribeAnnouncementReplies(chatId: string, messageId: string, onReplies: (replies: GroupAnnouncementReply[]) => void, onError: (error: Error) => void): Unsubscribe {
+    const replies = query(collection(db, 'groupChats', chatId, 'messages', messageId, 'announcementReplies'), orderBy('timestamp', 'desc'), limit(REPLY_LIMIT));
+    let isSynced = false;
+    // Metadata changes too: without them, an empty copy from the phone that turns out to be right is never followed by another.
+    return onSnapshot(replies, { includeMetadataChanges: true }, (snapshot) => {
+      if (snapshot.empty && snapshot.metadata.fromCache) return;
+      if (isSynced && snapshot.docChanges().length === 0) return;
+      isSynced = true;
+      onReplies(snapshot.docs.map((reply) => mapAnnouncementReply(reply.id, reply.data())).reverse());
+    }, (error) => onError(asError(error)));
   }
 
   private keepChat(chat: GroupChat): void {

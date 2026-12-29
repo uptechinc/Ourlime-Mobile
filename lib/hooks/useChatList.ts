@@ -4,6 +4,8 @@ import { useConversations } from '@/lib/hooks/useConversations';
 import { useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import { useMuteClock } from '@/lib/hooks/useMuteClock';
 import { groupByCommunity, needsAttention, selectChats, toCommunityItem, toPersonItem, type ChatListFilter, type ChatListItem, type ChatListRow } from '@/lib/messaging/chatList';
+import { chatsInList } from '@/lib/messaging/chatLists';
+import type { ChatList } from '@/lib/types/groupChat';
 import { groupChatResourceService } from '@/lib/services/GroupChatResourceService';
 import type { ConversationEntry } from '@/lib/messaging/MessagingService';
 import type { ActivityStatus } from '@/lib/services/PresenceService';
@@ -30,7 +32,7 @@ export type ChatListState = {
 };
 
 /** The chat list's data. Community chats that fail to load never hide the 1:1 chats. */
-export function useChatList(userId: string, filter: ChatListFilter, search: string): ChatListState {
+export function useChatList(userId: string, filter: ChatListFilter, search: string, chosenList: ChatList | null = null): ChatListState {
   const { resource, refresh, loadMore, hasMore } = useConversations(userId);
   const community = useGroupChatRows();
   const people = resource.data ?? NOBODY;
@@ -47,9 +49,11 @@ export function useChatList(userId: string, filter: ChatListFilter, search: stri
   }, [community.rows, mutedKeys, people, userId]);
 
   const rows = useMemo(() => {
+    // A search looks through every chat, whatever chip is chosen.
+    if (chosenList && !search.trim()) return chatsInList(items, chosenList);
     const selected = selectChats(items, filter, search);
     return filter === 'communities' && !search.trim() ? groupByCommunity(selected) : selected;
-  }, [filter, items, search]);
+  }, [chosenList, filter, items, search]);
 
   const isPeopleLoading = resource.data === null && (resource.status === 'idle' || resource.status === 'hydrating' || resource.status === 'refreshing');
   return {

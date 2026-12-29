@@ -21,7 +21,7 @@ export type PersonChatItem = ChatListItemFields & { kind: 'person'; person: Conv
 export type CommunityChatItem = ChatListItemFields & { kind: 'community'; chat: GroupChatSummary };
 export type ChatListItem = PersonChatItem | CommunityChatItem;
 
-/** A Community's name above its chats, under the Communities chip. */
+/** A Community's name above its chats, under the Groups chip. */
 export type ChatListHeading = { kind: 'heading'; key: string; communityId: string; title: string; imageUrl: string };
 export type ChatListRow = ChatListItem | ChatListHeading;
 
@@ -51,7 +51,8 @@ export function toCommunityItem(chat: GroupChatSummary, now: number): CommunityC
     key: communityChatKey(chat.chatId),
     chat,
     title: chat.name,
-    activityAt: chat.lastActivityAt,
+    // A call that goes on brings its chat up, as a new message does.
+    activityAt: Math.max(chat.lastActivityAt, chat.ongoingCall?.startedAt ?? 0),
     unreadCount: chat.unreadCount,
     isPinned: chat.isPinned,
     isArchived: chat.isArchived,
@@ -101,7 +102,7 @@ export function compareInCommunity(left: CommunityChatItem, right: CommunityChat
     || right.activityAt - left.activityAt;
 }
 
-/** Community chats under their Community, the most recently active Community first. */
+/** Community chats under their Community, the most recently active Community first, and the other groups last. */
 export function groupByCommunity(items: readonly ChatListItem[]): ChatListRow[] {
   const groups = new Map<string, CommunityChatItem[]>();
   items.forEach((item) => {
@@ -111,10 +112,11 @@ export function groupByCommunity(items: readonly ChatListItem[]): ChatListRow[] 
     else groups.set(item.chat.communityId, [item]);
   });
   const latest = (group: CommunityChatItem[]): number => Math.max(...group.map((item) => item.activityAt));
-  return [...groups.values()].sort((left, right) => latest(right) - latest(left)).flatMap((group): ChatListRow[] => {
+  return [...groups.values()].sort((left, right) => Number(Boolean(right[0].chat.communityId)) - Number(Boolean(left[0].chat.communityId)) || latest(right) - latest(left)).flatMap((group): ChatListRow[] => {
     const [{ chat }] = group;
+    // Groups outside any Community have nothing to stand under but the word for them.
     return [
-      { kind: 'heading', key: `heading:${chat.communityId}`, communityId: chat.communityId, title: chat.communityTitle || 'Community', imageUrl: chat.communityImageUrl },
+      !chat.communityId ? { kind: 'heading', key: 'heading:', communityId: '', title: 'Other groups', imageUrl: '' } : { kind: 'heading', key: `heading:${chat.communityId}`, communityId: chat.communityId, title: chat.communityTitle || 'Community', imageUrl: chat.communityImageUrl },
       ...[...group].sort(compareInCommunity),
     ];
   });
@@ -135,11 +137,16 @@ export type ChatSelection = {
   anyUnread: boolean;
   people: number;
   communityChats: number;
+  /** Not Announcements: that chat goes only with its Community. */
+  leavableChats: number;
+  /** Chosen groups outside any Community. */
+  standaloneChats: number;
 };
 
 /** What the selection bar offers: "Unpin" only when every chosen chat is pinned, and so on. */
 export function describeSelection(items: readonly ChatListItem[]): ChatSelection {
-  const communityChats = items.filter((item) => item.kind === 'community').length;
+  const chats = items.filter((item): item is CommunityChatItem => item.kind === 'community');
+  const communityChats = chats.length;
   return {
     allPinned: items.length > 0 && items.every((item) => item.isPinned),
     allArchived: items.length > 0 && items.every((item) => item.isArchived),
@@ -147,6 +154,8 @@ export function describeSelection(items: readonly ChatListItem[]): ChatSelection
     anyUnread: items.some((item) => item.unreadCount > 0),
     people: items.length - communityChats,
     communityChats,
+    leavableChats: chats.filter(({ chat }) => chat.kind !== 'announcements').length,
+    standaloneChats: chats.filter(({ chat }) => !chat.communityId).length,
   };
 }
 

@@ -1,3 +1,4 @@
+import { eventText, locationTitle } from '@/lib/chat/groupMessageFeatures';
 import type { GroupMessage, GroupMessageDraft, GroupPoll } from '@/lib/types/groupChat';
 
 /** A community chat message on this phone. The extra fields are never stored. */
@@ -47,10 +48,13 @@ export function updateShownGroupMessages(current: GroupTimelineMessage[], incomi
   return changed ? next : current;
 }
 
-/** Whether the person may see this message: not hidden by them, and newer than their last "Clear chat". */
-export function isGroupMessageVisible(message: GroupMessage, userId: string, clearedAt: number): boolean {
-  return message.timestamp > clearedAt && !(message.deletedFor ?? []).includes(userId);
+/** Whether the person may see this message: not hidden by them, newer than their last "Clear chat", and not past its disappearing time. */
+export function isGroupMessageVisible(message: GroupMessage, userId: string, clearedAt: number, now = Date.now()): boolean {
+  return message.timestamp > clearedAt && !(message.deletedFor ?? []).includes(userId) && !(message.expiresAt && message.expiresAt <= now);
 }
+
+/** Nobody can vote or add options any more: closed by hand, or its time is over. */
+export const isGroupPollClosed = (poll: GroupPoll, now = Date.now()): boolean => poll.closed || Boolean(poll.closesAt && poll.closesAt <= now);
 
 /** The reactions after this person taps an emoji: on when it was off, off when it was on. One person has one reaction, as on the server. */
 export function toggleGroupReaction(reactions: GroupMessage['reactions'], emoji: string, userId: string): { [emoji: string]: string[] } {
@@ -75,25 +79,46 @@ export function countGroupReaders(message: GroupMessage, members: readonly { use
   return members.filter((member) => member.userId !== message.senderId && member.lastReadAt >= message.timestamp).length;
 }
 
+/** Words for a message without any of its own. The server writes the text that is saved; this is for the copy on this phone. */
+export function describeSpecialDraft({ event, location, contact }: Pick<GroupMessageDraft, 'event' | 'location' | 'contact'>): string {
+  if (event) return eventText(event);
+  if (location) return `Location: ${locationTitle(location)}`;
+  return contact ? 'Contact' : '';
+}
+
+function draftType(draft: GroupMessageDraft): GroupMessage['type'] {
+  if (draft.sticker) return 'sticker';
+  if (draft.voiceNote) return 'voiceNote';
+  if (draft.poll) return 'poll';
+  if (draft.task) return 'task';
+  if (draft.event) return 'event';
+  if (draft.location) return 'location';
+  return draft.contact ? 'contact' : 'text';
+}
+
 type DraftAuthor = { userId: string; name: string; profileImage: string };
 
 /** The copy of a message shown the moment Send is pressed. */
 export function pendingGroupMessage(id: string, timestamp: number, author: DraftAuthor, draft: GroupMessageDraft): GroupTimelineMessage & { id: string } {
-  const type = draft.sticker ? 'sticker' : draft.voiceNote ? 'voiceNote' : draft.poll ? 'poll' : draft.task ? 'task' : 'text';
   return {
     id,
     senderId: author.userId,
     senderName: author.name,
     senderImage: author.profileImage,
-    message: draft.message.trim(),
-    type,
+    message: draft.message.trim() || describeSpecialDraft(draft),
+    type: draftType(draft),
     timestamp,
     localState: 'pending',
     ...(draft.replyTo ? { replyTo: draft.replyTo } : {}),
     ...(draft.attachment ? { attachment: draft.attachment } : {}),
     ...(draft.sticker ?? {}),
     ...(draft.voiceNote ?? {}),
-    ...(draft.poll ? { poll: { question: draft.poll.question, options: draft.poll.options.map((option, index) => ({ id: `pending-${index}`, text: option })), allowMultiple: draft.poll.allowMultiple, votes: {}, closed: false } } : {}),
+    ...(draft.poll ? { poll: { question: draft.poll.question, options: draft.poll.options.map((option, index) => ({ id: `pending-${index}`, text: option })), allowMultiple: draft.poll.allowMultiple, votes: {}, closed: false, ...(draft.poll.closesAt ? { closesAt: draft.poll.closesAt } : {}), ...(draft.poll.hidesVoters ? { hidesVoters: true } : {}), ...(draft.poll.allowsNewOptions ? { allowsNewOptions: true } : {}) } } : {}),
+    ...(draft.event ? { event: { ...draft.event, responses: {}, isCancelled: false } } : {}),
+    ...(draft.location ? { location: draft.location } : {}),
+    // The name is filled in by the server; until then the card says who is meant only when the picker knew it.
+    ...(draft.contact ? { contact: { name: '', userName: '', profileImage: '', ...draft.contact } } : {}),
+    ...(draft.albumId ? { albumId: draft.albumId } : {}),
     ...(draft.task ? { task: draft.task } : {}),
     ...(draft.mentions ? { mentions: draft.mentions } : {}),
     ...(draft.mentionsAll ? { mentionsAll: true } : {}),

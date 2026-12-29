@@ -9,6 +9,7 @@ import { DiagnosticLogService } from './DiagnosticLogService';
 import { RequestTimeoutService } from './RequestTimeoutService';
 
 import { inAppNotificationService } from './InAppNotificationService';
+import { unsentDirectMessageService } from './UnsentDirectMessageService';
 
 const CONVERSATION_NAMESPACE = 'conversations';
 const CONVERSATION_CACHE_KEY = 'latest';
@@ -247,6 +248,8 @@ export class ConversationResourceService {
   public async finishRemoval(userId: string, peerId: string, result: ChatClearResult | null): Promise<void> {
     if (!result) this.removedPeers.delete(peerId);
     else if (result.clearedAt !== null) this.removedPeers.set(peerId, result.clearedAt);
+    // What could not be sent goes with the chat.
+    if (result) void unsentDirectMessageService.dropFailed(userId, this.messagingService.getChatRoomId(userId, peerId));
     const removed = this.removedEntries.get(peerId);
     this.removedEntries.delete(peerId);
     if (result && !result.hasNewerMessage) return;

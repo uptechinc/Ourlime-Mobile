@@ -46,7 +46,7 @@ export function useGroupChatInvite(token: string): GroupChatInviteState {
       setIsJoining(true);
       try {
         const { communityId, chatId } = preview.alreadyMember ? preview : await groupChatService.call<'accept_invite'>({ action: 'accept_invite', token });
-        router.replace(chatId ? groupChatRoute(chatId) : communityChatsRoute(communityId));
+        router.replace(chatId ? groupChatRoute(chatId) : communityId ? communityChatsRoute(communityId) : '/(tabs)/Chat');
       } catch (error: unknown) {
         toast.error(groupChatErrorMessage(error, 'Could not join. Try again.'));
         setIsJoining(false);

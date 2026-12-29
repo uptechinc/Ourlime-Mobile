@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Clipboard, KeyboardAvoidingView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MessageCircle, WifiOff } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toast } from 'sonner-native';
 import { ChatConversationSkeleton } from '@/components/chat/ChatSkeletons';
 import ConversationComposer from '@/components/chat/group/conversation/ConversationComposer';
 import ConversationDialogs from '@/components/chat/group/conversation/ConversationDialogs';
 import ConversationHeader, { ConversationSearchHeader } from '@/components/chat/group/conversation/ConversationHeader';
 import ConversationSearch from '@/components/chat/group/conversation/ConversationSearch';
 import ConversationTimeline from '@/components/chat/group/conversation/ConversationTimeline';
+import JoinCallPrompt from '@/components/chat/group/conversation/JoinCallPrompt';
+import MessageSelectionBar, { MessageSelectionHeader } from '@/components/chat/group/conversation/MessageSelectionBar';
+import OngoingCallBar from '@/components/chat/group/conversation/OngoingCallBar';
 import PinnedMessagesBar from '@/components/chat/group/conversation/PinnedMessagesBar';
+import { canForwardMessage, describeGroupMessage } from '@/components/chat/group/conversation/conversationRules';
 import { useConversation, type Conversation } from '@/components/chat/group/conversation/useConversation';
 import { ProjectEmptyState } from '@/components/projectManagement/ProjectUiParts';
+import { siblingGroups, textToCopy } from '@/lib/chat/groupMessageFeatures';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import { communityChatsRoute, groupChatInfoRoute } from '@/lib/navigation/groupChatRoutes';
 import { sharedPostPresentationService } from '@/lib/services/SharedPostPresentationService';
 import { voiceNotePlaybackService } from '@/lib/services/VoiceNotePlaybackService';
@@ -22,7 +29,9 @@ type GroupConversationScreenProps = {
   userId: string;
   /** Opens at this message instead of the newest. */
   openMessageId?: string;
-  /** Differs each time a message is opened, also the same one. */
+  /** Asks whether to join this call: the person came from its notification. */
+  openCallId?: string;
+  /** Differs each time a message or a call is opened, also the same one. */
   openedAt?: string;
 };
 
@@ -32,11 +41,13 @@ export default function GroupConversationScreen(props: GroupConversationScreenPr
   return <ConversationContent key={attempt} {...props} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
-function ConversationContent({ chatId, userId, openMessageId = '', openedAt = '', onRetry }: GroupConversationScreenProps & { onRetry: () => void }) {
+function ConversationContent({ chatId, userId, openMessageId = '', openCallId = '', openedAt = '', onRetry }: GroupConversationScreenProps & { onRetry: () => void }) {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const conversation = useConversation(chatId, userId);
-  const { chat, row, status, timeline, goToMessage } = conversation;
+  const { chat, row, status, timeline, goToMessage, selection, setDialog, handlers, starredIds } = conversation;
+  const { rows } = useGroupChatRows();
+  const { isSelecting, selected, stop: stopSelecting } = selection;
   /** null while not searching. */
   const [searchText, setSearchText] = useState<string | null>(null);
   const isSearching = searchText !== null;
@@ -51,6 +62,12 @@ function ConversationContent({ chatId, userId, openMessageId = '', openedAt = ''
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { setSearchText(null); return true; });
     return () => subscription.remove();
   }, [isSearching]);
+
+  useEffect(() => {
+    if (!isSelecting) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { stopSelecting(); return true; });
+    return () => subscription.remove();
+  }, [isSelecting, stopSelecting]);
 
   // A link to one message goes there once, when the chat has loaded.
   const openingKey = `${openMessageId}:${openedAt}`;
@@ -71,15 +88,22 @@ function ConversationContent({ chatId, userId, openMessageId = '', openedAt = ''
     void goToMessage(messageId);
   }, [goToMessage]);
 
+  const handleCopy = (): void => {
+    Clipboard.setString(textToCopy(selected, describeGroupMessage));
+    toast.success(selected.length === 1 ? 'Message copied' : 'Messages copied');
+    stopSelecting();
+  };
+  const handleStarSelected = (): void => { handlers.toggleStar(selected); stopSelecting(); };
+
   const communityId = chat?.communityId || row?.communityId || '';
   const isGone = status === 'missing' || (status === 'error' && !chat);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: colors.surface }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.surface} />
-      {isSearching
+      {isSelecting ? <MessageSelectionHeader count={selected.length} onClose={stopSelecting} /> : isSearching
         ? <ConversationSearchHeader text={searchText} onChangeText={setSearchText} onClose={() => setSearchText(null)} />
-        : <ConversationHeader chat={chat} row={row} typingText={conversation.typingText} onBack={handleBack} onOpenInfo={() => router.push(groupChatInfoRoute(chatId))} onOpenSearch={() => setSearchText('')} />}
+        : <ConversationHeader chat={chat} row={row} typingText={conversation.typingText} onBack={handleBack} onOpenInfo={() => router.push(groupChatInfoRoute(chatId))} onOpenSearch={() => setSearchText('')} onSwitchGroup={siblingGroups(rows, communityId).length > 1 ? () => setDialog({ kind: 'groups' }) : undefined} onCall={chat && conversation.canSend && !chat.ongoingCall ? () => setDialog({ kind: 'call' }) : undefined} />}
       {isGone ? (
         <View style={[styles.center, { backgroundColor: colors.canvas }]}>
           {status === 'missing' ? (
@@ -94,6 +118,7 @@ function ConversationContent({ chatId, userId, openMessageId = '', openedAt = ''
         </View>
       ) : (
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+          {chat?.ongoingCall ? <OngoingCallBar chatId={chatId} name={chat.name} call={chat.ongoingCall} /> : null}
           <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
             {/* It stays under the search, so closing search is back at the same place. */}
             <View style={styles.fill} accessibilityElementsHidden={isSearching} importantForAccessibility={isSearching ? 'no-hide-descendants' : 'auto'}>
@@ -108,15 +133,16 @@ function ConversationContent({ chatId, userId, openMessageId = '', openedAt = ''
           </View>
           {/* Hidden, not unmounted, while searching: a file waiting to be sent stays. */}
           {chat && row ? (
-            <View style={isSearching ? styles.hidden : undefined}>
+            <View style={isSearching || isSelecting ? styles.hidden : undefined}>
               <ConversationComposer
                 chatId={chatId}
                 userId={userId}
                 chatName={chat.name}
-                members={conversation.members}
+                members={conversation.mentionable}
                 people={conversation.people}
                 sender={conversation.sender}
                 canSend={conversation.canSend}
+                isAnnouncements={chat.kind === 'announcements'}
                 canMentionAll={conversation.canMentionAll}
                 notifyTyping={conversation.notifyTyping}
                 stopTyping={conversation.stopTyping}
@@ -127,11 +153,26 @@ function ConversationContent({ chatId, userId, openMessageId = '', openedAt = ''
                 onSaveEdit={conversation.saveEdit}
                 onNewPoll={() => conversation.setDialog({ kind: 'poll' })}
                 onNewTask={() => conversation.setDialog({ kind: 'task', message: null })}
+                onNewEvent={() => setDialog({ kind: 'event', message: null })}
+                onShareLocation={() => setDialog({ kind: 'location' })}
+                onShareContact={() => setDialog({ kind: 'contact' })}
               />
             </View>
           ) : null}
+          {isSelecting ? (
+            <MessageSelectionBar
+              count={selected.length}
+              canForward={selected.every(canForwardMessage)}
+              isEverythingStarred={selected.length > 0 && selected.every((message) => starredIds.has(message.id))}
+              onForward={() => { setDialog({ kind: 'forward', messages: selected }); stopSelecting(); }}
+              onToggleStar={handleStarSelected}
+              onCopy={handleCopy}
+              onDelete={() => setDialog({ kind: 'delete', messages: selected })}
+            />
+          ) : null}
         </KeyboardAvoidingView>
       )}
+      {openCallId && chat && !isGone ? <JoinCallPrompt key={`${openCallId}:${openedAt}`} chatId={chatId} name={chat.name} call={chat.ongoingCall ?? null} /> : null}
       <ConversationDialogs chatId={chatId} userId={userId} conversation={conversation} />
     </SafeAreaView>
   );
@@ -170,6 +211,9 @@ function ConversationMessages({ chatId, userId, conversation }: { chatId: string
         onLoadOlder={handleLoadOlder}
         onLoadNewer={handleLoadNewer}
         onReturnToLatest={handleReload}
+        selectedIds={conversation.selection.isSelecting ? conversation.selection.selectedIds : null}
+        mentionIds={conversation.mentionIds}
+        onMessagesSeen={conversation.markMentionsSeen}
       />
     );
   }

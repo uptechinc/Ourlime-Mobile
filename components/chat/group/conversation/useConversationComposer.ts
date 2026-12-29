@@ -3,11 +3,11 @@ import { toast } from 'sonner-native';
 import { replyReferenceTo } from '@/components/chat/group/conversation/conversationRules';
 import type { SavedDraft } from '@/components/chat/group/conversation/conversationDrafts';
 import { collectMentions, mentionsEveryone } from '@/components/chat/group/conversation/mentionRules';
+import { useGroupMediaPicker, type GroupMediaPicker } from '@/components/chat/group/conversation/useGroupMediaPicker';
 import { useMentionDraft, type MentionDraft } from '@/components/chat/group/conversation/useMentionDraft';
 import { useChatAttachment, type ChatAttachmentPicker } from '@/lib/hooks/useChatAttachment';
-import type { ChatSender } from '@/lib/hooks/useChatSender';
-import type { GroupOutgoingContent } from '@/lib/hooks/useGroupChatSender';
-import { describeChatBusy, notifyBusy } from '@/lib/messaging/chatBusy';
+import type { GroupChatSender, GroupOutgoingContent } from '@/lib/hooks/useGroupChatSender';
+import { describeChatBusy, notifyBusy, UPLOAD_KEPT_TEXT } from '@/lib/messaging/chatBusy';
 import type { GroupTimelineMessage } from '@/lib/messaging/groupTimeline';
 import { ChatUploadCancelledError } from '@/lib/messaging/MessagingService';
 import { groupChatErrorMessage } from '@/lib/services/GroupChatService';
@@ -18,12 +18,10 @@ import type { Sticker } from '@/lib/types/sticker';
 const MAX_MENTIONS = 100;
 const NO_DRAFT: SavedDraft = { text: '', mentions: [] };
 
-export type ConversationSender = ChatSender<GroupTimelineMessage, GroupOutgoingContent>;
-
 type ConversationComposerOptions = {
   chatId: string;
   userId: string;
-  sender: ConversationSender;
+  sender: GroupChatSender;
   /** This person may use @all here. */
   canMentionAll: boolean;
   notifyTyping: (text: string) => void;
@@ -39,6 +37,8 @@ type ConversationComposerOptions = {
 type ConversationComposerState = {
   mention: MentionDraft;
   attachment: ChatAttachmentPicker;
+  media: GroupMediaPicker;
+  handleSendAlbum: (caption: string) => Promise<void>;
   isSending: boolean;
   handleChangeText: (text: string) => void;
   handleSend: () => Promise<void>;
@@ -51,6 +51,7 @@ export function useConversationComposer({
   chatId, userId, sender, canMentionAll, notifyTyping, stopTyping, replyTo, onClearReply, editing, onClearEdit, onSaveEdit,
 }: ConversationComposerOptions): ConversationComposerState {
   const attachment = useChatAttachment(useCallback((title: string, message: string) => { toast.error(title, { description: message }); }, []));
+  const media = useGroupMediaPicker(attachment);
   const [isSending, setIsSending] = useState(false);
   const mention = useMentionDraft(userId, chatId, editing !== null);
   const { read, write } = mention;
@@ -76,6 +77,32 @@ export function useConversationComposer({
     return { replyTo: replyReferenceTo(replyTo) };
   };
 
+  /** Text with who it mentions. */
+  const withMentions = (text: string, picked: SavedDraft['mentions']): GroupOutgoingContent => {
+    const mentions = collectMentions(text, picked).slice(0, MAX_MENTIONS);
+    return { message: text, ...(mentions.length > 0 ? { mentions } : {}), ...(canMentionAll && mentionsEveryone(text) ? { mentionsAll: true } : {}) };
+  };
+
+  const handleSendAlbum = async (caption: string): Promise<void> => {
+    if (busyMessage) { notifyBusy(busyMessage); return; }
+    const { album } = media;
+    const content = { ...withMentions(caption, read().mentions), ...takeReply() };
+    media.clearAlbum();
+    write(NO_DRAFT);
+    stopTyping();
+    setIsSending(true);
+    try {
+      await sender.sendAlbum(album, content);
+      void interactionFeedbackService.play('success');
+    } catch (error: unknown) {
+      if (error instanceof ChatUploadCancelledError) { toast(error.isKept ? UPLOAD_KEPT_TEXT : 'Upload cancelled'); return; }
+      console.error('[useConversationComposer.handleSendAlbum] Error:', error);
+      toast.error(groupChatErrorMessage(error, 'Some photos were not sent. Tap them to try again.'));
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   const saveEdit = async (message: GroupTimelineMessage, text: string): Promise<void> => {
     if (!text || text === message.message.trim()) { onClearEdit(); return; }
     setIsSending(true);
@@ -93,14 +120,8 @@ export function useConversationComposer({
     if (editing) { await saveEdit(editing, text); return; }
     const { pending } = attachment;
     if (!text && !pending) return;
-    const mentions = collectMentions(text, typed.mentions).slice(0, MAX_MENTIONS);
     const answered = replyTo;
-    const content: GroupOutgoingContent = {
-      message: text,
-      ...takeReply(),
-      ...(mentions.length > 0 ? { mentions } : {}),
-      ...(canMentionAll && mentionsEveryone(text) ? { mentionsAll: true } : {}),
-    };
+    const content: GroupOutgoingContent = { ...withMentions(text, typed.mentions), ...takeReply() };
     write(NO_DRAFT);
     stopTyping();
     // Only a file holds up the box; a message itself is on screen at once and saves behind it.
@@ -114,6 +135,7 @@ export function useConversationComposer({
       void interactionFeedbackService.play('success');
     } catch (error: unknown) {
       if (error instanceof ChatUploadCancelledError) {
+        if (error.isKept) { toast(UPLOAD_KEPT_TEXT); return; }
         isKept = true;
         if (!read().text.trim()) write(typed);
         toast(answered ? 'Upload cancelled. The reply was cleared.' : 'Upload cancelled');
@@ -160,6 +182,8 @@ export function useConversationComposer({
   return {
     mention,
     attachment,
+    media,
+    handleSendAlbum,
     isSending,
     handleChangeText: useCallback((text: string) => {
       changeText(text);

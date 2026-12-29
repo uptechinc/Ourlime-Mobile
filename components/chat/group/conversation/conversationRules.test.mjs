@@ -1,12 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { buildTimelineItems, canForwardMessage, countVoters, everyoneReadUntil, nextVote, readPollDraft, replyReferenceTo, splitReaders, toForwardDraft } from './conversationRules.ts';
-import { caretAfterEdit, collectMentions, findMentionQuery, insertMention, isMentionFinished, matchMembers, mentionsEveryone, splitMentions } from './mentionRules.ts';
+import { caretAfterEdit, collectMentions, findMentionQuery, insertMention, isMentionFinished, matchMembers, mentionableMembers, mentionsEveryone, splitMentions } from './mentionRules.ts';
 
 const noon = new Date(2026, 5, 10, 12).getTime();
 const minute = 60_000;
 const message = (id, senderId, timestamp, extra = {}) => ({ id, senderId, senderName: senderId, senderImage: '', message: id, type: 'text', timestamp, ...extra });
 const member = (userId, name, extra = {}) => ({ userId, name, userName: userId, profileImage: '', role: 'member', joinedAt: 0, lastReadAt: 0, ...extra });
 const options = { viewerId: 'me', unreadFrom: null, hasOlder: false, typingUserIds: [] };
+
+test('a hidden list of people is not given away by the @names', () => {
+  const members = [member('ann', 'Ann'), member('ben', 'Ben', { role: 'admin' }), member('cy', 'Cy')];
+  expect(mentionableMembers(members, true, new Set())).toEqual(members);
+  expect(mentionableMembers(members, false, new Set(['cy'])).map(({ userId }) => userId)).toEqual(['ben', 'cy']);
+});
 
 describe('conversation timeline', () => {
   test('groups runs and puts a line before each day', () => {
@@ -43,8 +49,8 @@ describe('conversation timeline', () => {
     expect(nextVote(poll, 'o1', 'me')).toEqual([]);
     expect(nextVote({ ...poll, allowMultiple: true }, 'o2', 'me')).toEqual(['o1', 'o2']);
     expect(countVoters({ ...poll, votes: { o1: ['me', 'ann'], o2: ['me'] } })).toBe(2);
-    expect(readPollDraft('Lunch?', ['Yes', ' yes '], false)).toHaveProperty('problem');
-    expect(readPollDraft(' Lunch? ', ['Yes', '', 'No '], true)).toEqual({ poll: { question: 'Lunch?', options: ['Yes', 'No'], allowMultiple: true } });
+    expect(readPollDraft('Lunch?', ['Yes', ' yes '], { allowMultiple: false })).toHaveProperty('problem');
+    expect(readPollDraft(' Lunch? ', ['Yes', '', 'No '], { allowMultiple: true })).toEqual({ poll: { question: 'Lunch?', options: ['Yes', 'No'], allowMultiple: true } });
   });
 
   test('readers: people who joined later are not waited for', () => {

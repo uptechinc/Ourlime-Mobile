@@ -394,12 +394,12 @@ export function JobManagementInterviewSheet({ application, job, onClose, onSched
 type JobManagementPublishSheetProps = {
   job: ManagedJob | null;
   onClose: () => void;
-  /** Opens the editor to finish the draft. */
+  /** Opens the editor to finish the draft, or to fix a rejected job. */
   onEdit: () => void;
   onPublished: () => Promise<void>;
 };
 
-/** Publishing a draft: lists what is still missing, then asks for the poster disclaimer like a new submission does. */
+/** Publishing a draft, or sending a rejected job for review again: lists what is still missing, then asks for the poster disclaimer like a new submission does. */
 export function JobManagementPublishSheet({ job, onClose, onEdit, onPublished }: JobManagementPublishSheetProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -416,7 +416,11 @@ export function JobManagementPublishSheet({ job, onClose, onEdit, onPublished }:
   }, [job]);
 
   const isQuickTask = job?.type === 'quickTask';
+  const isRejected = job?.status === 'rejected';
+  // An administrator rejected it, so even a quick task is reviewed again.
+  const goesLive = isQuickTask && !isRejected;
   const problems = job?.draftProblems ?? [];
+  const publishNotice = job ? getModerationNotice(job.status, job.rejectionReason) : '';
 
   const handlePublish = async (): Promise<void> => {
     if (!job) return;
@@ -438,14 +442,20 @@ export function JobManagementPublishSheet({ job, onClose, onEdit, onPublished }:
   };
 
   return (
-    <ManagementSheet visible={Boolean(job)} title={isQuickTask ? 'Post this task' : 'Submit for review'} subtitle={job?.title ?? ''} onRequestClose={onClose} isBusy={saving} swipeLabel="Swipe down to close publishing">
+    <ManagementSheet visible={Boolean(job)} title={goesLive ? 'Post this task' : 'Submit for review'} subtitle={job?.title ?? ''} onRequestClose={onClose} isBusy={saving} swipeLabel="Swipe down to close publishing">
       <ScrollView style={styles.flex} contentContainerStyle={styles.formContent}>
+        {publishNotice ? (
+          <View style={styles.notice}>
+            <AlertTriangle size={16} color={colors.warningText} />
+            <Text style={styles.noticeText}>{publishNotice}</Text>
+          </View>
+        ) : null}
         {problems.length > 0 ? (
-          <FormSection tone="warning" title="Finish your draft first">
+          <FormSection tone="warning" title={isRejected ? 'Finish your listing first' : 'Finish your draft first'}>
             {problems.map((problem) => <Text key={problem} style={styles.majorChangesText}>• {problem}</Text>)}
           </FormSection>
         ) : (
-          <FormSection title="Before you publish" description={isQuickTask ? 'Your task goes live straight away.' : 'An administrator checks the job before it goes live.'}>
+          <FormSection title={goesLive ? 'Before you publish' : 'Before you submit'} description={goesLive ? 'Your task goes live straight away.' : `An administrator checks the ${isQuickTask ? 'task' : 'job'} before it goes live.`}>
             <DisclaimerBox text={isQuickTask ? TASK_POSTER_DISCLAIMER : JOB_POSTER_DISCLAIMER} />
             <AgreementCheckbox checked={isAccepted} onChange={setIsAccepted} error={hasAttempted && !isAccepted ? 'Accept the disclaimer to continue.' : null}>
               {isQuickTask ? TASK_POSTER_AGREEMENT : JOB_POSTER_AGREEMENT}
@@ -459,7 +469,7 @@ export function JobManagementPublishSheet({ job, onClose, onEdit, onPublished }:
           <FooterButton label="Cancel" variant="secondary" disabled={saving} onPress={onClose} />
           {problems.length > 0
             ? <FooterButton flex={2} label="Edit listing" onPress={onEdit} icon={<Edit3 size={18} color="#ffffff" />} />
-            : <FooterButton flex={2} label={isQuickTask ? 'Post task' : 'Submit for review'} isLoading={saving} disabled={saving} onPress={() => void handlePublish()} icon={<Send size={18} color="#ffffff" />} />}
+            : <FooterButton flex={2} label={goesLive ? 'Post task' : 'Submit for review'} isLoading={saving} disabled={saving} onPress={() => void handlePublish()} icon={<Send size={18} color="#ffffff" />} />}
         </View>
       </View>
     </ManagementSheet>

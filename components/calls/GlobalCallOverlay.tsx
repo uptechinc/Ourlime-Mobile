@@ -10,19 +10,8 @@ import { auth } from '@/lib/firebaseConfig';
 import { useCallStore } from '@/lib/store/useCallStore';
 import { platformEnvironmentService } from '@/lib/services/PlatformEnvironmentService';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
+import { CALL_PANEL, CALL_SUBTLE_TEXT, CallDuration, RoundButton, TEXT_SHADOW } from './CallControls';
 import CallPatternBackground from './CallPatternBackground';
-
-type RoundButtonTone = 'default' | 'active' | 'danger' | 'accept';
-
-type RoundButtonProps = {
-  icon: keyof typeof Ionicons.glyphMap;
-  accessibilityLabel: string;
-  onPress: () => void;
-  tone?: RoundButtonTone;
-  size?: number;
-  label?: string;
-  isHangUp?: boolean;
-};
 
 type VideoFeed = 'local' | 'remote';
 
@@ -35,20 +24,7 @@ type AgoraVideoViewsProps = {
   onToggleControls: () => void;
 };
 
-type CallDurationProps = { connectedAt: number };
-
-// WhatsApp-style dark call palette.
-const CALL_PANEL = 'rgba(17,27,33,0.94)';
-const CALL_SUBTLE_TEXT = '#d1d7db';
 const PICTURE_IN_PICTURE_SMALL_STYLE: ViewStyle = { position: 'absolute', right: 8, bottom: 8, width: '34%', aspectRatio: 3 / 4, borderRadius: 8, overflow: 'hidden' };
-const TEXT_SHADOW = { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 } as const;
-
-const TONE_STYLES: Record<RoundButtonTone, { background: string; icon: string }> = {
-  default: { background: 'rgba(255,255,255,0.14)', icon: '#ffffff' },
-  active: { background: '#ffffff', icon: '#111b21' },
-  danger: { background: '#ea0038', icon: '#ffffff' },
-  accept: { background: '#10b981', icon: '#ffffff' },
-};
 
 function SafeExpoCameraView() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -89,33 +65,6 @@ function AgoraVideoViews({ primary, pip, remoteUid, pipStyle, onSwapFocus, onTog
     {pip ? <SurfaceView key={`${pip}-pip`} canvas={canvasFor(pip)} zOrderMediaOverlay style={pipStyle} /> : null}
     {pip ? <Pressable accessibilityRole="button" accessibilityLabel="Swap video focus" onPress={onSwapFocus} style={[pipStyle, { zIndex: 5 }]} /> : null}
   </View>;
-}
-
-/** Running m:ss (h:mm:ss after an hour) since the call connected. */
-function CallDuration({ connectedAt }: CallDurationProps) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, []);
-  const totalSeconds = Math.max(0, Math.floor((now - connectedAt) / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  const label = hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
-  return <Text style={[{ color: CALL_SUBTLE_TEXT, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'], textAlign: 'center' }, TEXT_SHADOW]}>{label}</Text>;
-}
-
-function RoundButton({ icon, accessibilityLabel, onPress, tone = 'default', size = 56, label, isHangUp = false }: RoundButtonProps) {
-  const colors = TONE_STYLES[tone];
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={{ alignItems: 'center', gap: 8 }}>
-      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={Math.round(size * 0.44)} color={colors.icon} style={isHangUp ? { transform: [{ rotate: '135deg' }] } : undefined} />
-      </View>
-      {label ? <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '500' }}>{label}</Text> : null}
-    </Pressable>
-  );
 }
 
 export default function GlobalCallOverlay() {

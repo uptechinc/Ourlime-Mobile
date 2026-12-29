@@ -2,7 +2,8 @@ import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
-import { CircleAlert } from 'lucide-react-native';
+import { CircleAlert, EllipsisVertical } from 'lucide-react-native';
+import { ProjectIconButton } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useCommunityHome } from '@/lib/hooks/useCommunityHome';
 import { useSheets } from '@/lib/hooks/useSheets';
@@ -45,6 +46,7 @@ export default function CommunityChatsScreen({ communityId, viewerId }: Communit
             </View>
           </Pressable>
         )}
+        trailing={home ? <ProjectIconButton accessibilityLabel="More" onPress={() => sheets.openSheet('more')}><EllipsisVertical size={22} color={colors.icon} /></ProjectIconButton> : null}
       />
       {!hasContent ? (
         state.isLoading ? <ChatListSkeleton isSquare /> : (

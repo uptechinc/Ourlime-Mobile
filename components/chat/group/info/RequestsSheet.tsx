@@ -1,12 +1,13 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { Check, RotateCcw, X } from 'lucide-react-native';
+import { Check, CheckCheck, RotateCcw, X } from 'lucide-react-native';
 import { PROJECT_ACTION_GREEN } from '@/components/projectManagement/ProjectUiParts';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useGroupChatRequests } from '@/lib/hooks/useGroupChatRequests';
+import { peopleCount } from '@/lib/messaging/groupChatText';
 import type { GroupChatRequest } from '@/lib/types/groupChat';
 import SheetNote from './SheetNote';
 
@@ -28,10 +29,13 @@ export default function RequestsSheet(props: RequestsSheetProps) {
 
 function RequestsContent({ chatId, chatName, onClose }: RequestsSheetProps) {
   const { colors } = useAppTheme();
-  const { requests, isLoading, errorMessage, reload, review } = useGroupChatRequests(chatId);
+  const { requests, isLoading, errorMessage, reload, review, approveAll, isApprovingAll } = useGroupChatRequests(chatId);
   const answer = async (request: GroupChatRequest, approve: boolean): Promise<void> => {
     const isLast = requests.length === 1;
     if (await review(request, approve) && isLast) onClose();
+  };
+  const letEveryoneIn = async (): Promise<void> => {
+    if (await approveAll() === 0) onClose();
   };
   const renderRequest = ({ item }: { item: GroupChatRequest }) => (
     <View style={styles.row}>
@@ -40,12 +44,13 @@ function RequestsContent({ chatId, chatName, onClose }: RequestsSheetProps) {
         <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16, fontWeight: '600' }}>{item.name}</Text>
         {item.userName ? <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 13 }}>@{item.userName}</Text> : null}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${item.name}`} onPress={() => void answer(item, false)} style={[styles.button, { backgroundColor: colors.control }]}><X size={20} color={colors.icon} /></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Let ${item.name} join`} onPress={() => void answer(item, true)} style={[styles.button, { backgroundColor: PROJECT_ACTION_GREEN }]}><Check size={20} color="#ffffff" /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${item.name}`} disabled={isApprovingAll} onPress={() => void answer(item, false)} style={[styles.button, { backgroundColor: colors.control }]}><X size={20} color={colors.icon} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Let ${item.name} join`} disabled={isApprovingAll} onPress={() => void answer(item, true)} style={[styles.button, { backgroundColor: PROJECT_ACTION_GREEN }]}><Check size={20} color="#ffffff" /></Pressable>
     </View>
   );
   return (
     <PickerSheet visible title={`Waiting to join ${chatName}`} onClose={onClose} isTall={requests.length > SHORT_LIST}>
+      {requests.length > 1 || isApprovingAll ? <PickerRow role="button" label={isApprovingAll ? 'Letting everyone in…' : 'Approve all'} detail={peopleCount(requests.length)} leading={isApprovingAll ? <ActivityIndicator color={colors.accent} /> : <CheckCheck size={20} color={colors.accentText} />} isDisabled={isApprovingAll} onPress={() => void letEveryoneIn()} /> : null}
       {errorMessage ? (
         <>
           <SheetNote text={errorMessage} />

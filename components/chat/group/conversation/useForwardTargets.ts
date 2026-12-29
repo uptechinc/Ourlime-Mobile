@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner-native';
-import { toForwardDraft } from '@/components/chat/group/conversation/conversationRules';
+import { directForwardText, toForwardDraft } from '@/components/chat/group/conversation/conversationRules';
 import { useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import { messagingService, type ConversationEntry } from '@/lib/messaging/MessagingService';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
+import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 import { useResourceStore } from '@/lib/store/useResourceStore';
 import type { GroupChatKind, GroupMessage } from '@/lib/types/groupChat';
 
@@ -21,14 +22,16 @@ export type ForwardState = 'sending' | 'sent';
 
 const personName = (person: ConversationEntry): string => [person.firstName, person.lastName].filter(Boolean).join(' ') || person.userName || 'Member';
 
-/** The chats a message can be sent on to (latest first), and sending it. */
-export function useForwardTargets(userId: string, fromChatId: string, message: GroupMessage, search: string) {
+/** The chats messages can be sent on to (latest first), and sending it. */
+export function useForwardTargets(userId: string, fromChatId: string, messages: readonly GroupMessage[], search: string) {
   const { rows } = useGroupChatRows();
   const savedPeople = useResourceStore((state) => state.conversations.data);
   const [loadedPeople, setLoadedPeople] = useState<ConversationEntry[] | null>(null);
   const [states, setStates] = useState<{ [key: string]: ForwardState }>({});
   // The same id when a send is tried again, so it can't arrive twice.
   const messageIdsRef = useRef(new Map<string, string>());
+  /** What each chat already has, so trying again after a failure goes on where it stopped. */
+  const sentRef = useRef(new Set<string>());
   const needsPeople = savedPeople === null;
 
   useEffect(() => {
@@ -63,19 +66,24 @@ export function useForwardTargets(userId: string, fromChatId: string, message: G
     if (states[target.key]) return;
     setStates((current) => ({ ...current, [target.key]: 'sending' }));
     try {
-      const draft = toForwardDraft(message);
-      if (target.group) {
-        const messageId = messageIdsRef.current.get(target.key) ?? groupChatService.newId();
-        messageIdsRef.current.set(target.key, messageId);
-        await groupChatService.send(target.id, messageId, draft);
-      } else {
-        await messagingService.sendMessage(target.id, draft.message, userId, undefined, draft.attachment, draft.sticker ? { type: 'sticker', ...draft.sticker } : undefined, draft.voiceNote ? { type: 'voiceNote', ...draft.voiceNote } : undefined, true);
+      // One after the other, so they arrive in order.
+      for (const message of messages) {
+        const sendKey = `${target.key}:${message.id}`;
+        if (sentRef.current.has(sendKey)) continue;
+        const draft = toForwardDraft(message);
+        if (target.group) {
+          const messageId = messageIdsRef.current.get(sendKey) ?? groupChatService.newId();
+          messageIdsRef.current.set(sendKey, messageId);
+          await groupChatService.send(target.id, messageId, draft);
+        } else await messagingService.sendMessage(target.id, directForwardText(message), userId, undefined, draft.attachment, draft.sticker ? { type: 'sticker', ...draft.sticker } : undefined, draft.voiceNote ? { type: 'voiceNote', ...draft.voiceNote } : undefined, true);
+        sentRef.current.add(sendKey);
       }
       setStates((current) => ({ ...current, [target.key]: 'sent' }));
     } catch (error: unknown) {
       console.error('[useForwardTargets.send] Error:', error);
       setStates(({ [target.key]: _failed, ...rest }) => rest);
-      toast.error(groupChatErrorMessage(error, `The message could not be forwarded to ${target.name}.`));
+      const refusal = target.group ? null : await messagingEligibilityService.refusalReason(error, target.id);
+      toast.error(refusal ?? groupChatErrorMessage(error, `${messages.length === 1 ? 'The message' : 'Some messages'} could not be forwarded to ${target.name}.`));
     }
   };
 

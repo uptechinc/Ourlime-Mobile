@@ -4,13 +4,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { toast } from 'sonner-native';
 import type { TrimmedVideoResult, VideoTrimSource } from '@/components/media/VideoTrimModal';
 import type { PastedImage } from '@/lib/hooks/useImagePaste';
-import { CHAT_IMAGE_MAX_DIMENSION, MAX_CHAT_FILE_BYTES, checkChatAttachment, formatMegabytes, readFileSize, resolveChatMimeType, type ChatAttachmentKind } from '@/lib/messaging/ChatAttachmentPolicy';
+import { MAX_CHAT_FILE_BYTES, checkChatAttachment, formatMegabytes, type ChatAttachmentKind } from '@/lib/messaging/ChatAttachmentPolicy';
+import { prepareChatFile } from '@/lib/messaging/prepareChatFile';
 
 /** A photo, video or file ready to send with the next message. */
 export type PendingChatAttachment = { uri: string; fileName: string; mimeType: string; type: ChatAttachmentKind; sizeBytes: number; durationSeconds: number | null };
 export type ChatTrimCandidate = VideoTrimSource & { fileName: string; mimeType: string };
 
-type PickedFile = { uri: string; fileName: string; mimeType?: string | null; sizeBytes?: number | null; durationSeconds?: number | null; kind: ChatAttachmentKind; skipTrim?: boolean };
+export type PickedFile = { uri: string; fileName: string; mimeType?: string | null; sizeBytes?: number | null; durationSeconds?: number | null; kind: ChatAttachmentKind; skipTrim?: boolean };
 
 export type ChatAttachmentPicker = {
   pending: PendingChatAttachment | null;
@@ -20,6 +21,8 @@ export type ChatAttachmentPicker = {
   pickMedia: () => Promise<void>;
   pickDocument: () => Promise<void>;
   addPastedImage: (image: PastedImage) => void;
+  /** A file picked elsewhere (camera, sound): checked and made ready like the others. */
+  addFile: (file: PickedFile) => Promise<void>;
   /** Opens the trimmer again for the video waiting to be sent. */
   trimPending: () => void;
   finishTrim: (result: TrimmedVideoResult) => void;
@@ -43,23 +46,7 @@ export function useChatAttachment(onRejected: (title: string, message: string) =
   const stage = useCallback(async (picked: PickedFile) => {
     setIsPreparing(true);
     try {
-      let { uri, fileName } = picked;
-      let mimeType = resolveChatMimeType(fileName, picked.mimeType, picked.kind);
-      const kind: ChatAttachmentKind = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'document';
-      let sizeBytes = await readFileSize(uri, picked.sizeBytes);
-
-      if (kind === 'image' && !/gif|svg/i.test(mimeType)) {
-        try {
-          const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-          const resized = await manipulateAsync(uri, [{ resize: { width: CHAT_IMAGE_MAX_DIMENSION } }], { compress: 0.82, format: SaveFormat.JPEG });
-          uri = resized.uri;
-          mimeType = 'image/jpeg';
-          fileName = fileName.replace(/\.[^.]+$/, '') + '.jpg';
-          sizeBytes = await readFileSize(uri);
-        } catch (resizeError: unknown) {
-          console.warn('[useChatAttachment.stage] Error: image resize failed, sending original', resizeError instanceof Error ? resizeError.message : String(resizeError));
-        }
-      }
+      const { uri, fileName, mimeType, kind, sizeBytes } = await prepareChatFile(picked);
 
       // Every picked video opens the trimmer (keeping it whole is one tap); a trimmed or kept result skips this.
       const durationSeconds = picked.durationSeconds ?? 0;
@@ -134,6 +121,7 @@ export function useChatAttachment(onRejected: (title: string, message: string) =
     pickMedia,
     pickDocument,
     addPastedImage,
+    addFile: stage,
     trimPending,
     finishTrim,
     keepFullVideo,

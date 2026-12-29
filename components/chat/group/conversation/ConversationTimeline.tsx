@@ -42,7 +42,15 @@ type ConversationTimelineProps = {
   onLoadOlder: () => void;
   onLoadNewer: () => void;
   onReturnToLatest: () => void;
+  /** null: messages are not being chosen. */
+  selectedIds: ReadonlySet<string> | null;
+  /** Unread messages that mention this person, oldest first. */
+  mentionIds: readonly string[];
+  onMessagesSeen: (messageIds: readonly string[]) => void;
 };
+
+const VIEWABILITY = { itemVisiblePercentThreshold: 50 } as const;
+const idsOf = (item: TimelineItem): string[] => (item.kind === 'message' ? (item.album ?? [item.message]).map((message) => message.id) : []);
 
 const renderScrollView = (props: ScrollViewProps): ReactElement<ScrollViewProps> => createNativeElement(ScrollView, props) as ReactElement<ScrollViewProps>;
 const keyOf = (item: TimelineItem): string => item.key;
@@ -51,7 +59,7 @@ const typeOf = (item: TimelineItem): string => (item.kind === 'message' ? `messa
 function newestMessageOf(items: readonly TimelineItem[]) {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
-    if (item.kind === 'message') return item.message;
+    if (item.kind === 'message') return item.album?.at(-1) ?? item.message;
   }
   return null;
 }
@@ -59,7 +67,7 @@ function newestMessageOf(items: readonly TimelineItem[]) {
 /** The messages. It opens at the newest one, follows new ones while the reader is there, and stays put when they are not. */
 const ConversationTimeline = memo(function ConversationTimeline({
   handleRef, items, targetId, isLive, hasOlder, loadingOlder, loadingNewer, newWhileDetached, chatId, viewerId, people, rights, handlers, readUntil,
-  highlightedId, starredIds, pinnedIds, onLoadOlder, onLoadNewer, onReturnToLatest,
+  highlightedId, starredIds, pinnedIds, onLoadOlder, onLoadNewer, onReturnToLatest, selectedIds, mentionIds, onMessagesSeen,
 }: ConversationTimelineProps) {
   const { colors } = useAppTheme();
   const listRef = useRef<FlashListRef<TimelineItem>>(null);
@@ -70,13 +78,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [awayFrom, setAwayFrom] = useState<number | null>(null);
   // A jumped-to message starts near the top with a line of what came before it; otherwise the list starts at the end.
   const [initialIndex] = useState(() => {
-    const target = targetId ? items.findIndex((item) => item.key === targetId) : -1;
+    const target = targetId ? items.findIndex((item) => idsOf(item).includes(targetId)) : -1;
     return target < 0 ? undefined : Math.max(0, target - 1);
   });
 
   useImperativeHandle(handleRef, () => ({
     scrollToMessage: (messageId) => {
-      const index = items.findIndex((item) => item.key === messageId);
+      const index = items.findIndex((item) => idsOf(item).includes(messageId));
       if (index < 0) return false;
       void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
       return true;
@@ -141,12 +149,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (item.kind === 'typing') {
       return <TypingIndicator people={item.userIds.map((userId) => ({ userId, firstName: firstNameOf(people.get(userId)?.name ?? ''), profileImage: people.get(userId)?.image }))} />;
     }
-    const { message } = item;
+    const { message, album } = item;
+    const lastMessage = album?.at(-1) ?? message;
     return (
       <ConversationMessageRow
         // FlashList reuses rows; a menu or player opened on one message must not carry over to another.
         key={message.id}
         message={message}
+        album={album}
+        isSelecting={selectedIds !== null}
+        isSelected={selectedIds?.has(message.id) ?? false}
         chatId={chatId}
         viewerId={viewerId}
         people={people}
@@ -154,14 +166,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
         handlers={handlers}
         isFirstOfRun={item.isFirstOfRun}
         isLastOfRun={item.isLastOfRun}
-        isRead={message.timestamp <= readUntil}
-        isHighlighted={highlightedId === message.id}
-        isStarred={starredIds.has(message.id)}
+        isRead={lastMessage.timestamp <= readUntil}
+        isHighlighted={highlightedId !== null && idsOf(item).includes(highlightedId)}
+        isStarred={idsOf(item).every((id) => starredIds.has(id))}
         isPinned={pinnedIds.includes(message.id)}
-        isEntering={isLive && message.id === newestId && message.id !== firstNewestId}
+        isEntering={isLive && !album && message.id === newestId && message.id !== firstNewestId}
       />
     );
-  }, [chatId, firstNewestId, handlers, highlightedId, isLive, newestId, people, pinnedIds, readUntil, rights, starredIds, viewerId]);
+  }, [chatId, firstNewestId, handlers, highlightedId, isLive, newestId, people, pinnedIds, readUntil, rights, selectedIds, starredIds, viewerId]);
+
+  const handleViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: { item: TimelineItem }[] }) => onMessagesSeen(viewableItems.flatMap(({ item }) => idsOf(item))), [onMessagesSeen]);
 
   const position = useMemo(() => ({ startRenderingFromBottom: true, animateAutoScrollToBottom: false, autoscrollToBottomThreshold: isLive ? 0.2 : -1 }), [isLive]);
   const isJumpShown = !isLive || awayFrom !== null;
@@ -184,6 +198,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
         onLayout={(event) => { viewHeightRef.current = event.nativeEvent.layout.height; }}
         onContentSizeChange={handleContentSizeChange}
         onScroll={handleScroll}
+        onViewableItemsChanged={handleViewableItemsChanged}
+        viewabilityConfig={VIEWABILITY}
         onStartReached={onLoadOlder}
         onStartReachedThreshold={0.6}
         onEndReached={onLoadNewer}
@@ -197,6 +213,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
         ) : null}
         ListFooterComponent={loadingNewer ? <View style={styles.edge}><ActivityIndicator accessibilityLabel="Loading newer messages" color={colors.accent} /></View> : null}
       />
+      {mentionIds.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Go to a message that mentions you, ${mentionIds.length} unread`}
+          onPress={() => handlers.goToMessage(mentionIds[0])}
+          style={[styles.jump, { bottom: isJumpShown ? 68 : 12, backgroundColor: colors.elevated, borderColor: colors.border }]}
+        >
+          <Icon name="at-sign" size={20} color={colors.accentText} />
+          <View style={styles.badge}><Text style={styles.badgeText}>{mentionIds.length > 99 ? '99+' : mentionIds.length}</Text></View>
+        </Pressable>
+      ) : null}
       {isJumpShown ? (
         <Pressable
           accessibilityRole="button"

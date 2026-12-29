@@ -4,7 +4,7 @@ import type {
 	NotificationType,
 	PushOnlyNotificationType,
 } from '@/lib/types/notification';
-import { groupChatRoute } from '@/lib/navigation/groupChatRoutes';
+import { groupChatCallRoute, groupChatMessageRoute, groupChatRoute, isGroupChatId } from '@/lib/navigation/groupChatRoutes';
 import { deepLinkService } from '@/lib/services/DeepLinkService';
 
 export type NotificationDestinationInput = {
@@ -27,6 +27,8 @@ export type NotificationDestinationInput = {
 	contentId?: string;
 	contentType?: string;
 	chatId?: string;
+	/** The message inside chatId that the notice is about. */
+	messageId?: string;
 	callId?: string;
 	callType?: string;
 	profileUserId?: string;
@@ -101,6 +103,7 @@ type UnknownDestinationSource = {
 	contentId?: unknown;
 	contentType?: unknown;
 	chatId?: unknown;
+	messageId?: unknown;
 	callId?: unknown;
 	callType?: unknown;
 	path?: unknown;
@@ -147,6 +150,9 @@ const DESTINATION_KINDS: readonly NativePushDestinationKind[] = [
 /** Notices that open the task they are about. A mention elsewhere (a post, a lime) carries no project. */
 const PROJECT_TASK_TYPES: readonly string[] = ['task_assigned', 'mention', 'project_update', 'project_reminder'];
 
+/** Notices about one message of a group chat. */
+const GROUP_MESSAGE_NOTICES: readonly string[] = ['group_event', 'group_announcement_reply'];
+
 export class NotificationDestinationRegistry {
 	private static instance: NotificationDestinationRegistry;
 
@@ -192,6 +198,7 @@ export class NotificationDestinationRegistry {
 			contentId: this.readString(source.contentId),
 			contentType: this.readString(source.contentType),
 			chatId: this.readString(source.chatId),
+			messageId: this.readString(source.messageId),
 			callId: this.readString(source.callId),
 			callType: this.readString(source.callType),
 			path: this.readString(source.path),
@@ -254,8 +261,16 @@ export class NotificationDestinationRegistry {
 			};
 		}
 		// A Community chat's message. Before every branch that reads chatId as a person's ID or opens the Community itself.
-		if (type === 'group_message' || (data.destinationKind === 'community' && data.chatId)) {
-			const groupChatId = data.chatId || this.groupChatIdOf(data.path || data.actionUrl);
+		const standaloneChatId = this.standaloneChatIdOf(data.path || data.actionUrl);
+		// A notice about one message (an event, an answer to an announcement) opens at it; a new message opens its chat.
+		const isAboutGroupMessage = GROUP_MESSAGE_NOTICES.includes(type) || (data.destinationKind === 'community' && type !== '' && type !== 'group_message');
+		if (data.chatId && data.messageId && isAboutGroupMessage) {
+			return this.navigate(groupChatMessageRoute(data.chatId, data.messageId), fallbackRoute, data);
+		}
+		if (type === 'group_message' || standaloneChatId || (data.destinationKind === 'community' && data.chatId)) {
+			const groupChatId = data.chatId || standaloneChatId || this.groupChatIdOf(data.path || data.actionUrl);
+			// A group call: the chat asks whether to join.
+			if (groupChatId && data.callId) return this.navigate(groupChatCallRoute(groupChatId, data.callId), fallbackRoute, data);
 			return this.navigate(groupChatId ? groupChatRoute(groupChatId) : null, fallbackRoute, data);
 		}
 		if (type === 'message' || data.destinationKind === 'chat') {
@@ -320,6 +335,12 @@ export class NotificationDestinationRegistry {
 				fallbackRoute,
 				data
 			);
+		}
+		// A group somebody suggested, or an invitation into the Community: no chat to open, so its chats. Before the push's
+		// generic "notifications" kind and the Community's own join requests.
+		const chatsCommunityId = /^\/communities\/([A-Za-z0-9_-]+)\?tab=chats$/.exec(data.path || data.actionUrl || '')?.[1];
+		if (chatsCommunityId) {
+			return this.navigate({ pathname: '/communities/[id]', params: { id: chatsCommunityId, tab: 'chats' } }, fallbackRoute, data);
 		}
 		// Community workspace notifications (functions/src/CommunityWorkspaceModules.ts): open the Community on the named tab.
 		if (type === 'community_notice' || type === 'community_discussion_reply' || type === 'community_committee_added') {
@@ -678,6 +699,12 @@ export class NotificationDestinationRegistry {
 	/** The chat in "/communities/{id}?tab=chats&chat={chatId}". */
 	private groupChatIdOf(link: string | undefined): string {
 		return /^\/communities\/[^?#]*\?(?:[^#]*&)?chat=([A-Za-z0-9_-]+)(?:[&#]|$)/.exec(link ?? '')?.[1] ?? '';
+	}
+
+	/** The chat in "/messages?chat={chatId}". A person's id in the same place is not a UUID. */
+	private standaloneChatIdOf(link: string | undefined): string {
+		const id = /^\/messages\?(?:[^#]*&)?chat=([^&#]+)/.exec(link ?? '')?.[1] ?? '';
+		return isGroupChatId(id) ? id : '';
 	}
 
 	private readString(value: unknown): string {

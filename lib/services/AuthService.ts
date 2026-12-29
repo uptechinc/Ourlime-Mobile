@@ -37,6 +37,7 @@ import { PostMediaService } from './PostMediaService';
 import { AuthServiceError, getAuthErrorCode } from '@/lib/auth/AuthErrors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { presenceService } from './PresenceService';
+import { groupCallService } from './GroupCallService';
 import { nativeCallService } from './NativeCallService';
 import { AppServerError, appServerService } from './AppServerService';
 import { qrLoginService, QRLoginService } from './QRLoginService';
@@ -745,6 +746,8 @@ export class AuthService {
    */
   public async logout(): Promise<void> {
     const userId = auth.currentUser?.uid;
+    // While this person may still tell the server.
+    await groupCallService.leave();
     await presenceService.heartbeat('offline').catch(() => undefined);
     await pushNotificationService.unregisterCurrentDevice().catch((error: unknown) => {
       this.logger.warn('AuthService', 'logout:push-unregister', { error: error instanceof Error ? error.message : String(error) });

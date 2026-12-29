@@ -38,7 +38,7 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
   const [photoUrl, setPhotoUrl] = useState('');
 
   const query = search.trim().toLocaleLowerCase();
-  const shown = useMemo(() => (query ? members.filter((member) => `${member.name} ${member.userName}`.toLocaleLowerCase().includes(query)) : members), [members, query]);
+  const shown = useMemo(() => (query ? members.filter((member) => `${member.name} ${member.userName} ${member.tag ?? ''}`.toLocaleLowerCase().includes(query)) : members), [members, query]);
 
   const openMedia = async (): Promise<void> => {
     const problem = await media.load();
@@ -52,16 +52,17 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${isViewer ? 'You' : item.name}${item.role === 'admin' ? ', group admin' : ''}`}
-        disabled={isViewer}
-        onPress={() => setChosen(item)}
+        accessibilityLabel={`${isViewer ? 'You' : item.name}${item.tag ? `, ${item.tag}` : ''}${item.role === 'admin' ? ', group admin' : ''}`}
+        accessibilityHint={isViewer ? 'Changes your tag' : undefined}
+        onPress={() => (isViewer ? sheets.openSheet('tag') : setChosen(item))}
         android_ripple={{ color: colors.control }}
         style={styles.member}
       >
         <UserAvatar userId={item.userId} profileImage={item.profileImage} firstName={item.name} size={40} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16, fontWeight: '600' }}>{isViewer ? 'You' : item.name}</Text>
-          {item.userName ? <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 13 }}>@{item.userName}</Text> : null}
+          {item.tag ? <Text numberOfLines={1} style={{ color: colors.secondaryText, fontSize: 13 }}>{item.tag}</Text> : isViewer ? <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '600' }}>Add your tag</Text>
+            : item.userName ? <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 13 }}>@{item.userName}</Text> : null}
         </View>
         {item.role === 'admin' ? <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '700' }}>Admin</Text> : null}
       </Pressable>
@@ -95,13 +96,14 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
             ListHeaderComponent={(
-              <InfoHeader info={info} chat={chat} requestCount={requests.requests.length} isLoadingMedia={media.isLoading} search={search} onChangeSearch={setSearch} openSheet={sheets.openSheet} onOpenMedia={() => void openMedia()} />
+              <InfoHeader info={info} chat={chat} viewerId={viewerId} requestCount={requests.requests.length} isLoadingMedia={media.isLoading} search={search} onChangeSearch={setSearch} openSheet={sheets.openSheet} onOpenMedia={() => void openMedia()} />
             )}
             ListEmptyComponent={info.membersError ? null : <SheetNote text={info.isLoadingMembers ? 'Loading people…' : 'Nobody matches.'} />}
           />
           <InfoSheets info={info} chat={chat} viewerId={viewerId} sheets={sheets} onRequestsClosed={() => void requests.reload()} />
           <MemberActionsSheet
-            member={chosen} viewerIsAdmin={info.isAdmin} canRemove={chat.kind !== 'announcements'}
+            member={chosen} viewerIsAdmin={info.isAdmin} canRemove={chat.kind !== 'announcements'} isStandalone={!chat.communityId}
+            onShareHistory={!chat.newMembersSeeHistory && chat.kind !== 'announcements' && info.canAddPeople ? (member, count) => void info.shareHistory(member, count) : undefined}
             onSetRole={(member, role) => void info.setRole(member, role)} onRemove={(member) => void info.remove(member)} onClose={() => setChosen(null)}
           />
           <ChatMediaPanel visible={isMediaOpen} onClose={() => setIsMediaOpen(false)} messages={media.messages} friendName={chat.name} onImagePress={(url) => { setIsMediaOpen(false); setPhotoUrl(url); }} />

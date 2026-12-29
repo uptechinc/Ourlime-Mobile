@@ -1,4 +1,7 @@
 import type {
+  GroupAnnouncementReply,
+  GroupCall,
+  GroupCallParticipant,
   GroupChat,
   GroupChatKind,
   GroupChatLastMessage,
@@ -7,10 +10,16 @@ import type {
   GroupChatSummary,
   GroupChatVisibility,
   GroupChatWho,
+  GroupChatNotifyFor,
+  GroupContact,
+  GroupEvent,
+  GroupEventResponse,
+  GroupLocation,
   GroupMessage,
   GroupMessageAttachment,
   GroupMessageReply,
   GroupMessageType,
+  GroupOngoingCall,
   GroupPoll,
   GroupTaskLink,
 } from '@/lib/types/groupChat';
@@ -18,7 +27,8 @@ import type {
 /** A stored document's fields, before they are checked. */
 export type GroupChatFields = { [field: string]: unknown };
 
-const MESSAGE_TYPES: readonly GroupMessageType[] = ['text', 'sticker', 'voiceNote', 'poll', 'system', 'task'];
+const MESSAGE_TYPES: readonly GroupMessageType[] = ['text', 'sticker', 'voiceNote', 'poll', 'system', 'task', 'event', 'location', 'contact'];
+const EVENT_RESPONSES: readonly GroupEventResponse[] = ['going', 'maybe', 'no'];
 const CHAT_KINDS: readonly GroupChatKind[] = ['announcements', 'general', 'group'];
 const VISIBILITIES: readonly GroupChatVisibility[] = ['open', 'request', 'hidden'];
 
@@ -72,6 +82,9 @@ function mapPoll(value: unknown): GroupPoll | undefined {
     allowMultiple: poll.allowMultiple === true,
     votes: listsOf(poll.votes),
     closed: poll.closed === true,
+    ...(groupChatTime(poll.closesAt) ? { closesAt: groupChatTime(poll.closesAt) } : {}),
+    ...(poll.hidesVoters === true ? { hidesVoters: true } : {}),
+    ...(poll.allowsNewOptions === true ? { allowsNewOptions: true } : {}),
   };
 }
 
@@ -88,15 +101,65 @@ function mapTask(value: unknown): GroupTaskLink | undefined {
   };
 }
 
+/** Exported for the events in a Community's home, which come from the server and are not checked elsewhere. */
+export function mapGroupEvent(value: unknown): GroupEvent | undefined {
+  const event = fieldsOf(value);
+  const startsAt = groupChatTime(event.startsAt);
+  if (!text(event.title) || !startsAt) return undefined;
+  const endsAt = groupChatTime(event.endsAt);
+  return {
+    title: text(event.title),
+    description: text(event.description),
+    place: text(event.place),
+    startsAt,
+    ...(endsAt ? { endsAt } : {}),
+    responses: Object.fromEntries(Object.entries(fieldsOf(event.responses)).flatMap(([userId, answer]) => {
+      const response = EVENT_RESPONSES.find((entry) => entry === answer);
+      return response ? [[userId, response]] : [];
+    })),
+    isCancelled: event.isCancelled === true,
+  };
+}
+
+function mapLocation(value: unknown): GroupLocation | undefined {
+  const { latitude, longitude, label } = fieldsOf(value);
+  if (typeof latitude !== 'number' || typeof longitude !== 'number' || !(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) return undefined;
+  return { latitude, longitude, label: text(label) };
+}
+
+function mapContact(value: unknown): GroupContact | undefined {
+  const contact = fieldsOf(value);
+  if (!text(contact.userId)) return undefined;
+  return { userId: text(contact.userId), name: text(contact.name), userName: text(contact.userName), profileImage: text(contact.profileImage) };
+}
+
 function mapLastMessage(value: unknown): GroupChatLastMessage | null {
   const last = fieldsOf(value);
   if (!text(last.id)) return null;
   return { id: text(last.id), senderId: text(last.senderId), senderName: text(last.senderName), preview: text(last.preview), type: oneOf(last.type, MESSAGE_TYPES, 'text') };
 }
 
+function mapOngoingCall(value: unknown): GroupOngoingCall | undefined {
+  const call = fieldsOf(value);
+  if (!text(call.callId)) return undefined;
+  return { callId: text(call.callId), isVideo: call.isVideo === true, startedBy: text(call.startedBy), startedByName: text(call.startedByName) || 'Someone', startedAt: groupChatTime(call.startedAt) };
+}
+
+/** groupChats/{chatId}/calls/current; null when it holds no call. */
+export function mapGroupCall(chatId: string, value: unknown): GroupCall | null {
+  const call = mapOngoingCall(value);
+  if (!call) return null;
+  const participants = Object.entries(fieldsOf(fieldsOf(value).participants)).map(([userId, entry]): [string, GroupCallParticipant] => {
+    const person = fieldsOf(entry);
+    return [userId, { userId, name: text(person.name) || 'Member', profileImage: text(person.profileImage), uid: count(person.uid), sessionId: text(person.sessionId), joinedAt: groupChatTime(person.joinedAt) }];
+  });
+  return { ...call, chatId, participants: Object.fromEntries(participants) };
+}
+
 /** groupChats/{chatId}. An unknown "who may" value counts as admins only, so the app never offers what the server refuses. */
 export function mapGroupChat(id: string, value: unknown): GroupChat {
   const chat = fieldsOf(value);
+  const ongoingCall = mapOngoingCall(chat.ongoingCall);
   return {
     id,
     communityId: text(chat.communityId),
@@ -111,9 +174,16 @@ export function mapGroupChat(id: string, value: unknown): GroupChat {
     whoCanSend: who(chat.whoCanSend, 'admins'),
     whoCanEdit: who(chat.whoCanEdit, 'admins'),
     whoCanAdd: who(chat.whoCanAdd, 'admins'),
+    whoCanInvite: who(chat.whoCanInvite, 'admins'),
+    isStandalone: chat.isStandalone === true,
+    newMembersSeeHistory: chat.newMembersSeeHistory !== false,
+    hidesMembers: typeof chat.hidesMembers === 'boolean' ? chat.hidesMembers : chat.kind === 'announcements',
+    disappearAfterMs: count(chat.disappearAfterMs),
     memberCount: count(chat.memberCount),
     pinnedMessageIds: texts(chat.pinnedMessageIds),
+    pinnedUntil: Object.fromEntries(Object.entries(fieldsOf(chat.pinnedUntil)).map(([messageId, until]) => [messageId, count(until)])),
     lastMessage: mapLastMessage(chat.lastMessage),
+    ...(ongoingCall ? { ongoingCall } : {}),
     lastActivityAt: groupChatTime(chat.lastActivityAt),
     createdBy: text(chat.createdBy),
     createdAt: groupChatTime(chat.createdAt),
@@ -130,6 +200,21 @@ export function mapGroupMember(userId: string, value: unknown): GroupChatMember 
     role: role(member.role),
     joinedAt: groupChatTime(member.joinedAt),
     lastReadAt: groupChatTime(member.lastReadAt),
+    ...(text(member.tag) ? { tag: text(member.tag) } : {}),
+  };
+}
+
+export function mapAnnouncementReply(id: string, value: unknown): GroupAnnouncementReply {
+  const reply = fieldsOf(value);
+  return {
+    id,
+    senderId: text(reply.senderId),
+    senderName: text(reply.senderName),
+    senderImage: text(reply.senderImage),
+    message: text(reply.message),
+    timestamp: groupChatTime(reply.timestamp),
+    ...(reply.isDeletedForEveryone === true ? { isDeletedForEveryone: true } : {}),
+    ...(text(reply.deletedBy) ? { deletedBy: text(reply.deletedBy) } : {}),
   };
 }
 
@@ -139,6 +224,9 @@ export function mapGroupMessage(id: string, value: unknown): GroupMessage {
   const attachment = mapAttachment(message.attachment);
   const poll = mapPoll(message.poll);
   const task = mapTask(message.task);
+  const event = mapGroupEvent(message.event);
+  const location = mapLocation(message.location);
+  const contact = mapContact(message.contact);
   return {
     id,
     senderId: text(message.senderId),
@@ -159,6 +247,12 @@ export function mapGroupMessage(id: string, value: unknown): GroupMessage {
     ...(text(message.audioUrl) ? { audioUrl: text(message.audioUrl), audioDuration: count(message.audioDuration) } : {}),
     ...(poll ? { poll } : {}),
     ...(task ? { task } : {}),
+    ...(event ? { event } : {}),
+    ...(location ? { location } : {}),
+    ...(contact ? { contact } : {}),
+    ...(text(message.albumId) ? { albumId: text(message.albumId) } : {}),
+    ...(count(message.replyCount) > 0 ? { replyCount: count(message.replyCount) } : {}),
+    ...(groupChatTime(message.expiresAt) ? { expiresAt: groupChatTime(message.expiresAt) } : {}),
     mentions: texts(message.mentions),
     mentionsAll: message.mentionsAll === true,
     isForwarded: message.isForwarded === true,
@@ -173,6 +267,7 @@ export function mapGroupMessage(id: string, value: unknown): GroupMessage {
 
 export function mapGroupSummary(chatId: string, value: unknown): GroupChatSummary {
   const row = fieldsOf(value);
+  const ongoingCall = mapOngoingCall(row.ongoingCall);
   return {
     chatId,
     communityId: text(row.communityId),
@@ -195,5 +290,7 @@ export function mapGroupSummary(chatId: string, value: unknown): GroupChatSummar
     isArchived: row.isArchived === true,
     mutedUntil: groupChatTime(row.mutedUntil),
     isCommunityMuted: row.isCommunityMuted === true,
+    notifyFor: oneOf<GroupChatNotifyFor>(row.notifyFor, ['all', 'mentions'], 'all'),
+    ...(ongoingCall ? { ongoingCall } : {}),
   };
 }

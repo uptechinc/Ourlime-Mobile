@@ -65,6 +65,15 @@ export function statusWhenPublishingDraft(jobType: unknown): 'published' | 'pend
   return jobType === 'quickTask' ? 'published' : 'pending_review';
 }
 
+/**
+ * Putting a paused, closed or archived job back up. Only a quick task, or a job an administrator has approved
+ * (basic_info.approvedAt, stamped by the notifyJobReview Cloud Function), goes straight up; any other goes to the
+ * administrators first.
+ */
+export function statusWhenReopening(jobType: unknown, approvedAt: unknown): 'published' | 'pending_review' {
+  return jobType === 'quickTask' || toMilliseconds(approvedAt) !== null ? 'published' : 'pending_review';
+}
+
 /** The id of a new screening question. Questions are read in id order, so this keeps them in the poster's order. */
 export function screeningQuestionId(createdAt: number, index: number): string {
   return `${createdAt.toString(36)}-${String(index).padStart(3, '0')}`;

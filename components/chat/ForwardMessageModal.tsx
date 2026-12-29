@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,21 +17,42 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
+import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 import { toast } from 'sonner-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
 type ForwardMessageModalProps = {
   visible: boolean;
   onClose: () => void;
-  messageToForward: FullMessage | null;
+  /** Oldest first. */
+  messagesToForward: readonly FullMessage[];
   currentUserId: string;
   onForwardSuccess: (friendName: string) => void;
 };
 
+async function forwardMessage(friendId: string, source: FullMessage, senderId: string): Promise<void> {
+  // Saved messages keep sticker and voice note fields flat (stickerUrl, audioUrl…), not nested, so rebuild them.
+  const stickerUrl = source.stickerData?.stickerUrl ?? source.stickerUrl;
+  const stickerData = source.stickerData ?? (stickerUrl ? {
+    type: 'sticker' as const,
+    stickerId: source.stickerId ?? '',
+    stickerUrl,
+    packId: source.packId ?? '',
+    stickerWidth: source.stickerWidth ?? 160,
+    stickerHeight: source.stickerHeight ?? 160,
+  } : undefined);
+  const audioUrl = source.voiceNoteData?.audioUrl ?? source.audioUrl;
+  const voiceNoteData = source.voiceNoteData ?? (audioUrl ? { type: 'voiceNote' as const, audioUrl, audioDuration: source.audioDuration ?? 0 } : undefined);
+  await messagingService.sendMessage(friendId, source.message ?? '', senderId, undefined, source.attachment, stickerData, voiceNoteData, true, {
+    ...(source.location ? { location: source.location } : {}),
+    ...(source.contact ? { contact: source.contact } : {}),
+  });
+}
+
 export function ForwardMessageModal({
   visible,
   onClose,
-  messageToForward,
+  messagesToForward,
   currentUserId,
   onForwardSuccess,
 }: ForwardMessageModalProps) {
@@ -41,9 +62,12 @@ export function ForwardMessageModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [sendingToId, setSendingToId] = useState<string | null>(null);
+  /** What a friend already has, so trying again after a failure goes on where it stopped. */
+  const sentRef = useRef(new Set<string>());
 
   useEffect(() => {
     if (!visible || !currentUserId) return;
+    sentRef.current.clear();
     setIsLoading(true);
 
     const loadFriends = async () => {
@@ -59,40 +83,24 @@ export function ForwardMessageModal({
   }, [visible, currentUserId]);
 
   const handleForwardTo = async (friend: UserProfile) => {
-    if (!messageToForward || !currentUserId) return;
+    if (messagesToForward.length === 0 || !currentUserId) return;
     setSendingToId(friend.uid);
 
-    // Saved messages keep sticker and voice note fields flat (stickerUrl, audioUrl…), not nested, so rebuild them.
-    const source = messageToForward;
-    const stickerUrl = source.stickerData?.stickerUrl ?? source.stickerUrl;
-    const stickerData = source.stickerData ?? (stickerUrl ? {
-      type: 'sticker' as const,
-      stickerId: source.stickerId ?? '',
-      stickerUrl,
-      packId: source.packId ?? '',
-      stickerWidth: source.stickerWidth ?? 160,
-      stickerHeight: source.stickerHeight ?? 160,
-    } : undefined);
-    const audioUrl = source.voiceNoteData?.audioUrl ?? source.audioUrl;
-    const voiceNoteData = source.voiceNoteData ?? (audioUrl ? { type: 'voiceNote' as const, audioUrl, audioDuration: source.audioDuration ?? 0 } : undefined);
-
     try {
-      await messagingService.sendMessage(
-        friend.uid,
-        source.message ?? '',
-        currentUserId,
-        undefined,
-        source.attachment,
-        stickerData,
-        voiceNoteData,
-        true // isForwarded = true
-      );
+      // One after the other, so they arrive in order.
+      for (const message of messagesToForward) {
+        const sentKey = `${friend.uid}:${messagingService.getMessageIdentity(message)}`;
+        if (sentRef.current.has(sentKey)) continue;
+        await forwardMessage(friend.uid, message, currentUserId);
+        sentRef.current.add(sentKey);
+      }
       void interactionFeedbackService.play('success');
       onForwardSuccess(`${friend.firstName} ${friend.lastName}`);
       onClose();
     } catch (e) {
       console.error('[ForwardMessageModal.handleForwardTo] Error:', e);
-      toast.error('The message could not be forwarded.');
+      toast.error(await messagingEligibilityService.refusalReason(e, friend.uid)
+        ?? (messagesToForward.length === 1 ? 'The message could not be forwarded.' : 'Some messages could not be forwarded. Tap Send to try again.'));
     } finally {
       setSendingToId(null);
     }
@@ -122,7 +130,7 @@ export function ForwardMessageModal({
       }}>
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 }}>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, flex: 1 }}>Forward Message</Text>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, flex: 1 }}>{messagesToForward.length > 1 ? `Forward ${messagesToForward.length} messages` : 'Forward Message'}</Text>
           <TouchableOpacity onPress={onClose} style={{ padding: 4 }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
             <Icon name="x" size={20} color={colors.mutedText} />
           </TouchableOpacity>

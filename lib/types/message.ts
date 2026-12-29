@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
+import type { QuotedGroup } from '@/lib/messaging/directMessages';
 import type { UserProfile } from '@/lib/services/AuthService';
 
 /**
@@ -15,9 +16,9 @@ export type Message = {
 };
 
 /**
- * Reference to a message being replied to
+ * Reference to a message being replied to; with the group's fields when it came from a group ("Reply privately")
  */
-export type ReplyReference = {
+export type ReplyReference = QuotedGroup & {
     messageId: string;
     originalMessage: string;
     originalSenderId: string;

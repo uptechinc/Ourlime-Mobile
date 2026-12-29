@@ -1,7 +1,8 @@
 import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { BellOff, Check, CheckCheck, Pin } from 'lucide-react-native';
+import { BellOff, Check, CheckCheck, Phone, Pin, Video } from 'lucide-react-native';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { callKind } from '@/lib/calls/groupCallRules';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { chatListTime, communityPreview, type ChatListItem, type PersonChatItem } from '@/lib/messaging/chatList';
 import { ACTIVITY_STATUS_COLORS, ACTIVITY_STATUS_LABELS, type ActivityStatus } from '@/lib/services/PresenceService';
@@ -38,7 +39,9 @@ type ChatRowProps = {
 function ChatRow({ item, viewerId, activity = 'offline', showCommunity, isSelecting = false, isSelected = false, onPress, onLongPress }: ChatRowProps) {
   const { colors } = useAppTheme();
   const isUnread = item.unreadCount > 0;
-  const preview = item.kind === 'person' ? personPreview(item, viewerId) : communityPreview(item.chat, viewerId);
+  const call = item.kind === 'community' ? item.chat.ongoingCall : undefined;
+  const CallIcon = call?.isVideo ? Video : Phone;
+  const preview = item.kind === 'person' ? personPreview(item, viewerId) : call ? `Ongoing ${callKind(call.isVideo)}` : communityPreview(item.chat, viewerId);
   const communityTitle = item.kind === 'community' && showCommunity ? item.chat.communityTitle : '';
   const mentions = item.kind === 'community' ? item.chat.mentionCount : 0;
   const time = chatListTime(item.activityAt);
@@ -89,7 +92,8 @@ function ChatRow({ item, viewerId, activity = 'offline', showCommunity, isSelect
             {isSentByViewer && item.kind === 'person' ? (
               item.person.lastMessageReadByPeer ? <CheckCheck size={16} color="#3b82f6" /> : <Check size={16} color={colors.mutedText} />
             ) : null}
-            <Text numberOfLines={1} style={[styles.preview, { color: isUnread ? colors.secondaryText : colors.mutedText, fontWeight: isUnread ? '600' : '400' }]}>{preview}</Text>
+            {call ? <CallIcon size={16} color={colors.accentText} /> : null}
+            <Text numberOfLines={1} style={[styles.preview, { color: call ? colors.accentText : isUnread ? colors.secondaryText : colors.mutedText, fontWeight: call || isUnread ? '600' : '400' }]}>{preview}</Text>
           </View>
           {item.isMuted ? <BellOff size={16} color={colors.mutedText} /> : null}
           {item.isPinned ? <Pin size={16} color={colors.mutedText} /> : null}

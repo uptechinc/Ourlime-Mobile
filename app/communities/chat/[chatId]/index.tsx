@@ -3,8 +3,8 @@ import GroupConversationScreen from '@/components/chat/group/conversation/GroupC
 import { useAppData } from '@/lib/contexts/AppDataContext';
 
 export default function GroupChatRoute() {
-  const { chatId = '', message = '', at = '' } = useLocalSearchParams<{ chatId: string; message?: string; at?: string }>();
+  const { chatId = '', message = '', call = '', at = '' } = useLocalSearchParams<{ chatId: string; message?: string; call?: string; at?: string }>();
   const { activeUserId } = useAppData();
   if (!chatId || !activeUserId) return null;
-  return <GroupConversationScreen key={`${activeUserId}:${chatId}`} chatId={chatId} userId={activeUserId} openMessageId={message} openedAt={at} />;
+  return <GroupConversationScreen key={`${activeUserId}:${chatId}`} chatId={chatId} userId={activeUserId} openMessageId={message} openCallId={call} openedAt={at} />;
 }

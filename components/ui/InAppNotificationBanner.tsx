@@ -18,6 +18,7 @@ import { appUpdateService } from '@/lib/services/AppUpdateService';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { inAppNotificationService, type InAppNotificationPayload } from '@/lib/services/InAppNotificationService';
 import { notificationDestinationRegistry } from '@/lib/navigation/NotificationDestinationRegistry';
+import { notificationService } from '@/lib/services/NotificationService';
 
 type BannerData = InAppNotificationPayload;
 
@@ -114,6 +115,10 @@ export default function InAppNotificationBanner() {
     const destination = notificationDestinationRegistry.resolve(activeBanner.destination);
     if (destination.behavior === 'app_update') appUpdateService.openFromPush(destination.versionCode);
     else router.push(destination.route);
+    // As a tap in the list or on a push does. Opening does not wait for it.
+    if (destination.behavior === 'navigate' && destination.notificationId) {
+      void notificationService.markAsRead(destination.notificationId).catch((error: unknown) => console.warn('[InAppNotificationBanner.handlePress] Error:', error instanceof Error ? error.message : String(error)));
+    }
   };
 
   if (!activeBanner) {

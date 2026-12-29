@@ -73,7 +73,7 @@ export type NativePushDataV1 = {
   versionCode?: string;
   imageUrl?: string;
   avatarUrl?: string;
-  /** group_message: the message, so it is shown once. */
+  /** The message inside chatId that the notice is about; for group_message, the new message. */
   messageId?: string;
 };
 

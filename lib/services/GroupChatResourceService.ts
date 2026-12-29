@@ -1,6 +1,6 @@
 import type { Unsubscribe } from 'firebase/firestore';
 import { useGroupChatStore } from '@/lib/store/useGroupChatStore';
-import type { GroupChatSummary } from '@/lib/types/groupChat';
+import type { GroupChatNotifyFor, GroupChatSummary } from '@/lib/types/groupChat';
 import { createIdleResource } from '@/lib/types/resourceState';
 import { DiagnosticLogService } from './DiagnosticLogService';
 import { groupChatLiveService } from './GroupChatLiveService';
@@ -20,7 +20,7 @@ const LONGEST_READ_RETRY_MS = 60_000;
 const READ_RETRIES = 10;
 const PREFERENCES_BATCH = 100;
 
-export type GroupChatPreferences = { isPinned?: boolean; isArchived?: boolean; mutedUntil?: number };
+export type GroupChatPreferences = { isPinned?: boolean; isArchived?: boolean; mutedUntil?: number; notifyFor?: GroupChatNotifyFor };
 
 /** A change shown before the server confirms it. `changes: null` takes the rows off the list. */
 type PendingChange = { chatIds: readonly string[]; changes: Partial<GroupChatSummary> | null };
@@ -246,7 +246,8 @@ export class GroupChatResourceService {
     const cached = await localCacheService.read<GroupChatSummary[]>(userId, GROUP_CHATS_CACHE, ROWS_CACHE_KEY);
     // The live rows may have arrived first, or the account changed.
     if (this.userId !== userId || this.savedRows || !cached) return;
-    this.savedRows = cached.data;
+    // A call that went on when they were saved is probably over; the live rows follow.
+    this.savedRows = cached.data.map((row) => ({ ...row, ongoingCall: undefined }));
     this.publish('disk');
   }
 

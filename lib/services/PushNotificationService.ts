@@ -96,7 +96,8 @@ export class PushNotificationService {
           // A Community chat. The server already left out muted chats, and lets mentions through on purpose. The system
           // banner is the only one: nothing else announces these messages while the app is open.
           const destination = notificationDestinationRegistry.normalize(notification?.request?.content?.data);
-          if (destination.type === 'group_message' || (destination.destinationKind === 'community' && destination.chatId)) {
+          // Other notices of a group (an event's reminder) carry a type of their own and show also while its chat is open.
+          if (destination.type === 'group_message' || (!destination.type && destination.destinationKind === 'community' && destination.chatId)) {
             if (await this.isGroupChatOpen(destination.chatId ?? '')) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
             const customSoundPlayed = await notificationSoundPreferenceService.playMessageSound().catch(() => false);
             return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: !customSoundPlayed, shouldSetBadge: true };

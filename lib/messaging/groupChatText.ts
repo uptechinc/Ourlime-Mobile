@@ -1,4 +1,4 @@
-import type { GroupChatAddSkip, GroupChatVisibility, GroupChatWho } from '@/lib/types/groupChat';
+import type { GroupChatAddSkip, GroupChatHome, GroupChatKind, GroupChatVisibility, GroupChatWho } from '@/lib/types/groupChat';
 
 /** Wording shared by the community chat screens. */
 
@@ -23,7 +23,22 @@ export const WHO_CHOICES: readonly { value: GroupChatWho; label: string }[] = [
   { value: 'admins', label: 'Only group admins' },
 ];
 
+const DAY_MS = 24 * HOUR_MS;
+/** "Off", "24 hours", "7 days": how long messages stay before they disappear, or a pin stays. */
+export const disappearLabel = (durationMs: number): string => (durationMs <= 0 ? 'Off' : durationMs <= DAY_MS ? '24 hours' : `${Math.round(durationMs / DAY_MS)} days`);
+
 export const labelOf = <TValue extends string>(choices: readonly { value: TValue; label: string }[], value: TValue): string => choices.find((choice) => choice.value === value)?.label ?? '';
+
+/** Everyone in a Community is in its Announcements; leaving the Community is the only way out. */
+export const canLeaveGroupChat = (kind: GroupChatKind): boolean => kind !== 'announcements';
+
+/**
+ * Where "New group with the same people" makes its group: in the Community when this person may create groups there,
+ * otherwise outside it. Null while the Community is not loaded, so the wrong form never shows.
+ */
+export const similarGroupPlace = (communityId: string, home: Pick<GroupChatHome, 'canCreate'> | null): 'community' | 'standalone' | null => (
+  !communityId ? 'standalone' : !home ? null : home.canCreate ? 'community' : 'standalone'
+);
 
 export const peopleCount = (count: number): string => `${count} ${count === 1 ? 'person' : 'people'}`;
 

@@ -17,6 +17,10 @@ type InviteLinkSheetProps = {
   chatId?: string;
   /** The chat's or Community's name, for the shared text. */
   name: string;
+  /** Admins only: the others can share the link, not replace it. */
+  canReset?: boolean;
+  /** The Community's name when the link lets in only people who are in it already. */
+  onlyForCommunity?: string;
   onClose: () => void;
 };
 
@@ -24,7 +28,7 @@ export default function InviteLinkSheet(props: InviteLinkSheetProps) {
   return props.visible ? <InviteLinkContent {...props} /> : null;
 }
 
-function InviteLinkContent({ communityId, chatId = '', name, onClose }: InviteLinkSheetProps) {
+function InviteLinkContent({ communityId, chatId = '', name, canReset = true, onlyForCommunity, onClose }: InviteLinkSheetProps) {
   const { colors } = useAppTheme();
   const [link, setLink] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -58,7 +62,7 @@ function InviteLinkContent({ communityId, chatId = '', name, onClose }: InviteLi
     <PickerSheet visible title="Invite link" onClose={onClose}>
       <ScrollView style={styles.scroll}>
         <Text style={[styles.note, { color: colors.mutedText }]}>
-          {chatId ? 'Anyone with this link or code can join this group and its Community.' : 'Anyone with this link or code can join the Community and its groups.'}
+          {onlyForCommunity ? `People in ${onlyForCommunity} can join this group with this link or code.` : chatId ? `Anyone with this link or code can join this group${communityId ? ' and its Community' : ''}.` : 'Anyone with this link or code can join the Community and its groups.'}
         </Text>
         {link ? (
           <View style={[styles.code, { opacity: isLoading ? 0.4 : 1 }]}>
@@ -69,7 +73,7 @@ function InviteLinkContent({ communityId, chatId = '', name, onClose }: InviteLi
         {errorMessage ? <Text accessibilityRole="alert" style={[styles.note, { color: colors.destructiveText }]}>{errorMessage}</Text> : null}
         {link ? <PickerRow role="button" label="Copy link" leading={<Copy size={20} color={colors.icon} />} isDisabled={isLoading} onPress={copy} /> : null}
         {link ? <PickerRow role="button" label="Share link" leading={<Share2 size={20} color={colors.icon} />} isDisabled={isLoading} onPress={share} /> : null}
-        {link ? <PickerRow role="button" label="Reset link" detail="This link and code stop working" leading={<RotateCcw size={20} color={colors.icon} />} isDisabled={isLoading} onPress={() => setIsAsking(true)} /> : null}
+        {link && canReset ? <PickerRow role="button" label="Reset link" detail="This link and code stop working" leading={<RotateCcw size={20} color={colors.icon} />} isDisabled={isLoading} onPress={() => setIsAsking(true)} /> : null}
         {!link && errorMessage ? <PickerRow role="button" label="Try again" leading={<RotateCcw size={20} color={colors.icon} />} isDisabled={isLoading} onPress={() => void load(false)} /> : null}
       </ScrollView>
       <CustomModal

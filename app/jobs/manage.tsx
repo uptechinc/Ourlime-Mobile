@@ -20,6 +20,7 @@ import {
   type ManagedJobApplication,
 } from '@/lib/services/JobManagementService';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
+import { toast } from 'sonner-native';
 import { getModerationNotice, resolveJobAction } from '@/lib/job/JobRules';
 
 type ApplicationFilter = 'all' | ApplicationStatus;
@@ -154,7 +155,10 @@ export default function ManageJobsScreen() {
     setError('');
     try {
       if (action === 'delete') await jobManagementService.deleteJob(jobId);
-      else await jobManagementService.changeJobState(jobId, action);
+      else {
+        const status = await jobManagementService.changeJobState(jobId, action);
+        if (status === 'pending_review') toast.success('Sent for review. We will tell you when it is approved.');
+      }
       await load();
       return true;
     } catch (actionError: unknown) {
@@ -288,7 +292,9 @@ export default function ManageJobsScreen() {
     if (groupKey === 'sort') setSort('newest');
   };
 
-  const canDo = (action: JobStateAction): boolean => selectedJob !== null && resolveJobAction(selectedJob.type, selectedJob.status, action) !== null;
+  const canDo = (action: JobStateAction): boolean => selectedJob !== null && resolveJobAction(selectedJob, action) !== null;
+  // A professional job that was never approved is reviewed before it is back on the Jobs page.
+  const isReviewedFirst = selectedJob !== null && [resolveJobAction(selectedJob, 'reopen'), resolveJobAction(selectedJob, 'resume')].includes('pending_review');
   const moderationNotice = selectedJob ? getModerationNotice(selectedJob.status, selectedJob.rejectionReason) : '';
 
   const listHeader = <>
@@ -307,8 +313,8 @@ export default function ManageJobsScreen() {
         <JobStatusPill presentation={getListingStatusPresentation(selectedJob.status)} />
         <Text numberOfLines={1} style={styles.jobStats}><Text style={styles.jobStatsStrong}>{selectedJob.applications.length}</Text> {selectedJob.applications.length === 1 ? 'applicant' : 'applicants'}{newApplicationCount ? <Text> · <Text style={styles.jobStatsNew}>{newApplicationCount} new</Text></Text> : null}</Text>
       </View>
-      {moderationNotice ? <Text style={styles.moderationNotice}>{moderationNotice}</Text> : selectedJob.status === 'pending_review' ? <Text style={styles.meta}>An administrator is reviewing this job. We will tell you when it is approved.</Text> : null}
-      <View style={styles.actions}><Pressable android_ripple={RIPPLE}accessibilityRole="button" onPress={() => setEditJob(selectedJob)} style={styles.editAction}><Edit3 size={16} color={colors.icon} /><Text style={styles.editActionText}>Edit</Text></Pressable>{canDo('publish') ? <Action label={selectedJob.type === 'quickTask' ? 'Publish' : 'Submit for review'} icon="reopen" disabled={workingId === selectedJob.id} onPress={() => setPublishJob(selectedJob)} /> : null}{canDo('reopen') ? <Action label="Reopen" icon="reopen" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'reopen')} /> : null}{canDo('pause') ? <Action label="Pause" icon="pause" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'pause')} /> : null}{canDo('resume') ? <Action label="Resume" icon="resume" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'resume')} /> : null}{canDo('close') ? <Action label="Close" icon="close" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'close' })} /> : null}{canDo('archive') ? <Action label="Archive" icon="archive" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'archive' })} /> : null}<Action label="Delete" icon="delete" danger disabled={workingId === selectedJob.id} onPress={() => handleDeleteJob(selectedJob)} /></View>
+      {moderationNotice ? <Text style={styles.moderationNotice}>{moderationNotice}</Text> : selectedJob.status === 'pending_review' ? <Text style={styles.meta}>An administrator is reviewing this job. We will tell you when it is approved.</Text> : isReviewedFirst ? <Text style={styles.meta}>No administrator has approved this job yet, so one checks it before it goes back on the Jobs page.</Text> : null}
+      <View style={styles.actions}><Pressable android_ripple={RIPPLE}accessibilityRole="button" onPress={() => setEditJob(selectedJob)} style={styles.editAction}><Edit3 size={16} color={colors.icon} /><Text style={styles.editActionText}>Edit</Text></Pressable>{canDo('publish') ? <Action label={selectedJob.type === 'quickTask' && selectedJob.status === 'draft' ? 'Publish' : 'Submit for review'} icon="reopen" disabled={workingId === selectedJob.id} onPress={() => setPublishJob(selectedJob)} /> : null}{canDo('reopen') ? <Action label={isReviewedFirst ? 'Send for review' : 'Reopen'} icon="reopen" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'reopen')} /> : null}{canDo('pause') ? <Action label="Pause" icon="pause" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'pause')} /> : null}{canDo('resume') ? <Action label={isReviewedFirst ? 'Send for review' : 'Resume'} icon="resume" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'resume')} /> : null}{canDo('close') ? <Action label="Close" icon="close" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'close' })} /> : null}{canDo('archive') ? <Action label="Archive" icon="archive" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'archive' })} /> : null}<Action label="Delete" icon="delete" danger disabled={workingId === selectedJob.id} onPress={() => handleDeleteJob(selectedJob)} /></View>
     </View> : null}
     <View style={styles.searchBox}><Search size={18} color={colors.mutedText} /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="Search applicants" placeholderTextColor={colors.mutedText} accessibilityLabel="Search applicants, cover letters and answers" style={styles.searchInput} /></View>
     <View style={styles.filterBar}><FilterBar groups={filterGroups} onOpen={() => setFiltersOpen(true)} onClear={handleClearFilter} /></View>

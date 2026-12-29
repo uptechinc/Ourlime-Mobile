@@ -7,10 +7,12 @@ type MessageReactionsProps = {
     currentUserId: string;
     /** Leave out when this person can't react here; the reactions still show. */
     onReact?: (emoji: string) => void;
+    /** Who reacted; opens by holding a reaction, or with a tap when this person can't react. */
+    onShowPeople?: () => void;
 };
 
 /** The reactions under a message; tapping one adds or takes back your own. */
-export default function MessageReactions({ reactions, currentUserId, onReact }: MessageReactionsProps) {
+export default function MessageReactions({ reactions, currentUserId, onReact, onShowPeople }: MessageReactionsProps) {
     const { colors } = useAppTheme();
     const summary = Object.entries(reactions ?? {}).map(([emoji, users]) => ({ emoji, count: users.length, isMine: users.includes(currentUserId) }));
     if (summary.length === 0) return null;
@@ -24,8 +26,10 @@ export default function MessageReactions({ reactions, currentUserId, onReact }: 
                     accessibilityLabel={`${emoji}, ${count} ${count === 1 ? 'person' : 'people'}`}
                     accessibilityState={{ selected: isMine }}
                     hitSlop={{ top: 6, bottom: 10, left: 2, right: 2 }}
-                    onPress={onReact ? () => onReact(emoji) : undefined}
-                    disabled={!onReact}
+                    accessibilityHint={onShowPeople && onReact ? 'Hold to see who reacted' : undefined}
+                    onPress={onReact ? () => onReact(emoji) : onShowPeople}
+                    onLongPress={onShowPeople}
+                    disabled={!onReact && !onShowPeople}
                     style={{
                         flexDirection: 'row',
                         alignItems: 'center',

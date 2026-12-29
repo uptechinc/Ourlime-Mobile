@@ -19,6 +19,7 @@ import AppPreloadCoordinator from '@/components/providers/AppPreloadCoordinator'
 import { AppDrawerProvider } from '@/lib/contexts/AppDrawerContext';
 import { CallProvider } from '@/lib/contexts/CallContext';
 import GlobalCallOverlay from '@/components/calls/GlobalCallOverlay';
+import GroupCallOverlay from '@/components/calls/GroupCallOverlay';
 import InAppNotificationBanner from '@/components/ui/InAppNotificationBanner';
 import AppToastHost from '@/components/ui/AppToastHost';
 import { crashReportingService } from '@/lib/services/CrashReportingService';
@@ -88,6 +89,8 @@ function AppRouteTree() {
           <NotificationNavigationCoordinator userId={user?.uid ?? null} />
           <PageAccessOverlay />
           <PagePreviewNotice />
+          {/* Below the call between two people, which can ring during a group call. */}
+          <GroupCallOverlay />
           <GlobalCallOverlay />
           <InAppNotificationBanner />
           <RegionalAccessRestrictedModal />

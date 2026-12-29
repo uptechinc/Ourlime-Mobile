@@ -1,3 +1,5 @@
+import { stripTextFormat } from '@/lib/chat/textFormat';
+import { contactSummary, locationSummary } from '@/lib/messaging/directMessages';
 import type { FullMessage } from '@/lib/messaging/MessagingService';
 
 function formatSeconds(totalSeconds: number): string {
@@ -10,8 +12,10 @@ function formatSeconds(totalSeconds: number): string {
  * stickers have no text of their own, so they get a label instead of an empty box (same labels as the website).
  */
 export function describeMessageForReply(message: FullMessage): string {
+  if (message.location) return locationSummary(message.location);
+  if (message.contact) return contactSummary(message.contact);
   const text = message.message?.trim();
-  if (text) return text;
+  if (text) return stripTextFormat(text);
   const audioUrl = message.audioUrl ?? message.voiceNoteData?.audioUrl;
   if (message.type === 'voiceNote' || audioUrl) {
     const duration = message.audioDuration ?? message.voiceNoteData?.audioDuration ?? 0;

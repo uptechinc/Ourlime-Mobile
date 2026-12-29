@@ -15,6 +15,7 @@ import {
     Pressable,
     FlatList,
     ScrollView,
+    Clipboard,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
     type ScrollViewProps,
@@ -22,9 +23,10 @@ import {
 import { toast } from 'sonner-native';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
 import Icon from 'react-native-vector-icons/Feather';
+import { Pin } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
 import { messagingService, ChatUploadCancelledError, type FullMessage, type Attachment, type OutgoingContent, type VoiceNoteData } from '@/lib/messaging/MessagingService';
@@ -42,16 +44,46 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { DocumentPreviewModal } from '@/components/chat/DocumentPreviewModal';
 import { ChatDraft, isSameChatProfile } from '@/lib/messaging/ChatDraft';
 import ChatComposer from '@/components/chat/ChatComposer';
+import type { ChatAttachOption } from '@/components/chat/ChatAttachSheet';
+import type { ChatMessageAction } from '@/components/chat/MessageActionsModal';
+import { DeleteMessageModal } from '@/components/chat/DeleteMessageModal';
+import CallMessage from '@/components/chat/friendChat/CallMessage';
+import DirectPinnedBar from '@/components/chat/friendChat/DirectPinnedBar';
+import DirectSearchSheet from '@/components/chat/friendChat/DirectSearchSheet';
+import SelectableRow from '@/components/chat/friendChat/SelectableRow';
+import AlbumContent from '@/components/chat/group/conversation/AlbumContent';
+import AlbumPreviewSheet from '@/components/chat/group/conversation/AlbumPreviewSheet';
+import AlbumViewer from '@/components/chat/group/conversation/AlbumViewer';
+import MessageSelectionBar, { MessageSelectionHeader } from '@/components/chat/group/conversation/MessageSelectionBar';
+import PeopleSectionsSheet from '@/components/chat/group/conversation/PeopleSectionsSheet';
+import PinDurationSheet from '@/components/chat/group/conversation/PinDurationSheet';
+import ShareContactSheet from '@/components/chat/group/conversation/ShareContactSheet';
+import ShareLocationSheet from '@/components/chat/group/conversation/ShareLocationSheet';
+import { ContactContent, LocationContent } from '@/components/chat/group/conversation/SharedCardContent';
+import { NewMessagesLine } from '@/components/chat/group/conversation/TimelineLines';
+import { useGroupMediaPicker } from '@/components/chat/group/conversation/useGroupMediaPicker';
+import { useDirectDraft } from '@/lib/hooks/useDirectDraft';
+import { useDirectPins } from '@/lib/hooks/useDirectPins';
+import { canSelectMessage, useDirectSelection } from '@/lib/hooks/useDirectSelection';
+import { useUnreadLine } from '@/lib/hooks/useUnreadLine';
+import { contactText, DIRECT_CHAT_LIMITS, findAlbums, locationText, readQuotedGroup, type DirectContact, type DirectLocation, type QuotedGroup } from '@/lib/messaging/directMessages';
+import { takePrivateReply } from '@/lib/messaging/privateReply';
+import { groupChatMessageRoute } from '@/lib/navigation/groupChatRoutes';
+import { directChatService } from '@/lib/services/DirectChatService';
+import { serverClockService } from '@/lib/services/ServerClockService';
+import { Timestamp } from 'firebase/firestore';
 import MessageBubble from '@/components/chat/MessageBubble';
 import { useChatAttachment } from '@/lib/hooks/useChatAttachment';
 import { useChatSender, type ChatSendTarget } from '@/lib/hooks/useChatSender';
-import { describeChatBusy, notifyBusy } from '@/lib/messaging/chatBusy';
-import { findReplyTarget, formatMessageTime, getMsgId, readReplySeconds } from '@/lib/messaging/chatMessageHelpers';
+import { stopAlbum } from '@/lib/messaging/albumQueue';
+import { describeChatBusy, notifyBusy, UPLOAD_KEPT_TEXT } from '@/lib/messaging/chatBusy';
+import { findReplyTarget, getMsgId, readReplySeconds } from '@/lib/messaging/chatMessageHelpers';
 import UserAvatar from '@/components/ui/UserAvatar';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import type { ReplyReference } from '@/lib/types/message';
 import type { Sticker } from '@/lib/types/sticker';
 import { useSimpleChatMessages } from '@/lib/hooks/useSimpleChatMessages';
+import { useUnsentDirectMessages } from '@/lib/hooks/useUnsentDirectMessages';
 import { useMessagingEligibilityNotice, isPermissionRefusal } from '@/lib/hooks/useMessagingEligibilityNotice';
 import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 import { useTypingIndicator } from '@/lib/hooks/useTypingIndicator';
@@ -73,6 +105,16 @@ const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
 const stickerService = StickerService.getInstance();
 
+type QuotedMessage = FullMessage & { group?: QuotedGroup };
+type ChatSheet = { kind: 'search' | 'location' | 'contact' } | { kind: 'pin' | 'reactions'; message: FullMessage } | { kind: 'album'; album: FullMessage[]; index: number };
+
+function saveVideo({ url, fileName, fileType }: Attachment): void {
+    void chatFileShareService.share(url, fileName, fileType).catch((error: unknown) => {
+        console.error('[ChatScreen.saveVideo] Error:', error);
+        toast.error('The video could not be saved.');
+    });
+}
+
 // How far from the newest message the reader must scroll before "jump to latest" appears.
 const JUMP_TO_LATEST_DISTANCE = 600;
 
@@ -83,145 +125,6 @@ const JUMP_TO_LATEST_DISTANCE = 600;
  */
 function renderMessageScrollView(props: ScrollViewProps): ReactElement<ScrollViewProps> {
     return createNativeElement(ScrollView, props) as ReactElement<ScrollViewProps>;
-}
-
-// ─── System Message Renderer ─────────────────────────────────────────────────
-
-type SystemMessageProps = {
-    msg: FullMessage;
-    currentUserId: string;
-    friendFirstName: string;
-    onJoinCall: (type: 'audio' | 'video') => void;
-    callActive: boolean;
-};
-
-function SystemMessage({ msg, currentUserId, friendFirstName, onJoinCall, callActive }: SystemMessageProps) {
-    const { colors } = useAppTheme();
-    const isOwn = msg.senderId === currentUserId;
-
-    if (msg.message === '[SYS:CALL_ENDED]') {
-        return (
-            <View style={{ alignItems: 'center', marginVertical: 10, paddingHorizontal: 12 }}>
-                <View style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    backgroundColor: 'rgba(100,116,139,0.1)',
-                    borderRadius: 20,
-                    paddingHorizontal: 14,
-                    paddingVertical: 6,
-                    gap: 6,
-                }}>
-                    <Icon name="phone-off" size={12} color="#94a3b8" />
-                    <Text style={{ fontSize: 12, color: colors.mutedText, fontWeight: '500' }}>
-                        Call ended · {formatMessageTime(msg.timestamp)}
-                    </Text>
-                </View>
-            </View>
-        );
-    }
-
-    const isVideo = msg.message === '[SYS:VIDEO_CALL_INVITE]';
-    const isVoice = msg.message === '[SYS:VOICE_CALL_INVITE]';
-
-    if (isVideo || isVoice) {
-        return (
-            <View style={{
-                alignItems: isOwn ? 'flex-end' : 'flex-start',
-                paddingHorizontal: 12,
-                marginVertical: 4,
-            }}>
-                <View style={{
-                    backgroundColor: isOwn ? '#10b981' : colors.elevated,
-                    borderRadius: 16,
-                    borderWidth: isOwn ? 0 : 1,
-                    borderColor: colors.border,
-                    padding: 16,
-                    alignItems: 'center',
-                    minWidth: 200,
-                    maxWidth: 260,
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.07,
-                    shadowRadius: 8,
-                    elevation: 2,
-                }}>
-                    <View style={{
-                        width: 56,
-                        height: 56,
-                        borderRadius: 28,
-                        backgroundColor: isOwn ? 'rgba(255,255,255,0.2)' : '#f0fdf4',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginBottom: 10,
-                    }}>
-                        <Icon name={isVideo ? 'video' : 'phone'} size={24} color={isOwn ? '#ffffff' : '#10b981'} />
-                    </View>
-
-                    <Text style={{ fontSize: 15, fontWeight: '700', color: isOwn ? '#ffffff' : colors.text, textAlign: 'center', marginBottom: 4 }}>
-                        {isOwn
-                            ? `You started a ${isVideo ? 'video' : 'voice'} call`
-                            : `${friendFirstName} is calling you...`}
-                    </Text>
-
-                    {callActive ? (
-                        <>
-                            {!isOwn ? (
-                                <TouchableOpacity
-                                    onPress={() => onJoinCall(isVideo ? 'video' : 'audio')}
-                                    style={{
-                                        marginTop: 10,
-                                        backgroundColor: '#10b981',
-                                        borderRadius: 12,
-                                        paddingHorizontal: 24,
-                                        paddingVertical: 10,
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 8,
-                                    }}
-                                >
-                                    <Icon name={isVideo ? 'video' : 'phone'} size={16} color="#ffffff" />
-                                    <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Join Call</Text>
-                                </TouchableOpacity>
-                            ) : (
-                                <TouchableOpacity
-                                    onPress={() => onJoinCall(isVideo ? 'video' : 'audio')}
-                                    style={{
-                                        marginTop: 10,
-                                        backgroundColor: 'rgba(255,255,255,0.2)',
-                                        borderRadius: 12,
-                                        paddingHorizontal: 24,
-                                        paddingVertical: 10,
-                                        borderWidth: 1,
-                                        borderColor: 'rgba(255,255,255,0.35)',
-                                    }}
-                                >
-                                    <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Rejoin Call</Text>
-                                </TouchableOpacity>
-                            )}
-                        </>
-                    ) : (
-                        <View style={{
-                            marginTop: 10,
-                            backgroundColor: isOwn ? 'rgba(255,255,255,0.15)' : 'rgba(100,116,139,0.1)',
-                            borderRadius: 12,
-                            paddingHorizontal: 20,
-                            paddingVertical: 9,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 8,
-                        }}>
-                            <Icon name="phone-off" size={14} color={isOwn ? 'rgba(255,255,255,0.7)' : '#94a3b8'} />
-                            <Text style={{ color: isOwn ? 'rgba(255,255,255,0.8)' : '#94a3b8', fontSize: 13, fontWeight: '600' }}>
-                                Call Ended
-                            </Text>
-                        </View>
-                    )}
-                </View>
-            </View>
-        );
-    }
-
-    return null;
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
@@ -271,13 +174,23 @@ export default function ChatPage() {
         newestLoadedTime,
         loadedIds,
     } = useSimpleChatMessages(friendId ?? '', chatRoomId);
+    const { messages: allMessages, outbox } = useUnsentDirectMessages({ chatId: chatRoomId, userId: currentUserId, loaded: loadedMessages, isLive: timelineMode === 'live', hasOlder });
     const messages = useMemo(
-        () => loadedMessages.filter((message) => !(message.deletedFor ?? []).includes(currentUserId)),
-        [currentUserId, loadedMessages],
+        () => allMessages.filter((message) => !(message.deletedFor ?? []).includes(currentUserId)),
+        [allMessages, currentUserId],
     );
     const listRef = useRef<FlatList<FullMessage>>(null);
+    // Photos and videos sent together are one row, under the first one's id.
+    const albums = useMemo(() => findAlbums(messages), [messages]);
+    const rowIdOf = useMemo(() => new Map([...albums].flatMap(([rowId, album]) => album.map((item) => [getMsgId(item), rowId] as const))), [albums]);
+    const rows = useMemo(() => messages.filter((message) => (rowIdOf.get(getMsgId(message)) ?? getMsgId(message)) === getMsgId(message)), [messages, rowIdOf]);
     // Newest first for the inverted list, so the newest message sits at the bottom.
-    const listMessages = useMemo(() => [...messages].reverse(), [messages]);
+    const listMessages = useMemo(() => [...rows].reverse(), [rows]);
+    const pinnedMessages = useDirectPins(chatRoomId, currentUserId, messages);
+    const selection = useDirectSelection(messages);
+    const unreadLine = useUnreadLine(messages, friendId ?? '', currentUserId, timelineMode === 'live');
+    const [sheet, setSheet] = useState<ChatSheet | null>(null);
+    const [isDeletingSelected, setIsDeletingSelected] = useState(false);
     const [highlightedId, setHighlightedId] = useState<string | null>(null);
     const [isAwayFromLatest, setIsAwayFromLatest] = useState(false);
     // After a jump loads a new window, the jumped-to message is centered once its rows are laid out.
@@ -288,12 +201,13 @@ export default function ChatPage() {
     }
     // What's being typed; kept out of this screen's state so a keystroke doesn't redraw the screen (lib/messaging/ChatDraft.ts).
     const [draft] = useState(() => new ChatDraft());
+    const { beginEdit, endEdit } = useDirectDraft(draft, currentUserId, friendId ?? '');
     const { isPeerTyping, notifyTyping, stopTyping } = useTypingIndicator(chatRoomId, friendId ?? '');
     // Live online / busy / away / working / offline, as they picked it, while they're using Ourlime.
     const friendIdList = useMemo(() => (friendId ? [friendId] : []), [friendId]);
     const friendStatuses = useActivityStatuses(friendIdList);
     const friendStatus = friendId ? friendStatuses[friendId] ?? friendPresence?.status ?? 'offline' : 'offline';
-    const [replyTo, setReplyTo] = useState<FullMessage | null>(null);
+    const [replyTo, setReplyTo] = useState<QuotedMessage | null>(null);
     const [isSending, setIsSending] = useState(false);
     // Website parity: starred messages, editing your own messages, reporting a message.
     const [starredMessageIds, setStarredMessageIds] = useState<Set<string>>(new Set());
@@ -307,7 +221,7 @@ export default function ChatPage() {
     const [randomStickerBg, setRandomStickerBg] = useState<string | null>(null);
     const [isBlocked, setIsBlocked] = useState(false);
     const [showMediaPanel, setShowMediaPanel] = useState(false);
-    const [forwardMessage, setForwardMessage] = useState<FullMessage | null>(null);
+    const [forwardedMessages, setForwardedMessages] = useState<FullMessage[]>([]);
     const [previewDocAttachment, setPreviewDocAttachment] = useState<Attachment | null>(null);
     const [chatModal, setChatModal] = useState<{
         visible: boolean;
@@ -333,6 +247,13 @@ export default function ChatPage() {
         cancelText: 'Stay',
         onConfirm: () => router.back(),
     }));
+
+    // "Reply privately" in a group: this chat opens with that message quoted.
+    useFocusEffect(useCallback(() => {
+        const quote = friendId ? takePrivateReply(friendId) : null;
+        if (!quote) return;
+        setReplyTo({ id: quote.messageId, message: quote.text, senderId: quote.userId, receiverId: currentUserId, status: 'sent', timestamp: Timestamp.fromMillis(quote.timestamp), group: quote.group });
+    }, [currentUserId, friendId]));
 
     const handledCallMessageRef = useRef<string | null>(null);
     const messageListContentStyle = useMemo(() => ({ paddingVertical: 12 }), []);
@@ -432,12 +353,12 @@ export default function ChatPage() {
     }, [friendId, currentUserId]);
 
     const getCallActiveForMessage = useCallback((index: number): boolean => {
-        for (let newerIndex = index + 1; newerIndex < messages.length; newerIndex += 1) {
-            if (messages[newerIndex].message === '[SYS:CALL_ENDED]') return false;
+        for (let newerIndex = index + 1; newerIndex < rows.length; newerIndex += 1) {
+            if (rows[newerIndex].message === '[SYS:CALL_ENDED]') return false;
         }
         // In a jumped-to window the newer messages aren't loaded, so an old invite can't be shown as joinable.
         return timelineMode === 'live';
-    }, [messages, timelineMode]);
+    }, [rows, timelineMode]);
 
     // Load friend profile
     useEffect(() => {
@@ -473,6 +394,7 @@ export default function ChatPage() {
     }, []);
     const attachment = useChatAttachment(handleAttachmentRejected);
     const { pending: pendingAttachment, clear: clearAttachment } = attachment;
+    const media = useGroupMediaPicker(attachment, DIRECT_CHAT_LIMITS.albumItems);
 
     /** How this chat saves a message: the copy on screen and the saved one share an id, so it can't be saved twice. */
     const sendTarget = useMemo((): ChatSendTarget<FullMessage, OutgoingContent> => {
@@ -488,11 +410,17 @@ export default function ChatPage() {
             },
             save: (pending, content) => messagingService.sendMessage(
                 receiverId, content.text, currentUserId, content.replyTo, content.attachment, content.stickerData, content.voiceNoteData, undefined,
-                { messageId: pending.id, timestampMillis: pending.timestamp.toMillis() },
+                {
+                    messageId: pending.id,
+                    timestampMillis: pending.timestamp.toMillis(),
+                    ...(content.albumId ? { albumId: content.albumId } : {}),
+                    ...(content.location ? { location: content.location } : {}),
+                    ...(content.contact ? { contact: content.contact } : {}),
+                },
             ),
         };
     }, [currentUserId, friendId]);
-    const { uploadProgress, voiceNoteUpload, send: sendMessage, needsUpload, retry: retrySend, cancelUpload } = useChatSender({ target: sendTarget, addMessage, removeMessage });
+    const { uploadProgress, voiceNoteUpload, send: sendMessage, needsUpload, retry: retrySend, cancelUpload, discard } = useChatSender({ target: sendTarget, addMessage, removeMessage, outbox });
     const busyMessage = describeChatBusy({ uploadProgress, voiceNoteUpload, isPreparing: attachment.isPreparing, isSending });
 
     /** "Not sent. Tap to retry": the same message (same id, so it can't be saved twice) goes again. */
@@ -501,11 +429,90 @@ export default function ChatPage() {
         if (needsUpload(messageId) && busyMessage) { notifyBusy(busyMessage); return; }
         void retrySend(message, messageId)?.then(() => {
             void interactionFeedbackService.play('success');
-        }, (error: unknown) => {
+        }, async (error: unknown) => {
             console.error('[ChatScreen.handleRetrySend] Error:', error);
-            toast.error('Still not sent. Check your connection and tap to try again.');
+            toast.error(await messagingEligibilityService.refusalReason(error, friendId ?? '') ?? 'Still not sent. Check your connection and tap to try again.');
         });
-    }, [busyMessage, needsUpload, retrySend]);
+    }, [busyMessage, friendId, needsUpload, retrySend]);
+
+    const { hide: hideUnreadLine } = unreadLine;
+    /** The quote saved with the next message; the banner above the message box closes. */
+    const takeReply = useCallback((): ReplyReference | undefined => {
+        hideUnreadLine();
+        if (!replyTo) return undefined;
+        setReplyTo(null);
+        return {
+            messageId: getMsgId(replyTo),
+            originalMessage: describeMessageForReply(replyTo),
+            originalSenderId: replyTo.senderId,
+            originalTimestamp: replyTo.timestamp,
+            ...replyTo.group,
+        };
+    }, [hideUnreadLine, replyTo]);
+
+    const showLastMessage = useCallback((message: FullMessage, lastMessage: string) => {
+        if (!friendId) return;
+        void conversationResourceService.patchConversation(currentUserId, friendId, { lastMessage, lastMessageTime: message.timestamp, lastMessageSenderId: currentUserId, unreadCount: 0 });
+    }, [currentUserId, friendId]);
+
+    /** A place or somebody's profile: a text message with a card. */
+    const handleSendCard = useCallback(async (card: { location: DirectLocation } | { contact: DirectContact }) => {
+        if (!friendId || !currentUserId || isBlocked) return;
+        const content: OutgoingContent = { text: 'location' in card ? locationText(card.location) : contactText(card.contact), replyTo: takeReply(), ...card };
+        try {
+            const saved = await sendMessage(content);
+            showLastMessage(saved, describeMessageForReply(saved));
+            void interactionFeedbackService.play('success');
+        } catch (error: unknown) {
+            console.error('[ChatScreen.handleSendCard] Error:', error);
+            toast.error(await messagingEligibilityService.refusalReason(error, friendId) ?? 'Message not sent. Tap it to try again.');
+        }
+    }, [currentUserId, friendId, isBlocked, sendMessage, showLastMessage, takeReply]);
+
+    /** Photos and videos as one album: all on screen at once, then uploaded and saved one after the other. */
+    const handleSendAlbum = useCallback(async (caption: string) => {
+        if (busyMessage) { notifyBusy(busyMessage); return; }
+        if (!friendId || !currentUserId || isBlocked) return;
+        const files = media.album;
+        const replyRef = takeReply();
+        media.clearAlbum();
+        // The box holds a sent message while that is being edited.
+        if (!editingMessage) draft.set('');
+        setIsSending(true);
+        // One photo left after the others were taken out is an ordinary message.
+        const albumId = files.length > 1 ? messagingService.createPendingMessage(friendId, currentUserId, { text: '' }).id : undefined;
+        const start = serverClockService.nowSync();
+        const waiting = files.map((file, index) => {
+            const content: OutgoingContent = { text: index === 0 ? caption : '', ...(index === 0 && replyRef ? { replyTo: replyRef } : {}), ...(albumId ? { albumId } : {}) };
+            const preview = { ...content, attachment: { url: file.uri, fileName: file.fileName, fileType: file.mimeType, fileSize: file.sizeBytes } };
+            // A millisecond apart, so they stay in the order they were chosen.
+            const pending = { ...messagingService.createPendingMessage(friendId, currentUserId, preview), timestamp: Timestamp.fromMillis(start + index) };
+            return { content, pending, localFile: { kind: 'attachment' as const, uri: file.uri, fileName: file.fileName, mimeType: file.mimeType } };
+        });
+        waiting.forEach(({ pending, content, localFile }) => {
+            outbox.keep(pending, content, localFile);
+            addMessage(pending);
+        });
+        let failure: unknown = null;
+        for (const [index, { content, pending, localFile }] of waiting.entries()) {
+            try {
+                const saved = await sendMessage(content, { localFile, pending });
+                showLastMessage(saved, localFile.fileName);
+            } catch (error: unknown) {
+                failure = error;
+                if (!(error instanceof ChatUploadCancelledError)) continue;
+                stopAlbum(waiting.slice(index + 1), error.isKept, outbox, discard);
+                break;
+            }
+        }
+        setIsSending(false);
+        if (!failure) void interactionFeedbackService.play('success');
+        else if (failure instanceof ChatUploadCancelledError) toast(failure.isKept ? UPLOAD_KEPT_TEXT : 'Upload cancelled');
+        else {
+            console.error('[ChatScreen.handleSendAlbum] Error:', failure);
+            toast.error(await messagingEligibilityService.refusalReason(failure, friendId) ?? 'Some photos were not sent. Tap them to try again.');
+        }
+    }, [addMessage, busyMessage, currentUserId, discard, draft, editingMessage, friendId, isBlocked, media, outbox, sendMessage, showLastMessage, takeReply]);
 
     // Send message
     const handleSend = useCallback(async () => {
@@ -515,17 +522,17 @@ export default function ChatPage() {
         if (editingMessage) {
             const target = editingMessage;
             const nextText = messageText.trim();
-            if (!nextText || nextText === target.message) { setEditingMessage(null); draft.set(''); return; }
+            if (!nextText || nextText === target.message) { setEditingMessage(null); endEdit(); return; }
             setIsSending(true);
             setEditingMessage(null);
-            draft.set('');
+            endEdit();
             try {
                 await messagingService.editMessage(friendId, currentUserId, target.timestamp.seconds, nextText, target.id);
                 await refreshMessage(target);
                 toast.success('Message edited');
             } catch (error: unknown) {
                 console.error('[ChatScreen.editMessage] Error:', error);
-                draft.set(nextText);
+                beginEdit(nextText);
                 setEditingMessage(target);
                 toast.error(error instanceof Error ? error.message : 'Messages can only be edited within 20 minutes');
             } finally {
@@ -538,16 +545,7 @@ export default function ChatPage() {
         // Only an attachment upload blocks the composer; a message itself shows at once and saves in the background.
         if (pendingAttachment) setIsSending(true);
 
-        let replyRef: ReplyReference | undefined;
-        if (replyTo) {
-            replyRef = {
-                messageId: getMsgId(replyTo),
-                originalMessage: describeMessageForReply(replyTo),
-                originalSenderId: replyTo.senderId,
-                originalTimestamp: replyTo.timestamp,
-            };
-        }
-        setReplyTo(null);
+        const replyRef = takeReply();
 
         // A photo, video or file shows at once from the phone (with the sending clock) while it uploads.
         const localFile = pendingAttachment
@@ -570,6 +568,7 @@ export default function ChatPage() {
             void interactionFeedbackService.play('success');
         } catch (err) {
             if (err instanceof ChatUploadCancelledError) {
+                if (err.isKept) { toast(UPLOAD_KEPT_TEXT); return; }
                 // Cancelled from the composer: the file and text go back, ready to send again.
                 keepAttachment = true;
                 draft.set((current) => current.trim() ? current : text);
@@ -594,7 +593,7 @@ export default function ChatPage() {
                 setIsSending(false);
             }
         }
-    }, [busyMessage, draft, friendId, currentUserId, isSending, replyTo, pendingAttachment, isBlocked, editingMessage, refreshMessage, sendMessage, clearAttachment]);
+    }, [busyMessage, draft, friendId, currentUserId, isSending, takeReply, pendingAttachment, isBlocked, editingMessage, beginEdit, endEdit, refreshMessage, sendMessage, clearAttachment]);
 
     // Start a call
     const callCoordinator = useCallCoordinator();
@@ -613,8 +612,9 @@ export default function ChatPage() {
         if (!friendId || !currentUserId || isBlocked) return;
         // Shows at once, playable from the phone, with the sending clock while it uploads.
         const localVoiceNote: VoiceNoteData = { type: 'voiceNote', audioUrl: uri, audioDuration: Math.max(1, Math.round(durationSeconds)) };
+        const content: OutgoingContent = { text: '', replyTo: takeReply() };
         try {
-            const serverMessage = await sendMessage({ text: '' }, { localFile: { kind: 'voiceNote', uri, durationSeconds }, preview: { text: '', voiceNoteData: localVoiceNote } });
+            const serverMessage = await sendMessage(content, { localFile: { kind: 'voiceNote', uri, durationSeconds }, preview: { ...content, voiceNoteData: localVoiceNote } });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: 'Voice note',
                 lastMessageTime: serverMessage.timestamp,
@@ -624,9 +624,9 @@ export default function ChatPage() {
             void interactionFeedbackService.play('success');
         } catch (error: unknown) {
             console.error('[ChatScreen.handleSendVoiceNote] Error:', error);
-            toast.error('Voice note not sent. Tap it to try again.');
+            toast.error(await messagingEligibilityService.refusalReason(error, friendId) ?? 'Voice note not sent. Tap it to try again.');
         }
-    }, [currentUserId, friendId, isBlocked, sendMessage, voiceNoteUpload]);
+    }, [currentUserId, friendId, isBlocked, sendMessage, takeReply, voiceNoteUpload]);
 
     const handleStickerSelect = useCallback(async (sticker: Sticker) => {
         if (busyMessage) { notifyBusy(busyMessage); return; }
@@ -640,7 +640,7 @@ export default function ChatPage() {
             stickerHeight: sticker.height,
         };
         try {
-            const serverMessage = await sendMessage({ text: '', stickerData });
+            const serverMessage = await sendMessage({ text: '', stickerData, replyTo: takeReply() });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: '🎨 Sticker',
                 lastMessageTime: serverMessage.timestamp,
@@ -650,21 +650,42 @@ export default function ChatPage() {
             void interactionFeedbackService.play('success');
         } catch (error: unknown) {
             console.error('[ChatScreen.handleStickerSelect] Error:', error);
-            toast.error('Sticker not sent. Tap it to try again.');
+            toast.error(await messagingEligibilityService.refusalReason(error, friendId) ?? 'Sticker not sent. Tap it to try again.');
         }
-    }, [busyMessage, friendId, currentUserId, isBlocked, sendMessage]);
+    }, [busyMessage, friendId, currentUserId, isBlocked, sendMessage, takeReply]);
 
-    const handleDelete = useCallback(async (msg: FullMessage, deleteForEveryone: boolean) => {
+    /** One after the other: each delete rewrites the chat's last message. */
+    const deleteMessages = useCallback(async (deleted: readonly FullMessage[], deleteForEveryone: boolean) => {
         if (!friendId || !currentUserId) return;
-        try {
-            await messagingService.deleteMessage(friendId, currentUserId, msg.timestamp.seconds, deleteForEveryone, msg.id);
-            await refreshMessage(msg);
-            toast.success(deleteForEveryone ? 'Deleted for everyone' : 'Deleted for you');
-        } catch (error: unknown) {
-            console.error('[ChatScreen.handleDelete] Error:', error);
-            toast.error(error instanceof Error ? error.message : 'The message could not be deleted.');
+        let failure: unknown = null;
+        let failedCount = 0;
+        for (const message of deleted) {
+            // A photo of the album that never went is only on this phone: the server has nothing to delete.
+            if (message.localState === 'failed') { discard(getMsgId(message)); continue; }
+            try {
+                await messagingService.deleteMessage(friendId, currentUserId, message.timestamp.seconds, deleteForEveryone, message.id);
+                await refreshMessage(message);
+                if (deleteForEveryone && pinnedMessages.some((pinned) => pinned.id === message.id)) await directChatService.setPinned(chatRoomId, currentUserId, getMsgId(message), false);
+            } catch (error: unknown) {
+                console.error('[ChatScreen.deleteMessages] Error:', error);
+                failure = error;
+                failedCount += 1;
+            }
         }
-    }, [friendId, currentUserId, refreshMessage]);
+        if (!failure) toast.success(deleteForEveryone ? 'Deleted for everyone' : 'Deleted for you');
+        else if (deleted.length === 1) toast.error(failure instanceof Error ? failure.message : 'The message could not be deleted.');
+        else toast.error(`${failedCount} of ${deleted.length} messages could not be deleted.`);
+    }, [chatRoomId, currentUserId, discard, friendId, pinnedMessages, refreshMessage]);
+
+    const togglePin = useCallback(async (message: FullMessage, isPinned: boolean, durationMs = 0) => {
+        try {
+            await directChatService.setPinned(chatRoomId, currentUserId, getMsgId(message), isPinned, durationMs);
+            toast.success(isPinned ? 'Pinned for both of you' : 'Unpinned');
+        } catch (error: unknown) {
+            console.error('[ChatScreen.togglePin] Error:', error);
+            toast.error(isPinned ? 'The message could not be pinned.' : 'The message could not be unpinned.');
+        }
+    }, [chatRoomId, currentUserId]);
 
     const handleReact = useCallback(async (msg: FullMessage, emoji: string) => {
         if (!currentUserId || isBlocked) return;
@@ -677,10 +698,6 @@ export default function ChatPage() {
         }
     }, [chatRoomId, currentUserId, isBlocked, refreshMessage]);
 
-    const handleForward = useCallback((msg: FullMessage) => {
-        setForwardMessage(msg);
-    }, []);
-
     useEffect(() => {
         if (!currentUserId || !friendId) return;
         messagingService.getStarredMessageIds(currentUserId, friendId)
@@ -688,25 +705,40 @@ export default function ChatPage() {
             .catch((error: unknown) => console.warn('[ChatScreen.loadStarred] Error:', error instanceof Error ? error.message : 'unavailable'));
     }, [currentUserId, friendId]);
 
-    const handleToggleStar = useCallback((msg: FullMessage) => {
-        if (!currentUserId || !friendId) return;
-        const messageId = getMsgId(msg);
-        const wasStarred = starredMessageIds.has(messageId);
-        setStarredMessageIds((current) => { const next = new Set(current); if (wasStarred) next.delete(messageId); else next.add(messageId); return next; });
-        messagingService.setMessageStarred(currentUserId, friendId, messageId, !wasStarred)
-            .then(() => toast.success(wasStarred ? 'Message unstarred' : 'Message starred'))
+    /** Stars all of them, or takes the star off when all have one. */
+    const toggleStars = useCallback((targets: readonly FullMessage[]) => {
+        if (!currentUserId || !friendId || targets.length === 0) return;
+        const wasStarred = targets.every((message) => starredMessageIds.has(getMsgId(message)));
+        const changed = targets.map(getMsgId).filter((id) => starredMessageIds.has(id) === wasStarred);
+        const mark = (isStarred: boolean): void => setStarredMessageIds((current) => {
+            const next = new Set(current);
+            changed.forEach((id) => { if (isStarred) next.add(id); else next.delete(id); });
+            return next;
+        });
+        mark(!wasStarred);
+        Promise.all(changed.map((id) => messagingService.setMessageStarred(currentUserId, friendId, id, !wasStarred)))
+            .then(() => toast.success(`${targets.length === 1 ? 'Message' : 'Messages'} ${wasStarred ? 'unstarred' : 'starred'}`))
             .catch((error: unknown) => {
-                console.error('[ChatScreen.toggleStar] Error:', error);
-                setStarredMessageIds((current) => { const next = new Set(current); if (wasStarred) next.add(messageId); else next.delete(messageId); return next; });
-                toast.error('Could not update starred message');
+                console.error('[ChatScreen.toggleStars] Error:', error);
+                mark(wasStarred);
+                toast.error('Could not update starred messages');
             });
     }, [currentUserId, friendId, starredMessageIds]);
+
+    const handleCopySelected = (): void => {
+        const { selected } = selection;
+        Clipboard.setString(selected.length === 1 ? selected[0].message || describeMessageForReply(selected[0]) : selected.map((message) => (
+            `[${new Date(message.timestamp.toMillis()).toLocaleString()}] ${message.senderId === currentUserId ? 'You' : friend?.firstName ?? 'Friend'}: ${message.message || describeMessageForReply(message)}`
+        )).join('\n'));
+        toast.success('Copied');
+        selection.stop();
+    };
 
     const handleEditRequest = useCallback((msg: FullMessage) => {
         setReplyTo(null);
         setEditingMessage(msg);
-        draft.set(msg.message);
-    }, [draft]);
+        beginEdit(msg.message);
+    }, [beginEdit]);
 
     const handleDeleteChat = useCallback(async () => {
         if (!chatRoomId) return;
@@ -729,13 +761,21 @@ export default function ChatPage() {
 
     // `index` is the message's position oldest-first; the inverted list counts from the newest.
     const scrollToLoadedMessage = useCallback((index: number) => {
-        setHighlightedId(getMsgId(messages[index]));
-        listRef.current?.scrollToIndex({ index: messages.length - 1 - index, animated: true, viewPosition: 0.5 });
-    }, [messages]);
+        const rowId = rowIdOf.get(getMsgId(messages[index])) ?? getMsgId(messages[index]);
+        const rowIndex = listMessages.findIndex((message) => getMsgId(message) === rowId);
+        if (rowIndex < 0) return;
+        setHighlightedId(rowId);
+        listRef.current?.scrollToIndex({ index: rowIndex, animated: true, viewPosition: 0.5 });
+    }, [listMessages, messages, rowIdOf]);
 
     // WhatsApp-style: tapping a reply's quote goes to the original. If it isn't loaded, only the messages around
     // it are loaded (not everything in between); scrolling then pages older/newer from there.
     const handleJumpToReply = useCallback(async (reply: ReplyReference) => {
+        const quotedGroup = readQuotedGroup(reply);
+        if (quotedGroup) {
+            router.push(groupChatMessageRoute(quotedGroup.chatId, reply.messageId));
+            return;
+        }
         const loadedIndex = findReplyTarget(messages, reply);
         if (loadedIndex >= 0) {
             scrollToLoadedMessage(loadedIndex);
@@ -756,7 +796,7 @@ export default function ChatPage() {
             console.error('[ChatScreen.handleJumpToReply] Error:', error);
             toast.error('The original message could not be loaded.');
         }
-    }, [jumpToMessage, messages, scrollToLoadedMessage]);
+    }, [jumpToMessage, messages, router, scrollToLoadedMessage]);
 
     // The bubbles get a callback that never changes, so a new message doesn't redraw every bubble in the list.
     const jumpToReplyRef = useRef(handleJumpToReply);
@@ -765,11 +805,15 @@ export default function ChatPage() {
     }, [handleJumpToReply]);
     const handlePressReply = useCallback((reply: ReplyReference) => jumpToReplyRef.current(reply), []);
 
+    /** A search result, a pinned or a starred message. */
+    const handleOpenMessage = useCallback((message: FullMessage) => {
+        handlePressReply({ messageId: getMsgId(message), originalMessage: '', originalSenderId: message.senderId, originalTimestamp: message.timestamp });
+    }, [handlePressReply]);
+
     const handleJumpToStarred = useCallback((message: FullMessage) => {
         setShowStarred(false);
-        const index = messages.findIndex((candidate) => getMsgId(candidate) === getMsgId(message));
-        if (index >= 0) scrollToLoadedMessage(index);
-    }, [messages, scrollToLoadedMessage]);
+        handleOpenMessage(message);
+    }, [handleOpenMessage]);
 
     const handleJumpToLatest = useCallback(() => {
         setIsAwayFromLatest(false);
@@ -783,10 +827,11 @@ export default function ChatPage() {
     // Fired once the rows of a freshly loaded window are laid out (all of them render on the first pass).
     const handleListContentSizeChange = useCallback(() => {
         if (!pendingCenter.id) return;
-        const index = listMessages.findIndex((message) => getMsgId(message) === pendingCenter.id);
+        const rowId = rowIdOf.get(pendingCenter.id) ?? pendingCenter.id;
+        const index = listMessages.findIndex((message) => getMsgId(message) === rowId);
         setPendingCenter((current) => ({ ...current, id: null }));
         if (index >= 0) listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
-    }, [listMessages, pendingCenter.id]);
+    }, [listMessages, pendingCenter.id, rowIdOf]);
 
     // A loaded message far off-screen hasn't been laid out yet: load the window around it instead of guessing.
     const handleScrollToIndexFailed = useCallback(({ index }: { index: number }) => {
@@ -820,46 +865,99 @@ export default function ChatPage() {
         const isCallEnded = message.message === '[SYS:CALL_ENDED]';
         const isCallInvite = message.message === '[SYS:VIDEO_CALL_INVITE]' || message.message === '[SYS:VOICE_CALL_INVITE]';
 
+        const messageId = getMsgId(message);
+        const album = albums.get(messageId);
+        const line = unreadLine.messageId !== null && (rowIdOf.get(unreadLine.messageId) ?? unreadLine.messageId) === messageId ? <NewMessagesLine /> : null;
+
         if (isCallEnded || isCallInvite) {
             return (
-                <SystemMessage
+                <>
+                {line}
+                <CallMessage
                     msg={message}
                     currentUserId={currentUserId}
                     friendFirstName={friend?.firstName ?? 'Friend'}
                     onJoinCall={handleStartCall}
-                    callActive={isCallInvite ? getCallActiveForMessage(messages.length - 1 - index) : false}
+                    callActive={isCallInvite ? getCallActiveForMessage(rows.length - 1 - index) : false}
                 />
+                </>
             );
         }
 
         if (!friend) return null;
-        return (
+        const group = album ?? [message];
+        const quotedGroup = readQuotedGroup(message.replyTo);
+        const isPinned = pinnedMessages.some((pinned) => getMsgId(pinned) === messageId);
+        // The album draws the photos and their captions itself.
+        const shown: FullMessage = album ? { ...message, attachment: undefined, message: '', localState: album.some((item) => item.localState === 'pending') ? 'pending' : message.localState } : message;
+        const bubble = (
             <MessageBubble
-                msg={message}
+                msg={shown}
                 currentUserId={currentUserId}
                 senderName={friend.firstName ?? 'U'}
                 senderImage={friend.profilePicture}
-                replyAuthorName={message.replyTo?.originalSenderId === currentUserId ? 'You' : friend.firstName}
+                replyAuthorName={`${message.replyTo?.originalSenderId === currentUserId ? 'You' : quotedGroup?.senderName || friend.firstName}${quotedGroup ? ` · ${quotedGroup.name || 'Group'}` : ''}`}
                 isRead={message.status === 'read'}
-                onReply={setReplyTo}
-                onDelete={handleDelete}
-                onReact={handleReact}
-                onForward={handleForward}
+                onReply={isBlocked ? undefined : () => setReplyTo(message)}
+                onDelete={(_msg, forEveryone) => void deleteMessages(group, forEveryone)}
+                onReact={(_msg, emoji) => void handleReact(message, emoji)}
+                onShowReactions={() => setSheet({ kind: 'reactions', message })}
+                onForward={() => setForwardedMessages(group)}
+                extraActions={(): ChatMessageAction[] => [
+                    { icon: 'check-circle', label: 'Select', onPress: () => selection.start(group) },
+                    ...(isBlocked && !isPinned ? [] : [{ icon: Pin, label: isPinned ? 'Unpin' : 'Pin', onPress: () => (isPinned ? void togglePin(message, false) : setSheet({ kind: 'pin', message })) }]),
+                ]}
+                renderContent={album || message.location || message.contact ? (_msg, isOwn, onLongPress) => {
+                    if (album) return <AlbumContent album={album.map((item) => ({ id: getMsgId(item), message: item.message, attachment: item.attachment }))} isOwn={isOwn} onLongPress={onLongPress} onOpen={(position) => setSheet({ kind: 'album', album, index: position })} />;
+                    if (message.location) return <LocationContent location={message.location} isOwn={isOwn} onLongPress={onLongPress} />;
+                    return message.contact ? <ContactContent contact={message.contact} isOwn={isOwn} onLongPress={onLongPress} /> : null;
+                } : undefined}
                 onImagePress={setLightboxUrl}
                 onPreviewDoc={setPreviewDocAttachment}
                 onOpenVideo={setVideoViewer}
                 replyPreview={message.replyTo ? replyPreviewText(message.replyTo.originalMessage, messagesById.get(message.replyTo.messageId)) : null}
                 onPressReply={handlePressReply}
-                isHighlighted={highlightedId === getMsgId(message)}
+                isHighlighted={highlightedId !== null && (rowIdOf.get(highlightedId) ?? highlightedId) === messageId}
                 animateEntry={timelineMode === 'live' && index === 0}
                 isStarred={starredMessageIds.has(getMsgId(message))}
-                onToggleStar={handleToggleStar}
-                onEdit={handleEditRequest}
+                onToggleStar={() => toggleStars(group)}
+                onEdit={album ? undefined : handleEditRequest}
                 onReport={setReportMessage}
                 onRetry={handleRetrySend}
+                onDiscard={() => group.filter((item) => item.localState === 'failed').forEach((item) => discard(getMsgId(item)))}
             />
         );
-    }, [currentUserId, friend, getCallActiveForMessage, handleDelete, handleForward, handlePressReply, handleReact, handleStartCall, highlightedId, messages.length, messagesById, starredMessageIds, handleToggleStar, handleEditRequest, handleRetrySend, timelineMode]);
+        return (
+            <>
+                {line}
+                {selection.isSelecting ? (
+                    <SelectableRow
+                        label={`${message.senderId === currentUserId ? 'You' : friend.firstName ?? 'Friend'}: ${album ? `Album, ${album.length} photos and videos` : describeMessageForReply(message)}`}
+                        isSelected={selection.selectedIds.has(messageId)}
+                        isDisabled={!canSelectMessage(message)}
+                        onToggle={() => selection.toggle(group)}
+                    >
+                        {bubble}
+                    </SelectableRow>
+                ) : bubble}
+                {/* Photos of an album that were not sent, each with its own second try. */}
+                {album && !message.localState ? album.filter((item) => item.localState === 'failed').map((item) => (
+                    <TouchableOpacity key={getMsgId(item)} accessibilityRole="button" onPress={() => handleRetrySend(item)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: 16 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: colors.destructiveText }}>{`${item.attachment?.fileName ?? 'Photo'} not sent. Tap to retry`}</Text>
+                    </TouchableOpacity>
+                )) : null}
+            </>
+        );
+    }, [albums, colors.destructiveText, currentUserId, deleteMessages, discard, friend, getCallActiveForMessage, handlePressReply, handleReact, handleStartCall, highlightedId, isBlocked, messagesById, pinnedMessages, rowIdOf, rows.length, selection, starredMessageIds, togglePin, toggleStars, unreadLine.messageId, handleEditRequest, handleRetrySend, timelineMode]);
+
+    const attachOptions: ChatAttachOption[] = [
+        { key: 'camera', icon: 'camera', label: 'Camera', description: 'Take a photo now', color: '#0e7490', background: '#cffafe', onPress: () => void media.takePhoto() },
+        { key: 'media', icon: 'image', label: 'Photos and videos', description: `Up to ${DIRECT_CHAT_LIMITS.albumItems} at once`, accessibilityLabel: 'Attach photo or video', color: '#047857', background: '#dcfce7', onPress: () => void media.pickMedia() },
+        { key: 'document', icon: 'file-text', label: 'Document', description: 'Share a PDF, Word or other file', accessibilityLabel: 'Attach document', color: '#1d4ed8', background: '#eff6ff', onPress: () => void attachment.pickDocument() },
+        { key: 'audio', icon: 'music', label: 'Audio', description: 'Share a sound file', color: '#be123c', background: '#ffe4e6', onPress: () => void media.pickAudio() },
+        { key: 'contact', icon: 'user', label: 'Contact', description: 'Share somebody\'s Ourlime profile', color: '#475569', background: '#e2e8f0', onPress: () => setSheet({ kind: 'contact' }) },
+        { key: 'location', icon: 'map-pin', label: 'Location', description: 'Where you are now, or a place', color: '#15803d', background: '#dcfce7', onPress: () => setSheet({ kind: 'location' }) },
+    ];
 
     const activeBg = wallpaperUri ?? randomStickerBg;
 
@@ -868,6 +966,7 @@ export default function ChatPage() {
             <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.surface} />
 
             {/* ── Header ────────────────────────────────────────────────── */}
+            {selection.isSelecting ? <MessageSelectionHeader count={selection.selected.length} onClose={selection.stop} /> : (
             <View style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -918,6 +1017,8 @@ export default function ChatPage() {
                     <Icon name="settings" size={20} color={colors.icon} />
                 </TouchableOpacity>
             </View>
+            )}
+            <DirectPinnedBar messages={pinnedMessages} onOpen={handleOpenMessage} />
 
             {/* ── Messages & Background Wallpaper ───────────────────────── */}
             <KeyboardAvoidingView
@@ -951,7 +1052,7 @@ export default function ChatPage() {
                         ref={listRef}
                         data={listMessages}
                         inverted
-                        extraData={highlightedId}
+                        extraData={renderMessage}
                         keyExtractor={getMsgId}
                         style={{ flex: 1, backgroundColor: activeBg ? 'transparent' : colors.canvas }}
                         contentContainerStyle={messageListContentStyle}
@@ -1042,7 +1143,20 @@ export default function ChatPage() {
                     )}
                 </View>
 
+                {selection.isSelecting ? (
+                    <MessageSelectionBar
+                        count={selection.selected.length}
+                        canForward
+                        isEverythingStarred={selection.selected.length > 0 && selection.selected.every((message) => starredMessageIds.has(getMsgId(message)))}
+                        onForward={() => { setForwardedMessages(selection.selected); selection.stop(); }}
+                        onToggleStar={() => { toggleStars(selection.selected); selection.stop(); }}
+                        onCopy={handleCopySelected}
+                        onDelete={() => setIsDeletingSelected(true)}
+                    />
+                ) : (
                 <ChatComposer
+                    hasOwnMediaOptions
+                    attachOptions={attachOptions}
                     draft={draft}
                     placeholder={`Message ${friend?.firstName ?? ''}...`}
                     disabledReason={isBlocked ? `You cannot send messages to @${friend?.userName ?? 'user'} due to block restrictions.` : null}
@@ -1051,15 +1165,16 @@ export default function ChatPage() {
                     voiceNoteUpload={voiceNoteUpload}
                     onCancelUpload={cancelUpload}
                     isSending={isSending}
-                    replyTo={replyTo ? { name: replyTo.senderId === currentUserId ? 'yourself' : friend?.firstName ?? '', preview: describeMessageForReply(replyTo) } : null}
+                    replyTo={replyTo ? { name: replyTo.senderId === currentUserId ? 'yourself' : replyTo.group?.originalSenderName || friend?.firstName || '', preview: `${replyTo.group?.groupName ? `${replyTo.group.groupName}: ` : ''}${describeMessageForReply(replyTo)}` } : null}
                     onCancelReply={() => setReplyTo(null)}
                     editingText={editingMessage?.message ?? null}
-                    onCancelEdit={() => { setEditingMessage(null); draft.set(''); }}
+                    onCancelEdit={() => { setEditingMessage(null); endEdit(); }}
                     onChangeText={handleMessageTextChange}
                     onSend={() => void handleSend()}
                     onSendVoiceNote={(uri, seconds) => void handleSendVoiceNote(uri, seconds)}
                     onStickerSelect={(sticker) => void handleStickerSelect(sticker)}
                 />
+                )}
             </KeyboardAvoidingView>
 
             {/* ── Document Preview Modal ─────────────────────────────────── */}
@@ -1080,6 +1195,8 @@ export default function ChatPage() {
                     onDeleteChat={handleDeleteChat}
                     onOpenChatMedia={() => setShowMediaPanel(true)}
                     onOpenStarred={() => setShowStarred(true)}
+                    onOpenSearch={() => setSheet({ kind: 'search' })}
+                    onBlockChange={setIsBlocked}
                     onUploadWallpaper={handleUploadWallpaper}
                     onResetWallpaper={handleResetWallpaper}
                     hasCustomWallpaper={Boolean(wallpaperUri)}
@@ -1147,32 +1264,56 @@ export default function ChatPage() {
 
             {/* ── Forward Message Modal ─────────────────────────────────── */}
             <ForwardMessageModal
-                visible={Boolean(forwardMessage)}
-                onClose={() => setForwardMessage(null)}
-                messageToForward={forwardMessage}
+                visible={forwardedMessages.length > 0}
+                onClose={() => setForwardedMessages([])}
+                messagesToForward={forwardedMessages}
                 currentUserId={currentUserId}
                 onForwardSuccess={(name) => {
                     setChatModal({
                         visible: true,
                         type: 'success',
-                        title: 'Message Forwarded',
-                        message: `Message forwarded to ${name}.`,
+                        title: forwardedMessages.length > 1 ? 'Messages Forwarded' : 'Message Forwarded',
+                        message: `${forwardedMessages.length > 1 ? `${forwardedMessages.length} messages` : 'Message'} forwarded to ${name}.`,
                         confirmText: 'OK',
                     });
                 }}
+            />
+
+            {sheet?.kind === 'search' ? <DirectSearchSheet peerId={friendId ?? ''} peerName={friend?.firstName ?? 'Friend'} viewerId={currentUserId} onOpen={handleOpenMessage} onClose={() => setSheet(null)} /> : null}
+            {sheet?.kind === 'location' ? <ShareLocationSheet onSend={(location) => void handleSendCard({ location })} onClose={() => setSheet(null)} /> : null}
+            {sheet?.kind === 'contact' ? <ShareContactSheet onSend={({ userId, name, userName, profileImage }) => void handleSendCard({ contact: { userId, name, userName, profileImage } })} onClose={() => setSheet(null)} /> : null}
+            {sheet?.kind === 'pin' ? <PinDurationSheet onPin={(durationMs) => void togglePin(sheet.message, true, durationMs)} onClose={() => setSheet(null)} /> : null}
+            {sheet?.kind === 'album' ? <AlbumViewer messages={sheet.album.map((item) => ({ id: getMsgId(item), message: item.message, attachment: item.attachment }))} index={sheet.index} onSaveVideo={saveVideo} onClose={() => setSheet(null)} /> : null}
+            {sheet?.kind === 'reactions' ? (
+                <PeopleSectionsSheet
+                    title="Reactions"
+                    emptyText="No reactions."
+                    sections={Object.entries(messagesById.get(getMsgId(sheet.message))?.reactions ?? {}).map(([emoji, userIds]) => ({
+                        key: emoji,
+                        title: emoji,
+                        people: userIds.map((userId) => (userId === currentUserId
+                            ? { userId, name: 'You', image: '' }
+                            : { userId, name: [friend?.firstName, friend?.lastName].filter(Boolean).join(' ') || 'Friend', image: friend?.profilePicture ?? '' })),
+                    }))}
+                    onClose={() => setSheet(null)}
+                />
+            ) : null}
+            {media.isPreparingAlbum || media.album.length > 0 ? (
+                <AlbumPreviewSheet files={media.album} isPreparing={media.isPreparingAlbum} startCaption={editingMessage ? '' : draft.get()} onRemove={media.removeFromAlbum} onSend={(caption) => void handleSendAlbum(caption)} onClose={media.clearAlbum} />
+            ) : null}
+            <DeleteMessageModal
+                visible={isDeletingSelected}
+                count={selection.selected.length}
+                onDeleteForMe={() => { void deleteMessages(selection.selected, false); selection.stop(); }}
+                onDeleteForEveryone={selection.selected.length > 0 && selection.selected.every((message) => message.senderId === currentUserId) ? () => { void deleteMessages(selection.selected, true); selection.stop(); } : undefined}
+                onClose={() => setIsDeletingSelected(false)}
             />
 
             <ChatVideoViewer
                 url={videoViewer?.url ?? null}
                 title={videoViewer?.fileName}
                 onClose={() => setVideoViewer(null)}
-                onSave={() => {
-                    if (!videoViewer) return;
-                    void chatFileShareService.share(videoViewer.url, videoViewer.fileName, videoViewer.fileType).catch((error: unknown) => {
-                        console.error('[ChatScreen.saveVideo] Error:', error);
-                        toast.error('The video could not be saved.');
-                    });
-                }}
+                onSave={() => { if (videoViewer) saveVideo(videoViewer); }}
             />
 
             {/* ── Image Lightbox ────────────────────────────────────────── */}

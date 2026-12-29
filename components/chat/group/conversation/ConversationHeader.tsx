@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, Search, X } from 'lucide-react-native';
+import { ArrowLeft, ChevronsUpDown, Phone, Search, X } from 'lucide-react-native';
 import { ChatHeaderIdentitySkeleton } from '@/components/chat/ChatSkeletons';
 import GroupChatAvatar from '@/components/chat/group/list/GroupChatAvatar';
 import { PROJECT_RIPPLE, ProjectIconButton } from '@/components/projectManagement/ProjectUiParts';
@@ -16,10 +16,14 @@ type ConversationHeaderProps = {
   onBack: () => void;
   onOpenInfo: () => void;
   onOpenSearch: () => void;
+  /** Left out when this is the only group of the Community here. */
+  onSwitchGroup?: () => void;
+  /** Left out where this person may not start a call, and while one goes on: that has a bar of its own. */
+  onCall?: () => void;
 };
 
 /** Photo, name, and the Community with its number of people, or who is typing. A tap opens chat info. */
-export default function ConversationHeader({ chat, row, typingText, onBack, onOpenInfo, onOpenSearch }: ConversationHeaderProps) {
+export default function ConversationHeader({ chat, row, typingText, onBack, onOpenInfo, onOpenSearch, onSwitchGroup, onCall }: ConversationHeaderProps) {
   const { colors } = useAppTheme();
   const shown = chat ?? row;
   const about = shown ? [shown.communityTitle, chat ? peopleCount(chat.memberCount) : ''].filter(Boolean).join(' · ') : '';
@@ -35,6 +39,8 @@ export default function ConversationHeader({ chat, row, typingText, onBack, onOp
           </View>
         </Pressable>
       ) : <ChatHeaderIdentitySkeleton />}
+      {onSwitchGroup ? <ProjectIconButton size={44} accessibilityLabel={`Other groups in ${shown?.communityTitle || 'this Community'}`} onPress={onSwitchGroup}><ChevronsUpDown size={22} color={colors.icon} /></ProjectIconButton> : null}
+      {onCall ? <ProjectIconButton size={44} accessibilityLabel="Call this group" onPress={onCall}><Phone size={22} color={colors.icon} /></ProjectIconButton> : null}
       <ProjectIconButton accessibilityLabel="Search this group" onPress={onOpenSearch} isDisabled={!shown}><Search size={22} color={colors.icon} /></ProjectIconButton>
     </View>
   );

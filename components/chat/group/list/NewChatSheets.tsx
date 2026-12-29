@@ -4,10 +4,11 @@ import { useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import CommunityChooserSheet, { type ChosenCommunity } from '../community/CommunityChooserSheet';
 import CreateCommunitySheet from '../community/CreateCommunitySheet';
 import CreateGroupChatSheet from '../community/CreateGroupChatSheet';
+import CreateStandaloneGroupSheet from '../community/CreateStandaloneGroupSheet';
 import NewChatMenu from './NewChatMenu';
 import NewMessageSheet from './NewMessageSheet';
 
-export type NewSheet = 'new' | 'person' | 'community' | 'chooseCommunity' | 'communityChat';
+export type NewSheet = 'new' | 'person' | 'group' | 'community' | 'chooseCommunity' | 'communityChat';
 
 type NewChatSheetsProps = {
   sheet: string | null;
@@ -25,8 +26,9 @@ export default function NewChatSheets({ sheet, viewerId, people, onOpen, onSelec
   const announcementsChatId = rows.find((row) => row.communityId === community?.communityId && row.kind === 'announcements')?.chatId ?? '';
   return (
     <>
-      <NewChatMenu visible={sheet === 'new'} onNewChat={() => onOpen('person')} onNewCommunity={() => onOpen('community')} onNewCommunityChat={() => onOpen('chooseCommunity')} onClose={onClose} />
+      <NewChatMenu visible={sheet === 'new'} onNewChat={() => onOpen('person')} onNewGroup={() => onOpen('group')} onNewCommunity={() => onOpen('community')} onNewCommunityChat={() => onOpen('chooseCommunity')} onClose={onClose} />
       <NewMessageSheet visible={sheet === 'person'} people={people} onSelect={onSelectPerson} onClose={onClose} />
+      {sheet === 'group' ? <CreateStandaloneGroupSheet viewerId={viewerId} onClose={onClose} /> : null}
       <CreateCommunitySheet visible={sheet === 'community'} viewerId={viewerId} onClose={onClose} />
       <CommunityChooserSheet visible={sheet === 'chooseCommunity'} onSelect={(chosen) => { setCommunity(chosen); onOpen('communityChat'); }} onClose={onClose} />
       {community ? (

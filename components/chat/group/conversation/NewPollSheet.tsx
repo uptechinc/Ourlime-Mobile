@@ -5,6 +5,7 @@ import { readPollDraft, type PollDraft } from '@/components/chat/group/conversat
 import { WorkspaceToggle } from '@/components/communities/workspace/WorkspaceParts';
 import { ProjectButton, ProjectIconButton } from '@/components/projectManagement/ProjectUiParts';
 import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet';
+import DateTimeField from '@/components/ui/DateTimeField';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { GROUP_CHAT_LIMITS } from '@/lib/types/groupChat';
 
@@ -20,11 +21,14 @@ export default function NewPollSheet({ onSend, onClose }: NewPollSheetProps) {
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState<OptionField[]>([{ id: 1, text: '' }, { id: 2, text: '' }]);
   const [allowMultiple, setAllowMultiple] = useState(false);
+  const [hidesVoters, setHidesVoters] = useState(false);
+  const [allowsNewOptions, setAllowsNewOptions] = useState(false);
+  const [closesAt, setClosesAt] = useState<Date | null>(null);
   const [problem, setProblem] = useState('');
   const field = [styles.field, { color: colors.text, backgroundColor: colors.input, borderColor: colors.border }];
 
   const handleSend = (): void => {
-    const result = readPollDraft(question, options.map((option) => option.text), allowMultiple);
+    const result = readPollDraft(question, options.map((option) => option.text), { allowMultiple, hidesVoters, allowsNewOptions, closesAt: closesAt?.getTime() });
     if ('problem' in result) { setProblem(result.problem); return; }
     onClose();
     onSend(result.poll);
@@ -50,6 +54,9 @@ export default function NewPollSheet({ onSend, onClose }: NewPollSheetProps) {
           <ProjectButton isCompact variant="secondary" label="Add option" icon={<Plus size={18} color={colors.text} />} onPress={() => setOptions((current) => [...current, { id: Math.max(...current.map((entry) => entry.id)) + 1, text: '' }])} />
         ) : null}
         <WorkspaceToggle label="People can choose more than one" value={allowMultiple} onValueChange={setAllowMultiple} />
+        <WorkspaceToggle label="People can add options" value={allowsNewOptions} onValueChange={setAllowsNewOptions} />
+        <WorkspaceToggle label="Hide who voted" description="Only the number of votes shows" value={hidesVoters} onValueChange={setHidesVoters} />
+        <DateTimeField label="Closes (optional)" mode="datetime" placeholder="Stays open" value={closesAt} minimumDate={new Date()} onChange={(date) => { setProblem(''); setClosesAt(date); }} onClear={() => setClosesAt(null)} labelStyle={styles.label} />
         {problem ? <Text accessibilityLiveRegion="assertive" style={{ color: colors.destructiveText, fontSize: 14 }}>{problem}</Text> : null}
       </ScrollView>
     </PickerSheet>
@@ -62,4 +69,5 @@ const styles = StyleSheet.create({
   field: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, borderWidth: 1, fontSize: 16 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   optionField: { flex: 1 },
+  label: { fontSize: 13 },
 });

@@ -7,7 +7,7 @@ import { describeSkipped, peopleCount } from '@/lib/messaging/groupChatText';
 import { isMuteActive } from '@/lib/messaging/muteState';
 import { groupChatResourceService } from '@/lib/services/GroupChatResourceService';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
-import type { GroupChat, GroupChatMember, GroupChatPerson, GroupChatRole, GroupChatSettingsInput } from '@/lib/types/groupChat';
+import type { GroupChat, GroupChatMember, GroupChatNotifyFor, GroupChatPerson, GroupChatRole, GroupChatSettingsInput } from '@/lib/types/groupChat';
 
 /** The live copy follows a confirmed change a moment later; until then the change stays shown. */
 const LIVE_COPY_DELAY_MS = 2_000;
@@ -27,10 +27,11 @@ export function useGroupChatInfo(chatId: string, viewerId: string) {
 
   const chat = useMemo<GroupChat | null>(() => (state.chat ? { ...state.chat, ...settings } : null), [settings, state.chat]);
   const members = useMemo(() => savedMembers
-    .filter((member) => roles[member.userId] !== null)
+    // Where the list is hidden, people who are not admins see the admins and themselves.
+    .filter((member) => roles[member.userId] !== null && (state.canSeeMembers || member.role === 'admin' || member.userId === viewerId))
     .map((member): GroupChatMember => ({ ...member, role: roles[member.userId] ?? member.role }))
     // The person first, then admins, then by name.
-    .sort((left, right) => Number(right.userId === viewerId) - Number(left.userId === viewerId) || Number(right.role === 'admin') - Number(left.role === 'admin') || left.name.localeCompare(right.name)), [roles, savedMembers, viewerId]);
+    .sort((left, right) => Number(right.userId === viewerId) - Number(left.userId === viewerId) || Number(right.role === 'admin') - Number(left.role === 'admin') || left.name.localeCompare(right.name)), [roles, savedMembers, state.canSeeMembers, viewerId]);
 
   const forgetSettings = (changes: GroupChatSettingsInput): void => setSettings((current) => {
     const next = { ...current };
@@ -85,11 +86,24 @@ export function useGroupChatInfo(chatId: string, viewerId: string) {
     isLoadingMembers,
     membersError,
     isMuted: isMuteActive(mutedUntil, now),
+    notifyFor: state.row?.notifyFor ?? 'all' as GroupChatNotifyFor,
+    /** Everyone's name, also where the list is hidden: '' for somebody who left. */
+    nameOf: (userId: string): string => savedMembers.find((member) => member.userId === userId)?.name ?? '',
+    myTag: savedMembers.find((member) => member.userId === viewerId)?.tag ?? '',
     saveSettings,
     changeSetting: (changes: GroupChatSettingsInput) => run(() => saveSettings(changes), 'Could not save the change. Try again.'),
     setRole: (member: GroupChatMember, role: GroupChatRole) => changePerson(member, role),
     remove: (member: GroupChatMember) => changePerson(member, null),
     mute: (until: number) => run(() => groupChatResourceService.setPreferences([chatId], { mutedUntil: until }), 'Could not change notifications. Try again.'),
+    /** Choosing which messages to hear about also ends a mute. */
+    setNotifyFor: (notifyFor: GroupChatNotifyFor) => run(() => groupChatResourceService.setPreferences([chatId], { notifyFor, mutedUntil: 0 }), 'Could not change notifications. Try again.'),
+    setMyTag: (tag: string) => run(() => groupChatService.call<'set_my_tag'>({ action: 'set_my_tag', chatId, tag }), 'Your tag was not saved. Try again.'),
+    shareHistory: async (member: GroupChatMember, count: number): Promise<void> => {
+      if (await run(() => groupChatService.call<'share_history'>({ action: 'share_history', chatId, userId: member.userId, count }), 'The messages were not shared. Try again.')) toast.success(`${member.name} can see earlier messages now.`);
+    },
+    unlink: async (): Promise<void> => {
+      if (await run(() => groupChatService.call<'unlink_group'>({ action: 'unlink_group', chatId }), 'The group was not taken out. Try again.')) toast.success(`${chat?.name ?? 'The group'} is on its own now.`);
+    },
     addPeople: async (people: GroupChatPerson[]): Promise<void> => {
       if (people.length === 0) return;
       const nameById = new Map(people.map((person) => [person.userId, person.name]));

@@ -14,6 +14,7 @@ import MessageReactions from '@/components/chat/MessageReactions';
 import MessageStatusLine from '@/components/chat/MessageStatusLine';
 import MessageText from '@/components/chat/MessageText';
 import StickerBubble from '@/components/chat/StickerBubble';
+import SwipeToReply from '@/components/chat/SwipeToReply';
 import { VoiceNotePlayer } from '@/components/chat/VoiceNotePlayer';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -69,6 +70,8 @@ export type MessageBubbleProps = {
     /** An action left out is not offered, e.g. replying where only admins may write. */
     onReply?: (msg: FullMessage) => void;
     onReact?: (msg: FullMessage, emoji: string) => void;
+    /** Who reacted, by holding a reaction. */
+    onShowReactions?: (msg: FullMessage) => void;
     onForward?: (msg: FullMessage) => void;
     onToggleStar?: (msg: FullMessage) => void;
     onEdit?: (msg: FullMessage) => void;
@@ -93,7 +96,7 @@ export default MessageBubble;
 function MessageBubbleView({
     msg, currentUserId, senderName, senderImage, showSenderName = false, senderColor, avatarColor, timeLabel, showAvatar = true, replyAuthorName, replyPreview, onPressReply,
     isRead, isHighlighted, animateEntry, isStarred, showEdited = false, deletedText = 'This message was deleted', canDeleteForEveryone = false,
-    renderContent, renderText, extraActions, onReply, onReact, onForward, onToggleStar, onEdit, onReport, onDelete, onImagePress, onPreviewDoc, onOpenVideo, onRetry, onDiscard,
+    renderContent, renderText, extraActions, onReply, onReact, onShowReactions, onForward, onToggleStar, onEdit, onReport, onDelete, onImagePress, onPreviewDoc, onOpenVideo, onRetry, onDiscard,
 }: MessageBubbleProps) {
     const { colors } = useAppTheme();
     const [showActions, setShowActions] = useState(false);
@@ -171,6 +174,7 @@ function MessageBubbleView({
             entering={animateEntry ? FadeInUp.springify().damping(18).stiffness(220) : undefined}
             style={{ backgroundColor: isHighlighted ? 'rgba(16,185,129,0.18)' : 'transparent' }}
         >
+        <SwipeToReply onReply={onReply && !isDeleted && !msg.localState ? () => onReply(msg) : undefined}>
         <Pressable
             onLongPress={handleLongPress}
             style={{
@@ -325,7 +329,7 @@ function MessageBubbleView({
                     </TouchableOpacity>
                 )}
 
-                <MessageReactions reactions={msg.reactions} currentUserId={currentUserId} onReact={onReact ? (emoji) => onReact(msg, emoji) : undefined} />
+                <MessageReactions reactions={msg.reactions} currentUserId={currentUserId} onReact={onReact ? (emoji) => onReact(msg, emoji) : undefined} onShowPeople={onShowReactions ? () => onShowReactions(msg) : undefined} />
             </View>
 
             <MessageActionsModal
@@ -343,6 +347,7 @@ function MessageBubbleView({
                 onClose={() => setShowDeleteModal(false)}
             />
         </Pressable>
+        </SwipeToReply>
         </Animated.View>
     );
 }

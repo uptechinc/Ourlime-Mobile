@@ -1,5 +1,6 @@
 import * as ReactNative from 'react-native';
 import { MessagingService, type ConversationEntry } from '@/lib/messaging/MessagingService';
+import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 import { useResourceStore } from '@/lib/store/useResourceStore';
 
 export type ExternalShareInput = {
@@ -125,7 +126,8 @@ export class ContentShareService {
           await messaging.sendMessage(recipientId, optionalMessage ? `${shareUrl}\n${optionalMessage}` : shareUrl, currentUserId);
           return { ok: true as const };
         } catch (err: unknown) {
-          return { ok: false as const, error: err };
+          const reason = await messagingEligibilityService.refusalReason(err, recipientId);
+          return { ok: false as const, error: reason ? new Error(reason) : err };
         }
       }),
     );

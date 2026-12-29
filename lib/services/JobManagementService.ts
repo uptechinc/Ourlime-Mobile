@@ -1,7 +1,7 @@
 import { auth } from '@/lib/firebaseConfig';
 import { jobDataService } from '@/lib/services/JobDataService';
 import { appServerService } from '@/lib/services/AppServerService';
-import { canEmployerChangeApplicationStatus, getDraftProblems, type JobStateAction } from '@/lib/job/JobRules';
+import { canEmployerChangeApplicationStatus, getDraftProblems, readJobMilliseconds, type JobStateAction } from '@/lib/job/JobRules';
 import { readJobCompany, readJobDeliverables, readJobPaymentPeriod } from '@/lib/job/jobListing';
 import { localCacheService } from '@/lib/services/LocalCacheService';
 
@@ -105,7 +105,9 @@ export type ManagedJob = {
   deliverables: string[];
   /** Why an administrator rejected or removed the listing. */
   rejectionReason: string;
-  /** What a draft still needs before it can be published. */
+  /** When an administrator approved the job, or null: a professional job without it is reviewed before it goes back up. */
+  approvedAt: number | null;
+  /** What a draft or rejected job still needs before it can be sent on. */
   draftProblems: string[];
   categoryDetails: ManagedJobCategoryDetails;
   listingDetails: ManagedJobListingDetails;
@@ -194,7 +196,7 @@ type ApiManagedJob = {
     category?: string;
     priceRange?: { from?: number; to?: number };
     employmentType?: string | null; experienceLevel?: string | null; currency?: string; paymentPeriod?: string; contactPreference?: string;
-    closingDate?: ApiTimestamp | null; rejectionReason?: string;
+    closingDate?: ApiTimestamp | null; rejectionReason?: string; approvedAt?: ApiTimestamp;
   };
   details?: { skills?: string[]; requirements?: string[]; qualifications?: string[]; deliverables?: string[] };
   category_specific?: {
@@ -212,7 +214,7 @@ type MutationResponse = { status: 'success' | 'error'; message?: string; succeed
 
 const CACHE_NAMESPACE = 'jobs-management';
 const CACHE_KEY = 'current-user-jobs';
-const CACHE_SCHEMA_VERSION = 5;
+const CACHE_SCHEMA_VERSION = 6;
 const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export class JobManagementService {
@@ -246,7 +248,7 @@ export class JobManagementService {
     return jobs;
   }
 
-  /** Returns the stored status: publishing a professional draft sends it for review instead of putting it up. */
+  /** Returns the stored status: a professional job no administrator has approved goes to review instead of up. */
   public async changeJobState(jobId: string, action: JobStateAction): Promise<string> {
     const status = await jobDataService.setJobState(jobId, action);
     const pastTense: { [state in JobStateAction]: string } = { close: 'closed', archive: 'archived', reopen: 'reopened', publish: 'published', pause: 'paused', resume: 'resumed' };
@@ -429,7 +431,8 @@ export class JobManagementService {
       skills: job.details?.skills ?? [], requirements: job.details?.requirements ?? [], qualifications: job.details?.qualifications ?? [],
       deliverables: basicInfo?.type === 'quickTask' ? [] : readJobDeliverables(job.details, categoryDetails),
       rejectionReason: basicInfo?.rejectionReason ?? '',
-      draftProblems: status === 'draft' ? getDraftProblems(job, Date.now()) : [],
+      approvedAt: readJobMilliseconds(basicInfo?.approvedAt),
+      draftProblems: status === 'draft' || status === 'rejected' ? getDraftProblems(job, Date.now()) : [],
       categoryDetails: {
         name: company.name,
         industry: company.industry,

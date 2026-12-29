@@ -274,6 +274,8 @@ export type CommunityWorkspaceInput =
   | WithCommunity<{ action: 'updateSettings'; modules?: Partial<CommunityModuleConfig>; moduleLabels?: CommunityModuleLabels; visibility?: CommunityVisibility; rolePermissions?: CommunityRolePermissions }>
   | WithCommunity<{ action: 'updateRules'; rules: string[] }>
   | WithCommunity<{ action: 'setMuted'; muted: boolean }>
+  | WithCommunity<{ action: 'listOwnerCandidates' }>
+  | WithCommunity<{ action: 'transfer_ownership'; userId: string }>
   | WithCommunity<{ action: 'listNotices'; cursor?: string | null }>
   | WithCommunity<{ action: 'createNotice'; notice: CommunityNoticeInput }>
   | WithCommunity<{ action: 'acknowledgeNotice'; noticeId: string }>
@@ -309,6 +311,9 @@ export type CommunityWorkspaceInput =
   | WithCommunity<{ action: 'saveDirectoryProfile'; profile: CommunityDirectoryProfile }>
   | WithCommunity<{ action: 'listDirectory'; query?: string; cursor?: string | null }>;
 
+/** An admin the owner can give the Community to. */
+export type CommunityOwnerCandidate = { userId: string; name: string; userName: string; profileImage: string };
+
 export type CommunityWorkspaceAction = CommunityWorkspaceInput['action'];
 
 /** The result each action returns. */
@@ -318,6 +323,9 @@ export type CommunityWorkspaceResult = {
   updateSettings: CommunityWorkspaceOverview;
   updateRules: { rules: string[] };
   setMuted: { muted: boolean };
+  listOwnerCandidates: { candidates: CommunityOwnerCandidate[] };
+  /** The caller, no longer the owner, stays an admin. */
+  transfer_ownership: CommunityWorkspaceOverview;
   listNotices: CommunityPage<CommunityNotice>;
   createNotice: CommunityNotice;
   acknowledgeNotice: { acknowledged: true; ackCount: number };

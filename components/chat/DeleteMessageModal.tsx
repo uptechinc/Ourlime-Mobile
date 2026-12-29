@@ -13,6 +13,8 @@ import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 
 export type DeleteMessageModalProps = {
   visible: boolean;
+  /** Several messages at once. */
+  count?: number;
   onDeleteForMe: () => void;
   onDeleteForEveryone?: () => void;
   onClose: () => void;
@@ -20,6 +22,7 @@ export type DeleteMessageModalProps = {
 
 export function DeleteMessageModal({
   visible,
+  count = 1,
   onDeleteForMe,
   onDeleteForEveryone,
   onClose,
@@ -57,12 +60,12 @@ export function DeleteMessageModal({
 
             {/* Title & Description */}
             <Text style={[styles.title, { color: isDark ? '#f8fafc' : '#0f172a' }]}>
-              Delete message?
+              {count === 1 ? 'Delete message?' : `Delete ${count} messages?`}
             </Text>
             <Text style={[styles.description, { color: colors.mutedText }]}>
               {onDeleteForEveryone
-                ? 'Delete for me: only you stop seeing it. Delete for everyone: nobody can see it any more.'
-                : 'Only you stop seeing it. Everyone else still does.'}
+                ? `Delete for me: only you stop seeing ${count === 1 ? 'it' : 'them'}. Delete for everyone: nobody can see ${count === 1 ? 'it' : 'them'} any more.`
+                : `Only you stop seeing ${count === 1 ? 'it' : 'them'}. Everyone else still does.`}
             </Text>
 
             {/* Action Buttons */}

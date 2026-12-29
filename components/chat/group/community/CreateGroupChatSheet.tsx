@@ -22,6 +22,8 @@ type CreateGroupChatSheetProps = {
   /** The Community's Announcements chat, whose members are everyone in it; '' when unknown. */
   announcementsChatId: string;
   viewerId: string;
+  /** Already chosen, for a group with the same people as another one. */
+  initialPeople?: GroupChatPerson[];
   onCreated?: () => void;
   onClose: () => void;
 };
@@ -30,13 +32,13 @@ export default function CreateGroupChatSheet(props: CreateGroupChatSheetProps) {
   return props.visible ? <CreateGroupChatContent {...props} /> : null;
 }
 
-function CreateGroupChatContent({ communityId, communityTitle, announcementsChatId, viewerId, onCreated, onClose }: CreateGroupChatSheetProps) {
+function CreateGroupChatContent({ communityId, communityTitle, announcementsChatId, viewerId, initialPeople, onCreated, onClose }: CreateGroupChatSheetProps) {
   const router = useRouter();
   const identity = useChatIdentity();
   const [id] = useState(() => groupChatService.newId());
-  const [isForEveryone, setIsForEveryone] = useState(true);
+  const [isForEveryone, setIsForEveryone] = useState(!initialPeople);
   const { members } = useGroupChatMembers(isForEveryone ? '' : announcementsChatId);
-  const [people, setPeople] = useState<GroupChatPerson[]>([]);
+  const [people, setPeople] = useState<GroupChatPerson[]>(initialPeople ?? []);
   const [visibility, setVisibility] = useState<GroupChatVisibility>('open');
   const [whoCanSend, setWhoCanSend] = useState<GroupChatWho>('all');
   const [isPicking, setIsPicking] = useState(false);

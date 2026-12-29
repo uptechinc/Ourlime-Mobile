@@ -7,6 +7,7 @@ import { nativeAppUpdateService, type ApkInstallEvent, type PlayUpdateInfo } fro
 import { DiagnosticLogService } from './DiagnosticLogService';
 import { useAppUpdateStore, type AppUpdatePrompt } from '@/lib/store/useAppUpdateStore';
 import { useCallStore } from '@/lib/store/useCallStore';
+import { useGroupCallStore } from '@/lib/store/useGroupCallStore';
 import { usePostSubmissionStore } from '@/lib/store/usePostSubmissionStore';
 import { releaseHistoryService } from './ReleaseHistoryService';
 
@@ -86,6 +87,7 @@ export class AppUpdateService {
       const unsubscribeConfig = appVersionService.subscribe((config) => this.applyConfig(config));
       const appStateSubscription = AppState.addEventListener('change', (state) => this.handleAppStateChange(state));
       const unsubscribeCalls = useCallStore.subscribe(() => this.flushDeferredPrompt());
+      const unsubscribeGroupCalls = useGroupCallStore.subscribe((state, before) => { if (state.call !== before.call) this.flushDeferredPrompt(); });
       const unsubscribeUploads = usePostSubmissionStore.subscribe(() => this.flushDeferredPrompt());
       const progressSubscription = nativeAppUpdateService.onProgress((progress) => this.dispatch({ type: 'download_progress', ...progress }));
       const installSubscription = nativeAppUpdateService.onInstallStatus((event) => this.handleInstallStatus(event));
@@ -93,6 +95,7 @@ export class AppUpdateService {
         unsubscribeConfig,
         () => appStateSubscription.remove(),
         unsubscribeCalls,
+        unsubscribeGroupCalls,
         unsubscribeUploads,
         () => this.removeSubscription(progressSubscription),
         () => this.removeSubscription(installSubscription),
@@ -149,7 +152,7 @@ export class AppUpdateService {
   /** A call or an upload in flight: nothing restarts the app or opens the installer on its own until it ends. */
   public isAppBusy(): boolean {
     const call = useCallStore.getState();
-    const isInCall = call.session !== null || (call.connectionStatus !== 'idle' && call.connectionStatus !== 'error');
+    const isInCall = call.session !== null || (call.connectionStatus !== 'idle' && call.connectionStatus !== 'error') || useGroupCallStore.getState().call !== null;
     const isUploading = usePostSubmissionStore.getState().submission?.status === 'running';
     return isInCall || isUploading;
   }

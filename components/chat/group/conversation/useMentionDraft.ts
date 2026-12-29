@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { TextSelection } from '@/components/chat/ChatDraftInput';
 import { conversationDrafts, type SavedDraft } from '@/components/chat/group/conversation/conversationDrafts';
 import { caretAfterEdit, findMentionQuery, insertMention, type MentionQuery, type PickedMention } from '@/components/chat/group/conversation/mentionRules';
@@ -58,8 +59,11 @@ export function useMentionDraft(userId: string, chatId: string, isEditing: boole
     void conversationDrafts.load(userId, chatId).then((saved) => {
       if (isCurrent && saved && !draft.get() && !isEditingRef.current) write(saved);
     });
+    // The phone may end the app any time after it goes to the background, so nothing waits then.
+    const appState = AppState.addEventListener('change', (state) => { if (state !== 'active') flush(); });
     return () => {
       isCurrent = false;
+      appState.remove();
       unsubscribe();
       flush();
     };

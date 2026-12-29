@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Bell, BellOff, ChevronRight, Image as ImageIcon, Link2, Star, UserPlus, UsersRound } from 'lucide-react-native';
+import { format } from 'date-fns';
+import { Bell, BellOff, ChevronRight, History, Image as ImageIcon, Link2, Star, UserPlus, UsersRound } from 'lucide-react-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import ProfileImageViewer from '@/components/profile/ProfileImageViewer';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -18,11 +19,12 @@ import SheetSearch from './SheetSearch';
 /** From this many people on, the list can be searched. */
 const SEARCH_FROM = 12;
 
-export type InfoSheet = 'edit' | 'people' | 'invite' | 'mute' | 'requests' | 'more' | 'clear' | 'leave' | 'delete';
+export type InfoSheet = 'notify' | 'changes' | 'tag' | 'report' | 'link' | 'unlink' | 'similar' | 'similarWait' | 'edit' | 'people' | 'invite' | 'mute' | 'requests' | 'more' | 'clear' | 'leave' | 'delete';
 
 type InfoHeaderProps = {
   info: GroupChatInfoState;
   chat: GroupChat;
+  viewerId: string;
   requestCount: number;
   isLoadingMedia: boolean;
   search: string;
@@ -32,16 +34,17 @@ type InfoHeaderProps = {
 };
 
 /** Everything above the people in chat info. */
-export default function InfoHeader({ info, chat, requestCount, isLoadingMedia, search, onChangeSearch, openSheet, onOpenMedia }: InfoHeaderProps) {
+export default function InfoHeader({ info, chat, viewerId, requestCount, isLoadingMedia, search, onChangeSearch, openSheet, onOpenMedia }: InfoHeaderProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const [isPhotoOpen, setIsPhotoOpen] = useState(false);
   const arrow = <ChevronRight size={20} color={colors.mutedText} />;
   const letsPeopleIn = chat.kind !== 'announcements';
+  const creator = chat.createdBy === viewerId ? 'you' : info.nameOf(chat.createdBy);
   const actions: QuickAction[] = [
     info.isMuted ? { label: 'Unmute', Icon: Bell, onPress: () => void info.mute(0) } : { label: 'Mute', Icon: BellOff, onPress: () => openSheet('mute') },
     ...(letsPeopleIn && info.canAddPeople ? [{ label: 'Add people', Icon: UserPlus, onPress: () => openSheet('people') }] : []),
-    ...(letsPeopleIn && info.isAdmin ? [{ label: 'Invite link', Icon: Link2, onPress: () => openSheet('invite') }] : []),
+    ...(letsPeopleIn && info.canInvite ? [{ label: 'Invite link', Icon: Link2, onPress: () => openSheet('invite') }] : []),
   ];
   return (
     <View>
@@ -52,14 +55,18 @@ export default function InfoHeader({ info, chat, requestCount, isLoadingMedia, s
         <Text accessibilityRole="header" style={[styles.name, { color: colors.text }]}>{chat.name}</Text>
         <Text style={{ color: colors.mutedText, fontSize: 14 }}>{peopleCount(chat.memberCount)}</Text>
         {chat.description ? <Text selectable style={[styles.description, { color: colors.secondaryText }]}>{chat.description}</Text> : null}
+        {chat.createdAt > 0 ? <Text style={{ marginTop: 8, color: colors.mutedText, fontSize: 13, textAlign: 'center' }}>{`Created ${creator ? `by ${creator}, ` : ''}${format(chat.createdAt, 'd MMM yyyy')}`}</Text> : null}
       </View>
       <QuickActions actions={actions} />
-      <PickerRow role="button" label={chat.communityTitle || 'Community'} detail="All groups of this Community" leading={<UsersRound size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(communityChatsRoute(chat.communityId))} />
+      <PickerRow role="button" label="Notifications" detail={info.isMuted ? 'Muted' : info.notifyFor === 'mentions' ? 'Mentions only' : 'All messages'} leading={<Bell size={20} color={colors.icon} />} trailing={arrow} onPress={() => openSheet('notify')} />
+      {chat.communityId ? <PickerRow role="button" label={chat.communityTitle || 'Community'} detail="All groups of this Community" leading={<UsersRound size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(communityChatsRoute(chat.communityId))} /> : null}
       <PickerRow role="button" label="Media, links and files" leading={<ImageIcon size={20} color={colors.icon} />} trailing={isLoadingMedia ? <ActivityIndicator color={colors.accent} /> : arrow} isDisabled={isLoadingMedia} onPress={onOpenMedia} />
       <PickerRow role="button" label="Starred messages" leading={<Star size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(groupChatStarredRoute(chat.id))} />
       {requestCount > 0 ? <PickerRow role="button" label="Requests to join" detail={`${peopleCount(requestCount)} waiting`} leading={<UserPlus size={20} color={colors.accentText} />} trailing={arrow} onPress={() => openSheet('requests')} /> : null}
       {info.isAdmin ? <ChatSettingRows chat={chat} onChange={(changes) => void info.changeSetting(changes)} /> : null}
-      <SectionLabel text="People" />
+      {chat.kind !== 'announcements' ? <PickerRow role="button" label="Member changes" detail="Who joined and left" leading={<History size={20} color={colors.icon} />} trailing={arrow} onPress={() => openSheet('changes')} /> : null}
+      <SectionLabel text={info.canSeeMembers ? 'People' : 'Admins'} />
+      {info.canSeeMembers ? null : <Text style={{ paddingHorizontal: 16, paddingVertical: 4, color: colors.mutedText, fontSize: 14 }}>Only admins see everyone in this group.</Text>}
       {info.members.length >= SEARCH_FROM ? <SheetSearch value={search} onChange={onChangeSearch} placeholder="Search people" /> : null}
       {info.membersError ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingVertical: 8, color: colors.destructiveText, fontSize: 14 }}>{info.membersError}</Text> : null}
       <ProfileImageViewer visible={isPhotoOpen} imageUrl={chat.imageUrl} label={chat.name} onClose={() => setIsPhotoOpen(false)} />

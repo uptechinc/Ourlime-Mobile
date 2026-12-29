@@ -82,6 +82,7 @@ import CommunityResourcesWorkspace from '@/components/communities/workspace/Comm
 import CommunityCommitteesWorkspace from '@/components/communities/workspace/CommunityCommitteesWorkspace';
 import CommunityDirectoryWorkspace from '@/components/communities/workspace/CommunityDirectoryWorkspace';
 import CommunitySearchWorkspace from '@/components/communities/workspace/CommunitySearchWorkspace';
+import CommunityOwnerCard from '@/components/communities/workspace/CommunityOwnerCard';
 import CommunityWorkspaceSettings from '@/components/communities/workspace/CommunityWorkspaceSettings';
 import CommunityPostReactions, { useCommunityReactions } from '@/components/communities/workspace/CommunityPostReactions';
 import CommunityMemberActionSheet from '@/components/communities/detail/CommunityMemberActionSheet';
@@ -1353,6 +1354,9 @@ export default function CommunityDetailScreen() {
 							{visibleTab === 'about' && workspace ? (
 								<CommunityWorkspaceSettings communityId={community.id} overview={workspace} onOverviewChange={setWorkspace} />
 							) : null}
+							{visibleTab === 'about' && workspace?.viewerRole === 'owner' ? (
+								<CommunityOwnerCard communityId={community.id} onHandedOver={(overview) => { setWorkspace(overview); void handleRefresh(); }} />
+							) : null}
 							{visibleTab === 'noticeboard' && workspace ? (
 								<CommunityNoticeboardWorkspace communityId={community.id} title={workspaceLabel('noticeboard')} currentUserId={viewerId}
 									canCreate={workspace.permissions['notice.create']} canAcknowledge={workspace.permissions['notice.acknowledge']}
@@ -1385,7 +1389,7 @@ export default function CommunityDetailScreen() {
 									kindLabels={{ posts: workspaceLabel('feed'), members: workspaceLabel('members'), events: workspaceLabel('events'), discussions: workspaceLabel('discussions'), resources: workspaceLabel('resources') }} />
 							) : null}
 							{visibleTab === 'chats' ? (
-								<CommunityChatsWorkspace key={community.id} communityId={community.id} title={community.title} viewerId={viewerId} />
+								<CommunityChatsWorkspace key={community.id} communityId={community.id} title={community.title} viewerId={viewerId} onOpenTab={setActiveTab} />
 							) : null}
 							{visibleTab === 'members' ? (
 								<CommunityMembersWorkspace

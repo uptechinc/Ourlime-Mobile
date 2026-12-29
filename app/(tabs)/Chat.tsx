@@ -4,8 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Archive, CircleAlert, MessageCircle, Search, UsersRound } from 'lucide-react-native';
+import { Archive, CircleAlert, List, MessageCircle, Search, UsersRound } from 'lucide-react-native';
 import OfflineNote from '@/components/chat/group/community/OfflineNote';
+import AddToListSheet from '@/components/chat/group/list/AddToListSheet';
 import ChatFilterChips from '@/components/chat/group/list/ChatFilterChips';
 import { ChatListHeader, ChatSelectionHeader } from '@/components/chat/group/list/ChatListHeader';
 import ChatListNotice from '@/components/chat/group/list/ChatListNotice';
@@ -14,13 +15,16 @@ import ChatRow from '@/components/chat/group/list/ChatRow';
 import ChatSelectionBar from '@/components/chat/group/list/ChatSelectionBar';
 import ChatSelectionSheets, { type SelectionSheet } from '@/components/chat/group/list/ChatSelectionSheets';
 import CommunityHeadingRow from '@/components/chat/group/list/CommunityHeadingRow';
+import ManageListsSheet from '@/components/chat/group/list/ManageListsSheet';
 import NewChatSheets, { type NewSheet } from '@/components/chat/group/list/NewChatSheets';
 import SwipeableChatRow from '@/components/chat/group/list/SwipeableChatRow';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useChatList } from '@/lib/hooks/useChatList';
+import { useChatLists } from '@/lib/hooks/useChatLists';
 import { useChatSelection } from '@/lib/hooks/useChatSelection';
 import { useSheets } from '@/lib/hooks/useSheets';
 import type { ChatListFilter, ChatListItem, ChatListRow } from '@/lib/messaging/chatList';
+import { hasUnloadedPeople, listIdOf } from '@/lib/messaging/chatLists';
 import type { ConversationEntry } from '@/lib/messaging/MessagingService';
 import { communityChatsRoute, groupChatRoute } from '@/lib/navigation/groupChatRoutes';
 import { AuthService } from '@/lib/services/AuthService';
@@ -37,10 +41,14 @@ export default function ChatTabScreen() {
   const { isDark, colors } = useAppTheme();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ChatListFilter>('all');
+  const [chosenListId, setChosenListId] = useState('');
   const currentUserId = authService.getCurrentUser()?.uid ?? '';
-  const list = useChatList(currentUserId, filter, search);
+  const chatLists = useChatLists(currentUserId);
+  // A list can be deleted on another phone while it is chosen; the filter is there again then.
+  const chosenList = chatLists.lists.find((entry) => entry.id === chosenListId) ?? null;
+  const list = useChatList(currentUserId, filter, search, chosenList);
   const selection = useChatSelection(currentUserId, list.items);
-  const { sheet, openSheet, closeSheet } = useSheets<NewSheet | SelectionSheet>();
+  const { sheet, openSheet, closeSheet } = useSheets<NewSheet | SelectionSheet | 'lists'>();
   const { isSelecting, toggle, stop } = selection;
   const isSearching = search.trim() !== '';
 
@@ -77,10 +85,10 @@ export default function ChatTabScreen() {
     else router.push(groupChatRoute(item.chat.chatId));
   }, [isSelecting, openPerson, router, toggle]);
 
-  const hasManyCommunities = new Set(list.items.flatMap((item) => (item.kind === 'community' ? [item.chat.communityId] : []))).size > 1;
+  const hasManyCommunities = new Set(list.items.flatMap((item) => (item.kind === 'community' && item.chat.communityId ? [item.chat.communityId] : []))).size > 1;
   const visibleChats = list.rows.filter((row): row is ChatListItem => row.kind !== 'heading');
   const renderRow = ({ item }: { item: ChatListRow }) => (item.kind === 'heading' ? (
-    <CommunityHeadingRow title={item.title} imageUrl={item.imageUrl} onPress={() => router.push(communityChatsRoute(item.communityId))} />
+    <CommunityHeadingRow title={item.title} imageUrl={item.imageUrl} onPress={item.communityId ? () => router.push(communityChatsRoute(item.communityId)) : undefined} />
   ) : (
     // The key keeps a half-finished swipe with its own chat when the list reuses rows.
     <SwipeableChatRow key={item.key} item={item} isEnabled={!isSelecting} onToggleRead={selection.swipe.toggleRead} onToggleArchive={selection.swipe.toggleArchive}>
@@ -88,7 +96,7 @@ export default function ChatTabScreen() {
         item={item}
         viewerId={currentUserId}
         activity={item.kind === 'person' ? list.activityOf(item.person) : 'offline'}
-        showCommunity={hasManyCommunities && (filter !== 'communities' || isSearching)}
+        showCommunity={hasManyCommunities && (filter !== 'communities' || isSearching || chosenList !== null)}
         isSelecting={isSelecting}
         isSelected={selection.selectedKeys.has(item.key)}
         onPress={handlePress}
@@ -103,10 +111,11 @@ export default function ChatTabScreen() {
     if (list.isLoading) return <ChatListSkeleton isSquare={filter === 'communities'} />;
     if (listError) return <ChatListNotice Icon={CircleAlert} isError title="Chats are unavailable" message={listError} actionLabel="Try again" onAction={list.refresh} />;
     if (isSearching) return <ChatListNotice Icon={Search} title="No chats found" message={`Nothing matches "${search.trim()}".`} />;
+    if (chosenList) return <ChatListNotice Icon={List} title={`No chats in ${chosenList.name}`} message="Hold a chat, then choose List." />;
     if (filter === 'unread') return <ChatListNotice Icon={MessageCircle} title="You're all caught up" message="Chats with new messages appear here." />;
     if (filter === 'archived') return <ChatListNotice Icon={Archive} title="No archived chats" message="Swipe a chat to the left to archive it." />;
-    if (filter === 'communities') return <ChatListNotice Icon={UsersRound} title="No Communities yet" message="Create a Community for your company, club or family, or join one with an invite link." actionLabel="New community" onAction={() => openSheet('community')} />;
-    return <ChatListNotice Icon={MessageCircle} title="No chats yet" message="Message a friend, or create a Community to chat with a group." actionLabel="New chat" onAction={() => openSheet('person')} />;
+    if (filter === 'communities') return <ChatListNotice Icon={UsersRound} title="No groups yet" message="Create a Community for your company, club or family, or join one with an invite link." actionLabel="New community" onAction={() => openSheet('community')} />;
+    return <ChatListNotice Icon={MessageCircle} title="No chats yet" message="Message a friend, or make a group." actionLabel="New chat" onAction={() => openSheet('person')} />;
   };
 
   return (
@@ -123,12 +132,12 @@ export default function ChatTabScreen() {
         <>
           <ChatListHeader search={search} onChangeSearch={setSearch} onNewPress={() => openSheet('new')} />
           {/* A search looks through every chat, so the chips would only mislead. */}
-          {isSearching ? null : <ChatFilterChips value={filter} counts={{ unread: list.unreadChats, archived: list.archivedChats }} onChange={setFilter} />}
+          {isSearching ? null : <ChatFilterChips value={filter} counts={{ unread: list.unreadChats, archived: list.archivedChats }} lists={chatLists.lists} listId={chosenList?.id ?? ''} onChooseList={setChosenListId} onManageLists={() => openSheet('lists')} onChange={(next) => { setChosenListId(''); setFilter(next); }} />}
         </>
       )}
 
       <FlashList
-        key={isSearching ? 'search' : filter}
+        key={isSearching ? 'search' : chosenList?.id ?? filter}
         data={list.rows}
         extraData={[selection.selectedKeys, list.activityOf, hasManyCommunities, colors]}
         keyExtractor={(row) => row.key}
@@ -140,7 +149,7 @@ export default function ChatTabScreen() {
         contentContainerStyle={{ paddingBottom: 24 }}
         ListHeaderComponent={listError && list.rows.length > 0 ? <OfflineNote message="Showing saved chats." onRetry={list.refresh} /> : null}
         ListEmptyComponent={renderEmpty()}
-        ListFooterComponent={list.hasMore && filter !== 'communities' && !isSearching && list.rows.length > 0 ? (
+        ListFooterComponent={list.hasMore && !isSearching && (chosenList ? hasUnloadedPeople(list.items, chosenList) : filter !== 'communities' && list.rows.length > 0) ? (
           <Pressable accessibilityRole="button" onPress={() => void list.loadMore()} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: colors.accentText, fontSize: 14, fontWeight: '700' }}>Load older chats</Text>
           </Pressable>
@@ -155,11 +164,14 @@ export default function ChatTabScreen() {
           onArchive={selection.toggleArchive}
           onRead={selection.toggleRead}
           onMute={() => (selection.summary.allMuted ? selection.mute(0) : openSheet('mute'))}
+          onList={() => openSheet('addToList')}
           onDelete={() => openSheet('clear')}
           onMore={() => openSheet('more')}
         />
       ) : null}
       <ChatSelectionSheets sheet={sheet} selection={selection.summary} onOpen={openSheet} onMute={selection.mute} onClear={selection.clear} onLeave={selection.leave} onClose={closeSheet} />
+      {sheet === 'addToList' && isSelecting ? <AddToListSheet chatLists={chatLists} chatIds={selection.selected.map(listIdOf)} onClose={() => { closeSheet(); stop(); }} /> : null}
+      {sheet === 'lists' ? <ManageListsSheet chatLists={chatLists} onClose={closeSheet} /> : null}
       <NewChatSheets
         sheet={sheet} viewerId={currentUserId} people={people} onOpen={openSheet} onClose={closeSheet}
         onSelectPerson={(person) => { closeSheet(); openPerson(person); }}

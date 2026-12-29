@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { useMuteClock } from '@/lib/hooks/useMuteClock';
 import { useChatTimeline, type ChatTimelineResult, type ChatTimelineSource } from '@/lib/hooks/useChatTimeline';
 import { hasGroupTimelineGap, isGroupMessageVisible, mergeGroupMessages, updateShownGroupMessages, type GroupTimelineMessage } from '@/lib/messaging/groupTimeline';
 import { groupChatMessageService } from '@/lib/services/GroupChatMessageService';
@@ -37,7 +38,11 @@ export function useGroupChatMessages(chatId: string, userId: string, clearedAt: 
     describeError: (error) => groupChatErrorMessage(error, 'Could not load messages.'),
   }), [chatId, clearedAt, since, userId]);
   const { loadedMessages, messages: allMessages, ...timeline } = useChatTimeline(source);
-  const messages = useMemo(() => allMessages.filter((message) => isGroupMessageVisible(message, userId, since)), [allMessages, since, userId]);
+  // Disappearing messages go at their time, also while the chat is open.
+  const now = useMuteClock(allMessages.map((message) => message.expiresAt));
+  const expiredCount = allMessages.filter((message) => message.expiresAt && message.expiresAt <= now).length;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- expiredCount changes when a message's time is over
+  const messages = useMemo(() => allMessages.filter((message) => isGroupMessageVisible(message, userId, since)), [allMessages, expiredCount, since, userId]);
 
   return {
     ...timeline,

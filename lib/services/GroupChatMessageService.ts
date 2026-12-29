@@ -17,6 +17,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebaseConfig';
+import type { SystemLinePage } from '@/lib/chat/groupMemberChanges';
 import { mergeGroupMessages, type GroupTimelineMessage } from '@/lib/messaging/groupTimeline';
 import { mapGroupMessage } from './GroupChatMapper';
 import { localCacheService } from './LocalCacheService';
@@ -24,6 +25,7 @@ import { localCacheService } from './LocalCacheService';
 const RECENT_LIMIT = 50;
 const PAGE_LIMIT = 30;
 const WINDOW_SIDE_LIMIT = 20;
+const SYSTEM_LINE_PAGE = 50;
 const LATEST_CACHE = 'groupChatLatest';
 const LATEST_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LATEST_CACHE_CHATS = 100;
@@ -107,6 +109,12 @@ export class GroupChatMessageService {
     return snapshot.exists() ? this.map(snapshot) : null;
   }
 
+  /** One page of the grey lines (who joined, was added, left), newest first. Index: messages by type, then timestamp descending. */
+  public async loadSystemLines(chatId: string, clearedAt: number, cursor: string | null): Promise<SystemLinePage<string>> {
+    const page = await this.page(chatId, clearedAt, 'older', cursor, SYSTEM_LINE_PAGE, [where('type', '==', 'system')]);
+    return { lines: page.messages.reverse(), cursor: page.hasMore ? page.cursor : null };
+  }
+
   /**
    * The newest 50, live. Unchanged messages keep the same object. `removedIds`: messages deleted outright (an undone
    * import), not those that only moved past the newest 50.
@@ -170,12 +178,13 @@ export class GroupChatMessageService {
     return clearedAt > 0 ? [where('timestamp', '>=', Timestamp.fromMillis(clearedAt + 1))] : [];
   }
 
-  private async page(chatId: string, clearedAt: number, direction: Direction, cursor: string | null, size: number): Promise<GroupMessageRange> {
+  private async page(chatId: string, clearedAt: number, direction: Direction, cursor: string | null, size: number, filters: readonly QueryConstraint[] = []): Promise<GroupMessageRange> {
     const order = direction === 'older' ? 'desc' : 'asc';
     const start = cursor ? readCursor(cursor) : null;
     // From the server only: with no connection, a normal read answers "no messages" instead of failing.
     const snapshot = await getDocsFromServer(query(
       this.messages(chatId),
+      ...filters,
       ...this.visibleSince(clearedAt),
       orderBy('timestamp', order),
       orderBy(documentId(), order),

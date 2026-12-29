@@ -19,6 +19,8 @@ export type MobileSettings = {
   activityStatus: boolean;
   searchVisibility: boolean;
   messagePermissions: MessagePermission;
+  /** "Who can add me to groups"; kept only where the website keeps it (userPrivacySettings/privacy). */
+  groupAddPermission: MessagePermission;
   /** Website "Show Email on Profile" (userPrivacySettings/privacy.showEmailOnProfile). */
   showEmailOnProfile: boolean;
   allowDirectMessages: boolean;
@@ -38,9 +40,9 @@ export type MobileSettings = {
   blockedUsers: BlockedUserSummary[];
 };
 
-export type MobileSettingsUpdate = Omit<MobileSettings, 'blockedUsers'>;
+export type MobileSettingsUpdate = Omit<MobileSettings, 'blockedUsers' | 'groupAddPermission'>;
 /** The privacy fields the website reads from users/{uid}/userPrivacySettings/privacy. */
-export type WebPrivacySettings = Pick<MobileSettings, 'searchVisibility' | 'showEmailOnProfile' | 'messagePermissions'>;
+export type WebPrivacySettings = Pick<MobileSettings, 'searchVisibility' | 'showEmailOnProfile' | 'messagePermissions' | 'groupAddPermission'>;
 
 type SettingsDocument = {
   theme?: unknown;
@@ -48,6 +50,7 @@ type SettingsDocument = {
   activityStatus?: unknown;
   searchVisibility?: unknown;
   messagePermissions?: unknown;
+  groupAddPermission?: unknown;
   showEmailOnProfile?: unknown;
   allowDirectMessages?: unknown;
   pushNotifications?: unknown;
@@ -130,6 +133,7 @@ export class SettingsService {
       activityStatus: readBoolean(privacy.activityStatus, readBoolean(account.activityStatus, true)),
       searchVisibility: readBoolean(webPrivacy.searchVisibility, readBoolean(privacy.searchVisibility, true)),
       messagePermissions,
+      groupAddPermission: this.readMessagePermission(webPrivacy.groupAddPermission) ?? 'everyone',
       showEmailOnProfile: readBoolean(webPrivacy.showEmailOnProfile, readBoolean(privacy.showEmailOnProfile, false)),
       allowDirectMessages: readBoolean(privacy.allowDirectMessages, readBoolean(user.allowDirectMessages, true)),
       analyticsSharing: readBoolean(privacy.dataSharing?.analytics, true),
@@ -214,6 +218,7 @@ export class SettingsService {
       showEmailOnProfile: settings.showEmailOnProfile,
       // Website value for "No One" is 'none'; calls (userSettings/privacy) check 'nobody'.
       messagePermissions: settings.messagePermissions === 'nobody' ? 'none' : settings.messagePermissions,
+      groupAddPermission: settings.groupAddPermission,
       updatedAt: serverTimestamp(),
     }, { merge: true });
   }

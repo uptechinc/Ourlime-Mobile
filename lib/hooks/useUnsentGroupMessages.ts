@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ChatOutbox } from '@/lib/hooks/useChatSender';
 import type { GroupOutgoingContent } from '@/lib/hooks/useGroupChatSender';
+import { useUnsentMessages } from '@/lib/hooks/useUnsentMessages';
 import { isGroupMessageVisible, mergeGroupMessages, type GroupTimelineMessage } from '@/lib/messaging/groupTimeline';
 import { unsentGroupMessageService } from '@/lib/services/UnsentGroupMessageService';
 
@@ -19,9 +20,7 @@ type UnsentGroupMessages = { messages: GroupTimelineMessage[]; outbox: ChatOutbo
 
 /** The loaded messages together with the ones this person could not send, also from an earlier visit. */
 export function useUnsentGroupMessages({ chatId, userId, loaded, isLive, hasOlder, clearedAt }: UnsentOptions): UnsentGroupMessages {
-  const subscribe = useCallback((listener: () => void) => unsentGroupMessageService.subscribe(userId, chatId, listener), [chatId, userId]);
-  const unsent = useSyncExternalStore(subscribe, () => unsentGroupMessageService.list(userId, chatId));
-  useEffect(() => { void unsentGroupMessageService.load(userId, chatId); }, [chatId, userId]);
+  const { unsent, outbox } = useUnsentMessages(unsentGroupMessageService, userId, chatId);
 
   // The message did arrive (its answer was lost), or the chat was cleared since.
   useEffect(() => {
@@ -38,12 +37,6 @@ export function useUnsentGroupMessages({ chatId, userId, loaded, isLive, hasOlde
     const shown = unsent.map(({ message }) => message).filter((message) => message.timestamp >= from && isGroupMessageVisible(message, userId, clearedAt));
     return shown.length > 0 ? mergeGroupMessages(loaded, shown) : loaded;
   }, [clearedAt, hasOlder, isLive, loaded, unsent, userId]);
-
-  const outbox = useMemo((): ChatOutbox<GroupTimelineMessage, GroupOutgoingContent> => ({
-    keep: (message, content, localFile) => unsentGroupMessageService.keep(userId, chatId, { message, content, ...(localFile ? { localFile } : {}) }),
-    drop: (messageId) => unsentGroupMessageService.drop(userId, chatId, [messageId]),
-    find: (messageId) => unsentGroupMessageService.list(userId, chatId).find(({ message }) => message.id === messageId),
-  }), [chatId, userId]);
 
   return { messages, outbox };
 }

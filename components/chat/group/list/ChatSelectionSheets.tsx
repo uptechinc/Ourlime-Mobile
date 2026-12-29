@@ -6,7 +6,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { ChatSelection } from '@/lib/messaging/chatList';
 import MuteSheet from '../info/MuteSheet';
 
-export type SelectionSheet = 'mute' | 'more' | 'clear' | 'leave';
+export type SelectionSheet = 'mute' | 'more' | 'clear' | 'leave' | 'addToList';
 
 type ChatSelectionSheetsProps = {
   sheet: string | null;
@@ -21,10 +21,13 @@ type ChatSelectionSheetsProps = {
 /** What a chosen action asks first: how long to mute, and whether clearing or leaving is really meant. */
 export default function ChatSelectionSheets({ sheet, selection, onOpen, onMute, onClear, onLeave, onClose }: ChatSelectionSheetsProps) {
   const { colors } = useAppTheme();
-  const { people, communityChats } = selection;
+  const { people, communityChats, leavableChats, standaloneChats } = selection;
+  const canLeave = people === 0 && leavableChats > 0;
+  // Announcements chosen with other groups stay.
+  const leftGroups = leavableChats === 1 ? 'group' : `${leavableChats} groups`;
+  const staysNote = standaloneChats === communityChats ? '' : 'You stay in the Community';
   const count = people + communityChats;
   const chats = count === 1 ? 'chat' : `${count} chats`;
-  // Only things inside a Community can be left.
   const groups = count === 1 ? 'group' : `${count} groups`;
   const onlyPeople = communityChats === 0;
   const clearMessage = onlyPeople
@@ -39,14 +42,14 @@ export default function ChatSelectionSheets({ sheet, selection, onOpen, onMute, 
       <MuteSheet visible={sheet === 'mute'} title={`Mute ${chats}`} onSelect={onMute} onClose={onClose} />
       <PickerSheet visible={sheet === 'more'} title={count === 1 ? 'Group' : people === 0 ? groups : chats} onClose={onClose}>
         <PickerRow role="button" label={`Clear ${chats}`} detail="Removes the messages for you" leading={<Eraser size={20} color={colors.icon} />} onPress={() => onOpen('clear')} />
-        {people === 0 ? <PickerRow role="button" label={`Leave ${groups}`} detail="You stay in the Community" leading={<LogOut size={20} color={colors.destructiveText} />} onPress={() => onOpen('leave')} /> : null}
+        {canLeave ? <PickerRow role="button" label={`Leave ${leftGroups}`} detail={staysNote || undefined} leading={<LogOut size={20} color={colors.destructiveText} />} onPress={() => onOpen('leave')} /> : null}
       </PickerSheet>
       <CustomModal
         visible={sheet === 'clear'} type="danger" title={`${onlyPeople ? 'Delete' : 'Clear'} ${chats}?`} message={clearMessage}
         confirmText={onlyPeople ? 'Delete' : 'Clear'} cancelText="Cancel" onConfirm={() => confirm(onClear)} onClose={onClose}
       />
       <CustomModal
-        visible={sheet === 'leave'} type="danger" title={`Leave ${groups}?`} message="You stop getting messages from it, and it leaves your list. You stay in the Community."
+        visible={sheet === 'leave'} type="danger" title={`Leave ${leftGroups}?`} message={`You stop getting messages from ${leavableChats === 1 ? 'it, and it leaves' : 'them, and they leave'} your list.${staysNote ? ` ${staysNote}.` : ''}`}
         confirmText="Leave" cancelText="Cancel" onConfirm={() => confirm(onLeave)} onClose={onClose}
       />
     </>

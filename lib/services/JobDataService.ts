@@ -291,15 +291,15 @@ export class JobDataService {
     };
   }
 
-  /** Makes a poster's status change and returns the stored status ('pending_review' for a professional draft). */
+  /** Makes a poster's status change and returns the stored status ('pending_review' when an administrator has to check the job first). */
   public async setJobState(jobId: string, action: JobStateAction): Promise<string> {
     const job = await this.requireOwnedJob(jobId, this.requireUserId());
-    const status = resolveJobAction(job.basic_info?.type, job.basic_info?.status, action);
+    const status = resolveJobAction(readObject(job.basic_info), action);
     if (!status) throw new Error('This listing has changed. Pull down to refresh, then try again.');
     const statusUpdate = { 'basic_info.status': status, 'basic_info.updatedAt': serverTimestamp() };
     if (action !== 'publish') {
       // Members blocked from posting can still take listings down, but not put them back up.
-      if (status === 'published') await this.requirePostingAllowed();
+      if (status === 'published' || status === 'pending_review') await this.requirePostingAllowed();
       await updateDoc(doc(db, 'jobs', jobId), statusUpdate);
       return status;
     }

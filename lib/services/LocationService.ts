@@ -19,6 +19,7 @@ const isSearchResult = (value: unknown): value is LocationSearchResult => {
 
 // Trinidad & Tobago bounds (same search box as the website's geocode route).
 const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
+const RECENT_POSITION_MS = 2 * 60 * 1000;
 const TT_VIEWBOX = '-61.5633000,10.8670000,-59.9455000,9.9526000';
 
 export class LocationService {
@@ -54,13 +55,28 @@ export class LocationService {
     if (permission.status !== Location.PermissionStatus.GRANTED) {
       throw new Error('Location permission was not granted.');
     }
-    const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    return this.reverseGeocode(position.coords.latitude, position.coords.longitude);
+    const { latitude, longitude } = (await this.readPosition()).coords;
+    // The street name needs a connection. Without it the coordinates are still worth sharing.
+    return this.reverseGeocode(latitude, longitude).catch(() => this.describe(latitude, longitude));
+  }
+
+  /** Android first offers to turn on Google's location accuracy. GPS still works for people who say no. */
+  private async readPosition(): Promise<Location.LocationObject> {
+    try {
+      return await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    } catch (error: unknown) {
+      if (!await Location.hasServicesEnabledAsync()) throw error;
+      const recent = await Location.getLastKnownPositionAsync({ maxAge: RECENT_POSITION_MS });
+      return recent ?? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false });
+    }
   }
 
   public async reverseGeocode(lat: number, lng: number): Promise<PostLocation> {
     const matches = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
-    const match = matches[0];
+    return this.describe(lat, lng, matches[0]);
+  }
+
+  private describe(lat: number, lng: number, match?: Location.LocationGeocodedAddress): PostLocation {
     const parts = match
       ? [match.name, match.street, match.city, match.region, match.country].filter((value): value is string => Boolean(value))
       : [];

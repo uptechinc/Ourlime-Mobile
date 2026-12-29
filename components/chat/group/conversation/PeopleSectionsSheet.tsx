@@ -5,7 +5,7 @@ import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet
 import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
-export type SheetPerson = { userId: string; name: string; image: string };
+export type SheetPerson = { userId: string; name: string; image: string; detail?: string };
 export type PeopleSection = { key: string; title: string; people: SheetPerson[] };
 
 type PeopleSectionsSheetProps = { title: string; sections: PeopleSection[]; emptyText: string; onClose: () => void };
@@ -28,9 +28,12 @@ export default function PeopleSectionsSheet({ title, sections, emptyText, onClos
           renderItem={({ item }) => (item.kind === 'title' ? (
             <Text accessibilityRole="header" style={[styles.heading, { color: colors.mutedText }]}>{item.title}</Text>
           ) : (
-            <View accessible accessibilityLabel={item.person.name} style={styles.person}>
+            <View accessible accessibilityLabel={[item.person.name, item.person.detail].filter(Boolean).join(', ')} style={styles.person}>
               <UserAvatar userId={item.person.userId} profileImage={item.person.image} firstName={item.person.name} size={36} />
-              <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>{item.person.name}</Text>
+              <View style={styles.copy}>
+                <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{item.person.name}</Text>
+                {item.person.detail ? <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 13 }}>{item.person.detail}</Text> : null}
+              </View>
             </View>
           ))}
           ListEmptyComponent={<SheetNote text={emptyText} />}
@@ -44,5 +47,5 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   heading: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4, fontSize: 13, fontWeight: '700' },
   person: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
-  name: { flex: 1, fontSize: 16 },
+  copy: { flex: 1, minWidth: 0 },
 });

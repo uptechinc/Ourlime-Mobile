@@ -50,9 +50,9 @@ export type ChatSender<TMessage, TContent> = {
   /**
    * Shows the message at once with the sending clock, uploads its file, then saves it. Rejects when it could not be
    * saved: the bubble stays with "Not sent. Tap to retry" (a cancelled upload takes it off the screen instead).
-   * `preview`: what to show while a local file uploads.
+   * `preview`: what to show while a local file uploads. `pending`: the copy already on screen, such as an album's next photo.
    */
-  send: (content: TContent, options?: { localFile?: ChatLocalFile; preview?: TContent }) => Promise<TMessage>;
+  send: (content: TContent, options?: { localFile?: ChatLocalFile; preview?: TContent; pending?: TMessage & { id: string } }) => Promise<TMessage>;
   /** Whether trying this message again means uploading a file. */
   needsUpload: (messageId: string) => boolean;
   /** Sends a failed message again under the same id, so it can't be saved twice. Null when there is nothing to send. */
@@ -124,6 +124,7 @@ export function useChatSender<TMessage extends SendableMessage, TContent extends
         failedSendsRef.current.set(pending.id, outgoing);
         outbox?.keep({ ...pending, localState: 'failed' }, outgoing.content, outgoing.localFile);
         addMessage({ ...pending, localState: 'failed' });
+        if (error instanceof ChatUploadCancelledError) throw new ChatUploadCancelledError(true);
       }
       throw error;
     }
@@ -139,7 +140,7 @@ export function useChatSender<TMessage extends SendableMessage, TContent extends
     uploadProgress,
     voiceNoteUpload,
     send: useCallback((content, options = {}) => {
-      const pending = target.createPending(options.preview ?? content);
+      const pending = options.pending ?? target.createPending(options.preview ?? content);
       outbox?.keep(pending, content, options.localFile);
       addMessage(pending);
       return deliver(pending, { target, content, localFile: options.localFile });

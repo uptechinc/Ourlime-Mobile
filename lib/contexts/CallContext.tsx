@@ -6,6 +6,7 @@ import { doc, updateDoc, serverTimestamp, type Unsubscribe } from 'firebase/fire
 import { auth, db } from '@/lib/firebaseConfig';
 import { agoraCallService } from '@/lib/services/AgoraCallService';
 import { callService } from '@/lib/services/CallService';
+import { groupCallService } from '@/lib/services/GroupCallService';
 import { nativeCallService } from '@/lib/services/NativeCallService';
 import { pictureInPictureService } from '@/lib/services/PictureInPictureService';
 import { AppServerError } from '@/lib/services/AppServerService';
@@ -92,6 +93,8 @@ export function CallProvider({ children }: CallProviderProps) {
   }, [scheduleAnsweredCallChat]);
 
   const joinRtc = useCallback(async (activeSession: CallSession) => {
+    // One call at a time, and both kinds share one engine: answering this one leaves the group call.
+    void groupCallService.leave();
     const credentials = await callService.getRtcCredentials(activeSession.id);
     const peer = activeSession.caller.userId === auth.currentUser?.uid ? activeSession.callee : activeSession.caller;
     await agoraCallService.join(credentials, activeSession.type, peer.displayName || peer.userName, {
@@ -245,7 +248,8 @@ export function CallProvider({ children }: CallProviderProps) {
   const ringingVideoCallId = session?.type === 'video' && session.state === 'ringing' && session.callee.userId === auth.currentUser?.uid
     ? session.id : null;
   useEffect(() => {
-    if (!ringingVideoCallId) return;
+    // In a group call the camera and the engine are in use.
+    if (!ringingVideoCallId || groupCallService.isInCall()) return;
     const isStillRinging = () => {
       const current = useCallStore.getState().session;
       return current?.id === ringingVideoCallId && current.state === 'ringing';
@@ -297,6 +301,10 @@ export function CallProvider({ children }: CallProviderProps) {
   }, []);
 
   const startCall = useCallback(async (calleeId: string, type: CallType) => runExclusive(async () => {
+    if (groupCallService.isInCall()) {
+      toast.error('Leave the call you are in first.');
+      return;
+    }
     useCallStore.getState().setError(null);
     useCallStore.getState().setMinimized(false);
     useCallStore.getState().setConnectionStatus('connecting');

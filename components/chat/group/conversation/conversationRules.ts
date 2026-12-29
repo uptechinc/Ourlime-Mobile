@@ -1,4 +1,7 @@
 import { differenceInCalendarDays, format, isSameDay, isToday, isYesterday } from 'date-fns';
+import { joinsAlbum, locationTitle } from '@/lib/chat/groupMessageFeatures';
+import { stripTextFormat } from '@/lib/chat/textFormat';
+import { contactText as directContactText, locationText as directLocationText } from '@/lib/messaging/directMessages';
 import type { GroupTimelineMessage } from '@/lib/messaging/groupTimeline';
 import { GROUP_CHAT_LIMITS, type GroupChatMember, type GroupMessage, type GroupMessageDraft, type GroupMessageReply, type GroupPoll } from '@/lib/types/groupChat';
 
@@ -9,7 +12,8 @@ export type TimelineItem =
   | { kind: 'day'; key: string; timestamp: number }
   | { kind: 'new'; key: string }
   | { kind: 'system'; key: string; message: GroupTimelineMessage }
-  | { kind: 'message'; key: string; message: GroupTimelineMessage; isFirstOfRun: boolean; isLastOfRun: boolean }
+  /** album: photos and videos sent together, shown as one; message is the first of them. */
+  | { kind: 'message'; key: string; message: GroupTimelineMessage; album?: GroupTimelineMessage[]; isFirstOfRun: boolean; isLastOfRun: boolean }
   | { kind: 'typing'; key: string; userIds: readonly string[] };
 
 type TimelineOptions = {
@@ -46,7 +50,12 @@ export function buildTimelineItems(messages: readonly GroupTimelineMessage[], { 
       continue;
     }
     const last = items[items.length - 1];
-    const continuesRun = last?.kind === 'message' && senderKey(last.message) === senderKey(message) && message.timestamp - last.message.timestamp < RUN_GAP_MS;
+    const lastMessage = last?.kind === 'message' ? last.album?.at(-1) ?? last.message : null;
+    const continuesRun = last?.kind === 'message' && lastMessage !== null && senderKey(lastMessage) === senderKey(message) && message.timestamp - lastMessage.timestamp < RUN_GAP_MS;
+    if (continuesRun && joinsAlbum(lastMessage, message)) {
+      items[items.length - 1] = { ...last, album: [...(last.album ?? [last.message]), message] };
+      continue;
+    }
     if (continuesRun) items[items.length - 1] = { ...last, isLastOfRun: false };
     items.push({ kind: 'message', key: message.id, message, isFirstOfRun: !continuesRun, isLastOfRun: true });
   }
@@ -72,13 +81,23 @@ export function formatMoment(timestamp: number): string {
   return format(date, date.getFullYear() === new Date().getFullYear() ? 'd MMM' : 'd MMM yyyy');
 }
 
+/** "2:05 PM", "Yesterday, 2:05 PM", "3 Jan, 2:05 PM" */
+export function formatReadTime(timestamp: number): string {
+  const time = format(timestamp, 'h:mm a');
+  return isToday(timestamp) ? time : `${formatMoment(timestamp)}, ${time}`;
+}
+
 /** Short text for a message where it is quoted, pinned or listed. */
 export function describeGroupMessage(message: GroupMessage): string {
   if (message.isDeletedForEveryone) return 'Deleted message';
-  const text = message.message.trim();
+  // A place keeps its map link in the text; the name alone is easier to read.
+  if (message.location) return `Location: ${locationTitle(message.location)}`;
+  const text = stripTextFormat(message.message).trim();
   if (text) return text;
   if (message.poll) return `Poll: ${message.poll.question}`;
   if (message.task) return `Task: ${message.task.title}`;
+  if (message.event) return `Event: ${message.event.title}`;
+  if (message.contact) return `Contact: ${message.contact.name}`;
   if (message.type === 'voiceNote') return 'Voice note';
   if (message.type === 'sticker') return 'Sticker';
   if (message.attachment) {
@@ -98,10 +117,19 @@ export const replyReferenceTo = (message: GroupMessage): GroupMessageReply => ({
   ...(message.importedBy ? { isImported: true } : {}),
 });
 
-/** Polls and tasks belong to the chat they were posted in; everything else can be sent on. */
-export const canForwardMessage = (message: GroupTimelineMessage): boolean => !message.isDeletedForEveryone && !message.localState && (message.type === 'text' || message.type === 'sticker' || message.type === 'voiceNote');
+const FORWARDED_TYPES: readonly GroupMessage['type'][] = ['text', 'sticker', 'voiceNote', 'location', 'contact'];
+/** Polls, events and tasks belong to the chat they were posted in; everything else can be sent on. */
+export const canForwardMessage = (message: GroupTimelineMessage): boolean => !message.isDeletedForEveryone && !message.localState && FORWARDED_TYPES.includes(message.type);
+
+/** 1:1 chats show a place or a person as text with a link. */
+export function directForwardText(message: GroupMessage): string {
+  if (message.location) return directLocationText(message.location);
+  return message.contact ? directContactText(message.contact) : message.message;
+}
 
 export function toForwardDraft(message: GroupMessage): GroupMessageDraft {
+  if (message.location) return { message: '', isForwarded: true, location: message.location };
+  if (message.contact) return { message: '', isForwarded: true, contact: { userId: message.contact.userId } };
   return {
     message: message.message,
     isForwarded: true,
@@ -123,13 +151,16 @@ export const countVoters = (poll: GroupPoll): number => new Set(Object.values(po
 
 export type PollDraft = NonNullable<GroupMessageDraft['poll']>;
 
+export type PollChoices = { allowMultiple: boolean; hidesVoters?: boolean; allowsNewOptions?: boolean; closesAt?: number };
+
 /** The poll ready to send, or what is still wrong with it. */
-export function readPollDraft(question: string, options: readonly string[], allowMultiple: boolean): { poll: PollDraft } | { problem: string } {
+export function readPollDraft(question: string, options: readonly string[], { allowMultiple, hidesVoters, allowsNewOptions, closesAt }: PollChoices): { poll: PollDraft } | { problem: string } {
   const filled = options.map((option) => option.trim()).filter(Boolean);
   if (!question.trim()) return { problem: 'Write a question.' };
   if (filled.length < 2) return { problem: 'Add at least two options.' };
   if (new Set(filled.map((option) => option.toLocaleLowerCase())).size !== filled.length) return { problem: 'Each option must be different.' };
-  return { poll: { question: question.trim(), options: filled, allowMultiple } };
+  if (closesAt && closesAt <= Date.now()) return { problem: 'Choose a closing time that is still to come.' };
+  return { poll: { question: question.trim(), options: filled, allowMultiple, ...(closesAt ? { closesAt } : {}), ...(hidesVoters ? { hidesVoters } : {}), ...(allowsNewOptions ? { allowsNewOptions } : {}) } };
 }
 
 /** The other people in the chat who have read a message, and those who were there and have not. */

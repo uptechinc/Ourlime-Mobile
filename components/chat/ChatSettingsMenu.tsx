@@ -53,6 +53,9 @@ type ChatSettingsMenuProps = {
   onDeleteChat: () => void;
   onOpenChatMedia?: () => void;
   onOpenStarred?: () => void;
+  onOpenSearch?: () => void;
+  /** This person was blocked or unblocked from here. */
+  onBlockChange?: (isBlocked: boolean) => void;
   onUploadWallpaper?: (wallpaperUri: string) => void;
   onResetWallpaper?: () => void;
   hasCustomWallpaper?: boolean;
@@ -67,6 +70,8 @@ export function ChatSettingsMenu({
   onDeleteChat,
   onOpenChatMedia,
   onOpenStarred,
+  onOpenSearch,
+  onBlockChange,
   onUploadWallpaper,
   onResetWallpaper,
   hasCustomWallpaper,
@@ -221,6 +226,7 @@ export function ChatSettingsMenu({
         onConfirm: async () => {
           try {
             await relationshipService.unblockUserFirestore(currentUserId, friendId);
+            onBlockChange?.(false);
             setModalState({
               visible: true,
               type: 'success',
@@ -250,6 +256,7 @@ export function ChatSettingsMenu({
         onConfirm: async () => {
           try {
             await relationshipService.blockUserFirestore(currentUserId, friendId);
+            onBlockChange?.(true);
             relationshipResourceService.removeUserFromCachedRelationships(currentUserId, friendId);
             relationshipRequestResourceService.removeUserFromCachedRequests(friendId);
             void conversationResourceService.removeConversation(currentUserId, friendId);
@@ -388,6 +395,17 @@ export function ChatSettingsMenu({
                   router.push({ pathname: '/profile/[username]', params: { username: userName } });
                 }}
               />
+
+              {onOpenSearch && (
+                <MenuItem
+                  icon="search"
+                  label="Search"
+                  onPress={() => {
+                    onClose();
+                    onOpenSearch();
+                  }}
+                />
+              )}
 
               {/* Starred messages (website settings menu item) */}
               {onOpenStarred && (

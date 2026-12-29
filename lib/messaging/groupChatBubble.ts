@@ -8,13 +8,13 @@ export type GroupBubbleMessage = FullMessage & { id: string };
 const bubbleCopies = new WeakMap<GroupTimelineMessage, GroupBubbleMessage>();
 
 /**
- * A community chat message in the shape MessageBubble draws. Polls, tasks and system lines have no bubble of their own
- * there: draw polls and tasks with `renderContent`, and system lines outside the bubble.
+ * A community chat message in the shape MessageBubble draws. Polls, tasks, events, places and contacts have no
+ * bubble of their own there: draw them with `renderContent`, and system lines outside the bubble.
  */
 export function toBubbleMessage(message: GroupTimelineMessage, chatId: string): GroupBubbleMessage {
   const known = bubbleCopies.get(message);
   if (known) return known;
-  const { timestamp, type, replyTo, poll: _poll, task: _task, isLocalCopy: _isLocalCopy, ...shared } = message;
+  const { timestamp, type, replyTo, poll: _poll, task: _task, event: _event, location: _location, contact: _contact, albumId: _albumId, replyCount: _replyCount, expiresAt: _expiresAt, isLocalCopy: _isLocalCopy, ...shared } = message;
   const copy: GroupBubbleMessage = {
     ...shared,
     receiverId: chatId,

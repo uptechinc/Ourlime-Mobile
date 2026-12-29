@@ -1,11 +1,13 @@
-import { Modal, Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import Icon from 'react-native-vector-icons/Feather';
+import ReactionEmojiGrid from '@/components/chat/ReactionEmojiGrid';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
-const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '🎉', '🔥'];
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '🔥'];
 
 /** One line of the menu; `icon` is a Feather icon name, or a Lucide icon Feather does not have. */
 export type ChatMessageAction = { icon: string | LucideIcon; label: string; onPress: () => void };
@@ -22,16 +24,25 @@ type MessageActionsModalProps = {
 /** What a long press on a message opens: reactions, then its actions, then Delete. Each tap closes it. */
 export default function MessageActionsModal({ visible, actions, onReact, onDelete, onClose }: MessageActionsModalProps) {
     const { colors, isDark } = useAppTheme();
-    const run = (action: () => void): void => {
+    const { height } = useWindowDimensions();
+    const [isChoosingEmoji, setIsChoosingEmoji] = useState(false);
+    const close = (): void => {
+        setIsChoosingEmoji(false);
         onClose();
+    };
+    const run = (action: () => void): void => {
+        close();
         action();
     };
 
     return (
-        <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={onClose}>
-            <ModalBackdrop style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' }} onPress={onClose}>
+        <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={() => (isChoosingEmoji ? setIsChoosingEmoji(false) : close())}>
+            <ModalBackdrop style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' }} onPress={close}>
                 <ModalMotionSurface variant="dialog" style={{ minWidth: 240 }}>
                 <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.elevated, borderRadius: 20, padding: 8, shadowColor: '#000', shadowOpacity: isDark ? 0.45 : 0.2, shadowRadius: 16, elevation: 10 }}>
+                    {isChoosingEmoji && onReact ? <ReactionEmojiGrid onSelect={(emoji) => run(() => onReact(emoji))} onBack={() => setIsChoosingEmoji(false)} /> : (
+                    // A long menu scrolls instead of running off a small phone.
+                    <ScrollView style={{ flexGrow: 0, maxHeight: height * 0.8 }}>
                     {onReact && (
                         <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
                             {REACTION_EMOJIS.map((emoji) => (
@@ -39,6 +50,9 @@ export default function MessageActionsModal({ visible, actions, onReact, onDelet
                                     <Text style={{ fontSize: 22 }}>{emoji}</Text>
                                 </AnimatedActionButton>
                             ))}
+                            <Pressable accessibilityRole="button" accessibilityLabel="More emojis" onPress={() => setIsChoosingEmoji(true)} hitSlop={6} style={{ width: 32, height: 32, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.control }}>
+                                <Icon name="plus" size={18} color={colors.icon} />
+                            </Pressable>
                         </View>
                     )}
 
@@ -60,6 +74,8 @@ export default function MessageActionsModal({ visible, actions, onReact, onDelet
                         <Icon name="trash-2" size={17} color="#ef4444" />
                         <Text style={{ marginLeft: 14, fontSize: 15, color: '#ef4444', fontWeight: '500' }}>Delete</Text>
                     </AnimatedActionButton>
+                    </ScrollView>
+                    )}
                 </Pressable>
                 </ModalMotionSurface>
             </ModalBackdrop>

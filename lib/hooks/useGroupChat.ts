@@ -42,6 +42,10 @@ export type GroupChatState = {
   canSend: boolean;
   canEditInfo: boolean;
   canAddPeople: boolean;
+  /** May share the invite link and see it. */
+  canInvite: boolean;
+  /** False where only admins are listed. */
+  canSeeMembers: boolean;
 };
 
 /** One chat with this person's own row, live. */
@@ -100,6 +104,8 @@ export function useGroupChat(chatId: string, userId: string): GroupChatState {
     canSend: isAllowed(value?.whoCanSend),
     canEditInfo: isAllowed(value?.whoCanEdit),
     canAddPeople: isAllowed(value?.whoCanAdd),
+    canInvite: isAllowed(value?.whoCanInvite),
+    canSeeMembers: isAdmin || !value?.hidesMembers,
   };
 }
 
