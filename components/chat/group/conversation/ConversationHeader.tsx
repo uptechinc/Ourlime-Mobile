@@ -1,0 +1,62 @@
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ArrowLeft, Search, X } from 'lucide-react-native';
+import { ChatHeaderIdentitySkeleton } from '@/components/chat/ChatSkeletons';
+import GroupChatAvatar from '@/components/chat/group/list/GroupChatAvatar';
+import { PROJECT_RIPPLE, ProjectIconButton } from '@/components/projectManagement/ProjectUiParts';
+import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { peopleCount } from '@/lib/messaging/groupChatText';
+import type { GroupChat, GroupChatSummary } from '@/lib/types/groupChat';
+
+type ConversationHeaderProps = {
+  chat: GroupChat | null;
+  /** Shown until the chat itself is loaded. */
+  row: GroupChatSummary | null;
+  /** "Ana is typing", or ''. */
+  typingText: string;
+  onBack: () => void;
+  onOpenInfo: () => void;
+  onOpenSearch: () => void;
+};
+
+/** Photo, name, and the Community with its number of people, or who is typing. A tap opens chat info. */
+export default function ConversationHeader({ chat, row, typingText, onBack, onOpenInfo, onOpenSearch }: ConversationHeaderProps) {
+  const { colors } = useAppTheme();
+  const shown = chat ?? row;
+  const about = shown ? [shown.communityTitle, chat ? peopleCount(chat.memberCount) : ''].filter(Boolean).join(' · ') : '';
+  return (
+    <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <ProjectIconButton size={44} accessibilityLabel="Go back" onPress={onBack}><ArrowLeft size={24} color={colors.icon} /></ProjectIconButton>
+      {shown ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${shown.name}, ${typingText || about}`} accessibilityHint="Opens chat info" onPress={onOpenInfo} android_ripple={PROJECT_RIPPLE} style={styles.identity}>
+          <GroupChatAvatar name={shown.name} imageUrl={shown.imageUrl} communityImageUrl={shown.communityImageUrl} kind={shown.kind} size={40} />
+          <View style={styles.copy}>
+            <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>{shown.name}</Text>
+            <Text numberOfLines={1} style={{ color: typingText ? colors.accentText : colors.mutedText, fontSize: 13 }}>{typingText || about}</Text>
+          </View>
+        </Pressable>
+      ) : <ChatHeaderIdentitySkeleton />}
+      <ProjectIconButton accessibilityLabel="Search this chat" onPress={onOpenSearch} isDisabled={!shown}><Search size={22} color={colors.icon} /></ProjectIconButton>
+    </View>
+  );
+}
+
+type ConversationSearchHeaderProps = { text: string; onChangeText: (text: string) => void; onClose: () => void };
+
+export function ConversationSearchHeader({ text, onChangeText, onClose }: ConversationSearchHeaderProps) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <ProjectIconButton size={44} accessibilityLabel="Close search" onPress={onClose}><ArrowLeft size={24} color={colors.icon} /></ProjectIconButton>
+      <TextInput autoFocus value={text} onChangeText={onChangeText} placeholder="Search this chat" placeholderTextColor={colors.mutedText} accessibilityLabel="Search this chat" returnKeyType="search" autoCorrect={false} maxLength={100} style={[styles.input, { color: colors.text }]} />
+      {text ? <ProjectIconButton accessibilityLabel="Clear search" onPress={() => onChangeText('')}><X size={20} color={colors.icon} /></ProjectIconButton> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  identity: { flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 4, borderRadius: 12 },
+  copy: { flex: 1, minWidth: 0 },
+  name: { fontSize: 17, fontWeight: '800' },
+  input: { flex: 1, minHeight: 48, paddingHorizontal: 8, fontSize: 16 },
+});

@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+// NativeWind's own JSX drops the ref of a ScrollView.
+import { jsx as createNativeElement } from 'react/jsx-runtime';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PROJECT_ACTION_GREEN } from '@/components/projectManagement/ProjectUiParts';
 import UserAvatar from '@/components/ui/UserAvatar';
 import CustomModal from '@/components/ui/CustomModal';
 import ReportPostModal, { type ReportTarget } from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
@@ -49,6 +52,14 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
   const router = useRouter();
   const { colors } = useAppTheme();
   const [section, setSection] = useState<RelationshipHubSection>(initialSection);
+  const sectionChipsRef = useRef<ScrollView>(null);
+  const chipPositionsRef = useRef(new Map<RelationshipHubSection, number>());
+  /** The row of sections opens at the chosen one, which can be past the edge of the screen. */
+  const showSectionChip = (key: RelationshipHubSection): void => {
+    const x = chipPositionsRef.current.get(key);
+    if (x !== undefined) sectionChipsRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: false });
+  };
+  useEffect(() => { showSectionChip(section); }, [section]);
   const [requestDirection, setRequestDirection] = useState<RelationshipRequestDirection>('incoming');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -94,6 +105,8 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
     const searched = items
       .filter((item) => !hiddenIds.has(item.id))
       .filter((item) => !term || `${item.firstName} ${item.lastName} ${item.userName}`.toLowerCase().includes(term));
+    // The filters are not shown for suggestions.
+    if (section === 'suggestions') return searched;
     if (filter === 'online') return searched.filter((item) => item.presence.status === 'online');
     if (filter === 'mutual') return [...searched].sort((first, second) => second.mutualCount - first.mutualCount);
     // 'recent' keeps the server order, which lists the newest relationships first.
@@ -229,11 +242,11 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
 
   return (
     <View style={{ paddingVertical: 14, gap: 12 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+      {createNativeElement(ScrollView, { ref: sectionChipsRef, horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: { paddingHorizontal: 16, gap: 8 }, children: <>
         {visibleSections.map((item) => {
           const active = section === item.key;
           return (
-            <TouchableOpacity key={item.key} onPress={() => setSection(item.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 999, backgroundColor: active ? colors.selectedControl : colors.elevated, borderWidth: 1, borderColor: active ? colors.selectedControl : colors.border }}>
+            <TouchableOpacity key={item.key} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setSection(item.key)} onLayout={({ nativeEvent }) => { chipPositionsRef.current.set(item.key, nativeEvent.layout.x); if (active) showSectionChip(item.key); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 999, backgroundColor: active ? colors.selectedControl : colors.elevated, borderWidth: 1, borderColor: active ? colors.selectedControl : colors.border }}>
               <Text style={{ color: active ? colors.selectedText : colors.text, fontWeight: '800' }}>{item.label}</Text>
               {item.key === 'requests' && incomingCount > 0 ? (
                 <View style={{ minWidth: 20, paddingHorizontal: 5, height: 20, borderRadius: 10, backgroundColor: colors.destructive, alignItems: 'center', justifyContent: 'center' }}>
@@ -249,27 +262,28 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
             <Text style={{ color: colors.successText, fontWeight: '800' }}>Find Friends</Text>
           </TouchableOpacity>
         ) : null}
-      </ScrollView>
+      </> })}
       {section === 'requests' ? <View style={{ marginHorizontal: 16, padding: 4, borderRadius: 14, backgroundColor: colors.control, flexDirection: 'row' }}>{(['incoming', 'outgoing'] as const).map((direction) => <TouchableOpacity key={direction} onPress={() => { setRequestDirection(direction); setSearch(''); setDebouncedSearch(''); }} style={{ flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center', backgroundColor: requestDirection === direction ? colors.selectedControl : 'transparent' }}><Text style={{ color: requestDirection === direction ? colors.selectedText : colors.secondaryText, fontWeight: '800', textTransform: 'capitalize' }}>{direction}</Text></TouchableOpacity>)}</View> : null}
       <View style={{ marginHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface, paddingHorizontal: 13 }}>
         <Ionicons name="search-outline" size={18} color={colors.mutedText} />
         <TextInput value={search} onChangeText={setSearch} placeholder={`Search ${section}...`} placeholderTextColor={colors.mutedText} style={{ flex: 1, color: colors.text, paddingVertical: 12 }} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 6, alignItems: 'center' }}>
+      {section !== 'suggestions' ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 6, alignItems: 'center' }}>
         <Ionicons name="funnel-outline" size={15} color={colors.mutedText} />
         {FILTERS.map((option) => (
           <TouchableOpacity key={option.key} onPress={() => setFilter(option.key)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: filter === option.key ? colors.accent : colors.border, backgroundColor: filter === option.key ? colors.successSurface : colors.surface }}>
             <Text style={{ color: filter === option.key ? colors.successText : colors.secondaryText, fontWeight: '700', fontSize: 12 }}>{option.label}</Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </ScrollView> : null}
       {resource.data === null && (resource.status === 'hydrating' || resource.status === 'idle') ? <FriendRowsSkeleton count={5} /> : resource.error && resource.data === null ? <View style={{ margin: 16, alignItems: 'center', padding: 20, borderRadius: 18, backgroundColor: colors.surface }}><Text style={{ color: colors.destructiveText, textAlign: 'center', fontWeight: '700' }}>{resource.error.message}</Text><Action label="Retry" primary onPress={() => void refresh()} /></View> : visibleItems.length > 0 ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{visibleItems.map((item) => {
         const displayName = `${item.firstName} ${item.lastName}`.trim() || item.userName || 'Ourlime user';
+        const mutualText = item.mutualCount > 0 ? `${item.mutualCount} mutual friend${item.mutualCount === 1 ? '' : 's'}` : '';
         const detail = section === 'suggestions'
-          ? 'Suggested for you'
+          ? mutualText
           : section === 'followers'
           ? 'Follower'
-          : item.mutualCount > 0 ? `${item.mutualCount} mutual friend${item.mutualCount === 1 ? '' : 's'}` : '';
+          : mutualText;
         return <TouchableOpacity key={`${section}-${item.id}`} onPress={() => openProfile(item)} style={{ flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
           <View><UserAvatar userId={item.id} profileImage={item.profileImage} firstName={item.firstName || displayName} size={48} />{item.presence.status === 'online' ? <View style={{ position: 'absolute', right: 0, bottom: 1, width: 13, height: 13, borderRadius: 7, backgroundColor: '#10b981', borderWidth: 2, borderColor: colors.surface }} /> : null}</View>
           <View style={{ flex: 1 }}>
@@ -326,5 +340,5 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
 type ActionProps = { label: string; primary?: boolean; onPress: () => void };
 function Action({ label, primary = false, onPress }: ActionProps) {
   const { colors } = useAppTheme();
-  return <TouchableOpacity onPress={onPress} style={{ borderRadius: 12, backgroundColor: primary ? colors.accent : colors.control, paddingHorizontal: 11, paddingVertical: 8 }}><Text style={{ color: primary ? colors.onAccent : colors.text, fontWeight: '800', fontSize: 12 }}>{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} style={{ borderRadius: 12, backgroundColor: primary ? PROJECT_ACTION_GREEN : colors.control, paddingHorizontal: 11, paddingVertical: 8 }}><Text style={{ color: primary ? '#ffffff' : colors.text, fontWeight: '800', fontSize: 12 }}>{label}</Text></TouchableOpacity>;
 }

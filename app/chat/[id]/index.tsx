@@ -1,12 +1,10 @@
-import { deleteLastCharacter } from '@/lib/utils/deleteLastCharacter';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { withCleanup } from '@/lib/utils/withCleanup';
 // React's own JSX factory: NativeWind's Babel plugin rewrites JSX and createElement, but not direct calls to this.
 import { jsx as createNativeElement } from 'react/jsx-runtime';
 import {
     View,
     Text,
-    TextInput,
     TouchableOpacity,
     KeyboardAvoidingView,
     Platform,
@@ -15,63 +13,50 @@ import {
     ActivityIndicator,
     Modal,
     Pressable,
-    Keyboard,
     FlatList,
     ScrollView,
-    Clipboard,
-    type ImageSourcePropType,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
     type ScrollViewProps,
 } from 'react-native';
 import { toast } from 'sonner-native';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useImagePaste, type PastedImage } from '@/lib/hooks/useImagePaste';
-import * as ImagePicker from 'expo-image-picker';
 import { Image as ExpoImage } from 'expo-image';
-import * as DocumentPicker from 'expo-document-picker';
 import Icon from 'react-native-vector-icons/Feather';
-import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
 import { messagingService, ChatUploadCancelledError, type FullMessage, type Attachment, type OutgoingContent, type VoiceNoteData } from '@/lib/messaging/MessagingService';
 import { describeMessageForReply, replyPreviewText } from '@/lib/messaging/replyPreview';
-import { checkChatAttachment, maxVideoSecondsForLimit, readFileSize, resolveChatMimeType, CHAT_IMAGE_MAX_DIMENSION, MAX_CHAT_FILE_BYTES, formatMegabytes } from '@/lib/messaging/ChatAttachmentPolicy';
 import ChatVideoViewer from '@/components/chat/ChatVideoViewer';
-import { ChatImageBubble, ChatVideoBubble } from '@/components/chat/ChatMediaBubbles';
-import CustomVideoPlayer from '@/components/media/CustomVideoPlayer';
-import VoiceNoteRecorder from '@/components/chat/VoiceNoteRecorder';
-import VideoTrimModal, { type TrimmedVideoResult, type VideoTrimSource } from '@/components/media/VideoTrimModal';
 import { chatFileShareService } from '@/lib/services/ChatFileShareService';
 import { voiceNotePlaybackService } from '@/lib/services/VoiceNotePlaybackService';
 import { RelationshipService } from '@/lib/services/RelationshipService';
-import { StickerService, normalizeStickerUrl } from '@/lib/sticker/StickerService';
-import { getLocalStickerSource, getRandomLocalStickerSource } from '@/assets/images/stickers/stickerMap';
-import { EmojiStickerKeyboard } from '@/components/chat/EmojiStickerKeyboard';
-import { VoiceNotePlayer } from '@/components/chat/VoiceNotePlayer';
+import { StickerService } from '@/lib/sticker/StickerService';
+import { getLocalStickerSource } from '@/assets/images/stickers/stickerMap';
 import { ChatSettingsMenu } from '@/components/chat/ChatSettingsMenu';
 import { ChatMediaPanel } from '@/components/chat/ChatMediaPanel';
 import { ForwardMessageModal } from '@/components/chat/ForwardMessageModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
-import { DocumentPreviewModal, formatFileSize, getAttachmentPreviewKind } from '@/components/chat/DocumentPreviewModal';
-import { LinkPreviewMessage, LinkInputBanner } from '@/components/chat/LinkPreviewMessage';
-import { findFirstUrl } from '@/lib/services/OpenGraphService';
-import { ChatDraft, isSameChatProfile, useChatDraftValue } from '@/lib/messaging/ChatDraft';
+import { DocumentPreviewModal } from '@/components/chat/DocumentPreviewModal';
+import { ChatDraft, isSameChatProfile } from '@/lib/messaging/ChatDraft';
+import ChatComposer from '@/components/chat/ChatComposer';
+import MessageBubble from '@/components/chat/MessageBubble';
+import { useChatAttachment } from '@/lib/hooks/useChatAttachment';
+import { useChatSender, type ChatSendTarget } from '@/lib/hooks/useChatSender';
+import { describeChatBusy, notifyBusy } from '@/lib/messaging/chatBusy';
+import { findReplyTarget, formatMessageTime, getMsgId, readReplySeconds } from '@/lib/messaging/chatMessageHelpers';
 import UserAvatar from '@/components/ui/UserAvatar';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
-import { DeleteMessageModal } from '@/components/chat/DeleteMessageModal';
 import type { ReplyReference } from '@/lib/types/message';
 import type { Sticker } from '@/lib/types/sticker';
-import type { Timestamp } from 'firebase/firestore';
 import { useSimpleChatMessages } from '@/lib/hooks/useSimpleChatMessages';
 import { useMessagingEligibilityNotice, isPermissionRefusal } from '@/lib/hooks/useMessagingEligibilityNotice';
 import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 import { useTypingIndicator } from '@/lib/hooks/useTypingIndicator';
 import { useActivityStatuses } from '@/lib/hooks/useActivityStatuses';
 import TypingIndicator from '@/components/chat/TypingIndicator';
-import MessagePendingIcon from '@/components/chat/MessagePendingIcon';
 import { useResourceStore } from '@/lib/store/useResourceStore';
 import { ChatConversationSkeleton, ChatHeaderIdentitySkeleton } from '@/components/chat/ChatSkeletons';
 import { useAppData } from '@/lib/contexts/AppDataContext';
@@ -81,61 +66,12 @@ import { useCallStore } from '@/lib/store/useCallStore';
 import { useCallElsewhereNotice } from '@/lib/hooks/useCallElsewhereNotice';
 import { simpleChatMessageService } from '@/lib/services/SimpleChatMessageService';
 import { conversationResourceService, isPlaceholderPeer } from '@/lib/services/ConversationResourceService';
-import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
-import { sharedContentMessageService } from '@/lib/services/SharedContentMessageService';
 import { sharedPostPresentationService } from '@/lib/services/SharedPostPresentationService';
-import Animated, { FadeInUp } from 'react-native-reanimated';
-import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 
 const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
 const stickerService = StickerService.getInstance();
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function formatMessageTime(ts: Timestamp | { seconds: number; nanoseconds: number } | undefined): string {
-    if (!ts) return '';
-    const date = new Date((ts.seconds ?? 0) * 1000);
-    const now = new Date();
-    const diffMin = Math.floor((now.getTime() - date.getTime()) / 60000);
-    if (diffMin < 1) return 'just now';
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const h = date.getHours();
-    const m = date.getMinutes();
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const dh = h % 12 || 12;
-    const timeStr = `${dh}:${m.toString().padStart(2, '0')} ${ampm}`;
-    const today = new Date();
-    const yesterday = new Date();
-    yesterday.setDate(today.getDate() - 1);
-    if (date.toDateString() === today.toDateString()) return timeStr;
-    if (date.toDateString() === yesterday.toDateString()) return `Yesterday ${timeStr}`;
-    return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${timeStr}`;
-}
-
-function getMsgId(message: FullMessage): string {
-    return messagingService.getMessageIdentity(message);
-}
-
-/** Reply timestamps are Firestore Timestamps from the app and plain {seconds, nanoseconds} maps from the website. */
-function readReplySeconds(value: unknown): number | undefined {
-    if (typeof value !== 'object' || value === null) return undefined;
-    if ('seconds' in value && typeof value.seconds === 'number') return value.seconds;
-    if ('_seconds' in value && typeof value._seconds === 'number') return value._seconds;
-    return undefined;
-}
-
-/** Index of a reply's original among the loaded messages (by id, else by send time and sender), or -1. */
-function findReplyTarget(messages: FullMessage[], reply: ReplyReference): number {
-    const byId = messages.findIndex((message) => getMsgId(message) === reply.messageId);
-    if (byId >= 0) return byId;
-    const seconds = readReplySeconds(reply.originalTimestamp);
-    if (seconds === undefined) return -1;
-    const sameSecond = (message: FullMessage) => message.timestamp.seconds === seconds;
-    const bySender = messages.findIndex((message) => sameSecond(message) && message.senderId === reply.originalSenderId);
-    return bySender >= 0 ? bySender : messages.findIndex(sameSecond);
-}
 
 // How far from the newest message the reader must scroll before "jump to latest" appears.
 const JUMP_TO_LATEST_DISTANCE = 600;
@@ -148,59 +84,6 @@ const JUMP_TO_LATEST_DISTANCE = 600;
 function renderMessageScrollView(props: ScrollViewProps): ReactElement<ScrollViewProps> {
     return createNativeElement(ScrollView, props) as ReactElement<ScrollViewProps>;
 }
-
-const readDraftText = (text: string): string => text;
-const readDraftHasText = (text: string): boolean => text.trim().length > 0;
-const readDraftUrl = (text: string): string | null => findFirstUrl(text);
-
-type ChatDraftInputProps = {
-    draft: ChatDraft;
-    placeholder: string;
-    textColor: string;
-    placeholderColor: string;
-    onChangeText: (text: string) => void;
-    onFocus: () => void;
-    onPasteImage: (image: PastedImage) => void;
-};
-
-/** The message box. It alone redraws on each keystroke; the rest of the chat screen doesn't. */
-const ChatDraftInput = memo(function ChatDraftInput({ draft, placeholder, textColor, placeholderColor, onChangeText, onFocus, onPasteImage }: ChatDraftInputProps) {
-    const text = useChatDraftValue(draft, readDraftText);
-    const inputRef = useRef<TextInput>(null);
-    // Images from the keyboard (Gboard's clipboard, GIFs, stickers) and pasted images become the attachment.
-    useImagePaste(inputRef, onPasteImage);
-    return (
-        <TextInput
-            ref={inputRef}
-            style={{
-                flex: 1,
-                fontSize: 15,
-                color: textColor,
-                paddingHorizontal: 6,
-                paddingVertical: Platform.OS === 'ios' ? 6 : 4,
-                maxHeight: 100,
-            }}
-            placeholder={placeholder}
-            placeholderTextColor={placeholderColor}
-            value={text}
-            onChangeText={onChangeText}
-            multiline
-            autoCapitalize="sentences"
-            onFocus={onFocus}
-        />
-    );
-});
-
-/** Preview of a link being typed, until it's dismissed; a new link (or an emptied box) shows previews again. */
-const DraftLinkBanner = memo(function DraftLinkBanner({ draft }: { draft: ChatDraft }) {
-    const url = useChatDraftValue(draft, readDraftUrl);
-    const [dismissedUrl, setDismissedUrl] = useState<string | null>(null);
-    if (!url && dismissedUrl) setDismissedUrl(null);
-    if (!url || url === dismissedUrl) return null;
-    return <LinkInputBanner url={url} onDismiss={() => setDismissedUrl(url)} />;
-});
-
-const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '🎉', '🔥'];
 
 // ─── System Message Renderer ─────────────────────────────────────────────────
 
@@ -341,443 +224,6 @@ function SystemMessage({ msg, currentUserId, friendFirstName, onJoinCall, callAc
     return null;
 }
 
-/** A message shown before it is saved; it keeps this id when saved. */
-type PendingChatMessage = FullMessage & { id: string };
-
-/** Everything needed to send (or resend) one message; a local file is uploaded first. */
-type ChatOutgoingSend = {
-    receiverId: string;
-    senderId: string;
-    content: OutgoingContent;
-    localFile?:
-        | { kind: 'attachment'; uri: string; fileName: string; mimeType: string }
-        | { kind: 'voiceNote'; uri: string; durationSeconds: number };
-};
-
-// ─── Message Bubble ───────────────────────────────────────────────────────────
-
-type MessageBubbleProps = {
-    msg: FullMessage;
-    currentUserId: string;
-    friend: UserProfile | null;
-    onReply: (msg: FullMessage) => void;
-    onDelete: (msg: FullMessage, deleteForEveryone: boolean) => void;
-    onReact: (msg: FullMessage, emoji: string) => void;
-    onForward: (msg: FullMessage) => void;
-    onImagePress: (url: string) => void;
-    onPreviewDoc: (attachment: Attachment) => void;
-    onOpenVideo: (attachment: Attachment) => void;
-    /** Quoted text for this message's reply box (voice notes / files have no text of their own). */
-    replyPreview: string | null;
-    onPressReply: (reply: ReplyReference) => void;
-    /** Briefly tinted after jumping to this message from a reply. */
-    isHighlighted: boolean;
-    /** Only the newest message animates in; older pages and jump windows appear without motion. */
-    animateEntry: boolean;
-    isStarred: boolean;
-    onToggleStar: (msg: FullMessage) => void;
-    onEdit: (msg: FullMessage) => void;
-    onReport: (msg: FullMessage) => void;
-    /** Sends a message whose send failed again (its bubble shows "Not sent. Tap to retry"). */
-    onRetry: (msg: FullMessage) => void;
-};
-
-// Same edit window the server enforces (ChatDataService EDIT_WINDOW_MS).
-const MESSAGE_EDIT_WINDOW_MS = 20 * 60 * 1000;
-
-// Redraws only when its own props change: a new message doesn't redraw every bubble already on screen.
-const MessageBubble = memo(MessageBubbleView);
-
-/** Tells the user why a tap did nothing while something is still uploading or sending (instead of a silent no-op). */
-function notifyBusy(message: string): void {
-    toast(message, { id: 'chat-busy' });
-    void interactionFeedbackService.play('warning');
-}
-
-function MessageBubbleView({ msg, currentUserId, friend, onReply, onDelete, onReact, onForward, onImagePress, onPreviewDoc, onOpenVideo, replyPreview, onPressReply, isHighlighted, animateEntry, isStarred, onToggleStar, onEdit, onReport, onRetry }: MessageBubbleProps) {
-    const { colors, isDark } = useAppTheme();
-    const [showActions, setShowActions] = useState(false);
-    const [showDeleteModal, setShowDeleteModal] = useState(false);
-    if (!friend) return null;
-    const isOwn = msg.senderId === currentUserId;
-
-    const attachmentKind = msg.attachment ? getAttachmentPreviewKind(msg.attachment) : null;
-    const isImage = attachmentKind === 'image';
-    const isVideo = attachmentKind === 'video';
-    const isAudioFile = attachmentKind === 'audio';
-    const isDoc = Boolean(msg.attachment) && !isImage && !isVideo && !isAudioFile;
-    const hasText = msg.message?.trim().length > 0;
-    const stickerUrl = normalizeStickerUrl(msg.stickerUrl ?? msg.stickerData?.stickerUrl);
-    const isSticker = msg.type === 'sticker' || !!stickerUrl;
-    const audioUrl = msg.audioUrl ?? msg.voiceNoteData?.audioUrl;
-    const audioDuration = msg.audioDuration ?? msg.voiceNoteData?.audioDuration ?? 0;
-    const isVoiceNote = msg.type === 'voiceNote' || !!audioUrl;
-    const isDeleted = msg.isDeletedForEveryone;
-
-    const sharedContent = hasText ? sharedContentMessageService.parse(msg.message) : null;
-    const isSharedMediaCard = sharedContent?.kind === 'lime' || sharedContent?.kind === 'post';
-    const visibleText = sharedContent?.visibleText ?? msg.message;
-    const hasVisibleText = visibleText.trim().length > 0;
-    // A shared Lime or post with no note shows as a bare card; with a note, card and note share one bubble.
-    const isBareSharedCard = isSharedMediaCard && !hasVisibleText;
-    const isCaptionedSharedCard = isSharedMediaCard && hasVisibleText;
-    const detectedUrl = sharedContent?.sourceUrl ?? (hasText ? findFirstUrl(msg.message) : null);
-
-    const reactionSummary: { emoji: string; count: number; iMine: boolean }[] = Object.entries(msg.reactions ?? {}).map(([emoji, users]) => ({
-        emoji,
-        count: users.length,
-        iMine: users.includes(currentUserId),
-    }));
-
-    return (
-        <Animated.View
-            entering={animateEntry ? FadeInUp.springify().damping(18).stiffness(220) : undefined}
-            style={{ backgroundColor: isHighlighted ? 'rgba(16,185,129,0.18)' : 'transparent' }}
-        >
-        <Pressable
-            onLongPress={isDeleted || msg.localState ? undefined : () => setShowActions(true)}
-            style={{
-                flexDirection: isOwn ? 'row-reverse' : 'row',
-                alignItems: 'flex-end',
-                marginBottom: 4,
-                paddingHorizontal: 12,
-            }}
-        >
-            {!isOwn && (
-                <View style={{ marginRight: 6, marginBottom: 2 }}>
-                    <UserAvatar userId={friend.uid} profileImage={friend.profilePicture} firstName={friend.firstName ?? 'U'} size={26} />
-                </View>
-            )}
-
-            <View style={{ maxWidth: '78%' }}>
-                {msg.replyTo && (
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Go to the original message"
-                        onPress={() => { if (msg.replyTo) onPressReply(msg.replyTo); }}
-                        onLongPress={isDeleted || msg.localState ? undefined : () => setShowActions(true)}
-                        // The quote sits above the bubble (on the chat background), so it uses surface colours on both sides.
-                        style={{
-                            backgroundColor: colors.elevated,
-                            borderWidth: 1,
-                            borderColor: colors.border,
-                            alignSelf: isOwn ? 'flex-end' : 'flex-start',
-                            borderLeftWidth: 3,
-                            borderLeftColor: '#10b981',
-                            borderRadius: 8,
-                            padding: 7,
-                            marginBottom: 4,
-                        }}
-                    >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#10b981', marginBottom: 2 }}>
-                            {msg.replyTo.originalSenderId === currentUserId ? 'You' : friend.firstName}
-                        </Text>
-                        <Text style={{ fontSize: 12, color: colors.secondaryText }} numberOfLines={1}>
-                            {replyPreview ?? msg.replyTo.originalMessage}
-                        </Text>
-                    </Pressable>
-                )}
-
-                {msg.isForwarded && !isDeleted && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                        <Icon name="corner-up-right" size={11} color={colors.mutedText} />
-                        <Text style={{ fontSize: 11, color: colors.mutedText, marginLeft: 4, fontStyle: 'italic' }}>Forwarded</Text>
-                    </View>
-                )}
-
-                {isSticker && stickerUrl ? (
-                    <TouchableOpacity onPress={() => onImagePress(stickerUrl)}>
-                        <StickerBubble
-                            url={stickerUrl}
-                            width={msg.stickerWidth ?? msg.stickerData?.stickerWidth ?? 160}
-                            height={msg.stickerHeight ?? msg.stickerData?.stickerHeight ?? 160}
-                            time={formatMessageTime(msg.timestamp)}
-                        />
-                    </TouchableOpacity>
-                ) : (
-                    <View style={{
-                        backgroundColor: isBareSharedCard ? 'transparent' : isOwn ? '#10b981' : colors.elevated,
-                        borderRadius: 18,
-                        borderBottomRightRadius: isOwn ? 4 : 18,
-                        borderBottomLeftRadius: isOwn ? 18 : 4,
-                        paddingHorizontal: isBareSharedCard ? 0 : isCaptionedSharedCard ? 4 : isDeleted || isImage || isVideo || isVoiceNote ? 10 : 14,
-                        paddingVertical: isBareSharedCard ? 0 : isCaptionedSharedCard ? 4 : 9,
-                        borderWidth: isBareSharedCard || isOwn ? 0 : 1,
-                        borderColor: isBareSharedCard ? 'transparent' : colors.border,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: isBareSharedCard ? 0 : 0.06,
-                        shadowRadius: 4,
-                        elevation: isBareSharedCard ? 0 : 1,
-                    }}>
-                        {isDeleted ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <Icon name="trash-2" size={13} color={isOwn ? 'rgba(255,255,255,0.7)' : colors.mutedText} />
-                                <Text style={{ fontSize: 13, fontStyle: 'italic', color: isOwn ? 'rgba(255,255,255,0.8)' : colors.mutedText }}>
-                                    This message was deleted
-                                </Text>
-                            </View>
-                        ) : (
-                            <>
-                                {isImage && msg.attachment && (
-                                    <ChatImageBubble url={msg.attachment.url} spacingBelow={hasText ? 8 : 0} onPress={() => onImagePress(msg.attachment!.url)} />
-                                )}
-
-                                {isVideo && msg.attachment && (
-                                    <ChatVideoBubble url={msg.attachment.url} sizeLabel={formatFileSize(msg.attachment.fileSize)} spacingBelow={hasText ? 8 : 0} onPress={() => onOpenVideo(msg.attachment!)} />
-                                )}
-
-                                {isAudioFile && msg.attachment && (
-                                    <View style={{ marginBottom: hasText ? 8 : 0 }}>
-                                        <VoiceNotePlayer audioUrl={msg.attachment.url} duration={0} isSentByMe={isOwn} fileName={msg.attachment.fileName} playbackId={`file:${getMsgId(msg)}`} />
-                                    </View>
-                                )}
-
-                                {isDoc && msg.attachment && (
-                                    <View style={{
-                                        width: 220,
-                                        borderRadius: 12,
-                                        backgroundColor: isOwn ? 'rgba(0,0,0,0.1)' : colors.control,
-                                        padding: 10,
-                                        borderWidth: 1,
-                                        borderColor: isOwn ? 'rgba(255,255,255,0.2)' : colors.border,
-                                        marginBottom: hasText ? 8 : 0,
-                                    }}>
-                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                                            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: isOwn ? 'rgba(255,255,255,0.2)' : colors.successSurface, alignItems: 'center', justifyContent: 'center' }}>
-                                                <Icon name="file-text" size={18} color={isOwn ? '#ffffff' : '#10b981'} />
-                                            </View>
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={{ fontSize: 13, fontWeight: '600', color: isOwn ? '#ffffff' : colors.text }} numberOfLines={1}>
-                                                    {msg.attachment.fileName}
-                                                </Text>
-                                                <Text style={{ fontSize: 11, color: isOwn ? 'rgba(255,255,255,0.7)' : colors.mutedText }}>
-                                                    {formatFileSize(msg.attachment.fileSize)}
-                                                </Text>
-                                            </View>
-                                        </View>
-
-                                        {/* Action buttons: Preview + Download */}
-                                        <View style={{ flexDirection: 'row', gap: 6, borderTopWidth: 1, borderTopColor: isOwn ? 'rgba(255,255,255,0.15)' : colors.border, paddingTop: 8 }}>
-                                            <TouchableOpacity
-                                                onPress={() => onPreviewDoc(msg.attachment!)}
-                                                style={{
-                                                    flex: 1,
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    backgroundColor: isOwn ? 'rgba(255,255,255,0.2)' : colors.surface,
-                                                    borderRadius: 8,
-                                                    paddingVertical: 6,
-                                                    gap: 4,
-                                                }}
-                                            >
-                                                <Icon name="eye" size={13} color={isOwn ? '#ffffff' : '#10b981'} />
-                                                <Text style={{ fontSize: 11, fontWeight: '700', color: isOwn ? '#ffffff' : '#10b981' }}>Preview</Text>
-                                            </TouchableOpacity>
-
-                                            <TouchableOpacity
-                                                onPress={() => {
-                                                    const file = msg.attachment!;
-                                                    void chatFileShareService.share(file.url, file.fileName, file.fileType).catch((error: unknown) => {
-                                                        console.error('[MessageBubble.saveFile] Error:', error);
-                                                        toast.error('The file could not be saved.');
-                                                    });
-                                                }}
-                                                style={{
-                                                    flex: 1,
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    backgroundColor: isOwn ? 'rgba(255,255,255,0.2)' : colors.surface,
-                                                    borderRadius: 8,
-                                                    paddingVertical: 6,
-                                                    gap: 4,
-                                                }}
-                                            >
-                                                <Icon name="download" size={13} color={isOwn ? '#ffffff' : colors.icon} />
-                                                <Text style={{ fontSize: 11, fontWeight: '700', color: isOwn ? '#ffffff' : colors.secondaryText }}>Save</Text>
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
-                                )}
-
-                                {isVoiceNote && audioUrl && (
-                                    <VoiceNotePlayer
-                                        audioUrl={audioUrl}
-                                        duration={audioDuration}
-                                        isSentByMe={isOwn}
-                                        playbackId={`vn:${getMsgId(msg)}`}
-                                    />
-                                )}
-
-                                {hasVisibleText && !isSharedMediaCard && (
-                                    <Text style={{ fontSize: 15, color: isOwn ? '#ffffff' : colors.text, lineHeight: 21 }}>
-                                        {visibleText}
-                                    </Text>
-                                )}
-
-                                {/* OpenGraph Link Card */}
-                                {detectedUrl && (
-                                    <LinkPreviewMessage url={detectedUrl} isOwn={isOwn} instanceId={getMsgId(msg)} />
-                                )}
-
-                                {isCaptionedSharedCard && (
-                                    <Text style={{ fontSize: 15, color: isOwn ? '#ffffff' : colors.text, lineHeight: 21, paddingHorizontal: 8, paddingTop: 6 }}>
-                                        {visibleText}
-                                    </Text>
-                                )}
-                            </>
-                        )}
-
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, gap: 4, paddingHorizontal: isCaptionedSharedCard ? 6 : 0, paddingBottom: isCaptionedSharedCard ? 2 : 0 }}>
-                            <Text style={{ fontSize: 10, color: isBareSharedCard ? colors.mutedText : isOwn ? 'rgba(255,255,255,0.65)' : colors.mutedText }}>
-                                {formatMessageTime(msg.timestamp)}
-                            </Text>
-                            {isOwn && msg.localState === 'pending' ? (
-                                <MessagePendingIcon color={isBareSharedCard ? colors.mutedText : 'rgba(255,255,255,0.75)'} />
-                            ) : isOwn && msg.localState === 'failed' ? (
-                                <Ionicons name="alert-circle" size={15} color="#fca5a5" accessibilityLabel="Not sent" />
-                            ) : isOwn && (
-                                <Ionicons
-                                    name={msg.status === 'read' ? 'checkmark-done' : 'checkmark'}
-                                    size={14}
-                                    color={msg.status === 'read' ? '#60a5fa' : isBareSharedCard ? colors.mutedText : 'rgba(255,255,255,0.6)'}
-                                    accessibilityLabel={msg.status === 'read' ? 'Read' : 'Sent'}
-                                />
-                            )}
-                        </View>
-                    </View>
-                )}
-
-                {isOwn && msg.localState === 'failed' && (
-                    <TouchableOpacity
-                        onPress={() => onRetry(msg)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Message not sent. Tap to retry"
-                        hitSlop={8}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, alignSelf: 'flex-end' }}
-                    >
-                        <Ionicons name="refresh" size={13} color="#ef4444" />
-                        <Text style={{ fontSize: 12, fontWeight: '600', color: '#ef4444' }}>Not sent. Tap to retry</Text>
-                    </TouchableOpacity>
-                )}
-
-                {reactionSummary.length > 0 && (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4, gap: 4 }}>
-                        {reactionSummary.map(({ emoji, count, iMine }) => (
-                            <TouchableOpacity
-                                key={emoji}
-                                onPress={() => onReact(msg, emoji)}
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    backgroundColor: iMine ? colors.successSurface : colors.control,
-                                    borderRadius: 12,
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderWidth: 1,
-                                    borderColor: iMine ? colors.accent : colors.border,
-                                }}
-                            >
-                                <Text style={{ fontSize: 13 }}>{emoji}</Text>
-                                <Text style={{ fontSize: 11, color: colors.secondaryText, marginLeft: 4 }}>{count}</Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
-                )}
-            </View>
-
-            <Modal visible={showActions} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={() => setShowActions(false)}>
-                <ModalBackdrop style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' }} onPress={() => setShowActions(false)}>
-                    <ModalMotionSurface variant="dialog" style={{ minWidth: 240 }}>
-                    <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.elevated, borderRadius: 20, padding: 8, shadowColor: '#000', shadowOpacity: isDark ? 0.45 : 0.2, shadowRadius: 16, elevation: 10 }}>
-                        {!isDeleted && (
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-                                {REACTION_EMOJIS.map((emoji) => (
-                                    <AnimatedActionButton key={emoji} onPress={() => { onReact(msg, emoji); setShowActions(false); }} feedback="like" accessibilityLabel={`React with ${emoji}`} style={{ padding: 6 }}>
-                                        <Text style={{ fontSize: 22 }}>{emoji}</Text>
-                                    </AnimatedActionButton>
-                                ))}
-                            </View>
-                        )}
-
-                        {!isDeleted && [
-                            { icon: 'corner-up-left', label: 'Reply', action: () => { onReply(msg); setShowActions(false); } },
-                            { icon: 'corner-up-right', label: 'Forward', action: () => { onForward(msg); setShowActions(false); } },
-                            { icon: 'star', label: isStarred ? 'Unstar' : 'Star', action: () => { onToggleStar(msg); setShowActions(false); } },
-                            ...(isOwn && hasText && !isSticker && !isVoiceNote && !msg.attachment && Date.now() - msg.timestamp.seconds * 1000 < MESSAGE_EDIT_WINDOW_MS
-                                ? [{ icon: 'edit-2', label: 'Edit', action: () => { onEdit(msg); setShowActions(false); } }]
-                                : []),
-                            ...(hasText ? [{ icon: 'copy', label: 'Copy Text', action: () => { Clipboard.setString(msg.message); toast.success('Copied'); setShowActions(false); } }] : []),
-                            ...(!isOwn ? [{ icon: 'flag', label: 'Report', action: () => { onReport(msg); setShowActions(false); } }] : []),
-                        ].map(({ icon, label, action }) => (
-                            <AnimatedActionButton key={label} onPress={action} accessibilityLabel={label} pressScale={0.97} playful={false} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 }}>
-                                <Icon name={icon} size={17} color={colors.icon} />
-                                <Text style={{ marginLeft: 14, fontSize: 15, color: colors.text, fontWeight: '500' }}>{label}</Text>
-                            </AnimatedActionButton>
-                        ))}
-
-                        {!isDeleted && (
-                            <AnimatedActionButton
-                                onPress={() => {
-                                    setShowActions(false);
-                                    setShowDeleteModal(true);
-                                }}
-                                accessibilityLabel="Delete"
-                                pressScale={0.97}
-                                playful={false}
-                                feedback="warning"
-                                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 }}
-                            >
-                                <Icon name="trash-2" size={17} color="#ef4444" />
-                                <Text style={{ marginLeft: 14, fontSize: 15, color: '#ef4444', fontWeight: '500' }}>Delete</Text>
-                            </AnimatedActionButton>
-                        )}
-                    </Pressable>
-                    </ModalMotionSurface>
-                </ModalBackdrop>
-            </Modal>
-
-            <DeleteMessageModal
-                visible={showDeleteModal}
-                isOwnMessage={isOwn}
-                onDeleteForMe={() => onDelete(msg, false)}
-                onDeleteForEveryone={isOwn ? () => onDelete(msg, true) : undefined}
-                onClose={() => setShowDeleteModal(false)}
-            />
-        </Pressable>
-        </Animated.View>
-    );
-}
-
-// ─── Sticker Bubble ───────────────────────────────────────────────────────────
-
-function StickerBubble({ url, width, height, time }: { url: string; width: number; height: number; time: string }) {
-    const { colors } = useAppTheme();
-    const [errored, setErrored] = useState(false);
-    const localSource = getLocalStickerSource(url);
-    const imageSource = localSource ?? { uri: url };
-    const stickerSize = { width: Math.min(width, 160), height: Math.min(height, 160) };
-
-    return (
-        <View>
-            {errored ? (
-                <Text style={{ fontSize: 52 }}>🎨</Text>
-            ) : (
-                <ExpoImage
-                    source={imageSource}
-                    style={stickerSize}
-                    contentFit="contain"
-                    cachePolicy="memory-disk"
-                    onError={() => setErrored(true)}
-                />
-            )}
-            <Text style={{ fontSize: 10, color: colors.mutedText, marginTop: 3, textAlign: 'right' }}>{time}</Text>
-        </View>
-    );
-}
-
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function ChatPage() {
@@ -785,7 +231,6 @@ export default function ChatPage() {
     const router = useRouter();
     const { isDark, colors } = useAppTheme();
     const { activeUserId } = useAppData();
-    const insets = useSafeAreaInsets();
     const currentUserId = activeUserId ?? '';
     const chatRoomId = messagingService.getChatRoomId(currentUserId, friendId ?? '');
     // The conversation list makes a new copy of this friend whenever its last-message preview changes; the same
@@ -843,7 +288,6 @@ export default function ChatPage() {
     }
     // What's being typed; kept out of this screen's state so a keystroke doesn't redraw the screen (lib/messaging/ChatDraft.ts).
     const [draft] = useState(() => new ChatDraft());
-    const hasDraftText = useChatDraftValue(draft, readDraftHasText);
     const { isPeerTyping, notifyTyping, stopTyping } = useTypingIndicator(chatRoomId, friendId ?? '');
     // Live online / busy / away / working / offline, as they picked it, while they're using Ourlime.
     const friendIdList = useMemo(() => (friendId ? [friendId] : []), [friendId]);
@@ -856,25 +300,8 @@ export default function ChatPage() {
     const [editingMessage, setEditingMessage] = useState<FullMessage | null>(null);
     const [reportMessage, setReportMessage] = useState<FullMessage | null>(null);
     const [showStarred, setShowStarred] = useState(false);
-    const [keyboardState, setKeyboardState] = useState<{ visible: boolean; tab: 'emojis' | 'stickers' }>({ visible: false, tab: 'emojis' });
-    const [composerStickerIcon, setComposerStickerIcon] = useState<ImageSourcePropType>(() => getRandomLocalStickerSource());
-
-    useEffect(() => {
-        if (keyboardState.visible) {
-            setComposerStickerIcon((previous) => getRandomLocalStickerSource(previous));
-        }
-    }, [keyboardState.visible]);
     const [showSettings, setShowSettings] = useState(false);
     const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-    const [showAttachModal, setShowAttachModal] = useState(false);
-    const [pendingAttachment, setPendingAttachment] = useState<{ uri: string; fileName: string; mimeType: string; type: 'image' | 'video' | 'document'; sizeBytes: number; durationSeconds: number | null } | null>(null);
-    // Upload progress (0-100) of the attachment being sent; null when idle.
-    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-    const uploadAbortRef = useRef<AbortController | null>(null);
-    const [isRecordingVoice, setIsRecordingVoice] = useState(false);
-    const [voiceNoteUpload, setVoiceNoteUpload] = useState<number | null>(null);
-    const [trimCandidate, setTrimCandidate] = useState<(VideoTrimSource & { fileName: string; mimeType: string }) | null>(null);
-    const [preparingAttachment, setPreparingAttachment] = useState(false);
     const [videoViewer, setVideoViewer] = useState<Attachment | null>(null);
     const [wallpaperUri, setWallpaperUri] = useState<string | null>(null);
     const [randomStickerBg, setRandomStickerBg] = useState<string | null>(null);
@@ -916,7 +343,6 @@ export default function ChatPage() {
         return () => {
             sharedPostPresentationService.deactivateAllPlayers();
             voiceNotePlaybackService.stop();
-            uploadAbortRef.current?.abort();
             if (friendId && currentUserId) {
                 void simpleChatMessageService.markRead(friendId);
                 void conversationResourceService.patchConversation(currentUserId, friendId, { unreadCount: 0 });
@@ -1033,16 +459,6 @@ export default function ChatPage() {
         });
     }, [cachedFriend, friendId]);
 
-    const busyMessage = uploadProgress !== null
-        ? `Your file is still uploading (${uploadProgress}%). Please wait or tap ✕ to cancel.`
-        : voiceNoteUpload !== null
-            ? 'Your voice note is still sending…'
-            : preparingAttachment
-                ? 'Still preparing your file…'
-                : isSending
-                    ? 'Still sending your message…'
-                    : null;
-
     const handleMessageTextChange = useCallback((text: string) => {
         draft.set(text);
         if (!editingMessage) notifyTyping(text);
@@ -1052,87 +468,44 @@ export default function ChatPage() {
         if (!draft.get().trim()) stopTyping();
     }), [draft, stopTyping]);
 
-    const handleDraftFocus = useCallback(() => {
-        setKeyboardState((current) => (current.visible ? { ...current, visible: false } : current));
+    const handleAttachmentRejected = useCallback((title: string, message: string) => {
+        setChatModal({ visible: true, type: 'warning', title, message, confirmText: 'OK' });
     }, []);
+    const attachment = useChatAttachment(handleAttachmentRejected);
+    const { pending: pendingAttachment, clear: clearAttachment } = attachment;
 
-    /** What a message on screen still needs before it can be saved: its content, and a local file to upload first. */
-    const failedSendsRef = useRef(new Map<string, ChatOutgoingSend>());
-
-    /**
-     * Saves a message that is already on screen with the sending clock. A local photo, file or voice note is uploaded
-     * first. The saved message keeps the same id, so it replaces the sending copy; a failed send keeps the bubble,
-     * marked "Not sent. Tap to retry", and throws.
-     */
-    const deliverPendingCopy = useCallback(async (pending: PendingChatMessage, send: ChatOutgoingSend): Promise<FullMessage> => {
-        try {
-            let content = send.content;
-            if (send.localFile?.kind === 'attachment') {
-                const controller = new AbortController();
-                uploadAbortRef.current = controller;
-                setUploadProgress(0);
-                try {
-                    const attachment = await messagingService.uploadFile(send.localFile.uri, send.localFile.fileName, send.localFile.mimeType, send.senderId, {
-                        signal: controller.signal,
-                        onProgress: setUploadProgress,
-                    });
-                    content = { ...content, attachment };
-                } finally {
-                    uploadAbortRef.current = null;
-                    setUploadProgress(null);
-                }
-            } else if (send.localFile?.kind === 'voiceNote') {
-                setVoiceNoteUpload(0);
-                try {
-                    const voiceNoteData = await messagingService.uploadVoiceNote(send.localFile.uri, send.senderId, send.localFile.durationSeconds, { onProgress: setVoiceNoteUpload });
-                    content = { ...content, voiceNoteData };
-                } finally {
-                    setVoiceNoteUpload(null);
-                }
-            }
-            const sent = await messagingService.sendMessage(
-                send.receiverId, content.text, send.senderId, content.replyTo, content.attachment, content.stickerData, content.voiceNoteData, undefined,
+    /** How this chat saves a message: the copy on screen and the saved one share an id, so it can't be saved twice. */
+    const sendTarget = useMemo((): ChatSendTarget<FullMessage, OutgoingContent> => {
+        const receiverId = friendId ?? '';
+        const createPending = (content: OutgoingContent) => messagingService.createPendingMessage(receiverId, currentUserId, content);
+        return {
+            senderId: currentUserId,
+            createPending,
+            renew: (message, content) => {
+                // The database takes a message time within an hour of now; an older failed message goes as sent now.
+                const isTooOld = Date.now() - message.timestamp.toMillis() > 50 * 60 * 1000;
+                return { ...message, id: getMsgId(message), timestamp: isTooOld ? createPending(content).timestamp : message.timestamp, localState: 'pending' };
+            },
+            save: (pending, content) => messagingService.sendMessage(
+                receiverId, content.text, currentUserId, content.replyTo, content.attachment, content.stickerData, content.voiceNoteData, undefined,
                 { messageId: pending.id, timestampMillis: pending.timestamp.toMillis() },
-            );
-            failedSendsRef.current.delete(pending.id);
-            addMessage(sent);
-            return sent;
-        } catch (error: unknown) {
-            if (error instanceof ChatUploadCancelledError) {
-                failedSendsRef.current.delete(pending.id);
-                removeMessage(pending.id);
-            } else {
-                failedSendsRef.current.set(pending.id, send);
-                addMessage({ ...pending, localState: 'failed' });
-            }
-            throw error;
-        }
-    }, [addMessage, removeMessage]);
-
-    /** Puts the message on screen at once with the sending clock, like WhatsApp, then saves it. */
-    const sendWithPendingCopy = useCallback(async (send: ChatOutgoingSend, preview: OutgoingContent = send.content): Promise<FullMessage> => {
-        const pending = messagingService.createPendingMessage(send.receiverId, send.senderId, preview);
-        addMessage(pending);
-        return deliverPendingCopy(pending, send);
-    }, [addMessage, deliverPendingCopy]);
+            ),
+        };
+    }, [currentUserId, friendId]);
+    const { uploadProgress, voiceNoteUpload, send: sendMessage, needsUpload, retry: retrySend, cancelUpload } = useChatSender({ target: sendTarget, addMessage, removeMessage });
+    const busyMessage = describeChatBusy({ uploadProgress, voiceNoteUpload, isPreparing: attachment.isPreparing, isSending });
 
     /** "Not sent. Tap to retry": the same message (same id, so it can't be saved twice) goes again. */
     const handleRetrySend = useCallback((message: FullMessage) => {
         const messageId = getMsgId(message);
-        const send = failedSendsRef.current.get(messageId);
-        if (!send) { removeMessage(messageId); return; }
-        if (send.localFile && busyMessage) { notifyBusy(busyMessage); return; }
-        // The database takes a message time within an hour of now; an older failed message goes as sent now.
-        const timestamp = Date.now() - message.timestamp.toMillis() > 50 * 60 * 1000 ? messagingService.createPendingMessage(send.receiverId, send.senderId, send.content).timestamp : message.timestamp;
-        const pending: PendingChatMessage = { ...message, id: messageId, timestamp, localState: 'pending' };
-        addMessage(pending);
-        void deliverPendingCopy(pending, send).then(() => {
+        if (needsUpload(messageId) && busyMessage) { notifyBusy(busyMessage); return; }
+        void retrySend(message, messageId)?.then(() => {
             void interactionFeedbackService.play('success');
         }, (error: unknown) => {
             console.error('[ChatScreen.handleRetrySend] Error:', error);
             toast.error('Still not sent. Check your connection and tap to try again.');
         });
-    }, [addMessage, busyMessage, deliverPendingCopy, removeMessage]);
+    }, [busyMessage, needsUpload, retrySend]);
 
     // Send message
     const handleSend = useCallback(async () => {
@@ -1164,8 +537,6 @@ export default function ChatPage() {
         draft.set('');
         // Only an attachment upload blocks the composer; a message itself shows at once and saves in the background.
         if (pendingAttachment) setIsSending(true);
-        setKeyboardState((current) => (current.visible || current.tab !== 'emojis' ? { visible: false, tab: 'emojis' } : current));
-        Keyboard.dismiss();
 
         let replyRef: ReplyReference | undefined;
         if (replyTo) {
@@ -1185,11 +556,11 @@ export default function ChatPage() {
         const localAttachment: Attachment | undefined = pendingAttachment
             ? { url: pendingAttachment.uri, fileName: pendingAttachment.fileName, fileType: pendingAttachment.mimeType, fileSize: pendingAttachment.sizeBytes }
             : undefined;
-        const send: ChatOutgoingSend = { receiverId: friendId, senderId: currentUserId, content: { text, replyTo: replyRef }, localFile };
+        const content: OutgoingContent = { text, replyTo: replyRef };
 
         let keepAttachment = false;
         try {
-            const serverMessage = await sendWithPendingCopy(send, { ...send.content, attachment: localAttachment });
+            const serverMessage = await sendMessage(content, { localFile, preview: { ...content, attachment: localAttachment } });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: text || (serverMessage.attachment ? serverMessage.attachment.fileName : 'Attachment'),
                 lastMessageTime: serverMessage.timestamp,
@@ -1219,11 +590,11 @@ export default function ChatPage() {
         } finally {
             if (pendingAttachment) {
                 // A failed upload stays on its bubble for retry; a cancelled one goes back to the composer.
-                if (!keepAttachment) setPendingAttachment((current) => (current?.uri === pendingAttachment.uri ? null : current));
+                if (!keepAttachment) clearAttachment(pendingAttachment.uri);
                 setIsSending(false);
             }
         }
-    }, [busyMessage, draft, friendId, currentUserId, isSending, replyTo, pendingAttachment, isBlocked, editingMessage, refreshMessage, sendWithPendingCopy]);
+    }, [busyMessage, draft, friendId, currentUserId, isSending, replyTo, pendingAttachment, isBlocked, editingMessage, refreshMessage, sendMessage, clearAttachment]);
 
     // Start a call
     const callCoordinator = useCallCoordinator();
@@ -1236,111 +607,14 @@ export default function ChatPage() {
         await callCoordinator.startCall(friendId, type === 'audio' ? 'voice' : 'video');
     }, [callCoordinator, friendId, currentUserId, isBlocked]);
 
-    /**
-     * Checks a picked file before it's attached: allowed type and the 25 MB Storage limit. Photos are resized to
-     * 1600px like the website; videos over the limit open the trimmer.
-     */
-    const stageAttachment = useCallback(async (picked: { uri: string; fileName: string; mimeType?: string | null; sizeBytes?: number | null; durationSeconds?: number | null; kind: 'image' | 'video' | 'document'; skipTrim?: boolean }) => {
-        setPreparingAttachment(true);
-        try {
-            let { uri, fileName } = picked;
-            let mimeType = resolveChatMimeType(fileName, picked.mimeType, picked.kind);
-            const kind: 'image' | 'video' | 'document' = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'document';
-            let sizeBytes = await readFileSize(uri, picked.sizeBytes);
-
-            if (kind === 'image' && !/gif|svg/i.test(mimeType)) {
-                try {
-                    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-                    const resized = await manipulateAsync(uri, [{ resize: { width: CHAT_IMAGE_MAX_DIMENSION } }], { compress: 0.82, format: SaveFormat.JPEG });
-                    uri = resized.uri;
-                    mimeType = 'image/jpeg';
-                    fileName = fileName.replace(/\.[^.]+$/, '') + '.jpg';
-                    sizeBytes = await readFileSize(uri);
-                } catch (resizeError: unknown) {
-                    console.warn('[ChatScreen.stageAttachment] Error: image resize failed, sending original', resizeError instanceof Error ? resizeError.message : String(resizeError));
-                }
-            }
-
-            // Every picked video opens the trimmer (keeping it whole is one tap); a trimmed or kept result skips this.
-            if (kind === 'video' && !picked.skipTrim) {
-                const durationSeconds = picked.durationSeconds ?? 0;
-                if (durationSeconds > 1) {
-                    setTrimCandidate({ uri, durationSeconds, fileSize: sizeBytes, fileName, mimeType });
-                    if (sizeBytes > MAX_CHAT_FILE_BYTES) toast(`This video is ${formatMegabytes(sizeBytes)}. Trim it to fit the 25 MB limit.`);
-                    return;
-                }
-            }
-
-            const check = checkChatAttachment(fileName, mimeType, sizeBytes);
-            if (!check.ok) {
-                setChatModal({ visible: true, type: 'warning', title: check.reason === 'size' ? 'File too large' : 'File type not supported', message: check.message, confirmText: 'OK' });
-                return;
-            }
-            setPendingAttachment({ uri, fileName, mimeType, type: kind, sizeBytes, durationSeconds: picked.durationSeconds ?? null });
-        } finally {
-            setPreparingAttachment(false);
-        }
-    }, []);
-
-    const handleTrimmedVideo = useCallback((result: TrimmedVideoResult) => {
-        const candidate = trimCandidate;
-        setTrimCandidate(null);
-        if (!candidate) return;
-        void stageAttachment({ uri: result.uri, fileName: candidate.fileName.replace(/\.[^.]+$/, '') + '.mp4', mimeType: 'video/mp4', sizeBytes: result.fileSize, durationSeconds: result.durationSeconds, kind: 'video', skipTrim: true })
-            .then(() => undefined);
-    }, [stageAttachment, trimCandidate]);
-
-    // Confirmed without moving the handles: send the original video as it is.
-    const handleKeepFullVideo = useCallback(() => {
-        const candidate = trimCandidate;
-        setTrimCandidate(null);
-        if (!candidate) return;
-        void stageAttachment({ uri: candidate.uri, fileName: candidate.fileName, mimeType: candidate.mimeType, sizeBytes: candidate.fileSize, durationSeconds: candidate.durationSeconds, kind: 'video', skipTrim: true })
-            .then(() => undefined);
-    }, [stageAttachment, trimCandidate]);
-
-    const handleAttachImage = useCallback(async () => {
-        setShowAttachModal(false);
-        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.8 });
-        if (result.canceled || !result.assets[0]) return;
-        const asset = result.assets[0];
-        const isVideo = asset.type === 'video' || (asset.mimeType?.startsWith('video/') ?? false);
-        await stageAttachment({
-            uri: asset.uri,
-            fileName: asset.fileName ?? (isVideo ? `video_${Date.now()}.mp4` : `media_${Date.now()}.jpg`),
-            mimeType: asset.mimeType,
-            sizeBytes: asset.fileSize,
-            durationSeconds: typeof asset.duration === 'number' ? asset.duration / 1000 : null,
-            kind: isVideo ? 'video' : 'image',
-        });
-    }, [stageAttachment]);
-
-    /** A picture pasted or picked from the keyboard: staged like a photo from the gallery, sent with Send. */
-    const handlePastedImage = useCallback((image: PastedImage) => {
-        if (busyMessage) { notifyBusy(busyMessage); return; }
-        void stageAttachment({ uri: image.uri, fileName: image.fileName, mimeType: image.mimeType, sizeBytes: image.sizeBytes, kind: 'image' });
-    }, [busyMessage, stageAttachment]);
-
-    const handleAttachDoc = useCallback(async () => {
-        setShowAttachModal(false);
-        const result = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
-        if (result.canceled || !result.assets[0]) return;
-        const asset = result.assets[0];
-        await stageAttachment({ uri: asset.uri, fileName: asset.name, mimeType: asset.mimeType, sizeBytes: asset.size, kind: 'document' });
-    }, [stageAttachment]);
-
     /** Uploads a recorded voice note (voiceNotes/{uid}/…m4a) and sends it like the website does. */
     const handleSendVoiceNote = useCallback(async (uri: string, durationSeconds: number) => {
-        setIsRecordingVoice(false);
         if (voiceNoteUpload !== null) { notifyBusy('Your previous voice note is still sending…'); return; }
         if (!friendId || !currentUserId || isBlocked) return;
         // Shows at once, playable from the phone, with the sending clock while it uploads.
         const localVoiceNote: VoiceNoteData = { type: 'voiceNote', audioUrl: uri, audioDuration: Math.max(1, Math.round(durationSeconds)) };
         try {
-            const serverMessage = await sendWithPendingCopy(
-                { receiverId: friendId, senderId: currentUserId, content: { text: '' }, localFile: { kind: 'voiceNote', uri, durationSeconds } },
-                { text: '', voiceNoteData: localVoiceNote },
-            );
+            const serverMessage = await sendMessage({ text: '' }, { localFile: { kind: 'voiceNote', uri, durationSeconds }, preview: { text: '', voiceNoteData: localVoiceNote } });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: 'Voice note',
                 lastMessageTime: serverMessage.timestamp,
@@ -1352,7 +626,7 @@ export default function ChatPage() {
             console.error('[ChatScreen.handleSendVoiceNote] Error:', error);
             toast.error('Voice note not sent. Tap it to try again.');
         }
-    }, [currentUserId, friendId, isBlocked, sendWithPendingCopy, voiceNoteUpload]);
+    }, [currentUserId, friendId, isBlocked, sendMessage, voiceNoteUpload]);
 
     const handleStickerSelect = useCallback(async (sticker: Sticker) => {
         if (busyMessage) { notifyBusy(busyMessage); return; }
@@ -1366,7 +640,7 @@ export default function ChatPage() {
             stickerHeight: sticker.height,
         };
         try {
-            const serverMessage = await sendWithPendingCopy({ receiverId: friendId, senderId: currentUserId, content: { text: '', stickerData } });
+            const serverMessage = await sendMessage({ text: '', stickerData });
             void conversationResourceService.patchConversation(currentUserId, friendId, {
                 lastMessage: '🎨 Sticker',
                 lastMessageTime: serverMessage.timestamp,
@@ -1378,7 +652,7 @@ export default function ChatPage() {
             console.error('[ChatScreen.handleStickerSelect] Error:', error);
             toast.error('Sticker not sent. Tap it to try again.');
         }
-    }, [busyMessage, friendId, currentUserId, isBlocked, sendWithPendingCopy]);
+    }, [busyMessage, friendId, currentUserId, isBlocked, sendMessage]);
 
     const handleDelete = useCallback(async (msg: FullMessage, deleteForEveryone: boolean) => {
         if (!friendId || !currentUserId) return;
@@ -1558,11 +832,15 @@ export default function ChatPage() {
             );
         }
 
+        if (!friend) return null;
         return (
             <MessageBubble
                 msg={message}
                 currentUserId={currentUserId}
-                friend={friend}
+                senderName={friend.firstName ?? 'U'}
+                senderImage={friend.profilePicture}
+                replyAuthorName={message.replyTo?.originalSenderId === currentUserId ? 'You' : friend.firstName}
+                isRead={message.status === 'read'}
                 onReply={setReplyTo}
                 onDelete={handleDelete}
                 onReact={handleReact}
@@ -1705,7 +983,7 @@ export default function ChatPage() {
                             <>
                                 {/* Right under the newest message; not inside a jumped-to window of older messages. */}
                                 {isPeerTyping && timelineMode === 'live' && friend ? (
-                                    <TypingIndicator userId={friend.uid} profileImage={friend.profilePicture} firstName={friend.firstName ?? 'Friend'} />
+                                    <TypingIndicator people={[{ userId: friend.uid, firstName: friend.firstName ?? 'Friend', profileImage: friend.profilePicture }]} />
                                 ) : null}
                                 {loadingNewer ? <ActivityIndicator style={{ marginVertical: 10 }} color={colors.accent} /> : null}
                                 {callElsewhereNotice ? (
@@ -1764,373 +1042,31 @@ export default function ChatPage() {
                     )}
                 </View>
 
-                {/* ── Blocked Banner ────────────────────────────────────────── */}
-                {isBlocked ? (
-                    <View style={{ backgroundColor: colors.destructiveSurface, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: colors.border, alignItems: 'center' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.destructiveText, textAlign: 'center' }}>
-                            You cannot send messages to @{friend?.userName ?? 'user'} due to block restrictions.
-                        </Text>
-                    </View>
-                ) : (
-                    <>
-                        {/* Pending photo / video preview */}
-                        {pendingAttachment && (pendingAttachment.type === 'video' || pendingAttachment.type === 'image') ? (
-                            <View style={{ height: 220, backgroundColor: '#000000', borderTopWidth: 2, borderTopColor: '#10b981' }}>
-                                {pendingAttachment.type === 'video' ? (
-                                    <CustomVideoPlayer key={pendingAttachment.uri} url={pendingAttachment.uri} autoPlay={false} showSpeed={false} />
-                                ) : (
-                                    <Image source={{ uri: pendingAttachment.uri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
-                                )}
-                            </View>
-                        ) : null}
-
-                        {/* Pending Attachment Preview Banner */}
-                        {pendingAttachment && (
-                            <View style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                backgroundColor: isDark ? colors.control : '#f0fdf4',
-                                borderTopWidth: 2,
-                                borderTopColor: '#10b981',
-                                paddingHorizontal: 14,
-                                paddingVertical: 10,
-                            }}>
-                                {pendingAttachment.type === 'image' ? (
-                                    <Image source={{ uri: pendingAttachment.uri }} style={{ width: 44, height: 44, borderRadius: 8, marginRight: 10 }} />
-                                ) : pendingAttachment.type === 'video' ? (
-                                    <View style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: '#dcfce7', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                                        <Icon name="video" size={20} color="#10b981" />
-                                    </View>
-                                ) : (
-                                    <View style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: '#dcfce7', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                                        <Icon name="file-text" size={20} color="#10b981" />
-                                    </View>
-                                )}
-                                <View style={{ flex: 1 }}>
-                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }} numberOfLines={1}>
-                                        {pendingAttachment.fileName}
-                                    </Text>
-                                    <Text style={{ fontSize: 11, color: '#10b981', fontWeight: '600' }}>
-                                        {uploadProgress !== null
-                                            ? `Uploading… ${uploadProgress}%`
-                                            // Uploaded; the message itself is being saved. Not "Ready": a second tap would do nothing.
-                                            : isSending
-                                            ? 'Sending…'
-                                            : `${formatFileSize(pendingAttachment.sizeBytes)} · ${pendingAttachment.type === 'video' ? 'Video ready' : 'Ready'} — tap Send to upload`}
-                                    </Text>
-                                    {uploadProgress !== null ? (
-                                        <View style={{ height: 3, borderRadius: 2, backgroundColor: colors.border, marginTop: 4, overflow: 'hidden' }}>
-                                            <View style={{ width: `${uploadProgress}%`, height: 3, backgroundColor: '#10b981' }} />
-                                        </View>
-                                    ) : null}
-                                </View>
-                                {pendingAttachment.type === 'video' && uploadProgress === null && !isSending ? (
-                                    <TouchableOpacity
-                                        accessibilityLabel="Trim video"
-                                        accessibilityRole="button"
-                                        onPress={() => {
-                                            if (busyMessage) { notifyBusy(busyMessage); return; }
-                                            const durationSeconds = pendingAttachment.durationSeconds ?? 0;
-                                            if (durationSeconds <= 1) { toast('This video is too short to trim.'); return; }
-                                            setTrimCandidate({ uri: pendingAttachment.uri, durationSeconds, fileSize: pendingAttachment.sizeBytes, fileName: pendingAttachment.fileName, mimeType: pendingAttachment.mimeType });
-                                        }}
-                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.control, marginRight: 4 }}
-                                    >
-                                        <Icon name="scissors" size={14} color="#10b981" />
-                                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#10b981' }}>Trim</Text>
-                                    </TouchableOpacity>
-                                ) : null}
-                                {isSending && uploadProgress === null ? null : (
-                                <TouchableOpacity
-                                    accessibilityLabel={uploadProgress !== null ? 'Cancel upload' : `Remove ${pendingAttachment.fileName}`}
-                                    accessibilityRole="button"
-                                    onPress={() => { if (uploadProgress !== null) uploadAbortRef.current?.abort(); else setPendingAttachment(null); }}
-                                    style={{ padding: 6 }}
-                                >
-                                    <Icon name="x" size={18} color="#94a3b8" />
-                                </TouchableOpacity>
-                                )}
-                            </View>
-                        )}
-
-                        {/* Editing banner */}
-                        {editingMessage ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.successSurface, borderTopWidth: 2, borderTopColor: '#10b981', paddingHorizontal: 14, paddingVertical: 9 }}>
-                                <Icon name="edit-2" size={14} color="#10b981" />
-                                <View style={{ flex: 1, marginLeft: 10 }}>
-                                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#10b981' }}>Editing message</Text>
-                                    <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>{editingMessage.message}</Text>
-                                </View>
-                                <TouchableOpacity accessibilityLabel="Cancel editing" accessibilityRole="button" hitSlop={10} onPress={() => { setEditingMessage(null); draft.set(''); }} style={{ padding: 4 }}>
-                                    <Icon name="x" size={18} color={colors.mutedText} />
-                                </TouchableOpacity>
-                            </View>
-                        ) : null}
-
-                        {/* Reply Banner */}
-                        {replyTo && (
-                            <View style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                backgroundColor: colors.successSurface,
-                                borderTopWidth: 2,
-                                borderTopColor: '#10b981',
-                                paddingHorizontal: 14,
-                                paddingVertical: 9,
-                            }}>
-                                <Icon name="corner-up-left" size={14} color="#10b981" />
-                                <View style={{ flex: 1, marginLeft: 10 }}>
-                                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#10b981' }}>
-                                        Replying to {replyTo.senderId === currentUserId ? 'yourself' : friend?.firstName}
-                                    </Text>
-                                    <Text style={{ fontSize: 12, color: colors.secondaryText }} numberOfLines={1}>
-                                        {describeMessageForReply(replyTo)}
-                                    </Text>
-                                </View>
-                                <TouchableOpacity onPress={() => setReplyTo(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel reply">
-                                    <Icon name="x" size={18} color={colors.mutedText} />
-                                </TouchableOpacity>
-                            </View>
-                        )}
-
-                        {/* Live Link Input Preview Banner */}
-                        <DraftLinkBanner draft={draft} />
-
-                        {preparingAttachment || voiceNoteUpload !== null ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.successSurface, paddingHorizontal: 14, paddingVertical: 9 }}>
-                                <ActivityIndicator size="small" color="#10b981" />
-                                <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: '#10b981' }}>
-                                    {voiceNoteUpload !== null ? `Sending voice note… ${voiceNoteUpload}%` : 'Preparing file…'}
-                                </Text>
-                            </View>
-                        ) : null}
-
-                        {/* Modernized Web-Parity Input Bar */}
-                        <View style={{
-                            flexDirection: 'row',
-                            alignItems: 'flex-end',
-                            paddingHorizontal: 12,
-                            paddingTop: 8,
-                            paddingBottom: Math.max(8, insets.bottom),
-                            backgroundColor: colors.surface,
-                            borderTopWidth: 1,
-                            borderTopColor: colors.border,
-                            gap: 8,
-                        }}>
-                            {isRecordingVoice ? (
-                                <View style={{ flex: 1 }}>
-                                    <VoiceNoteRecorder
-                                        onCancel={() => setIsRecordingVoice(false)}
-                                        onSend={(uri, seconds) => void handleSendVoiceNote(uri, seconds)}
-                                        onError={(message) => { setIsRecordingVoice(false); toast.error(message); }}
-                                    />
-                                </View>
-                            ) : null}
-                            {!isRecordingVoice ? (<>
-                            {/* WhatsApp / Web Long White Pill Container */}
-                            <View style={{
-                                flex: 1,
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                backgroundColor: colors.elevated,
-                                borderRadius: 24,
-                                borderWidth: 1,
-                                borderColor: colors.border,
-                                paddingHorizontal: 6,
-                                paddingVertical: Platform.OS === 'ios' ? 4 : 2,
-                                minHeight: 44,
-                                maxHeight: 120,
-                                shadowColor: '#000',
-                                shadowOffset: { width: 0, height: 1 },
-                                shadowOpacity: 0.04,
-                                shadowRadius: 3,
-                                elevation: 1,
-                            }}>
-                                {/* Sticker Picker Toggle (Random Sticker Icon) */}
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        Keyboard.dismiss();
-                                        setComposerStickerIcon((previous) => getRandomLocalStickerSource(previous));
-                                        setKeyboardState({ visible: true, tab: 'stickers' });
-                                    }}
-                                    style={{ padding: 4, alignItems: 'center', justifyContent: 'center' }}
-                                    activeOpacity={0.7}
-                                    accessibilityLabel="Open stickers"
-                                >
-                                    <Image
-                                        source={composerStickerIcon}
-                                        style={{
-                                             width: 22,
-                                             height: 22,
-                                             // No outline when the picker is open: it drew a green box around the transparent sticker.
-                                             opacity: keyboardState.visible && keyboardState.tab === 'stickers' ? 0.6 : 1,
-                                        }}
-                                        resizeMode="contain"
-                                    />
-                                </TouchableOpacity>
-
-                                {/* WhatsApp Emoji Keyboard Toggle (Smile icon) */}
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        Keyboard.dismiss();
-                                        setKeyboardState({ visible: true, tab: 'emojis' });
-                                    }}
-                                    style={{ padding: 6 }}
-                                    activeOpacity={0.7}
-                                    accessibilityLabel="Open emojis"
-                                >
-                                    <Icon
-                                        name="smile"
-                                        size={20}
-                                        color={keyboardState.visible && keyboardState.tab === 'emojis' ? colors.accent : colors.icon}
-                                    />
-                                </TouchableOpacity>
-
-                                {/* Center Clean TextInput */}
-                                <ChatDraftInput
-                                    draft={draft}
-                                    placeholder={`Message ${friend?.firstName ?? ''}...`}
-                                    textColor={colors.text}
-                                    placeholderColor={colors.mutedText}
-                                    onChangeText={handleMessageTextChange}
-                                    onFocus={handleDraftFocus}
-                                    onPasteImage={handlePastedImage}
-                                />
-
-                                {/* Paperclip Attachment Icon */}
-                                <TouchableOpacity
-                                    onPress={() => (busyMessage ? notifyBusy(busyMessage) : setShowAttachModal(true))}
-                                    accessibilityLabel="Attach file"
-                                    style={{ padding: 6, opacity: busyMessage ? 0.5 : 1 }}
-                                    activeOpacity={0.7}
-                                >
-                                    <Icon name="paperclip" size={20} color="#64748b" />
-                                </TouchableOpacity>
-                            </View>
-
-                            {/* Circular Action Button Outside Pill (Send or Mic) */}
-                            {(hasDraftText || pendingAttachment) ? (
-                                <AnimatedActionButton
-                                    feedback="message"
-                                    accessibilityLabel="Send message"
-                                    onPress={handleSend}
-                                    style={{
-                                        width: 44,
-                                        height: 44,
-                                        borderRadius: 22,
-                                        backgroundColor: '#10b981',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        shadowColor: '#10b981',
-                                        shadowOffset: { width: 0, height: 3 },
-                                        shadowOpacity: 0.35,
-                                        shadowRadius: 6,
-                                        elevation: 4,
-                                    }}
-                                >
-                                    {isSending ? (
-                                        <ActivityIndicator size="small" color="#ffffff" />
-                                    ) : (
-                                        <Icon name="send" size={18} color="#ffffff" style={{ marginLeft: 2 }} />
-                                    )}
-                                </AnimatedActionButton>
-                            ) : (
-                                <TouchableOpacity
-                                    accessibilityLabel="Record voice note"
-                                    accessibilityRole="button"
-                                    onPress={() => {
-                                        if (busyMessage) { notifyBusy(busyMessage); return; }
-                                        if (editingMessage) { notifyBusy('Finish or cancel editing your message first.'); return; }
-                                        Keyboard.dismiss();
-                                        setKeyboardState({ visible: false, tab: 'emojis' });
-                                        setIsRecordingVoice(true);
-                                    }}
-                                    style={{
-                                        width: 44,
-                                        height: 44,
-                                        borderRadius: 22,
-                                        backgroundColor: '#10b981',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        opacity: editingMessage !== null || busyMessage ? 0.5 : 1,
-                                    }}
-                                >
-                                    <Icon name="mic" size={20} color="#ffffff" />
-                                </TouchableOpacity>
-                            )}
-                            </>) : null}
-                        </View>
-                    </>
-                )}
+                <ChatComposer
+                    draft={draft}
+                    placeholder={`Message ${friend?.firstName ?? ''}...`}
+                    disabledReason={isBlocked ? `You cannot send messages to @${friend?.userName ?? 'user'} due to block restrictions.` : null}
+                    attachment={attachment}
+                    uploadProgress={uploadProgress}
+                    voiceNoteUpload={voiceNoteUpload}
+                    onCancelUpload={cancelUpload}
+                    isSending={isSending}
+                    replyTo={replyTo ? { name: replyTo.senderId === currentUserId ? 'yourself' : friend?.firstName ?? '', preview: describeMessageForReply(replyTo) } : null}
+                    onCancelReply={() => setReplyTo(null)}
+                    editingText={editingMessage?.message ?? null}
+                    onCancelEdit={() => { setEditingMessage(null); draft.set(''); }}
+                    onChangeText={handleMessageTextChange}
+                    onSend={() => void handleSend()}
+                    onSendVoiceNote={(uri, seconds) => void handleSendVoiceNote(uri, seconds)}
+                    onStickerSelect={(sticker) => void handleStickerSelect(sticker)}
+                />
             </KeyboardAvoidingView>
-
-            {/* ── Attachment Modal ──────────────────────────────────────── */}
-            <Modal visible={showAttachModal} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={() => setShowAttachModal(false)}>
-                <ModalBackdrop style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={() => setShowAttachModal(false)}>
-                    <ModalMotionSurface variant="sheet">
-                    <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.elevated, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 12 }}>
-                        <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 4 }}>Attach File</Text>
-
-                        <AnimatedActionButton
-                            onPress={() => void handleAttachImage()}
-                            feedback="share"
-                            accessibilityLabel="Attach photo or video"
-                            pressScale={0.97}
-                            playful={false}
-                            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.control, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border }}
-                        >
-                            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#dcfce7', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                                <Icon name="image" size={20} color="#10b981" />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>Photo or Video</Text>
-                                <Text style={{ fontSize: 12, color: colors.mutedText }}>Share images or videos from gallery</Text>
-                            </View>
-                        </AnimatedActionButton>
-
-                        <AnimatedActionButton
-                            onPress={() => void handleAttachDoc()}
-                            feedback="share"
-                            accessibilityLabel="Attach document"
-                            pressScale={0.97}
-                            playful={false}
-                            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.control, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border }}
-                        >
-                            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                                <Icon name="file-text" size={20} color="#3b82f6" />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>Document</Text>
-                                <Text style={{ fontSize: 12, color: colors.mutedText }}>Share PDF, DOCX, code or text files</Text>
-                            </View>
-                        </AnimatedActionButton>
-                    </Pressable>
-                    </ModalMotionSurface>
-                </ModalBackdrop>
-            </Modal>
 
             {/* ── Document Preview Modal ─────────────────────────────────── */}
             <DocumentPreviewModal
                 visible={Boolean(previewDocAttachment)}
                 attachment={previewDocAttachment}
                 onClose={() => setPreviewDocAttachment(null)}
-            />
-
-            {/* ── Unified WhatsApp Emoji & Sticker Keyboard ───────────────── */}
-            <EmojiStickerKeyboard
-                visible={keyboardState.visible}
-                initialTab={keyboardState.tab}
-                onClose={() => setKeyboardState((s) => ({ ...s, visible: false }))}
-                onEmojiSelect={(emoji) => draft.set((t) => t + emoji)}
-                onStickerSelect={handleStickerSelect}
-                draft={{
-                    // The panel's draft row follows the text itself, so an emoji tap doesn't redraw this screen.
-                    textSource: draft,
-                    placeholder: `Message ${friend?.firstName ?? ''}...`,
-                    onSend: () => void handleSend(),
-                    canSend: Boolean(hasDraftText || pendingAttachment) && !isSending && !isBlocked,
-                }}
-                onBackspace={() => draft.set(deleteLastCharacter)}
             />
 
             {/* ── Settings Menu ─────────────────────────────────────────── */}
@@ -2238,19 +1174,6 @@ export default function ChatPage() {
                     });
                 }}
             />
-
-            {trimCandidate ? (
-                <VideoTrimModal
-                    source={{ uri: trimCandidate.uri, durationSeconds: trimCandidate.durationSeconds, fileSize: trimCandidate.fileSize }}
-                    maxDurationSeconds={Math.min(Math.ceil(trimCandidate.durationSeconds), maxVideoSecondsForLimit(trimCandidate.durationSeconds, trimCandidate.fileSize))}
-                    title={trimCandidate.fileSize > MAX_CHAT_FILE_BYTES ? 'Trim video to send (25 MB max)' : 'Trim video'}
-                    requireCut
-                    onCancel={() => setTrimCandidate(null)}
-                    onComplete={handleTrimmedVideo}
-                    onKeepFull={trimCandidate.fileSize <= MAX_CHAT_FILE_BYTES ? handleKeepFullVideo : undefined}
-                    onError={(message) => { setTrimCandidate(null); toast.error(message); }}
-                />
-            ) : null}
 
             {/* ── Image Lightbox ────────────────────────────────────────── */}
             {lightboxUrl && (

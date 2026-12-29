@@ -31,9 +31,9 @@ export const STATUS_LABELS: { [status in Status]: string } = { todo: 'To Do', 'i
 
 export const PRIORITY_OPTIONS: { value: Priority; label: string; color: string }[] = [
   { value: 'low', label: 'Low', color: '#64748b' },
-  { value: 'medium', label: 'Medium', color: '#ca8a04' },
-  { value: 'high', label: 'High', color: '#f97316' },
-  { value: 'urgent', label: 'Urgent', color: '#ef4444' },
+  { value: 'medium', label: 'Medium', color: '#2563eb' },
+  { value: 'high', label: 'High', color: '#ea580c' },
+  { value: 'urgent', label: 'Urgent', color: '#dc2626' },
 ];
 
 export function priorityColor(priority: Priority): string {
@@ -53,16 +53,3 @@ export function isAssignedTo(task: Task, memberId: string): boolean {
   return task.assignedToAll === true || task.assignee === memberId || (task.assignees ?? []).includes(memberId);
 }
 
-// Same labels as the website's auditConfig.ts, plus the short action keys the task callable writes.
-const AUDIT_LABELS: { [action: string]: string } = {
-  task_created: 'Task created', task_updated: 'Task updated', status_changed: 'Status changed', subtask_added: 'Subtask added',
-  subtask_updated: 'Subtask updated', comment_added: 'Comment added', time_entry_added: 'Time entry added',
-  attachment_added: 'Attachment added', attachment_deleted: 'Attachment deleted',
-  create: 'Task created', update: 'Task updated', add_subtask: 'Subtask added', toggle_subtask: 'Subtask updated', comment: 'Comment added',
-  edit_comment: 'Comment edited', delete_comment: 'Comment deleted', time: 'Time entry added', add_attachment: 'Attachment added',
-  delete_attachment: 'Attachment deleted', archive: 'Task archived', restore: 'Task restored', delete: 'Task deleted',
-};
-
-export function auditLabel(action: string): string {
-  return AUDIT_LABELS[action] ?? action.replace(/_/g, ' ');
-}

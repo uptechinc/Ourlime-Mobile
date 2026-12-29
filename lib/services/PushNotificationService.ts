@@ -10,6 +10,8 @@ import { platformEnvironmentService } from './PlatformEnvironmentService';
 import { notificationDestinationRegistry, type NotificationDestinationResult } from '@/lib/navigation/NotificationDestinationRegistry';
 import type { NotificationType } from '@/lib/types/notification';
 import { notificationSoundPreferenceService } from './NotificationSoundPreferenceService';
+import { useResourceStore } from '@/lib/store/useResourceStore';
+import { isMuteActive } from '@/lib/messaging/muteState';
 
 const DEVICE_TOKEN_KEY = 'ourlime_device_push_token';
 const MESSAGE_CHANNEL_ID = 'ourlime-messages-v3';
@@ -91,6 +93,14 @@ export class PushNotificationService {
               shouldSetBadge: false,
             };
           }
+          // A Community chat. The server already left out muted chats, and lets mentions through on purpose. The system
+          // banner is the only one: nothing else announces these messages while the app is open.
+          const destination = notificationDestinationRegistry.normalize(notification?.request?.content?.data);
+          if (destination.type === 'group_message' || (destination.destinationKind === 'community' && destination.chatId)) {
+            if (await this.isGroupChatOpen(destination.chatId ?? '')) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+            const customSoundPlayed = await notificationSoundPreferenceService.playMessageSound().catch(() => false);
+            return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: !customSoundPlayed, shouldSetBadge: true };
+          }
           const senderId = typeof data?.senderId === 'string' ? data.senderId : undefined;
           if (senderId) {
             try {
@@ -102,13 +112,11 @@ export class PushNotificationService {
                 // Ignore fallback
               }
               if (currentUserId) {
-                const [archivedRaw, mutedRaw] = await Promise.all([
-                  AsyncStorage.getItem(`ourlime_archived_chats_${currentUserId}`),
-                  AsyncStorage.getItem(`ourlime_muted_chats_${currentUserId}`),
-                ]);
+                const archivedRaw = await AsyncStorage.getItem(`ourlime_archived_chats_${currentUserId}`);
                 const archivedList = archivedRaw ? (JSON.parse(archivedRaw) as string[]) : [];
-                const mutedList = mutedRaw ? (JSON.parse(mutedRaw) as string[]) : [];
-                if (archivedList.includes(senderId) || mutedList.includes(senderId)) {
+                // Read from the conversation itself: a stored list of muted people outlived mutes with an end time.
+                const conversation = useResourceStore.getState().conversations.data?.find((item) => item.uid === senderId);
+                if (archivedList.includes(senderId) || isMuteActive(conversation?.mutedUntil)) {
                   return {
                     shouldShowBanner: false,
                     shouldShowList: false,
@@ -140,6 +148,28 @@ export class PushNotificationService {
       });
     } catch {
       // Not supported in Expo Go — silently skip.
+    }
+  }
+
+  /** False when the member turned notifications off for Ourlime: only the app's own banner can then tell them. */
+  public async canShowSystemBanners(): Promise<boolean> {
+    try {
+      const notifications = getNotifications();
+      return notifications !== null && (await notifications.getPermissionsAsync()).status === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  /** True while this Community chat is on screen: its new message is already there to read. */
+  private async isGroupChatOpen(chatId: string): Promise<boolean> {
+    if (!chatId) return false;
+    try {
+      // Loaded here because the chat service reaches back to the services this one starts with.
+      const { groupChatResourceService } = await import('./GroupChatResourceService');
+      return groupChatResourceService.isOpen(chatId);
+    } catch {
+      return false;
     }
   }
 

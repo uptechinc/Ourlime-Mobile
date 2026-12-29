@@ -21,6 +21,8 @@ type LinkPreviewMessageProps = {
   isOwn?: boolean;
   messageId?: string;
   instanceId?: string;
+  /** Holding the card opens the message menu. */
+  onLongPress?: () => void;
 };
 
 const videoThumbnailCache = new Map<string, string>();
@@ -33,6 +35,7 @@ export function LinkPreviewMessage({
   isOwn = false,
   messageId,
   instanceId,
+  onLongPress,
 }: LinkPreviewMessageProps) {
   const { openLink } = useDeepLinkNavigation();
   const { colors } = useAppTheme();
@@ -130,11 +133,13 @@ export function LinkPreviewMessage({
     && canResolveVideoThumbnail
     && !mediaImage
     && !videoThumbnailFailed;
-  const fallbackTitle = sharedContent?.summary ?? url;
+  // A page that says nothing about itself: only its address, not the link a second time.
+  const isAddressOnly = !isLoading && !preview?.title && !sharedContent;
+  const linkColor = isOwn ? 'rgba(255,255,255,0.9)' : colors.accentText;
   const cardBackground = isOwn ? 'rgba(255,255,255,0.14)' : colors.elevated;
   const cardBorder = isOwn ? 'rgba(255,255,255,0.25)' : colors.border;
   const primaryText = isOwn ? '#ffffff' : colors.text;
-  const secondaryText = isOwn ? 'rgba(255,255,255,0.76)' : colors.mutedText;
+  const secondaryText = isOwn ? 'rgba(255,255,255,0.9)' : colors.mutedText;
 
   if (preview?.entity?.unavailable) {
     const isLimeCard = isLime || preview.entity.kind === 'lime';
@@ -155,7 +160,7 @@ export function LinkPreviewMessage({
     if (isLoading) {
       return <View accessibilityLabel="Loading shared post" style={{ width: 280, height: 300, maxWidth: '100%', borderRadius: 20, backgroundColor: colors.control }} />;
     }
-    if (preview?.entity?.post) return <SharedPostCard preview={preview} path={sharedContent?.mobileRoute ?? preview.entity.path ?? url} instanceId={effectiveInstanceId} />;
+    if (preview?.entity?.post) return <SharedPostCard preview={preview} path={sharedContent?.mobileRoute ?? preview.entity.path ?? url} instanceId={effectiveInstanceId} onLongPress={onLongPress} />;
     return (
       <View
         accessibilityLabel="Shared post unavailable"
@@ -169,6 +174,7 @@ export function LinkPreviewMessage({
   return (
     <TouchableOpacity
       onPress={() => handleOpenLink(url)}
+      onLongPress={onLongPress}
       activeOpacity={0.8}
       accessibilityRole="button"
       accessibilityLabel={sharedContent ? `Open shared ${sharedContent.kind}` : `Open ${domain}`}
@@ -230,17 +236,18 @@ export function LinkPreviewMessage({
         />
       ) : null}
 
-      {!isMediaCard ? <View style={{ padding: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}>
-          <Icon name="globe" size={11} color={isOwn ? 'rgba(255,255,255,0.8)' : '#10b981'} />
-          <Text style={{ fontSize: 11, fontWeight: '700', color: isOwn ? 'rgba(255,255,255,0.85)' : '#10b981', marginLeft: 4, textTransform: 'lowercase' }}>
+      {!isMediaCard ? <View style={isAddressOnly ? { minHeight: 44, paddingHorizontal: 12, paddingVertical: 12, justifyContent: 'center' } : { padding: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: isAddressOnly ? 8 : 4, marginBottom: isAddressOnly ? 0 : 3 }}>
+          <Icon name="globe" size={isAddressOnly ? 14 : 11} color={linkColor} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, flexGrow: isAddressOnly ? 1 : 0, fontSize: isAddressOnly ? 13 : 11, fontWeight: '700', color: linkColor, textTransform: 'lowercase' }}>
             {sharedContent?.summary ?? preview?.siteName ?? domain}
           </Text>
+          {isAddressOnly ? <Icon name="external-link" size={14} color={linkColor} /> : null}
         </View>
 
         {isLoading ? (
           <ActivityIndicator size="small" color={isOwn ? '#ffffff' : '#10b981'} style={{ alignSelf: 'flex-start', marginVertical: 4 }} />
-        ) : (
+        ) : !preview?.title ? null : (
           <Text
             style={{
               fontSize: 13,
@@ -250,7 +257,7 @@ export function LinkPreviewMessage({
             }}
             numberOfLines={2}
           >
-            {preview?.title ?? fallbackTitle}
+            {preview.title}
           </Text>
         )}
 

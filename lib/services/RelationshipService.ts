@@ -22,6 +22,8 @@ import { contactSyncService } from './ContactSyncService';
 
 export type RelationshipUser = { id: string; firstName: string; lastName: string; userName: string; profileImage?: string };
 export type RelationshipSuggestion = RelationshipUser & { reason?: string };
+/** 'incoming' when the other person sent the viewer a request that is still waiting. */
+export type FriendshipDirection = 'none' | 'outgoing' | 'incoming' | 'accepted';
 export type RelationshipNetworkStats = { friends: number; followers: number; following: number };
 type RelationshipSource = {
   id?: unknown;
@@ -423,7 +425,7 @@ export class RelationshipService {
   }
 
   /** The viewer's side of a friendship: 'incoming' when otherUserId sent the viewer a request that is still waiting. */
-  public async checkFriendshipDirection(viewerId: string, otherUserId: string): Promise<'none' | 'outgoing' | 'incoming' | 'accepted'> {
+  public async checkFriendshipDirection(viewerId: string, otherUserId: string): Promise<FriendshipDirection> {
     try {
       const documents = await this.getDirectFriendshipDocuments(viewerId, otherUserId);
       if (documents.some((document) => this.readDocumentFriendshipStatus(document.data()) === 'accepted')) return 'accepted';
@@ -433,6 +435,23 @@ export class RelationshipService {
     } catch {
       return 'none';
     }
+  }
+
+  /** Everyone the viewer is friends with or has a waiting request with, in two reads. Throws when they cannot be read. */
+  public async getFriendshipDirections(viewerId: string): Promise<Map<string, FriendshipDirection>> {
+    const [asFirst, asSecond] = await Promise.all([
+      getDocs(query(collection(db, 'friendship'), where('userId1', '==', viewerId))),
+      getDocs(query(collection(db, 'friendship'), where('userId2', '==', viewerId))),
+    ]);
+    const directions = new Map<string, FriendshipDirection>();
+    const record = (otherUserId: string, status: 'none' | 'pending' | 'accepted', pendingDirection: 'outgoing' | 'incoming'): void => {
+      if (!otherUserId || status === 'none' || directions.get(otherUserId) === 'accepted') return;
+      if (status === 'accepted') directions.set(otherUserId, 'accepted');
+      else if (!directions.has(otherUserId)) directions.set(otherUserId, pendingDirection);
+    };
+    asFirst.docs.forEach((document) => record(readString(document.data().userId2), this.readDocumentFriendshipStatus(document.data()), 'outgoing'));
+    asSecond.docs.forEach((document) => record(readString(document.data().userId1), this.readDocumentFriendshipStatus(document.data()), 'incoming'));
+    return directions;
   }
 
   public async checkFriendshipStatus(userId1: string, userId2: string): Promise<'none' | 'pending' | 'accepted'> {

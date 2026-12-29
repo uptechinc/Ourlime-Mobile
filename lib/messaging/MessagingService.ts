@@ -70,6 +70,7 @@ export type FullMessage = MessageData & {
     reactions?: Record<string, string[]>;
     deletedFor?: string[];
     isDeletedForEveryone?: boolean;
+    isEdited?: boolean;
     type?: 'text' | 'sticker' | 'voiceNote';
     stickerId?: string;
     stickerUrl?: string;

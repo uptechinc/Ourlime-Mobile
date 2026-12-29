@@ -9,9 +9,11 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { SearchService } from '@/lib/services/SearchService';
 import { RelationshipService } from '@/lib/services/RelationshipService';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
+import { useAppData } from '@/lib/contexts/AppDataContext';
+import { useFriendshipDirections } from '@/lib/hooks/useFriendshipDirections';
+import { friendButton } from '@/lib/relationships/friendButton';
 
-type FriendshipState = 'none' | 'pending' | 'accepted';
-type SearchResultUser = UserProfile & { friendshipStatus: FriendshipState; isFollowing: boolean };
+type SearchResultUser = UserProfile & { isFollowing: boolean };
 
 const searchService = SearchService.getInstance();
 const relationshipService = RelationshipService.getInstance();
@@ -19,11 +21,13 @@ const authService = AuthService.getInstance();
 
 /**
  * "Find and add friends" card the website shows above the feed when the Friends feed is selected
- * (components/search/UserSearch): search people, then add friend / cancel request / follow / unfollow.
+ * (components/search/UserSearch): search people, then add friend / accept / cancel request / follow / unfollow.
  */
 export default function FriendSearchPanel() {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const { activeUserId } = useAppData();
+  const { getDirection, setDirection, reload: reloadFriendships, hasError: hasFriendshipError } = useFriendshipDirections(activeUserId ?? '');
   const [searchText, setSearchText] = useState('');
   const [results, setResults] = useState<SearchResultUser[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -50,15 +54,11 @@ export default function FriendSearchPanel() {
         try {
           const currentUserId = authService.getCurrentUser()?.uid ?? '';
           const users = (await searchService.searchUsers(trimmed, 10)).filter((user) => user.uid !== currentUserId);
-          const withStatus = await Promise.all(users.map(async (user): Promise<SearchResultUser> => {
-            if (!currentUserId) return { ...user, friendshipStatus: 'none', isFollowing: false };
-            const [friendshipStatus, isFollowing] = await Promise.all([
-              relationshipService.checkFriendshipStatus(currentUserId, user.uid).catch((): FriendshipState => 'none'),
-              relationshipService.checkFollowStatus(currentUserId, user.uid).catch(() => false),
-            ]);
-            return { ...user, friendshipStatus, isFollowing };
-          }));
-          if (requestIdRef.current === requestId) setResults(withStatus);
+          const withFollowing = await Promise.all(users.map(async (user): Promise<SearchResultUser> => ({
+            ...user,
+            isFollowing: currentUserId ? await relationshipService.checkFollowStatus(currentUserId, user.uid).catch(() => false) : false,
+          })));
+          if (requestIdRef.current === requestId) setResults(withFollowing);
         } catch (error: unknown) {
           console.error('[FriendSearchPanel.search] Error:', error instanceof Error ? error.message : error);
           if (requestIdRef.current === requestId) {
@@ -73,21 +73,35 @@ export default function FriendSearchPanel() {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  const updateUser = (userId: string, changes: Partial<Pick<SearchResultUser, 'friendshipStatus' | 'isFollowing'>>): void => {
-    setResults((current) => current.map((user) => user.uid === userId ? { ...user, ...changes } : user));
+  const openProfile = (user: SearchResultUser): void => {
+    router.push({ pathname: '/profile/[username]', params: { username: user.userName || user.uid } });
   };
 
-  const handleSendFriendRequest = async (user: SearchResultUser): Promise<void> => {
+  const handleToggleFriend = async (user: SearchResultUser): Promise<void> => {
     const currentUserId = authService.getCurrentUser()?.uid;
     if (!currentUserId || busyUserId) return;
+    const direction = getDirection(user.uid);
+    if (direction === null || direction === 'accepted') {
+      openProfile(user);
+      return;
+    }
+    if (direction === 'outgoing') {
+      setCancelTarget(user);
+      return;
+    }
     setBusyUserId(user.uid);
     try {
-      await relationshipService.sendFriendRequest(currentUserId, user.uid);
-      updateUser(user.uid, { friendshipStatus: 'pending' });
+      if (direction === 'incoming') {
+        await relationshipService.respondToFriendRequest(user.uid, currentUserId, 'accept');
+        setDirection(user.uid, 'accepted');
+      } else {
+        await relationshipService.sendFriendRequest(currentUserId, user.uid);
+        setDirection(user.uid, 'outgoing');
+      }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'The friend request could not be sent.';
-      if (/pending|already/i.test(message)) updateUser(user.uid, { friendshipStatus: 'pending' });
-      setActionError(message);
+      console.error('[FriendSearchPanel.handleToggleFriend] Error:', error);
+      void reloadFriendships();
+      setActionError(error instanceof Error ? error.message : 'The friend request could not be sent.');
     } finally {
       setBusyUserId(null);
     }
@@ -99,10 +113,12 @@ export default function FriendSearchPanel() {
     setBusyUserId(cancelTarget.uid);
     try {
       await relationshipService.cancelOrRemoveFriend(currentUserId, cancelTarget.uid, 'pending');
-      updateUser(cancelTarget.uid, { friendshipStatus: 'none' });
+      setDirection(cancelTarget.uid, 'none');
       setCancelTarget(null);
     } catch (error: unknown) {
       setCancelTarget(null);
+      // The request may have been accepted in the meantime.
+      void reloadFriendships();
       setActionError(error instanceof Error ? error.message : 'The friend request could not be cancelled.');
     } finally {
       setBusyUserId(null);
@@ -115,7 +131,7 @@ export default function FriendSearchPanel() {
     setBusyUserId(user.uid);
     try {
       await relationshipService.setFollowing(currentUserId, user.uid, !user.isFollowing);
-      updateUser(user.uid, { isFollowing: !user.isFollowing });
+      setResults((current) => current.map((result) => result.uid === user.uid ? { ...result, isFollowing: !user.isFollowing } : result));
     } catch (error: unknown) {
       setActionError(error instanceof Error ? error.message : 'The follow status could not be updated.');
     } finally {
@@ -125,39 +141,31 @@ export default function FriendSearchPanel() {
 
   const renderActions = (user: SearchResultUser) => {
     const isBusy = busyUserId === user.uid;
-    if (user.friendshipStatus === 'accepted') {
-      return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.successSurface }}>
-          <UserCheck size={14} color={colors.successText} />
-          <Text style={{ fontSize: 12, fontWeight: '700', color: colors.successText }}>Friends</Text>
-        </View>
-      );
-    }
-    if (user.friendshipStatus === 'pending') {
-      return (
-        <TouchableOpacity
-          disabled={isBusy}
-          onPress={() => setCancelTarget(user)}
-          accessibilityRole="button"
-          accessibilityLabel={`Cancel friend request to ${user.firstName || user.userName}`}
-          style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: colors.warningText, backgroundColor: colors.warningSurface }}
-        >
-          {isBusy ? <ActivityIndicator size="small" color={colors.warningText} /> : <Text style={{ fontSize: 12, fontWeight: '700', color: colors.warningText }}>Cancel Request</Text>}
-        </TouchableOpacity>
-      );
-    }
+    const direction = getDirection(user.uid);
+    const button = friendButton(direction, hasFriendshipError, user.firstName || user.userName);
+    const buttonColors = {
+      primary: { background: colors.accent, border: colors.accent, text: colors.onAccent },
+      waiting: { background: colors.warningSurface, border: colors.warningText, text: colors.warningText },
+      friend: { background: colors.successSurface, border: colors.successSurface, text: colors.successText },
+      neutral: { background: colors.control, border: colors.control, text: colors.text },
+    }[button.tone];
+    const ButtonIcon = direction === 'none' ? UserPlus : direction === 'accepted' || direction === 'incoming' ? UserCheck : null;
+    const friendAction = (
+      <TouchableOpacity
+        disabled={isBusy || !button.label}
+        onPress={() => void handleToggleFriend(user)}
+        accessibilityRole="button"
+        accessibilityLabel={button.accessibilityLabel}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 84, minHeight: 30, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: buttonColors.border, backgroundColor: buttonColors.background }}
+      >
+        {isBusy ? <ActivityIndicator size="small" color={buttonColors.text} /> : ButtonIcon ? <ButtonIcon size={14} color={buttonColors.text} /> : null}
+        {button.label ? <Text style={{ fontSize: 12, fontWeight: '700', color: buttonColors.text }}>{button.label}</Text> : null}
+      </TouchableOpacity>
+    );
+    if (direction !== 'none') return friendAction;
     return (
       <View style={{ flexDirection: 'row', gap: 6 }}>
-        <TouchableOpacity
-          disabled={isBusy}
-          onPress={() => void handleSendFriendRequest(user)}
-          accessibilityRole="button"
-          accessibilityLabel={`Add ${user.firstName || user.userName} as a friend`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.accent }}
-        >
-          {isBusy ? <ActivityIndicator size="small" color={colors.onAccent} /> : <UserPlus size={14} color={colors.onAccent} />}
-          <Text style={{ fontSize: 12, fontWeight: '700', color: colors.onAccent }}>Add Friend</Text>
-        </TouchableOpacity>
+        {friendAction}
         <TouchableOpacity
           disabled={isBusy}
           onPress={() => void handleToggleFollow(user)}
@@ -219,7 +227,7 @@ export default function FriendSearchPanel() {
               <TouchableOpacity
                 key={user.uid}
                 activeOpacity={0.8}
-                onPress={() => router.push({ pathname: '/profile/[username]', params: { username: user.userName || user.uid } })}
+                onPress={() => openProfile(user)}
                 style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
               >
                 <UserAvatar userId={user.uid} profileImage={user.profilePicture} firstName={user.firstName || user.userName} size={40} />

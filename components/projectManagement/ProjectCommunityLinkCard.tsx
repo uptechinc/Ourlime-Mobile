@@ -17,6 +17,10 @@ type ProjectCommunityLinkCardProps = {
   project: ProjectRecord;
   /** Owner or accepted admin: may ask a Community, withdraw the request or remove the link. */
   canManage: boolean;
+  /** Goes up by one each time "Add to this project" asks for this card's form. */
+  startCount: number;
+  /** True while there is nothing to show and this person can add something. */
+  onCanAddChange: (canAdd: boolean) => void;
 };
 
 /**
@@ -24,7 +28,7 @@ type ProjectCommunityLinkCardProps = {
  * belong to; its owner or an admin approves. The Community then shows the project's name, status, progress and owner
  * name only, and its members get no access to the project.
  */
-export default function ProjectCommunityLinkCard({ project, canManage }: ProjectCommunityLinkCardProps) {
+export default function ProjectCommunityLinkCard({ project, canManage, startCount, onCanAddChange }: ProjectCommunityLinkCardProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
@@ -34,6 +38,9 @@ export default function ProjectCommunityLinkCard({ project, canManage }: Project
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const isEmpty = !open && link?.status !== 'declined';
+  useEffect(() => { onCanAddChange(isEmpty && canAsk); }, [canAsk, isEmpty, onCanAddChange]);
+  useEffect(() => { if (startCount > 0) setPickerOpen(true); }, [startCount]);
 
   const handleRemove = async (): Promise<void> => {
     setConfirmRemove(false);
@@ -49,10 +56,11 @@ export default function ProjectCommunityLinkCard({ project, canManage }: Project
     }
   };
 
+  if (isEmpty) return <CommunityPickerModal visible={pickerOpen} projectId={project.id} onClose={() => setPickerOpen(false)} />;
   return (
     <ProjectSection title="Community" icon={<Users size={18} color={colors.accentText} />}>
       {open?.status === 'active' ? (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 8 }}>
           <Pressable
             onPress={() => router.push({ pathname: '/communities/[id]', params: { id: open.communityId } })}
             android_ripple={PROJECT_RIPPLE}
@@ -70,9 +78,8 @@ export default function ProjectCommunityLinkCard({ project, canManage }: Project
           <Text style={styles.body}>Waiting for <Text style={styles.strong}>{open.communityName}</Text> to approve the link.</Text>
         </View>
       ) : (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 8 }}>
           {link?.status === 'declined' ? <Text style={styles.body}><Text style={styles.strong}>{link.communityName}</Text> declined the link.</Text> : null}
-          <Text style={styles.muted}>{canManage ? 'Ask a Community you belong to to sponsor this project. It shows on the Community once its owner or an admin approves.' : 'This project is not linked to a Community.'}</Text>
         </View>
       )}
 
@@ -80,8 +87,8 @@ export default function ProjectCommunityLinkCard({ project, canManage }: Project
         open ? (
           <ProjectButton label={open.status === 'pending' ? 'Withdraw request' : 'Remove link'} variant="secondary" isCompact isBusy={removing} onPress={() => setConfirmRemove(true)} />
         ) : (
-          <View style={{ gap: 6 }}>
-            <ProjectButton label={link?.status === 'declined' ? 'Ask a Community' : 'Link to a Community'} isCompact isDisabled={!canAsk} onPress={() => setPickerOpen(true)} />
+          <View style={{ gap: 8 }}>
+            <ProjectButton label="Ask another Community" variant="secondary" isCompact isDisabled={!canAsk} onPress={() => setPickerOpen(true)} />
             {!canAsk ? <Text style={styles.muted}>Restore this project before linking it.</Text> : null}
           </View>
         )
@@ -154,7 +161,7 @@ function CommunityPickerModal({ visible, projectId, onClose }: CommunityPickerMo
           right={<ProjectIconButton accessibilityLabel="Close" onPress={close}><X size={22} color={colors.icon} /></ProjectIconButton>}
         />
         <SafeAreaView /* discipline-exempt safe-area-edges: the header above applies the top inset */ edges={['left', 'right']} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ padding: PROJECT_GUTTER, gap: 10 }}>
+          <ScrollView contentContainerStyle={{ padding: PROJECT_GUTTER, gap: 12 }}>
             <Text style={styles.muted}>Choose one Community you belong to. Its owner or an admin approves the link; if that is you, it is linked straight away.</Text>
             {loading ? <ActivityIndicator color={colors.accentText} style={{ marginTop: 16 }} accessibilityLabel="Loading your Communities" /> : null}
             {!loading && communities.length === 0 && !error ? <Text style={styles.body}>You have not joined any Communities yet. Join one, then ask it to sponsor this project.</Text> : null}
@@ -192,7 +199,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   strong: { color: colors.text, fontWeight: '800' },
   muted: { color: colors.mutedText, fontSize: 13, lineHeight: 18 },
   linkRow: { minHeight: 44, justifyContent: 'center', borderRadius: 10, overflow: 'hidden' },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   optionSelected: { borderColor: colors.accentText },
   optionTitle: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '700' },
   error: { color: colors.destructiveText, fontSize: 14, lineHeight: 20 },

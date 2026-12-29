@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import DateTimeField from '@/components/ui/DateTimeField';
+import AppToastHost from '@/components/ui/AppToastHost';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import ProjectColorPicker from '@/components/projectManagement/ProjectColorPicker';
 import { DEFAULT_PROJECT_COLOR } from '@/components/projectManagement/projectColors';
@@ -103,67 +105,71 @@ export default function ProjectFormSheet({ visible, project, onClose, onSubmit, 
     }
   };
 
-  const label = { color: colors.mutedText, fontSize: 11, fontWeight: '800' as const };
-  const input = { minHeight: 46, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text };
+  const label = { color: colors.secondaryText, fontSize: 14, fontWeight: '700' as const };
+  const counter = { color: colors.mutedText, fontSize: 13 };
+  const input = { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text, fontSize: 16 };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!savingRef.current) onClose(); }}>
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
-          <TouchableOpacity onPress={onClose} disabled={isSaving} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><X size={22} color={colors.text} /></TouchableOpacity>
-          <Text style={{ flex: 1, textAlign: 'center', color: colors.text, fontSize: 17, fontWeight: '900' }}>{title ?? (project ? 'Edit project' : 'New project')}</Text>
-          {readOnly ? <View style={{ minWidth: 72 }} /> : (
-            <TouchableOpacity onPress={() => void handleSubmit()} disabled={isSaving} accessibilityRole="button" style={{ minWidth: 72, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#047857', opacity: isSaving ? 0.7 : 1 }}>
-              {isSaving ? <ActivityIndicator size="small" color={colors.onAccent} /> : <Text style={{ color: colors.onAccent, fontWeight: '900' }}>{project ? 'Save' : 'Create'}</Text>}
-            </TouchableOpacity>
-          )}
-        </View>
-        <KeyboardSafeView style={{ flex: 1 }}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40 }}>
-            {error ? <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontWeight: '700' }}>{error}</Text> : null}
-            {readOnly ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>Only the project owner or an admin can edit project settings.</Text> : null}
-            <View pointerEvents={readOnly ? 'none' : 'auto'} style={{ gap: 18, opacity: readOnly ? 0.75 : 1 }}>
-            <View style={{ gap: 6 }}>
-              <Text style={label}>Project Name <Text style={{ color: '#ef4444' }}>*</Text></Text>
-              <TextInput value={name} onChangeText={setName} maxLength={NAME_LIMIT} editable={!isSaving} placeholder="Enter project name" placeholderTextColor={colors.mutedText} style={input} />
-            </View>
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={label}>Description</Text>
-                <Text style={label}>{description.length}/{DESCRIPTION_LIMIT}</Text>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
+            <TouchableOpacity onPress={onClose} disabled={isSaving} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><X size={22} color={colors.text} /></TouchableOpacity>
+            <Text style={{ flex: 1, textAlign: 'center', color: colors.text, fontSize: 17, fontWeight: '900' }}>{title ?? (project ? 'Edit project' : 'New project')}</Text>
+            {readOnly ? <View style={{ minWidth: 72 }} /> : (
+              <TouchableOpacity onPress={() => void handleSubmit()} disabled={isSaving} accessibilityRole="button" style={{ minWidth: 72, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#047857', opacity: isSaving ? 0.7 : 1 }}>
+                {isSaving ? <ActivityIndicator size="small" color="#ffffff" /> : <Text style={{ color: '#ffffff', fontWeight: '900' }}>{project ? 'Save' : 'Create'}</Text>}
+              </TouchableOpacity>
+            )}
+          </View>
+          <KeyboardSafeView style={{ flex: 1 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
+              {error ? <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontWeight: '700' }}>{error}</Text> : null}
+              {readOnly ? <Text style={{ color: colors.mutedText, fontSize: 14 }}>Only the project owner or an admin can edit project settings.</Text> : null}
+              <View pointerEvents={readOnly ? 'none' : 'auto'} style={{ gap: 16, opacity: readOnly ? 0.75 : 1 }}>
+              <View style={{ gap: 8 }}>
+                <Text style={label}>Project name</Text>
+                <TextInput value={name} onChangeText={setName} maxLength={NAME_LIMIT} editable={!isSaving} placeholder="Name this project" placeholderTextColor={colors.mutedText} style={input} />
               </View>
-              <TextInput value={description} onChangeText={(value) => setDescription(value.slice(0, DESCRIPTION_LIMIT))} editable={!isSaving} multiline placeholder="Enter project description" placeholderTextColor={colors.mutedText} style={[input, { minHeight: 96, paddingVertical: 12, textAlignVertical: 'top' }]} />
-            </View>
-            <View style={{ gap: 8 }}>
-              <Text style={label}>Project Colour</Text>
-              <ProjectColorPicker value={color} onChange={setColor} disabled={isSaving} />
-            </View>
-            <DateTimeField label="Due Date" mode="date" placeholder="No due date" value={dueDate} minimumDate={project ? undefined : new Date()} onChange={setDueDate} onClear={() => setDueDate(null)} />
-            <View style={{ gap: 8 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={label}>Tags</Text>
-                <Text style={label}>{tags.length}/{MAX_TAGS}</Text>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput value={tagInput} onChangeText={setTagInput} onSubmitEditing={handleAddTag} editable={!isSaving} placeholder="Add a tag" placeholderTextColor={colors.mutedText} style={[input, { flex: 1 }]} />
-                <TouchableOpacity onPress={handleAddTag} accessibilityLabel="Add tag" style={{ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent }}><Plus size={18} color={colors.onAccent} /></TouchableOpacity>
-              </View>
-              {tags.length > 0 ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {tags.map((tag) => (
-                    <TouchableOpacity key={tag} onPress={() => setTags((current) => current.filter((existing) => existing !== tag))} accessibilityLabel={`Remove tag ${tag}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.successSurface }}>
-                      <Text style={{ color: colors.successText, fontWeight: '800', fontSize: 12 }}>#{tag}</Text>
-                      <X size={12} color={colors.successText} />
-                    </TouchableOpacity>
-                  ))}
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={label}>Purpose (optional)</Text>
+                  <Text style={counter}>{description.length}/{DESCRIPTION_LIMIT}</Text>
                 </View>
-              ) : null}
-            </View>
-            </View>
-            {footer}
-          </ScrollView>
-        </KeyboardSafeView>
-      </SafeAreaView>
+                <TextInput value={description} onChangeText={(value) => setDescription(value.slice(0, DESCRIPTION_LIMIT))} editable={!isSaving} multiline placeholder="What should it achieve?" placeholderTextColor={colors.mutedText} style={[input, { minHeight: 96, paddingVertical: 12, textAlignVertical: 'top' }]} />
+              </View>
+              <View style={{ gap: 8 }}>
+                <Text style={label}>Colour</Text>
+                <ProjectColorPicker value={color} onChange={setColor} disabled={isSaving} />
+              </View>
+              <DateTimeField label="Target date" labelStyle={label} mode="date" placeholder="No target date" value={dueDate} minimumDate={project ? undefined : new Date()} onChange={setDueDate} onClear={() => setDueDate(null)} />
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={label}>Tags</Text>
+                  <Text style={counter}>{tags.length}/{MAX_TAGS}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TextInput value={tagInput} onChangeText={setTagInput} onSubmitEditing={handleAddTag} editable={!isSaving} placeholder="Add a tag" placeholderTextColor={colors.mutedText} style={[input, { flex: 1 }]} />
+                  <TouchableOpacity onPress={handleAddTag} accessibilityLabel="Add tag" style={{ width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#047857' }}><Plus size={18} color="#ffffff" /></TouchableOpacity>
+                </View>
+                {tags.length > 0 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {tags.map((tag) => (
+                      <TouchableOpacity key={tag} onPress={() => setTags((current) => current.filter((existing) => existing !== tag))} accessibilityLabel={`Remove tag ${tag}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.successSurface }}>
+                        <Text style={{ color: colors.successText, fontWeight: '800', fontSize: 12 }}>#{tag}</Text>
+                        <X size={12} color={colors.successText} />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+              </View>
+              {footer}
+            </ScrollView>
+          </KeyboardSafeView>
+          <AppToastHost isInSheet />
+        </SafeAreaView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

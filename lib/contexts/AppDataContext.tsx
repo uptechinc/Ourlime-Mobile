@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { AuthService } from '@/lib/services/AuthService';
 import { LocalCacheService } from '@/lib/services/LocalCacheService';
 import { ConversationResourceService } from '@/lib/services/ConversationResourceService';
+import { groupChatResourceService } from '@/lib/services/GroupChatResourceService';
 import { ProfileResourceService } from '@/lib/services/ProfileResourceService';
 import { useResourceStore } from '@/lib/store/useResourceStore';
 import { MessageResourceService } from '@/lib/services/MessageResourceService';
@@ -52,6 +53,7 @@ export function AppDataProvider({ children }: AppDataProviderProps) {
     const nextUserId = user?.uid ?? null;
     if (previousUserId && previousUserId !== nextUserId) {
       conversationService.stopRealtime();
+      groupChatResourceService.clear();
       useResourceStore.getState().clearUserResources();
       void cacheService.clearUser(previousUserId).catch(() => undefined);
     }
@@ -59,6 +61,7 @@ export function AppDataProvider({ children }: AppDataProviderProps) {
     activeUserIdRef.current = nextUserId;
     void crashReportingService.setUserId(nextUserId);
     if (!nextUserId) return;
+    groupChatResourceService.start(nextUserId);
     void Promise.all([
       conversationService.hydrate(nextUserId),
       profileService.hydrate({ kind: 'own', userId: nextUserId }),
@@ -75,6 +78,7 @@ export function AppDataProvider({ children }: AppDataProviderProps) {
       if (status === 'active') {
         void presenceService.heartbeat('online').catch(() => undefined);
         conversationService.startRealtime(activeUserId);
+        groupChatResourceService.start(activeUserId);
         messageService.resumeRealtime();
         void conversationService.refresh(activeUserId);
         void profileService.refresh({ kind: 'own', userId: activeUserId });
@@ -82,6 +86,7 @@ export function AppDataProvider({ children }: AppDataProviderProps) {
       } else {
         void presenceService.heartbeat('offline').catch(() => undefined);
         conversationService.stopRealtime();
+        groupChatResourceService.pause();
         messageService.pauseRealtime();
       }
     };

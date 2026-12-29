@@ -72,14 +72,16 @@ export class SimpleChatMessageService {
     return { messages: this.normalizeRecent(cached.data.messages), cursor: cached.data.cursor, hasMore: cached.data.hasMore };
   }
 
-  /** Saves the chat's newest messages for getCachedLatest. Messages still sending or not sent are left out. */
+  /** Saves the chat's newest messages for getCachedLatest. Messages still sending or not sent are left out. When only the newest are kept, the cursor is for an older one and goes too. */
   public async keepLatest(chatId: string, range: ChatMessageRange): Promise<void> {
     const userId = auth.currentUser?.uid;
     if (!userId || !chatId) return;
+    const saved = range.messages.filter((message) => !message.localState);
+    const isCut = saved.length > RECENT_MESSAGE_LIMIT;
     const data: CachedChatLatest = {
-      messages: range.messages.filter((message) => !message.localState).slice(-RECENT_MESSAGE_LIMIT),
-      cursor: range.cursor,
-      hasMore: range.hasMore,
+      messages: saved.slice(-RECENT_MESSAGE_LIMIT),
+      cursor: isCut ? null : range.cursor,
+      hasMore: isCut || range.hasMore,
     };
     await localCacheService.write(userId, LATEST_CACHE_NAMESPACE, chatId, data, {
       expiresAt: Date.now() + LATEST_CACHE_TTL_MS,

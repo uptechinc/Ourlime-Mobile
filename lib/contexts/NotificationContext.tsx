@@ -67,6 +67,8 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
   const [userId, setUserId] = useState<string | null>(authService.getVerifiedCurrentUser()?.uid ?? null);
   const hasDataRef = useRef(false);
   const didReceiveInitialInvalidationRef = useRef(false);
+  /** When the newest notification seen so far was made (ms). */
+  const newestSeenAtRef = useRef(0);
 
   const [refreshNotifications] = useState(() => createRefreshQueue(async () => {
       const user = authService.getVerifiedCurrentUser();
@@ -100,6 +102,7 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
   useEffect(() => authService.subscribeToVerifiedAuthState((user) => {
     setUserId(user?.uid ?? null);
     didReceiveInitialInvalidationRef.current = false;
+    newestSeenAtRef.current = 0;
     if (!user) {
       setNotifications([]);
       setUnreadCount(0);
@@ -131,12 +134,17 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
     return notificationService.subscribeToInvalidation(
       userId,
       (arrived) => {
+        // The listener holds only the newest one, so when that is removed (an accepted invitation, or a deleted
+        // notification) an older one takes its place. That is not news and gets no banner.
+        const newestSeenAt = newestSeenAtRef.current;
+        const madeAt = (createdAt: unknown): number => (typeof createdAt === 'string' ? Date.parse(createdAt) || 0 : 0);
+        newestSeenAtRef.current = Math.max(newestSeenAt, ...arrived.map((notification) => madeAt(notification.createdAt)));
         if (!didReceiveInitialInvalidationRef.current) {
           didReceiveInitialInvalidationRef.current = true;
           return;
         }
         // Drop-down banner for each new notification (likes, comments, friend requests, ...).
-        arrived.filter((notification) => !notification.isRead).forEach((notification) => {
+        arrived.filter((notification) => !notification.isRead && madeAt(notification.createdAt) > newestSeenAt).forEach((notification) => {
           const metadata = notification.metadata ?? {};
           const avatarUrl = typeof metadata.sourceProfileImage === 'string' ? metadata.sourceProfileImage
             : typeof notification.userDetails?.profileImage === 'string' ? notification.userDetails.profileImage : null;

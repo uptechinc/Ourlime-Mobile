@@ -13,6 +13,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useGroupChatBanners } from '@/lib/hooks/useGroupChatBanners';
 import { appUpdateService } from '@/lib/services/AppUpdateService';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { inAppNotificationService, type InAppNotificationPayload } from '@/lib/services/InAppNotificationService';
@@ -34,6 +35,7 @@ export default function InAppNotificationBanner() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { isDark, colors } = useAppTheme();
+  useGroupChatBanners();
 
   const [activeBanner, setActiveBanner] = useState<BannerData | null>(null);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

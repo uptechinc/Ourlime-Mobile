@@ -55,7 +55,7 @@ export default function MySharedHoursSheet() {
     <View>
       <ProjectButton variant="secondary" label="My shared hours across my projects" accessibilityHint="Only you can see this view" onPress={handleOpen} />
       <ProjectActionSheet visible={visible} title="My shared hours" subtitle="Only you can see this. Active projects and open work due in the next 7 days." onClose={() => setVisible(false)}>
-        <View style={{ gap: 10, paddingHorizontal: 8, paddingBottom: 8 }}>
+        <View style={{ gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
           {state.status === 'loading' ? <Text accessibilityLiveRegion="polite" style={{ color: colors.secondaryText }}>Loading your shared hours…</Text> : null}
           {state.status === 'unavailable' ? <Text style={{ color: colors.secondaryText }}>This view is not available yet.</Text> : null}
           {state.status === 'error' ? <View style={{ gap: 8 }}>

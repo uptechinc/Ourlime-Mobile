@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Archive, ChevronDown, ChevronUp } from 'lucide-react-native';
-import { ProjectButton, PROJECT_RIPPLE } from '@/components/projectManagement/ProjectUiParts';
+import { PROJECT_CARD, ProjectButton, PROJECT_RIPPLE } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { projectService } from '@/lib/services/ProjectService';
 import type { ArchivedTaskSummary } from '@/lib/types/project';
@@ -82,11 +82,11 @@ function ArchivedTaskList({ projectId, canRestore }: ArchivedTasksProps) {
 export default function ProjectArchivedTasks({ projectId, canRestore }: ArchivedTasksProps) {
   const { colors } = useAppTheme();
   const [expanded, setExpanded] = useState(false);
-  return <View style={{ gap: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12 }}>
+  return <View style={[PROJECT_CARD, { paddingVertical: 8, borderColor: colors.border, backgroundColor: colors.surface }]}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)}
       android_ripple={PROJECT_RIPPLE} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Archive size={18} color={colors.secondaryText} />
-      <Text style={{ color: colors.text, fontWeight: '800', flex: 1 }}>Archived tasks</Text>
+      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800', flex: 1 }}>Archived tasks</Text>
       {expanded ? <ChevronUp size={18} color={colors.secondaryText} /> : <ChevronDown size={18} color={colors.secondaryText} />}
     </Pressable>
     {expanded ? <ArchivedTaskList projectId={projectId} canRestore={canRestore} /> : null}

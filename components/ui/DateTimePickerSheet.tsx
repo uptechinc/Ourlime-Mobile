@@ -19,9 +19,11 @@ type Meridiem = 'AM' | 'PM';
 /** Days grid, or the year list and month grid opened from the month title for quick jumps. */
 type CalendarView = 'days' | 'years' | 'months';
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const MINUTES = Array.from({ length: 12 }, (_, index) => index * 5);
+/** Dark enough for white text on it in both themes. */
+const SELECTED_FILL = '#047857';
 const YEAR_COLUMNS = 4;
 const YEAR_ROW_HEIGHT = 52;
 const YEARS_BACK = 100;
@@ -41,7 +43,7 @@ const roundToFiveMinutes = (date: Date): Date => {
 
 /**
  * Ourlime's own calendar and time picker, used instead of the platform dialogs so every date field looks the same on
- * Android and iOS: a month grid with the selected day in the brand green, then hour, minute and AM/PM chips.
+ * Android and iOS: a month grid with the selected day in the dark brand green, then hour, minute and AM/PM chips.
  */
 export default function DateTimePickerSheet({ visible, title, mode, value, minimumDate, maximumDate, onConfirm, onClose }: DateTimePickerSheetProps) {
   const { colors } = useAppTheme();
@@ -64,7 +66,7 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
   const today = startOfDay(new Date());
 
   const days = useMemo(() => {
-    const firstWeekday = visibleMonth.getDay();
+    const firstWeekday = (visibleMonth.getDay() + 6) % 7;
     const daysInMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate();
     const cells: (Date | null)[] = Array.from({ length: firstWeekday }, () => null);
     for (let day = 1; day <= daysInMonth; day += 1) cells.push(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day));
@@ -152,9 +154,9 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
       accessibilityRole="button"
       accessibilityState={{ selected: isSelected }}
       accessibilityLabel={accessibilityLabel}
-      style={{ minWidth: 48, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: isSelected ? colors.accent : colors.border, backgroundColor: isSelected ? colors.accent : colors.control }}
+      style={{ minWidth: 48, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: isSelected ? SELECTED_FILL : colors.border, backgroundColor: isSelected ? SELECTED_FILL : colors.control }}
     >
-      <Text style={{ fontWeight: '800', color: isSelected ? colors.onAccent : colors.text }}>{label}</Text>
+      <Text style={{ fontWeight: '800', color: isSelected ? '#ffffff' : colors.text }}>{label}</Text>
     </TouchableOpacity>
   );
 
@@ -223,9 +225,9 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
                             accessibilityRole="button"
                             accessibilityState={{ selected: isSelected }}
                             accessibilityLabel={String(year)}
-                            style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? colors.accent : colors.control }}
+                            style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? SELECTED_FILL : colors.control }}
                           >
-                            <Text style={{ fontSize: 15, fontWeight: isSelected ? '900' : '700', color: isSelected ? colors.onAccent : colors.text }}>{year}</Text>
+                            <Text style={{ fontSize: 15, fontWeight: isSelected ? '900' : '700', color: isSelected ? '#ffffff' : colors.text }}>{year}</Text>
                           </TouchableOpacity>
                         </View>
                       );
@@ -247,9 +249,9 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
                         accessibilityRole="button"
                         accessibilityState={{ selected: isSelected, disabled: isDisabled }}
                         accessibilityLabel={new Date(visibleMonth.getFullYear(), month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-                        style={{ flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? colors.accent : colors.control }}
+                        style={{ flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? SELECTED_FILL : colors.control }}
                       >
-                        <Text style={{ fontSize: 15, fontWeight: isSelected ? '900' : '700', color: isSelected ? colors.onAccent : isDisabled ? colors.disabledText : colors.text }}>{label}</Text>
+                        <Text style={{ fontSize: 15, fontWeight: isSelected ? '900' : '700', color: isSelected ? '#ffffff' : isDisabled ? colors.disabledText : colors.text }}>{label}</Text>
                       </TouchableOpacity>
                     </View>
                   );
@@ -279,9 +281,9 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected, disabled: isDisabled }}
                       accessibilityLabel={day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-                      style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? colors.accent : 'transparent', borderWidth: isToday && !isSelected ? 1.5 : 0, borderColor: colors.accent }}
+                      style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: isSelected ? SELECTED_FILL : 'transparent', borderWidth: isToday && !isSelected ? 1.5 : 0, borderColor: colors.accent }}
                     >
-                      <Text style={{ fontSize: 15, fontWeight: isSelected || isToday ? '900' : '600', color: isSelected ? colors.onAccent : isDisabled ? colors.disabledText : isToday ? colors.accentText : colors.text }}>
+                      <Text style={{ fontSize: 15, fontWeight: isSelected || isToday ? '900' : '600', color: isSelected ? '#ffffff' : isDisabled ? colors.disabledText : isToday ? colors.accentText : colors.text }}>
                         {day.getDate()}
                       </Text>
                     </TouchableOpacity>
@@ -323,8 +325,8 @@ export default function DateTimePickerSheet({ visible, title, mode, value, minim
             <TouchableOpacity onPress={onClose} accessibilityRole="button" style={{ flex: 1, paddingVertical: 14, borderRadius: 14, alignItems: 'center', backgroundColor: colors.control }}>
               <Text style={{ color: colors.secondaryText, fontWeight: '900' }}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={handleConfirm} disabled={isBeforeMinimum} accessibilityRole="button" style={{ flex: 1, paddingVertical: 14, borderRadius: 14, alignItems: 'center', backgroundColor: isBeforeMinimum ? colors.disabled : colors.accent }}>
-              <Text style={{ color: isBeforeMinimum ? colors.disabledText : colors.onAccent, fontWeight: '900' }}>Done</Text>
+            <TouchableOpacity onPress={handleConfirm} disabled={isBeforeMinimum} accessibilityRole="button" style={{ flex: 1, paddingVertical: 14, borderRadius: 14, alignItems: 'center', backgroundColor: isBeforeMinimum ? colors.disabled : SELECTED_FILL }}>
+              <Text style={{ color: isBeforeMinimum ? colors.disabledText : '#ffffff', fontWeight: '900' }}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>

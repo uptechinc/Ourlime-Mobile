@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   upcomingSection: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 12 },
   upcomingCard: { width: 260, borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   calendarCard: { padding: 12, borderRadius: 18, borderWidth: 1 },
-  calendarCell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  calendarCell: { width: '14.28%', alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   calendarRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1 },
   cardList: { gap: 14 },
   card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },

@@ -2,6 +2,8 @@ import { durableWorkService } from './DurableWorkService';
 import { nativeSessionService } from './NativeSessionService';
 import { nativeTaskService } from './NativeTaskService';
 import { projectWorkspacePageService, type ProjectWorkspacePageUpdate } from './ProjectWorkspacePageService';
+import { projectWorkspaceLiveService } from './ProjectWorkspaceLiveService';
+import { projectWorkspaceCacheService } from './ProjectWorkspaceCacheService';
 import { contentDraftService } from './ContentDraftService';
 import { pageAccessService } from './PageAccessService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -33,11 +35,13 @@ import { auth, db, storage } from '@/lib/firebaseConfig';
 import { reliabilityDecoder } from './ReliabilityDecoderService';
 import { PROJECT_TIMER_DOCUMENT, projectTimerRules } from './ProjectTimerRules';
 import { projectModuleRules } from './ProjectModuleRules';
+import { readAuditChange } from './ProjectTaskActivityRules';
 import { projectScheduleRules } from './ProjectScheduleRules';
 import { projectInviteExpiryRules } from './ProjectInviteExpiryRules';
 import { projectLifecycleRules } from './ProjectLifecycleRules';
 import { projectPermissions } from './ProjectPermissionMatrix';
 import { projectTaskStatusRules } from './ProjectTaskStatusRules';
+import { readWorkflow } from '@/lib/types/projectWork';
 import { accountLifecycleVisibilityService } from '@/lib/services/AccountLifecycleVisibilityService';
 import type {
   ActiveTaskTimer,
@@ -73,6 +77,7 @@ import type {
   ProjectStatus,
   Status,
   SubTask,
+  SubTaskUpdate,
   ArchivedTaskSummary,
   Task,
   TaskAuditLogEntry,
@@ -106,13 +111,18 @@ type ProjectDocument = {
   latestOutcomeId?: unknown;
   context?: unknown;
   organizationName?: unknown;
+  workflow?: unknown;
   teamMembers?: Record<string, { role?: unknown; membershipStatus?: unknown; invitedByName?: unknown; inviteExpiresAt?: unknown }>;
   memberUids?: string[];
 };
 
 const DIRECTORY_TASK_LIMIT = 50;
 const DIRECTORY_MILESTONE_LIMIT = 25;
+/** How long a member's name and picture are reused before they are read again. */
+const MEMBER_PROFILE_FRESH_MS = 10 * 60 * 1000;
 const EARLIEST_DIRECTORY_DUE_DAY = '1900-01-01';
+
+type MemberProfile = { name: string; userName: string; email: string; avatar: string };
 
 type ProjectDirectoryInputs = {
   tasks: Task[];
@@ -148,6 +158,7 @@ export const MILESTONE_NAME_LIMIT = 120;
 export class ProjectService {
   private static instance: ProjectService;
   private readonly projectCache = new Map<string, { viewerId: string; project: ProjectRecord }>();
+  private readonly memberProfiles = new Map<string, { loadedAt: number; profile: MemberProfile }>();
 
   private constructor() {}
   private get database() { return db; }
@@ -231,27 +242,56 @@ export class ProjectService {
     const data = projectDocument.data() as ProjectDocument;
     // An expired email invitation is hidden from the invitee, as if it were never sent.
     if (project.ownerId !== userId && this.isInviteExpired(data.teamMembers?.[userId])) throw new Error('Project not found');
-    const rawMembers = data.teamMembers ?? {};
-    const memberUserIds = Object.keys(rawMembers);
-    const teamMembers: TeamMember[] = await Promise.all(
-      memberUserIds.map(async (memberId) => {
-        const memberData = rawMembers[memberId];
-        const userProfile = await this.resolveUserProfile(memberId);
-        return {
-          id: memberId,
-          name: userProfile.name,
-          email: userProfile.email,
-          avatar: userProfile.avatar,
-          role: this.readRole(memberData?.role),
-          membershipStatus: this.readMembershipStatus(memberData?.membershipStatus, memberId === project.ownerId),
-          inviteExpired: memberId !== project.ownerId && this.isInviteExpired(memberData),
-          status: 'offline',
-          isOwner: memberId === project.ownerId,
-        };
-      })
-    );
+    const teamMembers = await this.loadMembers(data, project.ownerId);
     this.projectCache.set(project.id, { viewerId: userId, project });
     return { project, teamMembers };
+  }
+
+  /** The project's people with their names and pictures, pending invitations included. */
+  private async loadMembers(data: ProjectDocument, ownerId: string): Promise<TeamMember[]> {
+    return await Promise.all(Object.entries(data.teamMembers ?? {}).map(async ([memberId, memberData]): Promise<TeamMember> => {
+      const profile = await this.resolveUserProfile(memberId);
+      return {
+        id: memberId,
+        name: profile.name,
+        ...(profile.userName ? { userName: profile.userName } : {}),
+        email: profile.email,
+        avatar: profile.avatar,
+        role: this.readRole(memberData?.role),
+        membershipStatus: this.readMembershipStatus(memberData?.membershipStatus, memberId === ownerId),
+        inviteExpired: memberId !== ownerId && this.isInviteExpired(memberData),
+        status: 'offline',
+        isOwner: memberId === ownerId,
+      };
+    }));
+  }
+
+  /**
+   * The project's people, live: someone invited, joining, leaving or changing role shows without reopening the project.
+   * Starts from the copy on the phone. Profiles are read once and reused.
+   */
+  public subscribeToMembers(projectId: string, onUpdate: (members: TeamMember[]) => void, onError: (error: Error) => void): () => void {
+    const viewerId = this.requireUserId();
+    let active = true;
+    let request = 0;
+    let shownKey = '';
+    const isCurrent = (): boolean => active && auth.currentUser?.uid === viewerId;
+    void projectWorkspaceCacheService.read(viewerId, projectId, 'members').then((saved) => { if (saved && !shownKey && isCurrent()) onUpdate(saved); });
+    const unsubscribe = onSnapshot(doc(this.database, 'projects', projectId), (snapshot) => {
+      // Without a connection an empty answer only means "not loaded yet".
+      if (!isCurrent() || !snapshot.exists()) return;
+      const data = snapshot.data() as ProjectDocument;
+      const key = JSON.stringify([data.ownerId, data.teamMembers ?? {}]);
+      if (key === shownKey) return;
+      const id = ++request;
+      void this.loadMembers(data, this.readString(data.ownerId)).then((members) => {
+        if (id !== request || !isCurrent()) return;
+        shownKey = key;
+        projectWorkspaceCacheService.save(viewerId, projectId, 'members', members);
+        onUpdate(members);
+      });
+    }, (error) => { if (isCurrent()) onError(error); });
+    return () => { active = false; unsubscribe(); };
   }
 
   public async claimEmailInvites(): Promise<number> {
@@ -469,13 +509,19 @@ export class ProjectService {
     await this.membershipMutation({ action: 'leave', projectId });
   }
 
+  /** Live tasks: the copy on the phone first, then the server's, with this person's unsaved changes on top. */
   public subscribeToTasks(projectId: string, onUpdate: (update: ProjectWorkspacePageUpdate<Task>) => void, onError: (error: Error) => void): () => void {
-    return this.subscribeWorkspace(projectId, 'tasks',
-      (document) => ({ task: this.mapTask(document), deleted: document.get('deleted') === true }),
-      (update) => {
-        if (update.status === 'loading') onUpdate(update);
-        else onUpdate({ status: 'ready', entries: update.entries.filter(({ task, deleted }) => !task.archived && !deleted).map(({ task }) => task) });
-      }, onError);
+    const viewerId = this.requireUserId();
+    return projectWorkspaceLiveService.tasks({
+      viewerId, projectId, onUpdate, onError,
+      isCurrent: () => auth.currentUser?.uid === viewerId,
+      subscribe: (onSource, onFailure) => this.subscribeWorkspace(projectId, 'tasks',
+        (document) => ({ task: this.mapTask(document), deleted: document.get('deleted') === true }),
+        (update) => {
+          if (update.status === 'loading') onSource(update);
+          else onSource({ status: 'ready', entries: update.entries.filter(({ task, deleted }) => !task.archived && !deleted).map(({ task }) => task) });
+        }, onFailure),
+    });
   }
 
   private subscribeWorkspace<Entry>(
@@ -490,16 +536,35 @@ export class ProjectService {
   }
   public subscribeToProject(projectId: string, onUpdate: (project: ProjectRecord) => void, onError: (error: Error) => void): () => void {
     let active = true;
+    let confirmed = false;
     const ownerId = this.requireUserId();
+    // The copy on the phone opens the project at once; the server's answer replaces it.
+    void projectWorkspaceCacheService.read(ownerId, projectId, 'project').then((saved) => {
+      if (!saved || !active || confirmed || auth.currentUser?.uid !== ownerId) return;
+      if (!this.getCachedProject(projectId)) this.projectCache.set(projectId, { viewerId: ownerId, project: saved });
+      onUpdate(saved);
+    });
     const unsubscribe = onSnapshot(doc(this.database, 'projects', projectId), (snapshot) => {
         if (!active) return;
+        // Without a connection an empty answer means "not loaded yet", not that the project is gone.
+        if (!snapshot.exists() && snapshot.metadata?.fromCache) return;
+        confirmed = true;
         try {
           if (!snapshot.exists() || accountLifecycleVisibilityService.isHidden(snapshot.data())) throw new Error('Project access is no longer available.');
           const project = this.mapProject(snapshot as QueryDocumentSnapshot, ownerId);
           this.projectCache.set(project.id, { viewerId: ownerId, project });
+          projectWorkspaceCacheService.save(ownerId, projectId, 'project', project);
           onUpdate(project);
-        } catch (error: unknown) { onError(error instanceof Error ? error : new Error('Project access changed.')); }
-      }, (error) => { if (active) onError(error); });
+        } catch (error: unknown) {
+          void projectWorkspaceCacheService.forget(ownerId, projectId);
+          onError(error instanceof Error ? error : new Error('Project access changed.'));
+        }
+      }, (error) => {
+        if (!active) return;
+        confirmed = true;
+        if (this.classifyLoadError(error) === 'permission-denied') void projectWorkspaceCacheService.forget(ownerId, projectId);
+        onError(error);
+      });
     return () => { active = false; unsubscribe?.(); };
   }
 
@@ -566,22 +631,27 @@ export class ProjectService {
   public async updateTaskStatus(projectId: string, taskId: string, status: Status): Promise<void> {
     await this.taskMutation(projectId, taskId, { action: 'update', payload: { status } });
   }
-  public async updateTask(projectId: string, taskId: string, updates: TaskFieldUpdate, expectedVersion?: number): Promise<void> {
-    await this.taskMutation(projectId, taskId, { action: 'update', payload: updates }, expectedVersion);
+  /** Saves the fields and returns the task's new version. Prefer projectTaskActionService, which shows the change at once. */
+  public async updateTask(projectId: string, taskId: string, updates: TaskFieldUpdate, expectedVersion?: number): Promise<number> {
+    return await this.taskMutation(projectId, taskId, { action: 'update', payload: updates }, expectedVersion);
   }
   public async deleteTask(projectId: string, taskId: string): Promise<void> {
     await this.taskMutation(projectId, taskId, { action: 'delete', payload: {} });
     await this.clearTimerFor(projectId, taskId);
   }
-  public async archiveTask(projectId: string, taskId: string): Promise<void> {
-    await this.taskMutation(projectId, taskId, { action: 'archive', payload: {} });
+  public async archiveTask(projectId: string, taskId: string): Promise<number> {
+    const version = await this.taskMutation(projectId, taskId, { action: 'archive', payload: {} });
     await this.clearTimerFor(projectId, taskId);
+    return version;
   }
-  public async addSubTask(projectId: string, taskId: string, title: string): Promise<void> {
-    await this.taskMutation(projectId, taskId, { action: 'add_subtask', payload: { title } });
+  public async addSubTask(projectId: string, taskId: string, title: string, extra: Pick<SubTaskUpdate, 'assignee' | 'dueDate'> = {}): Promise<number> {
+    return await this.taskMutation(projectId, taskId, { action: 'add_subtask', payload: { title, ...(extra.assignee ? { assignee: extra.assignee } : {}), ...(extra.dueDate ? { dueDate: extra.dueDate } : {}) } });
   }
-  public async toggleSubTask(projectId: string, taskId: string, subtaskId: string, completed?: boolean): Promise<void> {
-    await this.taskMutation(projectId, taskId, { action: 'toggle_subtask', payload: completed === undefined ? { subtaskId } : { subtaskId, completed } });
+  public async updateSubTask(projectId: string, taskId: string, subtaskId: string, updates: SubTaskUpdate): Promise<number> {
+    return await this.taskMutation(projectId, taskId, { action: 'update_subtask', payload: { ...updates, subtaskId } });
+  }
+  public async deleteSubTask(projectId: string, taskId: string, subtaskId: string): Promise<number> {
+    return await this.taskMutation(projectId, taskId, { action: 'delete_subtask', payload: { subtaskId } });
   }
   public async addComment(projectId: string, taskId: string, content: string, mentions: string[] = []): Promise<void> {
     await this.taskMutation(projectId, taskId, { action: 'comment', payload: mentions.length ? { content, mentions } : { content } });
@@ -616,14 +686,9 @@ export class ProjectService {
    */
   public async createFullTask(project: ProjectRecord, teamMembers: TeamMember[], taskId: string, fields: FullTaskInput, files: PickedTaskFile[] = [], subTasks: { title: string }[] = [], onUploaded?: (fileName: string) => void): Promise<void> {
     if (!projectPermissions.can(project.role, 'task.create')) throw new Error('Viewers cannot create tasks.');
-    // Contributors may assign only themselves (Wave 2), so a task they leave unassigned stays unassigned.
-    const autoAssign = project.automationRules['1'] !== false && projectPermissions.can(project.role, 'task.assign_any');
     const hasAssignee = Boolean(fields.assignee) || fields.assignees.length > 0 || fields.assignedToAll;
-    let effective = fields;
-    if (autoAssign && !hasAssignee) {
-      const leadId = project.ownerId || teamMembers.find((member) => member.isOwner || member.role === 'admin' || member.role === 'owner')?.id || '';
-      if (leadId) effective = { ...fields, assignee: leadId, assignees: [leadId] };
-    }
+    const leadId = hasAssignee ? '' : this.defaultAssignee(project, teamMembers);
+    const effective = leadId ? { ...fields, assignee: leadId, assignees: [leadId] } : fields;
     const attachments: FileAttachment[] = [];
     for (const file of files) {
       attachments.push(await this.uploadAttachment(project.id, taskId, file));
@@ -631,7 +696,17 @@ export class ProjectService {
     }
     const payload: FullTaskInput = { ...effective };
     if (!payload.recurrence) delete payload.recurrence;
+    if (!payload.statusId) delete payload.statusId;
     await this.taskMutation(project.id, taskId, { action: 'create', payload: { fields: payload, subTasks, attachments } });
+  }
+
+  /**
+   * Who gets a task nobody was picked for: the project lead while "auto-assign" (rule 1) is on, '' otherwise.
+   * Contributors may assign only themselves (Wave 2), so a task they leave unassigned stays unassigned.
+   */
+  public defaultAssignee(project: ProjectRecord, teamMembers: readonly TeamMember[]): string {
+    if (project.automationRules['1'] === false || !projectPermissions.can(project.role, 'task.assign_any')) return '';
+    return project.ownerId || teamMembers.find((member) => member.isOwner || member.role === 'admin' || member.role === 'owner')?.id || '';
   }
 
   /** Website duplicateTask: same fields, "(copy)" title, back to To Do. */
@@ -683,18 +758,23 @@ export class ProjectService {
     }
   }
 
-  private async taskMutation(projectId: string, taskId: string, operation: Parameters<typeof nativeTaskService.mutate>[3], expectedVersion?: number): Promise<void> {
+  private async taskMutation(projectId: string, taskId: string, operation: Parameters<typeof nativeTaskService.mutate>[3], expectedVersion?: number): Promise<number> {
     const ownerId = this.requireUserId();
     await nativeSessionService.ensure(ownerId);
-    if (expectedVersion === undefined) await nativeTaskService.mutate(ownerId, projectId, taskId, operation);
-    else await nativeTaskService.mutate(ownerId, projectId, taskId, operation, expectedVersion);
+    if (expectedVersion === undefined) return await nativeTaskService.mutate(ownerId, projectId, taskId, operation);
+    return await nativeTaskService.mutate(ownerId, projectId, taskId, operation, expectedVersion);
   }
 
   // ── Milestones (server-written: mutateProjectMembership milestone_*) & task templates (direct writes) ──
 
   public subscribeToMilestones(projectId: string, onUpdate: (update: ProjectWorkspacePageUpdate<Milestone>) => void, onError: (error: Error) => void): () => void {
-    return this.subscribeWorkspace(projectId, 'milestones',
-      (document) => this.mapMilestone(document.id, document.data()), onUpdate, onError);
+    const viewerId = this.requireUserId();
+    return projectWorkspaceLiveService.milestones({
+      viewerId, projectId, onUpdate, onError,
+      isCurrent: () => auth.currentUser?.uid === viewerId,
+      subscribe: (onSource, onFailure) => this.subscribeWorkspace(projectId, 'milestones',
+        (document) => this.mapMilestone(document.id, document.data()), onSource, onFailure),
+    });
   }
 
   /**
@@ -941,6 +1021,11 @@ export class ProjectService {
     await this.inviteMember(projectId, invitation.email, invitation.role);
   }
 
+  /** The address can no longer join with the invitation it was sent. */
+  public async cancelEmailInvite(projectId: string, invitationId: string): Promise<void> {
+    await this.membershipMutation({ action: 'email_invite_cancel', projectId, invitationId });
+  }
+
   public async changeMemberRole(projectId: string, targetUserId: string, role: ProjectRole): Promise<void> {
     await this.membershipMutation({ action: 'role', projectId, targetId: targetUserId, role });
   }
@@ -952,7 +1037,7 @@ export class ProjectService {
   public async transferOwnership(projectId: string, newOwnerId: string): Promise<void> {
     await this.membershipMutation({ action: 'transfer', projectId, targetId: newOwnerId });
   }
-  private async membershipMutation(input: { action: 'claim' | 'email_invites' | 'accept' | 'decline' | 'invite' | 'cancel' | 'resend' | 'role' | 'remove' | 'leave' | 'transfer' | 'create' | 'delete_project' | 'settings' | 'transition'; fields?: { name: string; description: string; status?: 'active' | 'draft' }; projectId?: string; targetId?: string; recipient?: string; role?: ProjectRole; planTier?: ProjectPlanTier; automationRules?: { [ruleId: string]: boolean }; operationId?: string; expectedStatus?: ProjectStatus; toStatus?: ProjectStatus; reason?: string; outcome?: ProjectOutcomeInput }): Promise<{ claimed?: unknown; invitations?: unknown }> {
+  private async membershipMutation(input: { action: 'claim' | 'email_invites' | 'email_invite_cancel' | 'accept' | 'decline' | 'invite' | 'cancel' | 'resend' | 'role' | 'remove' | 'leave' | 'transfer' | 'create' | 'delete_project' | 'settings' | 'transition'; fields?: { name: string; description: string; status?: 'active' | 'draft' }; projectId?: string; targetId?: string; invitationId?: string; recipient?: string; role?: ProjectRole; planTier?: ProjectPlanTier; automationRules?: { [ruleId: string]: boolean }; operationId?: string; expectedStatus?: ProjectStatus; toStatus?: ProjectStatus; reason?: string; outcome?: ProjectOutcomeInput }): Promise<{ claimed?: unknown; invitations?: unknown }> {
     pageAccessService.assertMutation('/projectManagement');
     const ownerId = this.requireUserId();
     await nativeSessionService.ensure(ownerId);
@@ -969,6 +1054,9 @@ export class ProjectService {
       title: this.readString(data.title) || 'Untitled task',
       description: this.readString(data.description),
       status: projectTaskStatusRules.read(data.status),
+      ...(this.readString(data.statusId) ? { statusId: this.readString(data.statusId) } : {}),
+      ...(typeof data.order === 'number' && Number.isFinite(data.order) ? { order: data.order } : {}),
+      completedAt: this.readIsoTime(data.completedAt),
       priority: data.priority === 'urgent' || data.priority === 'high' || data.priority === 'low' ? data.priority : 'medium',
       assignee: this.readString(data.assignee),
       assignees: Array.isArray(data.assignees) ? data.assignees.map((id) => this.readString(id)).filter(Boolean) : [],
@@ -982,7 +1070,7 @@ export class ProjectService {
       version: this.readNumber(data.version),
       createdAt: this.readString(data.createdAt),
       updatedAt: this.readString(data.updatedAt),
-      subTasks: Array.isArray(data.subTasks) ? (data.subTasks as SubTask[]) : [],
+      subTasks: this.mapSubTasks(data.subTasks),
       comments: Array.isArray(data.comments) ? (data.comments as Comment[]).map((comment) => ({ ...comment, author: comment.userId || comment.author })) : [],
       attachments: Array.isArray(data.attachments) ? (data.attachments as FileAttachment[]) : [],
       timeEntries: Array.isArray(data.timeEntries) ? (data.timeEntries as TimeEntry[]) : [],
@@ -996,10 +1084,30 @@ export class ProjectService {
         const record = entry as Record<string, unknown>;
         const timestamp = this.readString(record.timestamp);
         if (!timestamp) return [];
-        return [{ id: this.readString(record.id) || timestamp, action: this.readString(record.action), detail: this.readString(record.detail), userId: this.readString(record.userId), timestamp }];
+        return [{ id: this.readString(record.id) || timestamp, action: this.readString(record.action), detail: this.readString(record.detail), userId: this.readString(record.userId), timestamp, ...readAuditChange(record) }];
       }) : [],
       schedule: data.schedule && typeof data.schedule === 'object' && !Array.isArray(data.schedule) ? projectScheduleRules.read(data.schedule) : null,
     };
+  }
+
+  private mapSubTasks(value: unknown): SubTask[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((entry): SubTask[] => {
+      if (!entry || typeof entry !== 'object') return [];
+      const item = entry as { [key: string]: unknown };
+      const id = this.readString(item.id);
+      if (!id) return [];
+      const assignee = this.readString(item.assignee);
+      const dueDate = this.toCalendarDate(item.dueDate);
+      return [{ id, title: this.readString(item.title), completed: item.completed === true, createdAt: this.readString(item.createdAt), ...(assignee ? { assignee } : {}), ...(dueDate ? { dueDate } : {}) }];
+    });
+  }
+
+  /** An ISO time, whether it was stored as text or as a Firestore timestamp; null when there is none. */
+  private readIsoTime(value: unknown): string | null {
+    if (typeof value === 'string') return value || null;
+    const date = this.readDate(value);
+    return date.getTime() === 0 ? null : date.toISOString();
   }
 
   private readRecurrence(value: unknown): RecurrenceRule | null {
@@ -1067,6 +1175,7 @@ export class ProjectService {
       latestOutcomeId: this.readString(data.latestOutcomeId),
       context: data.context === 'personal' || data.context === 'organization' || data.context === 'public' ? data.context : data.visibility === 'public' ? 'public' : 'personal',
       organizationName: data.context === 'organization' ? this.readString(data.organizationName).slice(0, 120) : '',
+      workflow: readWorkflow(data.workflow),
     };
   }
 
@@ -1084,19 +1193,23 @@ export class ProjectService {
     }
   }
 
-  private async resolveUserProfile(userId: string): Promise<{ name: string; email: string; avatar: string }> {
+  private async resolveUserProfile(userId: string): Promise<MemberProfile> {
+    const known = this.memberProfiles.get(userId);
+    if (known && Date.now() - known.loadedAt < MEMBER_PROFILE_FRESH_MS) return known.profile;
     try {
-      const userDocument = await getDoc(doc(this.database, 'users', userId));
-      const userData = userDocument.data();
+      const userData = (await getDoc(doc(this.database, 'users', userId))).data();
       const fullName = [this.readString(userData?.firstName), this.readString(userData?.lastName)].filter(Boolean).join(' ');
-      return {
+      const profile: MemberProfile = {
         name: this.readString(userData?.displayName) || fullName || this.readString(userData?.userName) || 'User',
+        userName: this.readString(userData?.userName),
         // Other members' emails are private (users/{uid}/private/profile).
         email: '',
         avatar: this.readString(userData?.profileImage) || this.readString(userData?.avatar) || '',
       };
+      if (userData) this.memberProfiles.set(userId, { loadedAt: Date.now(), profile });
+      return profile;
     } catch {
-      return { name: 'User', email: '', avatar: '' };
+      return known?.profile ?? { name: 'User', userName: '', email: '', avatar: '' };
     }
   }
 

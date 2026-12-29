@@ -75,6 +75,7 @@ import { COMMUNITY_MODULE_IDS, COMMUNITY_MODULE_LABELS, communityModuleViewActio
 import type { CommunityCalendarEntry, CommunitySearchKind, CommunitySearchResult } from '@/lib/types/communityWorkspace';
 import CommunityNoticeboardWorkspace from '@/components/communities/workspace/CommunityNoticeboardWorkspace';
 import CommunityDiscussionsWorkspace from '@/components/communities/workspace/CommunityDiscussionsWorkspace';
+import CommunityChatsWorkspace from '@/components/communities/workspace/CommunityChatsWorkspace';
 import CommunityCalendarWorkspace from '@/components/communities/workspace/CommunityCalendarWorkspace';
 import CommunityFormsWorkspace from '@/components/communities/workspace/CommunityFormsWorkspace';
 import CommunityResourcesWorkspace from '@/components/communities/workspace/CommunityResourcesWorkspace';
@@ -137,10 +138,10 @@ const EMPTY_DASHBOARD: ResourceState<CommunityDashboardData> = {
 };
 
 const TAB_OF_MODULE: { [moduleId in CommunityModuleId]: CommunityTab } = {
-	feed: 'posts', noticeboard: 'noticeboard', discussions: 'discussions', events: 'events', calendar: 'calendar', polls: 'polls',
+	feed: 'posts', chats: 'chats', noticeboard: 'noticeboard', discussions: 'discussions', events: 'events', calendar: 'calendar', polls: 'polls',
 	resources: 'resources', forms: 'forms', committees: 'committees', members: 'members', projects: 'projects', learning: 'learning',
 };
-const TAB_TARGETS: CommunityTab[] = ['projects', 'learning', 'noticeboard', 'discussions', 'calendar', 'resources', 'forms', 'committees', 'events', 'polls', 'members', 'about', 'search'];
+const TAB_TARGETS: CommunityTab[] = ['chats', 'projects', 'learning', 'noticeboard', 'discussions', 'calendar', 'resources', 'forms', 'committees', 'events', 'polls', 'members', 'about', 'search'];
 
 export default function CommunityDetailScreen() {
 	const router = useRouter();
@@ -1382,6 +1383,9 @@ export default function CommunityDetailScreen() {
 							{visibleTab === 'search' && workspace ? (
 								<CommunitySearchWorkspace communityId={community.id} kinds={searchKinds} onOpenResult={openSearchResult}
 									kindLabels={{ posts: workspaceLabel('feed'), members: workspaceLabel('members'), events: workspaceLabel('events'), discussions: workspaceLabel('discussions'), resources: workspaceLabel('resources') }} />
+							) : null}
+							{visibleTab === 'chats' ? (
+								<CommunityChatsWorkspace key={community.id} communityId={community.id} title={community.title} viewerId={viewerId} />
 							) : null}
 							{visibleTab === 'members' ? (
 								<CommunityMembersWorkspace

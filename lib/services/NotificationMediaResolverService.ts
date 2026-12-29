@@ -168,6 +168,11 @@ export class NotificationMediaResolverService {
       case 'project_invite':
       case 'community_project_link':
         return { icon: 'folder', bg: '#8b5cf6', color: '#ffffff' };
+      case 'task_assigned':
+      case 'project_update':
+        return { icon: 'check-square', bg: '#8b5cf6', color: '#ffffff' };
+      case 'project_reminder':
+        return { icon: 'clock', bg: '#f59e0b', color: '#ffffff' };
       case 'marketplace_listing':
       case 'listing_review':
       case 'seller_review':

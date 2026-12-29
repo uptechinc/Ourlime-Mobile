@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, Appearance, View, useColorScheme } from 'react-native';
+import { ActivityIndicator, AppState, Appearance, StatusBar, View, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ResolvedSettingsTheme, SettingsTheme } from '@/lib/profile/settings/SettingsService';
 
@@ -137,7 +137,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const colors = isDark ? DARK_COLORS : LIGHT_COLORS;
   const value = useMemo<ThemeContextValue>(() => ({ theme, isDark, colors, setTheme }), [colors, isDark, setTheme, theme]);
   if (!hydrated) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#020617' : '#ffffff' }}><ActivityIndicator color="#10b981" /></View>;
-  return <ThemeContext.Provider value={value}><View style={{ flex: 1, backgroundColor: colors.canvas }}>{children}</View></ThemeContext.Provider>;
+  return <ThemeContext.Provider value={value}><View style={{ flex: 1, backgroundColor: colors.canvas }}>{/* For every screen that sets none itself, also when the theme changes while the app is open. */}<StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />{children}</View></ThemeContext.Provider>;
 }
 
 export function useAppTheme(): ThemeContextValue {

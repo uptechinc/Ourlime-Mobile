@@ -20,7 +20,7 @@ export function describeProjectActivity(event: ProjectActivityEvent, nameOf: (us
     case 'project.status_changed': return `${actor} changed the status from ${statusLabel(event.from)} to ${statusLabel(event.to)}`;
     case 'project.deleted': return `${actor} deleted the project`;
     case 'project.ownership_transferred': return `${actor} made ${nameOf(event.to)} the owner`;
-    case 'project.settings_changed': return `${actor} changed the ${event.changed.includes('planTier') ? 'plan' : 'automation settings'}`;
+    case 'project.settings_changed': return `${actor} changed the ${event.changed.includes('planTier') ? 'plan' : event.changed.includes('workflow') ? 'statuses' : event.changed.includes('inviteLink') ? 'invite link' : 'automation settings'}`;
     case 'member.invited':
       if (event.subjectKind === 'email_invite') return `${actor} invited someone by email as ${roleLabel(event.role)}`;
       return `${actor} invited ${subject} as ${roleLabel(event.role)}`;

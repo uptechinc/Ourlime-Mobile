@@ -24,6 +24,7 @@ import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
 import { PostService, type PostItem } from '@/lib/services/PostService';
 import { AuthService } from '@/lib/services/AuthService';
+import { groupChatRoute } from '@/lib/navigation/groupChatRoutes';
 import { AdminModerationService, type AdminModerationAction, type AdminModerationReport } from '@/lib/services/AdminModerationService';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminIconName, type AdminToneName } from '@/lib/admin/adminTokens';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -690,14 +691,19 @@ export default function AdminReportDetailRoute() {
 
 			// 8. CHAT MESSAGE
 			if (normalizedType === 'chat_message' || normalizedType === 'message') {
+				// A community chat is another screen than a private one, and its name says where the message was sent.
+				const isGroupChat = targetSnapshot?.chatKind === 'group';
+				const chatRoute = !reportItem.chatId ? undefined : isGroupChat ? String(groupChatRoute(reportItem.chatId)) : `/chat/${reportItem.chatId}`;
+				const chatTitle = isGroupChat ? [targetSnapshot?.chatName, targetSnapshot?.communityTitle].filter((name): name is string => typeof name === 'string' && name !== '').join(' · ') : '';
 				if (targetSnapshot) {
 					setTargetContent({
 						loading: false,
 						error: null,
 						found: true,
 						kind: 'chat_message',
+						title: chatTitle || undefined,
 						content: typeof targetSnapshot.message === 'string' ? targetSnapshot.message : '',
-						destinationRoute: reportItem.chatId ? `/chat/${reportItem.chatId}` : undefined,
+						destinationRoute: chatRoute,
 					});
 					return;
 				}
@@ -706,7 +712,7 @@ export default function AdminReportDetailRoute() {
 					error: null,
 					found: false,
 					kind: 'chat_message',
-					destinationRoute: reportItem.chatId ? `/chat/${reportItem.chatId}` : undefined,
+					destinationRoute: chatRoute,
 				});
 				return;
 			}
@@ -835,7 +841,9 @@ export default function AdminReportDetailRoute() {
 					? 'Open profile'
 					: targetContent.kind === 'community'
 						? 'Open community'
-						: 'Open content';
+						: targetContent.kind === 'chat_message'
+							? 'Open chat'
+							: 'Open content';
 
 	const overflowActions: AdminOverflowItem[] = [
 		...(destinationRoute ? [{ key: 'open', label: openContentLabel, icon: 'external-link' as const, onPress: () => router.push(destinationRoute as Href) }] : []),

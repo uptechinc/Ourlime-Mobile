@@ -14,6 +14,7 @@ type VoiceNotePlayerProps = {
   playbackId?: string;
   /** Audio file attachments show their name instead of the mic icon. */
   fileName?: string;
+  onLongPress?: () => void;
 };
 
 const BAR_HEIGHTS = [8, 16, 12, 24, 18, 10, 22, 14, 20, 8, 16, 26, 12, 18, 10, 24, 14, 20, 8, 16];
@@ -26,7 +27,7 @@ function formatDuration(seconds: number): string {
 }
 
 /** Plays a voice note or audio file inside the app (no browser). */
-export function VoiceNotePlayer({ audioUrl, duration, isSentByMe, playbackId, fileName }: VoiceNotePlayerProps) {
+export function VoiceNotePlayer({ audioUrl, duration, isSentByMe, playbackId, fileName, onLongPress }: VoiceNotePlayerProps) {
   const id = playbackId ?? audioUrl;
   const [state, setState] = useState<VoiceNotePlaybackState>(voiceNotePlaybackService.getState());
   const [waveWidth, setWaveWidth] = useState(0);
@@ -66,6 +67,7 @@ export function VoiceNotePlayer({ audioUrl, duration, isSentByMe, playbackId, fi
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <TouchableOpacity
           onPress={handleToggle}
+          onLongPress={onLongPress}
           accessibilityRole="button"
           accessibilityLabel={playing ? 'Pause audio' : 'Play audio'}
           style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: isSentByMe ? 'rgba(255,255,255,0.25)' : '#10b981', alignItems: 'center', justifyContent: 'center' }}
@@ -77,6 +79,7 @@ export function VoiceNotePlayer({ audioUrl, duration, isSentByMe, playbackId, fi
           <Pressable
             onLayout={(event: LayoutChangeEvent) => setWaveWidth(event.nativeEvent.layout.width)}
             onPress={(event) => handleSeek(event.nativeEvent.locationX)}
+            onLongPress={onLongPress}
             accessibilityLabel="Seek audio"
             style={{ flexDirection: 'row', alignItems: 'center', height: 28, gap: 2 }}
           >

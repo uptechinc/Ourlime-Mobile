@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Switch, Text, View } from 'react-native';
-import { Eye, Flag, MessageCircleQuestion, UserPlus } from 'lucide-react-native';
+import { Eye, MessageCircleQuestion, Milestone as MilestoneIcon, UserPlus } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -135,7 +135,7 @@ export default function ProjectClientsPanel({ projectId, milestones, stakeholder
         )}
       </ProjectSection>
 
-      <ProjectSection title={`Shared milestones (${sharedCount})`} icon={<Flag size={16} color={colors.mutedText} />}>
+      <ProjectSection title={`Shared milestones (${sharedCount})`} icon={<MilestoneIcon size={16} color={colors.mutedText} />}>
         {milestones.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>No milestones yet.</Text> : milestones.map((milestone) => (
           <View key={milestone.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
             <View style={{ flex: 1 }}>

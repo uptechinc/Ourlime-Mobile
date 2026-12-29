@@ -1,0 +1,83 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner-native';
+import { toForwardDraft } from '@/components/chat/group/conversation/conversationRules';
+import { useGroupChatRows } from '@/lib/hooks/useGroupChat';
+import { messagingService, type ConversationEntry } from '@/lib/messaging/MessagingService';
+import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
+import { useResourceStore } from '@/lib/store/useResourceStore';
+import type { GroupChatKind, GroupMessage } from '@/lib/types/groupChat';
+
+export type ForwardTarget = {
+  key: string;
+  id: string;
+  name: string;
+  detail: string;
+  image: string;
+  /** null for a 1:1 chat. */
+  group: { kind: GroupChatKind; communityImageUrl: string } | null;
+  lastActivityAt: number;
+};
+export type ForwardState = 'sending' | 'sent';
+
+const personName = (person: ConversationEntry): string => [person.firstName, person.lastName].filter(Boolean).join(' ') || person.userName || 'Member';
+
+/** The chats a message can be sent on to (latest first), and sending it. */
+export function useForwardTargets(userId: string, fromChatId: string, message: GroupMessage, search: string) {
+  const { rows } = useGroupChatRows();
+  const savedPeople = useResourceStore((state) => state.conversations.data);
+  const [loadedPeople, setLoadedPeople] = useState<ConversationEntry[] | null>(null);
+  const [states, setStates] = useState<{ [key: string]: ForwardState }>({});
+  // The same id when a send is tried again, so it can't arrive twice.
+  const messageIdsRef = useRef(new Map<string, string>());
+  const needsPeople = savedPeople === null;
+
+  useEffect(() => {
+    if (!needsPeople) return;
+    let isCurrent = true;
+    void messagingService.fetchConversations(userId).then((people) => { if (isCurrent) setLoadedPeople(people); }, (error: unknown) => {
+      console.error('[useForwardTargets.loadPeople] Error:', error);
+      if (isCurrent) setLoadedPeople([]);
+    });
+    return () => { isCurrent = false; };
+  }, [needsPeople, userId]);
+
+  const people = savedPeople ?? loadedPeople;
+  /** The place of each chat when the sheet opened: sending to a chat makes it the latest, and the rows must not jump then. */
+  const [placeOf, setPlaceOf] = useState<ReadonlyMap<string, number> | null>(null);
+  const targets = useMemo((): ForwardTarget[] => {
+    const groups = rows.filter((row) => row.chatId !== fromChatId && (row.kind !== 'announcements' || row.role === 'admin')).map((row): ForwardTarget => ({
+      key: `group:${row.chatId}`, id: row.chatId, name: row.name, detail: row.communityTitle, image: row.imageUrl, group: { kind: row.kind, communityImageUrl: row.communityImageUrl }, lastActivityAt: row.lastActivityAt,
+    }));
+    const direct = (people ?? []).map((person): ForwardTarget => ({
+      key: `person:${person.uid}`, id: person.uid, name: personName(person), detail: person.userName ? `@${person.userName}` : '', image: person.profilePicture ?? '', group: null, lastActivityAt: person.lastMessageTime?.toMillis() ?? 0,
+    }));
+    const place = (target: ForwardTarget): number => placeOf?.get(target.key) ?? Number.MAX_SAFE_INTEGER;
+    return [...groups, ...direct].sort((left, right) => place(left) - place(right) || right.lastActivityAt - left.lastActivityAt || left.name.localeCompare(right.name));
+  }, [fromChatId, people, placeOf, rows]);
+  if (placeOf === null && people !== null && targets.length > 0) setPlaceOf(new Map(targets.map((target, index) => [target.key, index])));
+
+  const wanted = search.trim().toLocaleLowerCase();
+  const shown = useMemo(() => (wanted ? targets.filter((target) => `${target.name} ${target.detail}`.toLocaleLowerCase().includes(wanted)) : targets), [targets, wanted]);
+
+  const send = async (target: ForwardTarget): Promise<void> => {
+    if (states[target.key]) return;
+    setStates((current) => ({ ...current, [target.key]: 'sending' }));
+    try {
+      const draft = toForwardDraft(message);
+      if (target.group) {
+        const messageId = messageIdsRef.current.get(target.key) ?? groupChatService.newId();
+        messageIdsRef.current.set(target.key, messageId);
+        await groupChatService.send(target.id, messageId, draft);
+      } else {
+        await messagingService.sendMessage(target.id, draft.message, userId, undefined, draft.attachment, draft.sticker ? { type: 'sticker', ...draft.sticker } : undefined, draft.voiceNote ? { type: 'voiceNote', ...draft.voiceNote } : undefined, true);
+      }
+      setStates((current) => ({ ...current, [target.key]: 'sent' }));
+    } catch (error: unknown) {
+      console.error('[useForwardTargets.send] Error:', error);
+      setStates(({ [target.key]: _failed, ...rest }) => rest);
+      toast.error(groupChatErrorMessage(error, `The message could not be forwarded to ${target.name}.`));
+    }
+  };
+
+  return { targets: shown, isLoading: people === null, states, send };
+}

@@ -1,11 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { CalendarClock, ChevronDown, ChevronUp, Plus, X } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
-import { EmptyPanel, PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
-import { PROJECT_RIPPLE, ProjectButton, ProjectChip, ProjectPill } from '@/components/projectManagement/ProjectUiParts';
+import { PROJECT_RIPPLE, ProjectButton, ProjectChip, ProjectPill, ProjectSection } from '@/components/projectManagement/ProjectUiParts';
 import { ProjectDayField, ProjectEditSheet, ProjectOptionChips, ProjectTextField, projectListStyle } from '@/components/projectManagement/ProjectFormParts';
 import { formatCalendarDate } from '@/components/projectManagement/projectFormat';
 import { contentDraftService } from '@/lib/services/ContentDraftService';
@@ -21,6 +20,10 @@ type ProjectMeetingsPanelProps = {
   currentUserId: string;
   /** Opens a loaded task; false when it is not loaded (yet). */
   onOpenTask?: (taskId: string) => boolean;
+  /** Goes up by one each time "Add to this project" asks for this card's form. */
+  startCount: number;
+  /** True while there is nothing to show and this person can add something. */
+  onCanAddChange: (canAdd: boolean) => void;
 };
 
 type ItemDraft = { id: string; text: string; ownerUid: string; dueDate: string; done: boolean; converted: boolean };
@@ -60,7 +63,7 @@ const fieldsOf = (draft: Draft, meeting: ProjectMeeting | null): ProjectMeetingF
  * Renders nothing while the server flag EPROJECTS_MEETINGS is off. Accepted members read; contributors record and
  * edit while the project is active and turn an open action item into a project task.
  */
-export default function ProjectMeetingsPanel({ projectId, members, currentUserId, onOpenTask }: ProjectMeetingsPanelProps) {
+export default function ProjectMeetingsPanel({ projectId, members, currentUserId, onOpenTask, startCount, onCanAddChange }: ProjectMeetingsPanelProps) {
   const { colors } = useAppTheme();
   const meetings = useProjectMeetings(projectId);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -74,14 +77,24 @@ export default function ProjectMeetingsPanel({ projectId, members, currentUserId
   const nameOf = useMemo(() => { const names = new Map(members.map((member) => [member.id, member.name])); return (uid: string): string => (!uid ? 'Nobody yet' : uid === currentUserId ? 'You' : names.get(uid) ?? 'A former member'); }, [currentUserId, members]);
   const ownerOptions = useMemo(() => [{ value: '', label: 'Nobody yet' }, ...members.map((member) => ({ value: member.id, label: member.id === currentUserId ? 'Me' : member.name }))], [currentUserId, members]);
 
-  if (meetings.enabled === false) return null;
-  if (meetings.enabled === null && !meetings.error) return <ActivityIndicator color={colors.accent} accessibilityLabel="Loading meetings" />;
-
   const openForm = (meeting: ProjectMeeting | 'new'): void => {
     setFormError('');
     setDraft(draftOf(meeting === 'new' ? null : meeting, currentUserId));
     setEditing(meeting);
   };
+  const isEmpty = meetings.meetings.length === 0 && !meetings.error;
+  const isAddable = meetings.enabled === true && !meetings.loading && isEmpty && meetings.canCreate;
+  useEffect(() => { onCanAddChange(isAddable); }, [isAddable, onCanAddChange]);
+  const handledStartRef = useRef(startCount);
+  useEffect(() => {
+    if (startCount === handledStartRef.current) return;
+    handledStartRef.current = startCount;
+    setFormError('');
+    setDraft(draftOf(null, currentUserId));
+    setEditing('new');
+  }, [currentUserId, startCount]);
+  if (meetings.enabled === false || (isEmpty && editing === null)) return null;
+
   const change = (next: Partial<Draft>): void => { setDraft((previous) => ({ ...previous, ...next })); setFormError(''); };
   const changeItem = (itemId: string, next: Partial<ItemDraft>): void => setDraft((previous) => ({ ...previous, items: previous.items.map((item) => (item.id === itemId ? { ...item, ...next } : item)) }));
 
@@ -133,23 +146,14 @@ export default function ProjectMeetingsPanel({ projectId, members, currentUserId
   const heading = { color: colors.text, fontSize: 13, fontWeight: '800' as const };
 
   return (
-    <View style={{ gap: 12 }}>
-      <PanelHeader
-        icon={<CalendarClock size={18} color={colors.accent} />}
-        title="Meetings"
-        description="Minutes, decisions and action items from team meetings. Only accepted project members see them."
-        action={meetings.canCreate ? <ProjectButton label="Record a meeting" icon={<Plus size={18} color="#ffffff" />} onPress={() => openForm('new')} /> : null}
-      />
+    <ProjectSection title="Meetings" icon={<CalendarClock size={18} color={colors.accentText} />}
+      action={meetings.canCreate ? <ProjectButton label="Add" accessibilityLabel="Record a meeting" variant="secondary" isCompact onPress={() => openForm('new')} /> : undefined}>
       {meetings.error ? (
         <View style={{ gap: 8 }}>
           <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontSize: 13 }}>{meetings.error}</Text>
           <ProjectButton variant="secondary" label="Try again" onPress={() => void meetings.reload()} />
         </View>
       ) : null}
-      {!meetings.loading && meetings.meetings.length === 0 && !meetings.error ? (
-        <EmptyPanel icon={<CalendarClock size={26} color={colors.mutedText} />} title="No meetings yet" message={meetings.canCreate ? 'Record a meeting to keep its decisions and action items with the project.' : 'Meetings the team records appear here.'} />
-      ) : null}
-
       {meetings.meetings.length > 0 ? (
         <View style={projectListStyle(colors)}>
           {meetings.meetings.map((meeting, index) => {
@@ -275,6 +279,6 @@ export default function ProjectMeetingsPanel({ projectId, members, currentUserId
         onCancel={() => setDeleting(null)}
         onClose={() => setDeleting(null)}
       />
-    </View>
+    </ProjectSection>
   );
 }

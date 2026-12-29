@@ -130,7 +130,8 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   weekRow: { flexDirection: 'row' },
   weekday: { flex: 1, textAlign: 'center', color: colors.mutedText, fontSize: 11, fontWeight: '800', paddingVertical: 6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4, minHeight: 50 },
+  // Slightly under a seventh: exactly a seventh can round up and push the last day to the next line.
+  cell: { width: '14.28%', alignItems: 'center', paddingVertical: 4, minHeight: 50 },
   dayBubble: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   todayBubble: { borderWidth: 1.5, borderColor: '#10b981' },
   selectedBubble: { backgroundColor: '#10b981', borderColor: '#10b981' },

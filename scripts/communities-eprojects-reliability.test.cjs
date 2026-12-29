@@ -99,13 +99,15 @@ test('project controls explain denied actions and task publication has direct fa
   assert.match(board, /if \(!writeCapability\.allowed\) \{ setFeedback\(\{ title: 'Task update unavailable', message: writeCapability\.reason/);
   assert.match(board, /if \(!inviteCapability\.allowed\) \{ setFeedback\(\{ title: 'Invitations unavailable', message: inviteCapability\.reason/);
   assert.match(board, /writeBlockedReason=\{writeCapability\.allowed \? '' : writeCapability\.reason\}/);
-  // Subtasks and comments moved to the task sheet: a denied write shows the reason, and an empty entry cannot be sent.
-  const sheet = readMobile('components/projectManagement/TaskDetailSheet.tsx');
-  assert.match(sheet, /success\?: string, allowed = canWrite\): Promise<boolean> => \{\s*if \(!allowed\) \{ toast\.error\(writeBlockedReason\); return false; \}/);
-  assert.match(sheet, /const title = newSubtask\.trim\(\);\s*if \(!title\) return;/);
-  assert.match(sheet, /disabled=\{busy !== null \|\| !newSubtask\.trim\(\)\}/);
-  assert.match(sheet, /const content = newComment\.trim\(\);\s*if \(!content\) return;/);
-  assert.match(sheet, /disabled=\{busy !== null \|\| !newComment\.trim\(\)\}/);
+  // The task sheet is split in components/projectManagement/work/task: a denied write shows the reason, and an empty
+  // checklist item or comment cannot be sent.
+  const checklist = readMobile('components/projectManagement/work/task/TaskChecklist.tsx');
+  assert.match(checklist, /if \(!canWrite\) \{ toast\.error\(writeBlockedReason\); return; \}\s*const title = newSubtask\.trim\(\);\s*if \(!title\) return;/);
+  assert.match(checklist, /isDisabled=\{!newSubtask\.trim\(\)\}/);
+  assert.match(readMobile('components/projectManagement/work/task/TaskDetails.tsx'), /!canWrite && writeBlockedReason \?/);
+  const composer = readMobile('components/projectManagement/work/task/TaskComposer.tsx');
+  assert.match(composer, /const content = newComment\.trim\(\);\s*if \(!content\) return;/);
+  assert.match(composer, /disabled=\{busy !== null \|\| !newComment\.trim\(\)\}/);
   // The direct task fallback was removed on purpose in 0214adf (the rules deny direct task writes): tasks publish
   // only through the publishContentDraft callable, and an unconfirmed publication keeps the draft.
   assert.doesNotMatch(drafts, /publishTaskDirect/);

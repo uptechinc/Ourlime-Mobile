@@ -36,7 +36,7 @@ export default function HomeNeedsAttention({ userId }: HomeNeedsAttentionProps) 
         const detail = needsAttentionDetail(item);
         return <Pressable key={item.id} accessibilityRole="link" accessibilityLabel={`${section.label}: ${item.title}. ${detail}`}
           onPress={() => router.push(needsAttentionRoute(item.target) as Href)}
-          style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4, opacity: pressed ? 0.7 : 1 })}>
+          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.text, fontWeight: '700' }}>{item.title}</Text>
             <Text style={{ color: colors.secondaryText }}>{detail}</Text>

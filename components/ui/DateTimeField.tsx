@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
 import { CalendarDays, X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import DateTimePickerSheet from '@/components/ui/DateTimePickerSheet';
@@ -15,6 +15,8 @@ type DateTimeFieldProps = {
   required?: boolean;
   disabled?: boolean;
   onClear?: () => void;
+  /** To match the labels of the form around it. */
+  labelStyle?: StyleProp<TextStyle>;
 };
 
 /** Readable value, e.g. "Sun, Nov 1, 2026 · 6:00 PM" (or just the date for date-only fields). */
@@ -28,7 +30,7 @@ export function formatDateTimeFieldValue(date: Date, mode: DateTimeFieldProps['m
  * Tap-to-pick date / date-and-time field (no typing). It opens Ourlime's own calendar sheet on both platforms. Empty
  * fields show the placeholder in the muted colour so it can't be mistaken for a value.
  */
-export default function DateTimeField({ label, value, onChange, mode, placeholder, minimumDate, maximumDate, required = false, disabled = false, onClear }: DateTimeFieldProps) {
+export default function DateTimeField({ label, value, onChange, mode, placeholder, minimumDate, maximumDate, required = false, disabled = false, onClear, labelStyle }: DateTimeFieldProps) {
   const { colors } = useAppTheme();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -39,7 +41,7 @@ export default function DateTimeField({ label, value, onChange, mode, placeholde
 
   return (
     <View style={{ gap: 6 }}>
-      <Text style={{ color: colors.mutedText, fontSize: 11, fontWeight: '800' }}>
+      <Text style={[{ color: colors.mutedText, fontSize: 11, fontWeight: '800' }, labelStyle]}>
         {label}{required ? <Text style={{ color: '#ef4444' }}> *</Text> : null}
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input }}>

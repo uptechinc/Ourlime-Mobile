@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { History, RefreshCw } from 'lucide-react-native';
+import { PROJECT_CARD } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { projectService } from '@/lib/services/ProjectService';
 import { describeProjectActivity, formatActivityTime } from '@/components/projectManagement/projectActivityFormat';
@@ -107,17 +108,17 @@ export default function ProjectActivityPanel({ projectId, teamMembers, currentUs
 }
 
 const createStyles = (colors: AppThemeColors, isDark: boolean) => StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 12 },
+  card: { ...PROJECT_CARD, backgroundColor: colors.surface, borderColor: colors.border },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flex: 1, fontSize: 15, fontWeight: '900', color: colors.text },
-  iconButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.text },
+  iconButton: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   placeholder: { height: 38, borderRadius: 10, backgroundColor: colors.control },
   empty: { fontSize: 13, color: colors.mutedText },
-  event: { borderLeftWidth: 2, borderLeftColor: isDark ? '#065f46' : '#a7f3d0', paddingLeft: 10, gap: 2 },
+  event: { borderLeftWidth: 2, borderLeftColor: isDark ? '#065f46' : '#a7f3d0', paddingLeft: 12, gap: 4 },
   eventText: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.text },
   reason: { fontSize: 12, fontStyle: 'italic', color: colors.secondaryText },
   time: { fontSize: 11, color: colors.mutedText },
   error: { fontSize: 13, fontWeight: '700', color: colors.destructiveText },
-  moreButton: { height: 42, borderRadius: 12, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  moreButton: { height: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   moreText: { fontSize: 14, fontWeight: '800', color: colors.text },
 });

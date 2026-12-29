@@ -113,16 +113,11 @@ export function ChatSettingsMenu({
 
   const handleMute = async (duration: MuteDuration) => {
     const until = duration === 'Always' ? Number.MAX_SAFE_INTEGER : Date.now() + MUTE_MS[duration];
+    const previous = mutedUntil;
     setMutedUntil(until);
     try {
       await messagingService.setMuteUntil(friendId, until);
       void conversationResourceService.patchConversation(currentUserId, friendId, { isMuted: true, mutedUntil: until });
-      const mutedKey = `ourlime_muted_chats_${currentUserId}`;
-      const val = await AsyncStorage.getItem(mutedKey);
-      const list = val ? (JSON.parse(val) as string[]) : [];
-      const set = new Set(list);
-      set.add(friendId);
-      await AsyncStorage.setItem(mutedKey, JSON.stringify(Array.from(set)));
       onClose();
       setModalState({
         visible: true,
@@ -133,6 +128,7 @@ export function ChatSettingsMenu({
       });
     } catch (e) {
       console.error('[ChatSettingsMenu.handleMute]', e);
+      setMutedUntil(previous);
       onClose();
       setModalState({
         visible: true,
@@ -145,16 +141,11 @@ export function ChatSettingsMenu({
   };
 
   const handleUnmute = async () => {
+    const previous = mutedUntil;
     setMutedUntil(null);
     try {
       await messagingService.setMuteUntil(friendId, null);
       void conversationResourceService.patchConversation(currentUserId, friendId, { isMuted: false, mutedUntil: null });
-      const mutedKey = `ourlime_muted_chats_${currentUserId}`;
-      const val = await AsyncStorage.getItem(mutedKey);
-      const list = val ? (JSON.parse(val) as string[]) : [];
-      const set = new Set(list);
-      set.delete(friendId);
-      await AsyncStorage.setItem(mutedKey, JSON.stringify(Array.from(set)));
       onClose();
       setModalState({
         visible: true,
@@ -165,6 +156,7 @@ export function ChatSettingsMenu({
       });
     } catch (e) {
       console.error('[ChatSettingsMenu.handleUnmute]', e);
+      setMutedUntil(previous);
       onClose();
       setModalState({
         visible: true,

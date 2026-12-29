@@ -7,6 +7,9 @@ import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { getAdminTone, radius as adminRadius, space as adminSpace, type as adminType } from '@/lib/admin/adminTokens';
 
+/** Dark enough for white text on it in both themes. */
+const SELECTED_FILL = '#047857';
+
 export type FilterOption = { value: string; label: string };
 /** Pick exactly one option; `defaultValue` is what Reset returns to. */
 export type FilterGroup = {
@@ -118,9 +121,9 @@ export default function FilterSheet({ visible, title, groups, applyLabel = 'Show
                           hitSlop={isAdmin ? 2 : undefined}
                           style={isAdmin
                             ? { minHeight: 40, justifyContent: 'center', paddingHorizontal: adminSpace.lg, borderRadius: adminRadius.pill, borderWidth: 1, borderColor: selected ? positive.border : colors.border, backgroundColor: selected ? positive.soft : colors.control }
-                            : { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.accent : colors.border, backgroundColor: selected ? colors.selectedControl : colors.control }}
+                            : { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: selected ? SELECTED_FILL : colors.border, backgroundColor: selected ? SELECTED_FILL : colors.control }}
                         >
-                          <Text style={isAdmin ? [adminType.bodyStrong, { color: selected ? positive.text : colors.secondaryText }] : { color: selected ? colors.selectedText : colors.secondaryText, fontWeight: '800', fontSize: 13 }}>{option.label}</Text>
+                          <Text style={isAdmin ? [adminType.bodyStrong, { color: selected ? positive.text : colors.secondaryText }] : { color: selected ? '#ffffff' : colors.secondaryText, fontWeight: '800', fontSize: 13 }}>{option.label}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -134,8 +137,8 @@ export default function FilterSheet({ visible, title, groups, applyLabel = 'Show
                 <RotateCcw size={16} color={colors.icon} />
                 <Text style={isAdmin ? [adminType.bodyStrong, { marginLeft: adminSpace.sm, color: colors.secondaryText }] : { marginLeft: 7, color: colors.secondaryText, fontWeight: '900' }}>Reset</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleApply} style={isAdmin ? { flex: 1.7, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: adminRadius.md, borderWidth: 1.5, borderColor: positive.border, backgroundColor: positive.soft } : { flex: 1.7, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.accent }}>
-                <Text style={isAdmin ? [adminType.bodyStrong, { color: positive.text }] : { color: colors.onAccent, fontWeight: '900' }}>{applyLabel}</Text>
+              <TouchableOpacity onPress={handleApply} style={isAdmin ? { flex: 1.7, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: adminRadius.md, borderWidth: 1.5, borderColor: positive.border, backgroundColor: positive.soft } : { flex: 1.7, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: SELECTED_FILL }}>
+                <Text style={isAdmin ? [adminType.bodyStrong, { color: positive.text }] : { color: '#ffffff', fontWeight: '900' }}>{applyLabel}</Text>
               </TouchableOpacity>
             </View>
           </SwipeDismissSurface>

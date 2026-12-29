@@ -15,6 +15,8 @@ import type { ProjectStatus, TeamMember } from '@/lib/types/project';
  */
 export const PROJECT_ACTION_GREEN = '#047857';
 export const PROJECT_GUTTER = 16;
+/** The box every project card uses; give it the theme's border and surface colours. */
+export const PROJECT_CARD = { padding: 16, borderRadius: 16, borderWidth: 1, gap: 12 } as const;
 export const PROJECT_RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 
 export type ProjectTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
@@ -212,17 +214,17 @@ export function ProjectRefScrollView({ scrollRef, ...props }: ScrollWithRefProps
   return createNativeElement(ScrollView, { ...props, ref: scrollRef }) as ReactElement<ScrollViewProps>;
 }
 
-type SheetRowProps = { label: string; detail?: string; icon?: ReactNode; onPress: () => void; tone?: 'default' | 'danger'; right?: ReactNode; isSelected?: boolean; accessibilityLabel?: string };
+type SheetRowProps = { label: string; isDisabled?: boolean; detail?: string; icon?: ReactNode; onPress: () => void; tone?: 'default' | 'danger'; right?: ReactNode; isSelected?: boolean; accessibilityLabel?: string };
 
-/** One 56dp row of an action sheet. */
-export function ProjectSheetRow({ label, detail, icon, onPress, tone = 'default', right, isSelected, accessibilityLabel }: SheetRowProps) {
+/** One row of an action sheet: 48dp, or 56dp with a second line. */
+export function ProjectSheetRow({ label, detail, icon, onPress, tone = 'default', right, isSelected, isDisabled = false, accessibilityLabel }: SheetRowProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={isSelected === undefined ? undefined : { selected: isSelected }} onPress={onPress} android_ripple={PROJECT_RIPPLE} style={styles.sheetRow}>
-    {icon ? <View style={[styles.sheetIcon, { backgroundColor: tone === 'danger' ? colors.destructiveSurface : colors.control }]}>{icon}</View> : null}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: isDisabled, ...(isSelected === undefined ? {} : { selected: isSelected }) }} disabled={isDisabled} onPress={onPress} android_ripple={PROJECT_RIPPLE} style={[styles.sheetRow, Boolean(detail) && styles.sheetRowTall]}>
+    {icon ? <View style={styles.sheetIcon}>{icon}</View> : null}
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text numberOfLines={1} style={[styles.sheetLabel, tone === 'danger' && { color: colors.destructiveText }]}>{label}</Text>
-      {detail ? <Text numberOfLines={2} style={styles.sheetDetail}>{detail}</Text> : null}
+      {detail ? <Text numberOfLines={4} style={styles.sheetDetail}>{detail}</Text> : null}
     </View>
     {right}
   </Pressable>;
@@ -254,7 +256,7 @@ function createStyles(colors: AppThemeColors) {
     segmentText: { color: colors.mutedText, fontSize: 14, fontWeight: '600' },
     segmentTextSelected: { color: colors.text, fontWeight: '800' },
 
-    section: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 12 },
+    section: { ...PROJECT_CARD, borderColor: colors.border, backgroundColor: colors.surface },
     sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
     sectionTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '800' },
 
@@ -268,9 +270,10 @@ function createStyles(colors: AppThemeColors) {
     headerTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
     headerSubtitle: { color: colors.mutedText, fontSize: 12, marginTop: 1 },
 
-    sheetRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 12, overflow: 'hidden' },
-    sheetIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-    sheetLabel: { color: colors.text, fontSize: 15, fontWeight: '700' },
-    sheetDetail: { color: colors.mutedText, fontSize: 12, marginTop: 1 },
+    sheetRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, overflow: 'hidden' },
+    sheetRowTall: { minHeight: 56 },
+    sheetIcon: { width: 24, alignItems: 'center' },
+    sheetLabel: { color: colors.text, fontSize: 16, fontWeight: '500' },
+    sheetDetail: { color: colors.mutedText, fontSize: 13 },
   });
 }

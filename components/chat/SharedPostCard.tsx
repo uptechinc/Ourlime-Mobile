@@ -12,9 +12,10 @@ type SharedPostCardProps = {
   preview: LinkPreviewData;
   path: string;
   instanceId?: string;
+  onLongPress?: () => void;
 };
 
-export function SharedPostCard({ preview, path, instanceId }: SharedPostCardProps) {
+export function SharedPostCard({ preview, path, instanceId, onLongPress }: SharedPostCardProps) {
   const { colors } = useAppTheme();
   const { openLink } = useDeepLinkNavigation();
   const post = preview.entity?.post;
@@ -96,7 +97,7 @@ export function SharedPostCard({ preview, path, instanceId }: SharedPostCardProp
       accessibilityLabel="Shared Ourlime post"
       style={{ width: 280, maxWidth: '100%', overflow: 'hidden', borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}
     >
-      <TouchableOpacity activeOpacity={0.88} onPress={handleOpenPost} accessibilityRole="link" accessibilityLabel="Open shared post">
+      <TouchableOpacity activeOpacity={0.88} onPress={handleOpenPost} onLongPress={onLongPress} accessibilityRole="link" accessibilityLabel="Open shared post">
         <View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}>
           {preview.entity?.creatorImageUrl ? (
             <Image source={{ uri: preview.entity.creatorImageUrl }} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.control }} />
@@ -185,6 +186,7 @@ export function SharedPostCard({ preview, path, instanceId }: SharedPostCardProp
                 setYoutubePlayerFailed(false);
                 sharedPostPresentationService.activatePlayer(playerKey);
               }}
+              onLongPress={onLongPress}
               activeOpacity={0.9}
               accessibilityRole="button"
               accessibilityLabel="Play YouTube video in chat"
@@ -206,7 +208,7 @@ export function SharedPostCard({ preview, path, instanceId }: SharedPostCardProp
       ) : null}
 
       {location ? (
-        <TouchableOpacity onPress={() => void sharedPostPresentationService.openLocation(location)} accessibilityRole="link" accessibilityLabel={location.url ? `Open ${location.name}` : `Get directions to ${location.name}`} style={{ flexDirection: 'row', alignItems: 'center', margin: 12, padding: 10, borderRadius: 13, backgroundColor: colors.successSurface }}>
+        <TouchableOpacity onPress={() => void sharedPostPresentationService.openLocation(location)} onLongPress={onLongPress} accessibilityRole="link" accessibilityLabel={location.url ? `Open ${location.name}` : `Get directions to ${location.name}`} style={{ flexDirection: 'row', alignItems: 'center', margin: 12, padding: 10, borderRadius: 13, backgroundColor: colors.successSurface }}>
           <Icon name={location.url ? 'link' : 'map-pin'} size={17} color={colors.accent} />
           <View style={{ flex: 1, minWidth: 0, marginLeft: 8 }}><Text numberOfLines={1} style={{ color: colors.successText, fontWeight: '800', fontSize: 12 }}>{location.name}</Text>{location.address ? <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 10 }}>{location.address}</Text> : null}</View>
           <Text style={{ color: colors.successText, fontWeight: '800', fontSize: 10 }}>{location.url ? 'Open Link' : 'Directions'}</Text>

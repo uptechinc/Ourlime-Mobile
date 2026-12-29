@@ -1,3 +1,4 @@
+import { readAuditChange } from './ProjectTaskActivityRules';
 import { collection, getDocs, limit, orderBy, query, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import type { Comment, TaskAuditLogEntry } from '@/lib/types/project';
@@ -47,7 +48,7 @@ export class ProjectTaskThreadService {
       const data = document.data();
       const timestamp = text(data.timestamp);
       if (!timestamp) return [];
-      return [{ id: document.id, action: text(data.action), detail: text(data.detail), userId: text(data.userId), timestamp }];
+      return [{ id: document.id, action: text(data.action), detail: text(data.detail), userId: text(data.userId), timestamp, ...readAuditChange(data) }];
     }) };
   }
 

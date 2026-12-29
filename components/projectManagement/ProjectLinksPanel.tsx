@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Briefcase, CalendarDays, Link2, Trash2 } from 'lucide-react-native';
 import { toast } from 'sonner-native';
@@ -14,6 +14,10 @@ type ProjectLinksPanelProps = {
   tasks: Task[];
   /** Owner, admin or project manager on a draft or active project (link.manage). */
   canManage: boolean;
+  /** Goes up by one each time "Add to this project" asks for this card's form. */
+  startCount: number;
+  /** True while there is nothing to show and this person can add something. */
+  onCanAddChange: (canAdd: boolean) => void;
 };
 
 const KIND_LABEL: { [kind in ProjectLinkKind]: string } = { event: 'Event', job: 'Job' };
@@ -22,7 +26,7 @@ const KIND_LABEL: { [kind in ProjectLinkKind]: string } = { event: 'Event', job:
  * Ourlime Events and Jobs this project (or one of its tasks) is linked to (Wave 3). Titles come from the Event or Job
  * itself; one that was removed, closed or made private shows as no longer available, with no details.
  */
-export default function ProjectLinksPanel({ projectId, tasks, canManage }: ProjectLinksPanelProps) {
+export default function ProjectLinksPanel({ projectId, tasks, canManage, startCount, onCanAddChange }: ProjectLinksPanelProps) {
   const { colors } = useAppTheme();
   const router = useRouter();
   const [links, setLinks] = useState<ProjectLinkView[]>([]);
@@ -44,6 +48,9 @@ export default function ProjectLinksPanel({ projectId, tasks, canManage }: Proje
     } finally { setLoading(false); }
   }, [projectId]);
   useEffect(() => { void load(); }, [load]);
+  const isEmpty = links.length === 0 && !error && !adding;
+  useEffect(() => { onCanAddChange(isEmpty && !loading && canManage); }, [canManage, isEmpty, loading, onCanAddChange]);
+  useEffect(() => { if (startCount > 0) setAdding(true); }, [startCount]);
 
   const taskTitle = (id: string): string => tasks.find((task) => task.id === id)?.title ?? 'A task';
   const openTasks = tasks.filter((task) => task.archived !== true).slice(0, 30);
@@ -83,23 +90,22 @@ export default function ProjectLinksPanel({ projectId, tasks, canManage }: Proje
 
   const inputStyle = { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text, fontSize: 15 } as const;
 
+  if (isEmpty) return null;
   return (
     <ProjectSection title="Events and Jobs" icon={<Link2 size={18} color={colors.accentText} />}
-      action={canManage && !adding ? <ProjectButton label="Link" variant="secondary" isCompact onPress={() => setAdding(true)} accessibilityLabel="Link an Event or Job" /> : undefined}>
-      {loading && links.length === 0 ? <ActivityIndicator color={colors.accent} /> : null}
+      action={canManage && !adding && links.length > 0 ? <ProjectButton label="Link" variant="secondary" isCompact onPress={() => setAdding(true)} accessibilityLabel="Link an Event or Job" /> : undefined}>
       {error ? <View style={{ gap: 8 }}>
         <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontSize: 13 }}>{error}</Text>
         <ProjectButton label="Try again" variant="secondary" isCompact onPress={() => void load()} />
       </View> : null}
-      {!loading && !error && links.length === 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>No Events or Jobs linked yet.{canManage ? ' Link the event this work is for, or the job it recruits for.' : ''}</Text> : null}
       {links.map((link) => {
         const Icon = link.kind === 'event' ? CalendarDays : Briefcase;
         const title = link.available ? link.title : `${KIND_LABEL[link.kind]} no longer available`;
         const scope = link.taskId ? `Task: ${taskTitle(link.taskId)}` : 'Whole project';
         return (
-          <View key={link.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View key={link.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Pressable onPress={() => open(link)} disabled={!link.available} android_ripple={PROJECT_RIPPLE} accessibilityRole={link.available ? 'link' : 'text'}
-              accessibilityLabel={`${KIND_LABEL[link.kind]}: ${title}. ${scope}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
+              accessibilityLabel={`${KIND_LABEL[link.kind]}: ${title}. ${scope}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
               <Icon size={18} color={link.available ? colors.accentText : colors.mutedText} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: link.available ? colors.text : colors.mutedText, fontSize: 14, fontWeight: '700' }}>{title}</Text>
@@ -115,14 +121,14 @@ export default function ProjectLinksPanel({ projectId, tasks, canManage }: Proje
         );
       })}
       {adding ? (
-        <View style={{ gap: 10, paddingTop: 4 }}>
+        <View style={{ gap: 12, paddingTop: 4 }}>
           <View accessibilityRole="radiogroup" accessibilityLabel="Link type" style={{ flexDirection: 'row', gap: 8 }}>
             {(['event', 'job'] as const).map((option) => <ProjectChip key={option} label={KIND_LABEL[option]} isSelected={kind === option} onPress={() => setKind(option)} />)}
           </View>
           <TextInput value={input} onChangeText={setInput} autoCapitalize="none" autoCorrect={false} placeholder={`Paste the ${KIND_LABEL[kind].toLowerCase()} link or ID`} placeholderTextColor={colors.mutedText}
             accessibilityLabel={`${KIND_LABEL[kind]} link or ID`} style={inputStyle} />
           {openTasks.length > 0 ? (
-            <View style={{ gap: 6 }}>
+            <View style={{ gap: 8 }}>
               <Text style={{ color: colors.secondaryText, fontSize: 12, fontWeight: '700' }}>Link to</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <ProjectChip label="Whole project" isSelected={taskId === ''} onPress={() => setTaskId('')} />

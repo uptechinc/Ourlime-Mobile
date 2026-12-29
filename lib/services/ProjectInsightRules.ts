@@ -1,4 +1,5 @@
-import type { Milestone, Priority, Status, Task } from '@/lib/types/project';
+import { readWorkflow } from '@/lib/types/projectWork';
+import type { Milestone, Priority, ProjectRecord, Status, Task, TaskFieldUpdate, WorkflowStatus } from '@/lib/types/project';
 
 /**
  * Read-only conclusions the eProjects screens draw from loaded tasks and milestones: what is overdue, what is waiting
@@ -53,8 +54,6 @@ export type NextActionInput = {
   today: string;
 };
 
-/** Board columns, one per status (Wave 2 adds blocked and cancelled). */
-export const TASK_STATUS_ORDER: readonly Status[] = ['todo', 'in-progress', 'blocked', 'done', 'cancelled'];
 const PRIORITY_RANK: { [priority in Priority]: number } = { urgent: 0, high: 1, medium: 2, low: 3 };
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MAX_NEXT_ACTIONS = 3;
@@ -94,9 +93,13 @@ export class ProjectInsightRules {
     return task.assignedToAll !== true && !task.assignee && (task.assignees ?? []).length === 0;
   }
 
-  /** The unfinished tasks this one depends on (dependencies that were deleted or archived are ignored). */
+  /** The unfinished tasks an open task depends on. A finished task waits on nothing. */
   public blockers(task: Task, tasksById: ReadonlyMap<string, Task>): Task[] {
-    if (!this.isOpen(task)) return [];
+    return this.isOpen(task) ? this.openDependencies(task, tasksById) : [];
+  }
+
+  /** The unfinished tasks this one depends on, whatever its own status (deleted and archived ones are ignored). */
+  public openDependencies(task: Task, tasksById: ReadonlyMap<string, Task>): Task[] {
     return (task.dependencies ?? []).flatMap((dependencyId) => {
       const dependency = tasksById.get(dependencyId);
       return dependency && dependency.id !== task.id && this.isOpen(dependency) ? [dependency] : [];
@@ -141,10 +144,30 @@ export class ProjectInsightRules {
   }
 
   public milestoneProgress(milestoneId: string, tasks: readonly Task[]): { done: number; total: number; percent: number } {
-    // Cancelled tasks are not work to do, so they leave the milestone's count.
-    const linked = tasks.filter((task) => task.milestoneId === milestoneId && task.status !== 'cancelled');
-    const done = linked.filter((task) => task.status === 'done').length;
-    return { done, total: linked.length, percent: linked.length > 0 ? Math.round((done / linked.length) * 100) : 0 };
+    return this.progress(tasks.filter((task) => task.milestoneId === milestoneId));
+  }
+
+  /** How much is done, counted like the website and the server: cancelled tasks are not work to do, so they are left out. */
+  public progress(tasks: readonly Task[]): { done: number; total: number; percent: number } {
+    const counted = tasks.filter((task) => task.status !== 'cancelled' && task.archived !== true);
+    const done = counted.filter((task) => task.status === 'done').length;
+    return { done, total: counted.length, percent: counted.length > 0 ? Math.round((done / counted.length) * 100) : 0 };
+  }
+
+  /** The project's own statuses in order (the five standard ones when it has none). */
+  public workflowOf(project: Pick<ProjectRecord, 'workflow'> | null | undefined): WorkflowStatus[] {
+    return readWorkflow(project?.workflow);
+  }
+
+  /** The change that puts a task in this status. The own status is named only when the fixed one is not enough to find it. */
+  public statusChange(workflow: readonly WorkflowStatus[], entry: WorkflowStatus): Pick<TaskFieldUpdate, 'status' | 'statusId'> {
+    const isAmbiguous = workflow.filter((status) => status.category === entry.category).length > 1;
+    return isAmbiguous ? { status: entry.category, statusId: entry.id } : { status: entry.category };
+  }
+
+  /** The people on a task, the main one first, without repeats ([] when it is for everyone). */
+  public assigneesOf(task: Pick<Task, 'assignee' | 'assignees' | 'assignedToAll'>): string[] {
+    return task.assignedToAll ? [] : [...new Set([task.assignee, ...(task.assignees ?? [])].filter(Boolean))];
   }
 
   public pulse(tasks: readonly Task[], milestones: readonly Milestone[], userId: string, today: string): ProjectPulse {

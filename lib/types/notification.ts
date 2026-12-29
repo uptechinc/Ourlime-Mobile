@@ -3,12 +3,13 @@ export const NOTIFICATION_TYPES = [
   'community_invite', 'community_join_request', 'project_invite', 'community_project_link', 'role_change', 'community_report', 'report_action',
   'community_accepted', 'community_rejected', 'community_removed', 'event_cancelled', 'beta_management',
   'child_safety_case', 'support_ticket',
+  'task_assigned', 'project_update', 'project_reminder',
   'content_deleted_by_admin', 'content_restored_by_admin', 'appeal_approved', 'appeal_rejected',
 ] as const;
 
 export type NotificationType = typeof NOTIFICATION_TYPES[number];
 
-export type PushOnlyNotificationType = 'message' | 'voice_call' | 'video_call' | 'incoming_call' | 'call_state';
+export type PushOnlyNotificationType = 'message' | 'group_message' | 'voice_call' | 'video_call' | 'incoming_call' | 'call_state';
 
 export type NativePushDestinationKind =
   | 'notifications'
@@ -71,6 +72,8 @@ export type NativePushDataV1 = {
   versionCode?: string;
   imageUrl?: string;
   avatarUrl?: string;
+  /** group_message: the message, so it is shown once. */
+  messageId?: string;
 };
 
 export type NotificationMetadata = {
@@ -102,6 +105,7 @@ export type NotificationMetadata = {
   replyId?: string;
   parentReplyId?: string;
   taskId?: string;
+  reminderId?: string;
   marketplaceListingId?: string;
   blogId?: string;
   courseId?: string;

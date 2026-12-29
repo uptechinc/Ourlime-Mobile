@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { File, FileArchive, FileImage, FileText, FolderOpen, Search, X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
-import { EmptyPanel, PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
+import { EmptyPanel } from '@/components/projectManagement/ProjectPanelParts';
+import { PROJECT_ACTION_GREEN } from '@/components/projectManagement/ProjectUiParts';
 import { formatFileSize } from '@/components/projectManagement/projectFormat';
 import { projectFileKey, useProjectFileOpener } from '@/components/projectManagement/useProjectFileOpener';
 import type { ProjectRecord, Task, TeamMember } from '@/lib/types/project';
@@ -44,7 +45,7 @@ export default function ProjectFilesPanel({ project, tasks, teamMembers, onSelec
 
   const files = useMemo(() => {
     const names = new Map(teamMembers.map((member) => [member.id, member.name]));
-    return tasks.flatMap((task) => task.attachments.map((attachment) => ({ ...attachment, task, uploadedByName: names.get(attachment.uploadedBy) || 'Team Member' })));
+    return tasks.flatMap((task) => task.attachments.map((attachment) => ({ ...attachment, task, uploadedByName: names.get(attachment.uploadedBy) || 'Former member' })));
   }, [tasks, teamMembers]);
   const visibleFiles = files.filter((file) => {
     const term = search.trim().toLowerCase();
@@ -54,13 +55,8 @@ export default function ProjectFilesPanel({ project, tasks, teamMembers, onSelec
 
   return (
     <View style={{ gap: 12 }}>
-      <PanelHeader
-        icon={<FolderOpen size={18} color={colors.accent} />}
-        title="Files"
-        description={`${files.length} file${files.length !== 1 ? 's' : ''} attached to tasks${files.length > 0 ? ` · ${formatFileSize(totalBytes)} in total` : ''}. Attach files from a task; each can be up to 10 MB.`}
-      />
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+      {files.length > 0 ? <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
         <Search size={16} color={colors.mutedText} />
         <TextInput value={search} onChangeText={setSearch} placeholder="Search files by name or task..." placeholderTextColor={colors.mutedText} style={{ flex: 1, color: colors.text, fontSize: 14 }} />
         {search ? <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}><X size={16} color={colors.mutedText} /></TouchableOpacity> : null}
@@ -69,15 +65,17 @@ export default function ProjectFilesPanel({ project, tasks, teamMembers, onSelec
         {FILTERS.map((option) => {
           const selected = option.value === filter;
           return (
-            <TouchableOpacity key={option.value} onPress={() => setFilter(option.value)} style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.accent : colors.border, backgroundColor: selected ? colors.accent : colors.surface }}>
-              <Text style={{ color: selected ? colors.onAccent : colors.secondaryText, fontSize: 12, fontWeight: '800' }}>{option.label}</Text>
+            <TouchableOpacity key={option.value} onPress={() => setFilter(option.value)} style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: selected ? PROJECT_ACTION_GREEN : colors.border, backgroundColor: selected ? PROJECT_ACTION_GREEN : colors.surface }}>
+              <Text style={{ color: selected ? '#ffffff' : colors.secondaryText, fontSize: 12, fontWeight: '800' }}>{option.label}</Text>
             </TouchableOpacity>
           );
         })}
       </ScrollView>
+      <Text style={{ color: colors.mutedText, fontSize: 13 }}>{files.length} {files.length === 1 ? 'file' : 'files'} · {formatFileSize(totalBytes)}</Text>
+      </> : null}
 
       {visibleFiles.length === 0 ? (
-        <EmptyPanel icon={<FolderOpen size={26} color={colors.mutedText} />} title="No project files found" message={files.length === 0 ? 'Files attached to tasks appear here.' : 'Try a different search or filter.'} />
+        <EmptyPanel icon={<FolderOpen size={26} color={colors.mutedText} />} title={files.length === 0 ? 'No files yet' : 'No matching files'} message={files.length === 0 ? 'Files attached to tasks appear here. Each can be up to 10 MB.' : 'Try a different search or filter.'} />
       ) : (
         <View style={{ borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
           {visibleFiles.map((file, index) => {
@@ -88,8 +86,8 @@ export default function ProjectFilesPanel({ project, tasks, teamMembers, onSelec
               <FileTypeIcon type={file.type || ''} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{file.name}</Text>
-                <TouchableOpacity onPress={() => onSelectTask(file.task)}><Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{file.task.title}</Text></TouchableOpacity>
-                <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 11 }}>{formatFileSize(file.size)} · {file.uploadedByName} · {file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString() : ''}</Text>
+                <TouchableOpacity onPress={() => onSelectTask(file.task)}><Text numberOfLines={1} style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{file.task.title}</Text></TouchableOpacity>
+                <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 12 }}>{formatFileSize(file.size)} · {file.uploadedByName} · {file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString() : ''}</Text>
               </View>
               <TouchableOpacity onPress={() => void openFile(target)} disabled={opening} accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} accessibilityState={{ busy: opening, disabled: opening }} style={{ minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.control }}>
                 {opening ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>Open</Text>}

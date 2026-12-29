@@ -166,12 +166,13 @@ test('project creation persists one destination before network access and retain
   const dependencies = {
     './DurableWorkService': { durableWorkService: harness.work }, './ReliabilityDecoderService': { reliabilityDecoder: harness.decoder },
     '@/lib/firebaseConfig': { auth }, './NativeSessionService': { nativeSessionService: { ensure: async () => {}, assertOwner: (uid) => { if (uid !== auth.currentUser?.uid) throw new Error('Account changed'); } } },
+    './ProjectWorkspaceLiveService': {}, './ProjectWorkspaceCacheService': {}, '@/lib/types/projectWork': {},
     './NativeTaskService': {}, './ContentDraftService': { contentDraftService: { newId: async () => `project_${++sequence}` } }, './PageAccessService': { pageAccessService: { assertMutation() {} } },
     '@react-native-async-storage/async-storage': {}, '@/lib/services/AccountLifecycleVisibilityService': {},
     // After a failed acknowledgement the service reads the project back before giving up; here it was never created.
     'firebase/firestore': { doc: (_database, ...segments) => ({ path: segments.join('/') }), getDoc: async (reference) => { readBacks.push(reference.path); return { exists: () => false }; } },
     'firebase/storage': {}, './ProjectWorkspacePageService': { projectWorkspacePageService: {} },
-    ...Object.fromEntries(['ProjectFileLinkRules', 'ProjectTimerRules', 'ProjectModuleRules', 'ProjectScheduleRules', 'ProjectInviteExpiryRules']
+    ...Object.fromEntries(['ProjectFileLinkRules', 'ProjectTimerRules', 'ProjectModuleRules', 'ProjectScheduleRules', 'ProjectInviteExpiryRules', 'ProjectTaskActivityRules', 'ProjectLifecycleRules', 'ProjectPermissionMatrix', 'ProjectTaskStatusRules']
       .filter((name) => fs.existsSync(path.join(__dirname, '..', `lib/services/${name}.ts`)))
       .map((name) => [`./${name}`, load(`lib/services/${name}.ts`, {})])),
     '@react-native-firebase/functions': { getFunctions: () => ({}), httpsCallable: () => async (request) => { requests.push(request); if (loseResponse) throw new Error('Lost acknowledgement'); return { data: {} }; } },

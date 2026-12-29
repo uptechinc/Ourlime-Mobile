@@ -1,0 +1,116 @@
+import { useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { toast } from 'sonner-native';
+import { useGroupChat, useGroupChatMembers } from '@/lib/hooks/useGroupChat';
+import { useMuteClock } from '@/lib/hooks/useMuteClock';
+import { describeSkipped, peopleCount } from '@/lib/messaging/groupChatText';
+import { isMuteActive } from '@/lib/messaging/muteState';
+import { groupChatResourceService } from '@/lib/services/GroupChatResourceService';
+import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
+import type { GroupChat, GroupChatMember, GroupChatPerson, GroupChatRole, GroupChatSettingsInput } from '@/lib/types/groupChat';
+
+/** The live copy follows a confirmed change a moment later; until then the change stays shown. */
+const LIVE_COPY_DELAY_MS = 2_000;
+
+type Overrides<TValue> = { [userId: string]: TValue };
+
+/** Everything the chat info screen shows and does. Changes show at once; a refusal puts them back with a toast. */
+export function useGroupChatInfo(chatId: string, viewerId: string) {
+  const router = useRouter();
+  const state = useGroupChat(chatId, viewerId);
+  const { members: savedMembers, isLoading: isLoadingMembers, errorMessage: membersError } = useGroupChatMembers(state.status === 'missing' ? '' : chatId);
+  const [settings, setSettings] = useState<GroupChatSettingsInput>({});
+  // null: removed, waiting for the server.
+  const [roles, setRoles] = useState<Overrides<GroupChatRole | null>>({});
+  const mutedUntil = state.row?.mutedUntil ?? 0;
+  const now = useMuteClock([mutedUntil]);
+
+  const chat = useMemo<GroupChat | null>(() => (state.chat ? { ...state.chat, ...settings } : null), [settings, state.chat]);
+  const members = useMemo(() => savedMembers
+    .filter((member) => roles[member.userId] !== null)
+    .map((member): GroupChatMember => ({ ...member, role: roles[member.userId] ?? member.role }))
+    // The person first, then admins, then by name.
+    .sort((left, right) => Number(right.userId === viewerId) - Number(left.userId === viewerId) || Number(right.role === 'admin') - Number(left.role === 'admin') || left.name.localeCompare(right.name)), [roles, savedMembers, viewerId]);
+
+  const forgetSettings = (changes: GroupChatSettingsInput): void => setSettings((current) => {
+    const next = { ...current };
+    (Object.keys(changes) as (keyof GroupChatSettingsInput)[]).forEach((field) => { if (next[field] === changes[field]) delete next[field]; });
+    return next;
+  });
+  const forgetRole = (userId: string): void => setRoles((current) => {
+    const next = { ...current };
+    delete next[userId];
+    return next;
+  });
+
+  /** Rejects when refused, for the edit sheet, which shows the reason itself. */
+  const saveSettings = async (changes: GroupChatSettingsInput): Promise<void> => {
+    setSettings((current) => ({ ...current, ...changes }));
+    try {
+      await groupChatService.call<'update'>({ action: 'update', chatId, settings: changes });
+      setTimeout(() => forgetSettings(changes), LIVE_COPY_DELAY_MS);
+    } catch (error: unknown) {
+      forgetSettings(changes);
+      throw error;
+    }
+  };
+
+  const changePerson = async (member: GroupChatMember, role: GroupChatRole | null): Promise<void> => {
+    setRoles((current) => ({ ...current, [member.userId]: role }));
+    try {
+      if (role === null) await groupChatService.call<'remove_member'>({ action: 'remove_member', chatId, userId: member.userId });
+      else await groupChatService.call<'set_role'>({ action: 'set_role', chatId, userId: member.userId, role });
+      setTimeout(() => forgetRole(member.userId), LIVE_COPY_DELAY_MS);
+    } catch (error: unknown) {
+      forgetRole(member.userId);
+      toast.error(groupChatErrorMessage(error, role === null ? `Could not remove ${member.name}. Try again.` : `Could not change ${member.name}'s role. Try again.`));
+    }
+  };
+
+  const run = async (change: () => Promise<unknown>, failure: string): Promise<boolean> => {
+    try {
+      await change();
+      return true;
+    } catch (error: unknown) {
+      toast.error(groupChatErrorMessage(error, failure));
+      return false;
+    }
+  };
+  const goToChats = (): void => router.dismissTo('/(tabs)/Chat');
+
+  return {
+    ...state,
+    chat,
+    members,
+    isLoadingMembers,
+    membersError,
+    isMuted: isMuteActive(mutedUntil, now),
+    saveSettings,
+    changeSetting: (changes: GroupChatSettingsInput) => run(() => saveSettings(changes), 'Could not save the change. Try again.'),
+    setRole: (member: GroupChatMember, role: GroupChatRole) => changePerson(member, role),
+    remove: (member: GroupChatMember) => changePerson(member, null),
+    mute: (until: number) => run(() => groupChatResourceService.setPreferences([chatId], { mutedUntil: until }), 'Could not change notifications. Try again.'),
+    addPeople: async (people: GroupChatPerson[]): Promise<void> => {
+      if (people.length === 0) return;
+      const nameById = new Map(people.map((person) => [person.userId, person.name]));
+      await run(async () => {
+        const { added, skipped } = await groupChatService.call<'add_members'>({ action: 'add_members', chatId, userIds: people.map((person) => person.userId) });
+        if (added > 0) toast.success(`Added ${peopleCount(added)}.`);
+        const notice = describeSkipped(skipped, (userId) => nameById.get(userId) ?? '');
+        if (notice) toast.warning(notice);
+      }, 'Could not add them. Try again.');
+    },
+    clearChat: async (): Promise<void> => {
+      const isDone = await run(() => groupChatResourceService.clearChat(chatId, state.row?.lastActivityAt ?? Date.now()), 'Could not clear the chat. Try again.');
+      if (isDone) toast.success('Chat cleared.');
+    },
+    leave: async (): Promise<void> => {
+      if (await run(() => groupChatResourceService.leaveChat(chatId), 'Could not leave the chat. Try again.')) goToChats();
+    },
+    deleteChat: async (): Promise<void> => {
+      if (await run(() => groupChatService.call<'delete_chat'>({ action: 'delete_chat', chatId }), 'Could not delete the chat. Try again.')) goToChats();
+    },
+  };
+}
+
+export type GroupChatInfoState = ReturnType<typeof useGroupChatInfo>;

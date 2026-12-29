@@ -21,6 +21,9 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { RelationshipService } from '@/lib/services/RelationshipService';
 import { AuthService } from '@/lib/services/AuthService';
 import CustomModal from '@/components/ui/CustomModal';
+import { useAppData } from '@/lib/contexts/AppDataContext';
+import { useFriendshipDirections } from '@/lib/hooks/useFriendshipDirections';
+import { friendButton } from '@/lib/relationships/friendButton';
 
 type SearchCategory = 'people' | 'communities' | 'events' | 'jobs';
 
@@ -37,7 +40,9 @@ export default function SearchScreen() {
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<UserProfile[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [friendshipStatuses, setFriendshipStatuses] = useState<Record<string, 'none' | 'pending' | 'accepted'>>({});
+  const { activeUserId } = useAppData();
+  const { getDirection, setDirection, reload: reloadFriendships, hasError: hasFriendshipError } = useFriendshipDirections(activeUserId ?? '');
+  const [friendError, setFriendError] = useState<string | null>(null);
   const [busyFriendId, setBusyFriendId] = useState<string | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -52,21 +57,6 @@ export default function SearchScreen() {
     try {
       const users = await searchService.searchUsers(queryText);
       setResults(users);
-      const currentUserId = authService.getCurrentUser()?.uid;
-      if (currentUserId && users.length > 0) {
-        const statuses: Record<string, 'none' | 'pending' | 'accepted'> = {};
-        await Promise.all(
-          users.map(async (u) => {
-            try {
-              const st = await relationshipService.checkFriendshipStatus(currentUserId, u.uid);
-              statuses[u.uid] = st;
-            } catch {
-              statuses[u.uid] = 'none';
-            }
-          })
-        );
-        setFriendshipStatuses((prev) => ({ ...prev, ...statuses }));
-      }
     } catch (error: unknown) {
       setResults([]);
       setSearchError(error instanceof Error ? error.message : 'Search is unavailable');
@@ -86,13 +76,14 @@ export default function SearchScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
+    void reloadFriendships();
     if (searchQuery.trim()) {
       void performSearch(searchQuery);
     }
     setTimeout(() => {
       setRefreshing(false);
     }, 600);
-  }, [performSearch, searchQuery]);
+  }, [performSearch, reloadFriendships, searchQuery]);
 
   const handleNavigateProfile = (username: string) => {
     router.push({ pathname: '/profile/[username]', params: { username } });
@@ -105,19 +96,29 @@ export default function SearchScreen() {
     const currentUserId = authService.getCurrentUser()?.uid;
     if (!currentUserId || busyFriendId) return;
     const targetUid = user.uid;
-    const currentStatus = friendshipStatuses[targetUid] || 'none';
-
-    if (currentStatus === 'pending') {
+    const direction = getDirection(targetUid);
+    if (direction === null || direction === 'accepted') {
+      handleNavigateProfile(user.userName);
+      return;
+    }
+    if (direction === 'outgoing') {
       setCancelModalUser(user);
       return;
     }
 
     setBusyFriendId(targetUid);
     try {
-      await relationshipService.sendFriendRequest(currentUserId, targetUid);
-      setFriendshipStatuses((prev) => ({ ...prev, [targetUid]: 'pending' }));
+      if (direction === 'incoming') {
+        await relationshipService.respondToFriendRequest(targetUid, currentUserId, 'accept');
+        setDirection(targetUid, 'accepted');
+      } else {
+        await relationshipService.sendFriendRequest(currentUserId, targetUid);
+        setDirection(targetUid, 'outgoing');
+      }
     } catch (error: unknown) {
-      setSearchError(error instanceof Error ? error.message : 'Friend request could not be sent');
+      console.error('[SearchScreen.handleToggleFriend] Error:', error);
+      void reloadFriendships();
+      setFriendError(error instanceof Error ? error.message : 'The friend request could not be sent.');
     } finally {
       setBusyFriendId(null);
     }
@@ -130,10 +131,14 @@ export default function SearchScreen() {
     setCancelLoading(true);
     try {
       await relationshipService.cancelOrRemoveFriend(currentUserId, targetUid, 'pending');
-      setFriendshipStatuses((prev) => ({ ...prev, [targetUid]: 'none' }));
+      setDirection(targetUid, 'none');
       setCancelModalUser(null);
     } catch (error: unknown) {
-      setSearchError(error instanceof Error ? error.message : 'Friend request could not be cancelled');
+      console.error('[SearchScreen.handleConfirmCancel] Error:', error);
+      setCancelModalUser(null);
+      // The request may have been accepted in the meantime.
+      void reloadFriendships();
+      setFriendError(error instanceof Error ? error.message : 'The friend request could not be cancelled.');
     } finally {
       setCancelLoading(false);
     }
@@ -254,10 +259,14 @@ export default function SearchScreen() {
               Results ({results.length})
             </Text>
             {results.map((user) => {
-              const fStatus = friendshipStatuses[user.uid] || 'none';
-              const isPending = fStatus === 'pending';
-              const isAccepted = fStatus === 'accepted';
               const isBusy = busyFriendId === user.uid;
+              const button = friendButton(getDirection(user.uid), hasFriendshipError, user.firstName || user.userName);
+              const buttonColors = {
+                primary: { background: '#10b981', border: '#10b981', text: '#ffffff' },
+                waiting: { background: colors.warningSurface, border: colors.warningText, text: colors.warningText },
+                friend: { background: colors.successSurface, border: colors.successSurface, text: colors.successText },
+                neutral: { background: colors.control, border: colors.control, text: colors.text },
+              }[button.tone];
               return (
                 <TouchableOpacity
                   key={user.uid}
@@ -281,27 +290,26 @@ export default function SearchScreen() {
                     <Text style={{ fontSize: 13, color: colors.mutedText, marginTop: 2 }}>@{user.userName}</Text>
                   </View>
                   <TouchableOpacity
-                    disabled={isAccepted || isBusy}
+                    disabled={isBusy || !button.label}
                     onPress={() => void handleToggleFriend(user)}
+                    accessibilityRole="button"
+                    accessibilityLabel={button.accessibilityLabel}
                     style={{
+                      minWidth: 88,
+                      minHeight: 32,
                       paddingHorizontal: 14,
-                      paddingVertical: 7,
                       borderRadius: 16,
-                      backgroundColor: isAccepted ? '#ecfdf5' : isPending ? '#fef3c7' : '#10b981',
-                      borderWidth: isPending ? 1 : 0,
-                      borderColor: '#f59e0b',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: buttonColors.background,
+                      borderWidth: 1,
+                      borderColor: buttonColors.border,
                     }}
                   >
                     {isBusy ? (
-                      <ActivityIndicator size="small" color={isPending ? '#b45309' : '#ffffff'} />
+                      <ActivityIndicator size="small" color={buttonColors.text} />
                     ) : (
-                      <Text style={{
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: isAccepted ? '#047857' : isPending ? '#b45309' : '#ffffff'
-                      }}>
-                        {isAccepted ? 'Friends' : isPending ? 'Cancel Request' : 'Add Friend'}
-                      </Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: buttonColors.text }}>{button.label}</Text>
                     )}
                   </TouchableOpacity>
                 </TouchableOpacity>
@@ -321,6 +329,17 @@ export default function SearchScreen() {
           isLoading={cancelLoading}
           onConfirm={() => void handleConfirmCancel()}
           onClose={() => setCancelModalUser(null)}
+        />
+      ) : null}
+      {friendError ? (
+        <CustomModal
+          visible
+          type="error"
+          title="Friend request"
+          message={friendError}
+          confirmText="OK"
+          onConfirm={() => setFriendError(null)}
+          onClose={() => setFriendError(null)}
         />
       ) : null}
     </SafeAreaView>

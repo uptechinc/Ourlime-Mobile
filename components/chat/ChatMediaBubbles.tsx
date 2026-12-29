@@ -42,27 +42,28 @@ function useImageAspect(url: string): number | null {
   return aspect;
 }
 
-type ChatImageBubbleProps = { url: string; spacingBelow: number; onPress: () => void };
+type ChatImageBubbleProps = { url: string; spacingBelow: number; onPress: () => void; onLongPress?: () => void };
 
 /** Chat photo sized to its own shape: tall photos get a tall bubble, wide photos a wide one. */
-export function ChatImageBubble({ url, spacingBelow, onPress }: ChatImageBubbleProps) {
+export function ChatImageBubble({ url, spacingBelow, onPress, onLongPress }: ChatImageBubbleProps) {
   const { width, height } = chatMediaBoxSize(useImageAspect(url));
   return (
-    <TouchableOpacity onPress={onPress} accessibilityLabel="Open photo" style={{ marginBottom: spacingBelow }}>
+    <TouchableOpacity onPress={onPress} onLongPress={onLongPress} accessibilityLabel="Open photo" style={{ marginBottom: spacingBelow }}>
       <Image source={{ uri: ensureMediaUrl(url) || url }} style={{ width, height, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.15)' }} resizeMode="cover" />
     </TouchableOpacity>
   );
 }
 
-type ChatVideoBubbleProps = { url: string; sizeLabel: string; spacingBelow: number; onPress: () => void };
+type ChatVideoBubbleProps = { url: string; sizeLabel: string; spacingBelow: number; onPress: () => void; onLongPress?: () => void };
 
 /** Chat video sized to its own shape, with its first frame behind the play button. */
-export function ChatVideoBubble({ url, sizeLabel, spacingBelow, onPress }: ChatVideoBubbleProps) {
+export function ChatVideoBubble({ url, sizeLabel, spacingBelow, onPress, onLongPress }: ChatVideoBubbleProps) {
   const frame = useChatVideoFrame(url);
   const { width, height } = chatMediaBoxSize(frame?.aspect ?? 16 / 9);
   return (
     <TouchableOpacity
       onPress={onPress}
+      onLongPress={onLongPress}
       accessibilityLabel="Play video"
       style={{ width, height, borderRadius: 12, overflow: 'hidden', backgroundColor: '#0f172a', alignItems: 'center', justifyContent: 'center', marginBottom: spacingBelow }}
     >

@@ -1,34 +1,38 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { AlertTriangle, Flag, Users } from 'lucide-react-native';
+import { AlertTriangle, ChevronRight, CircleDot, ListChecks, Users } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import CustomModal from '@/components/ui/CustomModal';
-import { ProjectButton } from '@/components/projectManagement/ProjectUiParts';
+import { PROJECT_CARD, ProjectButton, ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
 import ProjectModulesSection from '@/components/projectManagement/ProjectModulesSection';
 import ProjectAutomationsPanel from '@/components/projectManagement/ProjectAutomationsPanel';
 import ProjectContextSection from '@/components/projectManagement/ProjectContextSection';
+import StatusEditorSheet from '@/components/projectManagement/work/statuses/StatusEditorSheet';
+import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectRecord } from '@/lib/types/project';
 
 type ProjectSettingsExtrasProps = {
   project: ProjectRecord;
   onDelete: () => Promise<void>;
-  /** Called after a module is switched on or off, so the screen reloads the project. */
+  /** Called after modules, links or task statuses change, so the screen reloads the project. */
   onModulesChanged: () => void;
+  onChangeStatus: () => void;
+  onOpenPeople: () => void;
 };
 
-/**
- * Under the project details form: where status and team changes live now, and the owner's danger zone. Team roles
- * moved to the project's Team tab; status changes to the ⋯ menu (a recorded server transition).
- */
-export default function ProjectSettingsExtras({ project, onDelete, onModulesChanged }: ProjectSettingsExtrasProps) {
+/** Under the project details form: status, people, task statuses, who it is for, its parts, and deleting it. */
+export default function ProjectSettingsExtras({ project, onDelete, onModulesChanged, onChangeStatus, onOpenPeople }: ProjectSettingsExtrasProps) {
   const { colors } = useAppTheme();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [isEditingStatuses, setIsEditingStatuses] = useState(false);
   // Settings (status, modules, who the project is for) stay with the owner and admins (project.edit).
   const canManage = projectPermissions.can(project.role, 'project.edit');
+  // The project's own task statuses: project managers may change them too, like on the server.
+  const canEditStatuses = projectPermissions.leads(project.role) && project.status === 'active';
   const isOwner = projectPermissions.can(project.role, 'project.delete');
 
   const handleDelete = async (): Promise<void> => {
@@ -39,15 +43,16 @@ export default function ProjectSettingsExtras({ project, onDelete, onModulesChan
     finally { setDeleting(false); setConfirmOpen(false); }
   };
 
-  const card = { padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 10 } as const;
+  const card = { ...PROJECT_CARD, borderColor: colors.border, backgroundColor: colors.surface } as const;
+  const chevron = <ChevronRight size={20} color={colors.icon} />;
 
   return (
-    <View style={{ gap: 14, marginTop: 4 }}>
-      {canManage ? (
-        <View style={card}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Flag size={16} color={colors.accentText} /><Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>Status: {projectLifecycleRules.label(project.status)}</Text></View>
-          <Text style={{ color: colors.mutedText, fontSize: 13, lineHeight: 18 }}>Pause, complete, archive or restore the project from the ⋯ menu at the top of the project.</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Users size={16} color={colors.accentText} /><Text style={{ color: colors.mutedText, fontSize: 13, flex: 1 }}>Invite people and change roles on the project&apos;s Team tab.</Text></View>
+    <View style={{ gap: 12 }}>
+      {canManage || canEditStatuses ? (
+        <View style={[card, { paddingHorizontal: 0, paddingVertical: 4, gap: 0, overflow: 'hidden' }]}>
+          {canManage ? <ProjectSheetRow label="Project status" detail={projectLifecycleRules.label(project.status)} icon={<CircleDot size={20} color={colors.icon} />} right={chevron} onPress={onChangeStatus} /> : null}
+          {canManage ? <ProjectSheetRow label="People" detail="Invite people and change roles" icon={<Users size={20} color={colors.icon} />} right={chevron} onPress={onOpenPeople} /> : null}
+          {canEditStatuses ? <ProjectSheetRow label="Task statuses" detail={projectInsightRules.workflowOf(project).map((status) => status.name).join(', ')} icon={<ListChecks size={20} color={colors.icon} />} right={chevron} onPress={() => setIsEditingStatuses(true)} /> : null}
         </View>
       ) : null}
 
@@ -61,10 +66,12 @@ export default function ProjectSettingsExtras({ project, onDelete, onModulesChan
       {isOwner ? (
         <View style={[card, { borderColor: colors.destructiveText }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><AlertTriangle size={16} color={colors.destructive} /><Text style={{ color: colors.destructiveText, fontSize: 15, fontWeight: '800' }}>Delete project</Text></View>
-          <Text style={{ color: colors.mutedText, fontSize: 13, lineHeight: 18 }}>Removes the project and its tasks for everyone. To keep a record instead, archive it from the ⋯ menu.</Text>
+          <Text style={{ color: colors.mutedText, fontSize: 13, lineHeight: 18 }}>Removes the project and its tasks for everyone. To keep a record instead, archive it.</Text>
           <ProjectButton label="Delete project" variant="danger" isBusy={deleting} onPress={() => setConfirmOpen(true)} />
         </View>
       ) : null}
+
+      <StatusEditorSheet visible={isEditingStatuses} project={project} onSaved={onModulesChanged} onClose={() => setIsEditingStatuses(false)} />
 
       <CustomModal
         visible={confirmOpen}

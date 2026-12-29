@@ -7,7 +7,7 @@ export type CommunityDirectoryViewMode = 'grid' | 'list';
 export type CommunityMemberRole = 'owner' | 'admin' | 'moderator' | 'member' | 'none';
 export type CommunityMembershipState = 'owner' | 'member' | 'pending' | 'declined' | 'banned' | 'none';
 export type CommunityTab = 'posts' | 'events' | 'polls' | 'projects' | 'learning' | 'about' | 'members'
-  | 'noticeboard' | 'discussions' | 'calendar' | 'resources' | 'forms' | 'committees' | 'search';
+  | 'chats' | 'noticeboard' | 'discussions' | 'calendar' | 'resources' | 'forms' | 'committees' | 'search';
 
 export type CommunityPersonPreview = {
   userId: string;

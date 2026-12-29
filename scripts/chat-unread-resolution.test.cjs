@@ -38,12 +38,12 @@ test('Chat screen patches unreadCount = 0 on message send and on unmount cleanup
 });
 
 test('Chat list and layout tab badge guard hasUnread against user own sent messages', () => {
-  const chatList = read('app/(tabs)/Chat.tsx');
-  assert.match(chatList, /user\.lastMessageSenderId !== currentUserId && \(user\.unreadCount \?\? 0\) > 0/);
-  assert.match(chatList, /c\.lastMessageSenderId !== currentUserId && \(c\.unreadCount \?\? 0\) > 0/);
-  assert.match(chatList, /item\?\.lastMessageSenderId !== currentUserId && \(item\?\.unreadCount \?\? 0\) > 0/);
+  // Both numbers come from lib/messaging/chatList.ts, where the person's own last message never counts as unread.
+  const rules = read('lib/messaging/chatList.ts');
+  assert.match(rules, /unreadCount: person\.lastMessageSenderId === viewerId \? 0 : person\.unreadCount \?\? 0/);
+  assert.match(read('lib/hooks/useChatList.ts'), /unreadChats: items\.filter\(needsAttention\)\.length/);
+  assert.match(read('lib/hooks/useUnreadChatCount.ts'), /toPersonItem\(person, userId, time\)[\s\S]*?\.filter\(needsAttention\)\.length/);
 
-  const tabLayout = read('app/(tabs)/_layout.tsx');
-  // The badge counts unread chats (commit 61649b8); a chat whose last message is the user's own never counts.
-  assert.match(tabLayout, /const unreadChatCount = \(conversations \?\? \[\]\)\.filter\(\(item\) =>[\s\S]*?&& !\(currentUserId && item\.lastMessageSenderId === currentUserId\)[\s\S]*?\)\.length;/);
+  // The badge counts unread chats (commit 61649b8), not messages.
+  assert.match(read('app/(tabs)/_layout.tsx'), /const unreadChatCount = useUnreadChatCount\(/);
 });

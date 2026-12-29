@@ -230,6 +230,16 @@ export class DeepLinkService {
     }
     if (first === 'profile' && segments[1]) return { kind: 'profile', username: this.normalizeUsername(segments[1]) };
     // /communities alone is the directory (it used to fall through to the 404 page).
+    // A Community's invite link (groupChatInvitePath). /join is not in app.json: until this version is common, links tapped outside the app open on the website.
+    if (first === 'join' && segments[1]?.toLowerCase() === 'community' && segments[2]) {
+      return this.screen(`/join/community/${segments[2]}`, `/communities/join/${segments[2]}`);
+    }
+    // One community chat, or a Community's list of them (groupChatPath in lib/types/groupChat.ts).
+    if (first === 'communities' && segments[1] && url.searchParams.get('tab') === 'chats') {
+      const chatId = url.searchParams.get('chat')?.trim();
+      const query = this.pickQuery(url, ['tab', 'chat']);
+      return this.screen(`/communities/${segments[1]}${query}`, chatId ? `/communities/chat/${chatId}` : `/communities/${segments[1]}${query}`);
+    }
     if (first === 'communities') return segments[1] ? { kind: 'community', identifier: segments[1] } : { kind: 'communities' };
     if (first === 'blogs') return segments[1] ? { kind: 'blog', blogId: segments[1] } : { kind: 'blogs' };
     if ((first === 'limes' || first === 'lime') && segments[1]) return { kind: 'lime', limeId: segments[1] };
@@ -294,6 +304,10 @@ export class DeepLinkService {
       if (segments[1]?.toLowerCase() === 'cxc') return { kind: 'elearning', path: 'cxc' };
       return { kind: 'elearning', path: segments.slice(1).join('/') || undefined };
     }
+    // A project's invite link, and a link to one of its tasks.
+    if (first === 'projectmanagement' && segments[1]?.toLowerCase() === 'join' && segments[2]) return this.screen(`/projectManagement/join/${segments[2]}`, `/projectManagement/join/${segments[2]}`);
+    const taskQuery = first === 'projectmanagement' && segments[1] ? this.pickQuery(url, ['task']) : '';
+    if (taskQuery) return this.screen(`/projectManagement/${segments[1]}${taskQuery}`, `/projectManagement/${segments[1]}${taskQuery}`);
     if (first === 'projectmanagement' || first === 'projects') return { kind: 'projects', projectId: segments[1] };
     if (first === 'register') {
       const referralToken = url.searchParams.get('referralToken') || undefined;

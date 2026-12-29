@@ -5,7 +5,7 @@ import { Image, Platform } from "react-native";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthService } from '@/lib/services/AuthService';
 import { ConversationResourceService } from '@/lib/services/ConversationResourceService';
-import { useResourceStore } from '@/lib/store/useResourceStore';
+import { useUnreadChatCount } from '@/lib/hooks/useUnreadChatCount';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import PlayfulTabIcon from '@/components/navigation/PlayfulTabIcon';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
@@ -24,13 +24,9 @@ const TabLayout = () => {
   const tabBarHeight = 56 + bottomInset;
 
   const currentUserId = authService.getCurrentUser()?.uid;
-  const conversations = useResourceStore((state) => state.conversations.data);
-  // Number of chats with unread messages, matching the Chat screen's Unread filter: archived chats don't count.
-  const unreadChatCount = (conversations ?? []).filter((item) =>
-    !item.isArchived
-    && !(currentUserId && item.lastMessageSenderId === currentUserId)
-    && (item.unreadCount || 0) > 0
-  ).length;
+  // Chats with something new, 1:1 and community, the same number as the Chat screen's Unread filter: archived and muted
+  // chats don't count, except a muted community chat where someone mentioned this person.
+  const unreadChatCount = useUnreadChatCount(currentUserId ?? '');
 
   useEffect(() => {
     const unsub = authService.subscribeToVerifiedAuthState((user) => {
@@ -70,6 +66,8 @@ const TabLayout = () => {
           shadowOpacity: 0.05,
           shadowRadius: 8,
         },
+        // The bar has a fixed height: larger letters lost their bottoms. The icons and spoken names stay.
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: "600",

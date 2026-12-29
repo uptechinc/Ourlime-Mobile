@@ -1,7 +1,7 @@
 /**
  * Communities permission model: one `can(actor, action, community)` for the website's API routes, both clients and the
  * Cloud Functions. Three identical copies are kept: shared/communityPermissions.ts (website, canonical),
- * functions/src/web/shared/communityPermissions.ts (Cloud Functions) and Ourlime-Mobile/lib/communities/communityPermissions.ts
+ * functions/src/web/shared/communityPermissions.ts (Cloud Functions) and Ourlime-Mobile/lib/communityPermissions.ts
  * (app). functions/tests/community-permissions.test.cjs fails when they drift. firestore.rules mirrors the parts the rules
  * enforce on direct client writes (isCommunityStaff, canPostInCommunity, canReadCommunityPosts); everything else is
  * written by the manageCommunityWorkspace function, which calls can() itself.
@@ -22,27 +22,28 @@ export type CommunityActor = {
 };
 
 export type CommunityModuleId =
-  | 'feed' | 'noticeboard' | 'discussions' | 'events' | 'calendar' | 'polls' | 'resources'
+  | 'feed' | 'chats' | 'noticeboard' | 'discussions' | 'events' | 'calendar' | 'polls' | 'resources'
   | 'forms' | 'committees' | 'members' | 'projects' | 'learning';
 
 /** Tab order. Search, About and Rules are always available and are not modules. */
 export const COMMUNITY_MODULE_IDS: readonly CommunityModuleId[] = [
-  'feed', 'noticeboard', 'discussions', 'events', 'calendar', 'polls', 'resources', 'forms', 'committees', 'members', 'projects', 'learning',
+  'feed', 'chats', 'noticeboard', 'discussions', 'events', 'calendar', 'polls', 'resources', 'forms', 'committees', 'members', 'projects', 'learning',
 ];
 
 /** Modules a Community has when it has never been configured. Existing tabs stay on; new optional modules start off. */
 export const COMMUNITY_MODULE_DEFAULTS: { [moduleId in CommunityModuleId]: boolean } = {
-  feed: true, noticeboard: true, discussions: true, events: true, calendar: true, polls: true, resources: true,
+  feed: true, chats: true, noticeboard: true, discussions: true, events: true, calendar: true, polls: true, resources: true,
   forms: false, committees: false, members: true, projects: true, learning: true,
 };
 
 export const COMMUNITY_MODULE_LABELS: { [moduleId in CommunityModuleId]: string } = {
-  feed: 'Posts', noticeboard: 'Noticeboard', discussions: 'Discussions', events: 'Events', calendar: 'Calendar', polls: 'Polls',
+  feed: 'Posts', chats: 'Chats', noticeboard: 'Noticeboard', discussions: 'Discussions', events: 'Events', calendar: 'Calendar', polls: 'Polls',
   resources: 'Resources', forms: 'Forms', committees: 'Committees', members: 'Members', projects: 'Projects', learning: 'Learning',
 };
 
 export const COMMUNITY_MODULE_DESCRIPTIONS: { [moduleId in CommunityModuleId]: string } = {
   feed: 'Posts, comments and reactions.',
+  chats: 'Announcements and group chats for members.',
   noticeboard: 'Official notices members can acknowledge.',
   discussions: 'Forum threads with replies.',
   events: 'Events members host and attend.',
@@ -67,6 +68,7 @@ export type CommunityAction =
   | 'community.view' | 'community.delete' | 'settings.manage' | 'modules.manage' | 'rules.manage' | 'audit.view' | 'analytics.view'
   | 'member.approve' | 'member.remove' | 'member.ban' | 'member.roleChange'
   | 'post.create' | 'post.react' | 'post.moderate'
+  | 'chat.view' | 'chat.create' | 'chat.manage'
   | 'event.create' | 'poll.create'
   | 'notice.view' | 'notice.create' | 'notice.acknowledge' | 'notice.viewAcknowledgements'
   | 'discussion.view' | 'discussion.create' | 'discussion.reply' | 'discussion.moderate'
@@ -81,6 +83,7 @@ export const COMMUNITY_ACTIONS: readonly CommunityAction[] = [
   'community.view', 'community.delete', 'settings.manage', 'modules.manage', 'rules.manage', 'audit.view', 'analytics.view',
   'member.approve', 'member.remove', 'member.ban', 'member.roleChange',
   'post.create', 'post.react', 'post.moderate',
+  'chat.view', 'chat.create', 'chat.manage',
   'event.create', 'poll.create',
   'notice.view', 'notice.create', 'notice.acknowledge', 'notice.viewAcknowledgements',
   'discussion.view', 'discussion.create', 'discussion.reply', 'discussion.moderate',
@@ -95,6 +98,7 @@ export const COMMUNITY_ACTIONS: readonly CommunityAction[] = [
 /** The module an action belongs to; a disabled module refuses its actions to everyone. */
 const MODULE_OF_ACTION: { [action in CommunityAction]?: CommunityModuleId } = {
   'post.create': 'feed', 'post.react': 'feed', 'post.moderate': 'feed',
+  'chat.view': 'chats', 'chat.create': 'chats', 'chat.manage': 'chats',
   'event.create': 'events', 'poll.create': 'polls',
   'notice.view': 'noticeboard', 'notice.create': 'noticeboard', 'notice.acknowledge': 'noticeboard', 'notice.viewAcknowledgements': 'noticeboard',
   'discussion.view': 'discussions', 'discussion.create': 'discussions', 'discussion.reply': 'discussions', 'discussion.moderate': 'discussions',
@@ -113,18 +117,18 @@ const VISITOR_ACTIONS: readonly CommunityAction[] = [
 const MEMBER_ACTIONS: readonly CommunityAction[] = [
   ...VISITOR_ACTIONS,
   'post.create', 'event.create', 'poll.create', 'notice.acknowledge', 'discussion.create', 'discussion.reply',
-  'form.view', 'form.respond', 'committee.view', 'directory.view', 'directory.join',
+  'form.view', 'form.respond', 'committee.view', 'directory.view', 'directory.join', 'chat.view',
 ];
 
 const MODERATOR_ACTIONS: readonly CommunityAction[] = [
   ...MEMBER_ACTIONS,
-  'post.moderate', 'member.approve', 'audit.view', 'notice.create', 'notice.viewAcknowledgements', 'discussion.moderate', 'resource.upload',
+  'post.moderate', 'member.approve', 'audit.view', 'notice.create', 'notice.viewAcknowledgements', 'discussion.moderate', 'resource.upload', 'chat.create',
 ];
 
 const ADMIN_ACTIONS: readonly CommunityAction[] = [
   ...MODERATOR_ACTIONS,
   'settings.manage', 'modules.manage', 'rules.manage', 'analytics.view', 'member.remove', 'member.ban', 'member.roleChange',
-  'resource.manage', 'form.create', 'form.viewResponses', 'committee.manage',
+  'resource.manage', 'form.create', 'form.viewResponses', 'committee.manage', 'chat.manage',
 ];
 
 export const ROLE_DEFAULTS: { [role in Exclude<CommunityRole, 'owner'>]: readonly CommunityAction[] } = {
@@ -137,7 +141,7 @@ export const ROLE_DEFAULTS: { [role in Exclude<CommunityRole, 'owner'>]: readonl
 /** Actions a Community may grant or withdraw for its members and moderators (community.rolePermissions). */
 export const OVERRIDABLE_ACTIONS: readonly CommunityAction[] = [
   'event.create', 'poll.create', 'notice.create', 'discussion.create', 'discussion.reply', 'resource.upload', 'form.create',
-  'form.viewResponses', 'directory.view',
+  'form.viewResponses', 'directory.view', 'chat.create',
 ];
 
 /** Roles whose defaults a Community may change. */
@@ -158,6 +162,7 @@ export const COMMUNITY_OVERRIDE_LABELS: { [action: string]: string } = {
   'form.create': 'Create forms',
   'form.viewResponses': 'See form responses',
   'directory.view': 'See the member directory',
+  'chat.create': 'Create chats',
 };
 
 /** Keeps only known roles, overridable actions and boolean values. */
@@ -181,7 +186,7 @@ export function communityRoleDefault(role: CommunityOverridableRole, action: Com
 /** Creating or reacting needs a verified account when the Community asks for verified members only. */
 const PARTICIPATION_ACTIONS: readonly CommunityAction[] = [
   'post.create', 'post.react', 'event.create', 'poll.create', 'notice.create', 'discussion.create', 'discussion.reply',
-  'resource.upload', 'form.create', 'form.respond', 'directory.join',
+  'resource.upload', 'form.create', 'form.respond', 'directory.join', 'chat.create',
 ];
 
 /** The fields can() reads. Every field is optional and untrusted: Firestore data is passed straight in. */
@@ -303,7 +308,10 @@ export function can(actor: CommunityActor, action: CommunityAction, community: C
   if (!actor.uid) return false;
   const moduleId = moduleOfAction(action);
   if (moduleId && !isCommunityModuleEnabled(community, moduleId)) return false;
-  if (actor.isSiteAdmin || actor.role === 'owner') return true;
+  // Chats are private to the Community, also in a public one: site administrators get no more than their role in it.
+  const isChatAction = moduleId === 'chats';
+  if (isChatAction && (actor.role === 'none' || actor.isBanned)) return false;
+  if ((actor.isSiteAdmin && !isChatAction) || actor.role === 'owner') return true;
   // Outside a private Community nobody but its members may do anything.
   if (actor.role === 'none' && contentPrivate) return false;
   if (community.verifiedMembersOnly === true && !actor.isVerified && PARTICIPATION_ACTIONS.includes(action)) return false;
@@ -321,7 +329,7 @@ export function communityPermissionMap(actor: CommunityActor, community: Communi
 }
 
 const VIEW_ACTION_OF_MODULE: { [moduleId in CommunityModuleId]: CommunityAction } = {
-  feed: 'community.view', noticeboard: 'notice.view', discussions: 'discussion.view', events: 'community.view', calendar: 'calendar.view',
+  feed: 'community.view', chats: 'chat.view', noticeboard: 'notice.view', discussions: 'discussion.view', events: 'community.view', calendar: 'calendar.view',
   polls: 'community.view', resources: 'resource.view', forms: 'form.view', committees: 'committee.view', members: 'community.view',
   projects: 'community.view', learning: 'community.view',
 };

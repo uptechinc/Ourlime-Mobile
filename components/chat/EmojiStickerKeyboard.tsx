@@ -26,6 +26,7 @@ type KeyboardTab = 'emojis' | 'stickers';
 
 type EmojiStickerKeyboardProps = {
   visible: boolean;
+  /** The tab to open on. Left out: the one used last, emojis at first. */
   initialTab?: KeyboardTab;
   onClose: () => void;
   onEmojiSelect: (emoji: string) => void;
@@ -166,7 +167,7 @@ const EMOJI_CATEGORIES: { id: string; name: string; icon: string; emojis: string
 
 export function EmojiStickerKeyboard({
   visible,
-  initialTab = 'emojis',
+  initialTab,
   onClose,
   onEmojiSelect,
   onStickerSelect,
@@ -176,7 +177,7 @@ export function EmojiStickerKeyboard({
   const insets = useSafeAreaInsets();
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const { colors, isDark } = useAppTheme();
-  const [activeTab, setActiveTab] = useState<KeyboardTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<KeyboardTab>(initialTab ?? 'emojis');
   const [searchQuery, setSearchQuery] = useState('');
   const [stickerIconSource, setStickerIconSource] = useState<ImageSourcePropType>(() => getRandomLocalStickerSource());
 
@@ -184,7 +185,7 @@ export function EmojiStickerKeyboard({
     if (visible) {
       setStickerIconSource((previous) => getRandomLocalStickerSource(previous));
       // Open on the tab the caller asked for (the sticker button asks for Stickers); useState only read it once.
-      setActiveTab(initialTab);
+      if (initialTab) setActiveTab(initialTab);
     }
   }, [visible, initialTab]);
 
@@ -369,14 +370,14 @@ export function EmojiStickerKeyboard({
               autoCorrect={false}
             />
             {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery('')}>
                 <Icon name="x-circle" size={15} color={colors.mutedText} />
               </TouchableOpacity>
             )}
           </View>
 
           {/* Close button */}
-          <TouchableOpacity onPress={onClose} style={{ padding: 4 }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close emoji and sticker picker" onPress={onClose} style={{ padding: 4 }}>
             <Icon name="chevron-down" size={22} color={colors.icon} />
           </TouchableOpacity>
         </View>
@@ -524,7 +525,7 @@ export function EmojiStickerKeyboard({
                     <Text style={{ fontSize: 11, fontWeight: '800', color: colors.mutedText, letterSpacing: 0.8, marginBottom: 6, paddingHorizontal: 4 }}>
                       RECENT STICKERS
                     </Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                       {recentStickers.map((stk) => (
                         <KeyboardStickerTile
                           key={`recent-${stk.id}`}
@@ -538,7 +539,7 @@ export function EmojiStickerKeyboard({
                   </View>
                 )}
 
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                   {stickers.map((stk) => (
                     <KeyboardStickerTile
                       key={stk.id}
@@ -611,7 +612,7 @@ export function EmojiStickerKeyboard({
 
           {/* Backspace Button */}
           {onBackspace && (
-            <TouchableOpacity onPress={onBackspace} style={{ padding: 8 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete last character" onPress={onBackspace} style={{ padding: 8 }}>
               <Icon name="delete" size={20} color={colors.icon} />
             </TouchableOpacity>
           )}
@@ -639,6 +640,8 @@ function KeyboardStickerTile({
 
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Send sticker ${sticker.name}`}
       onPress={() => onSelect(sticker)}
       style={{
         width: '23%',

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { describeTyping } from '@/lib/messaging/typingText';
 
 const DOT_SIZE = 7;
 const DOT_RISE = 5;
@@ -58,44 +59,61 @@ function TypingDot({ index, color }: TypingDotProps) {
   );
 }
 
+export type TypingPerson = { userId: string; firstName: string; profileImage?: string | null };
+
 type TypingIndicatorProps = {
-  profileImage?: string | null;
-  userId?: string;
-  firstName: string;
+  /** Everyone typing now; nothing shows when empty. */
+  people: readonly TypingPerson[];
+  /** Community chats: says who, even when it is one person. */
+  showNames?: boolean;
 };
 
-/** The other person's "typing…" bubble: three dots rising and falling in a wave (like WhatsApp). */
-export default function TypingIndicator({ profileImage, userId, firstName }: TypingIndicatorProps) {
+const MAX_AVATARS = 3;
+
+/** The "typing…" bubble: three dots rising and falling in a wave (like WhatsApp), with the photos of who is typing. */
+export default function TypingIndicator({ people, showNames = false }: TypingIndicatorProps) {
   const { colors } = useAppTheme();
+  if (people.length === 0) return null;
+  const description = describeTyping(people.map((person) => person.firstName));
 
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(150)}
       accessibilityRole="text"
-      accessibilityLabel={`${firstName} is typing`}
+      accessibilityLabel={description}
       style={{ flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, marginBottom: 6, marginTop: 2 }}
     >
-      <View style={{ marginRight: 6, marginBottom: 2 }}>
-        <UserAvatar userId={userId} profileImage={profileImage ?? undefined} firstName={firstName} size={26} />
-      </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 5,
-          height: 36,
-          paddingHorizontal: 14,
-          borderRadius: 18,
-          borderBottomLeftRadius: 6,
-          backgroundColor: colors.elevated,
-          borderWidth: 1,
-          borderColor: colors.border,
-        }}
-      >
-        {[0, 1, 2].map((index) => (
-          <TypingDot key={index} index={index} color={colors.mutedText} />
+      <View style={{ flexDirection: 'row', marginRight: 6, marginBottom: 2 }}>
+        {people.slice(0, MAX_AVATARS).map((person, index) => (
+          <View key={person.userId} style={index > 0 ? { marginLeft: -10 } : undefined}>
+            <UserAvatar userId={person.userId} profileImage={person.profileImage ?? undefined} firstName={person.firstName} size={26} />
+          </View>
         ))}
+      </View>
+      <View style={{ flexShrink: 1 }}>
+        {showNames || people.length > 1 ? (
+          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText, marginLeft: 4, marginBottom: 4 }}>{description}</Text>
+        ) : null}
+        <View
+          style={{
+            alignSelf: 'flex-start',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 5,
+            height: 36,
+            paddingHorizontal: 14,
+            borderRadius: 18,
+            borderBottomLeftRadius: 6,
+            backgroundColor: colors.elevated,
+            borderWidth: 1,
+            borderColor: colors.border,
+          }}
+        >
+          {[0, 1, 2].map((index) => (
+            <TypingDot key={index} index={index} color={colors.mutedText} />
+          ))}
+        </View>
       </View>
     </Animated.View>
   );

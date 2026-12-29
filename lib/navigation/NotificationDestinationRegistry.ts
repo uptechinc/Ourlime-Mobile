@@ -4,6 +4,7 @@ import type {
 	NotificationType,
 	PushOnlyNotificationType,
 } from '@/lib/types/notification';
+import { groupChatRoute } from '@/lib/navigation/groupChatRoutes';
 import { deepLinkService } from '@/lib/services/DeepLinkService';
 
 export type NotificationDestinationInput = {
@@ -143,6 +144,9 @@ const DESTINATION_KINDS: readonly NativePushDestinationKind[] = [
 	'app_update',
 ];
 
+/** Notices that open the task they are about. A mention elsewhere (a post, a lime) carries no project. */
+const PROJECT_TASK_TYPES: readonly string[] = ['task_assigned', 'mention', 'project_update', 'project_reminder'];
+
 export class NotificationDestinationRegistry {
 	private static instance: NotificationDestinationRegistry;
 
@@ -249,6 +253,11 @@ export class NotificationDestinationRegistry {
 				callId: data.callId,
 			};
 		}
+		// A Community chat's message. Before every branch that reads chatId as a person's ID or opens the Community itself.
+		if (type === 'group_message' || (data.destinationKind === 'community' && data.chatId)) {
+			const groupChatId = data.chatId || this.groupChatIdOf(data.path || data.actionUrl);
+			return this.navigate(groupChatId ? groupChatRoute(groupChatId) : null, fallbackRoute, data);
+		}
 		if (type === 'message' || data.destinationKind === 'chat') {
 			return this.navigate(
 				this.chatRouteOr(peerId, fallbackRoute),
@@ -312,10 +321,17 @@ export class NotificationDestinationRegistry {
 				return this.navigate({ pathname: '/communities/[id]', params: { id: link[1], ...(link[2] ? { tab: link[2] } : {}) } }, fallbackRoute, data);
 			}
 		}
+		// Anything about one task opens that task. Before the push's generic "notifications" kind, which would stop at the list.
+		const projectTask = this.projectTaskOf(data);
+		if (projectTask && (PROJECT_TASK_TYPES.includes(type) || data.destinationKind === 'project')) {
+			return this.navigate({ pathname: '/projectManagement/[id]', params: { id: projectTask.projectId, task: projectTask.taskId } }, fallbackRoute, data);
+		}
+		if (type === 'task_assigned' || type === 'project_reminder') {
+			// A personal reminder or the day's list has no task: My work shows both.
+			return this.navigate(data.projectId ? { pathname: '/projectManagement/[id]', params: { id: data.projectId } } : '/projectManagement', fallbackRoute, data);
+		}
 		if (type === 'project_update') {
 			const path = data.path || data.actionUrl || '';
-			const taskLink = path.match(/^\/projectManagement\/([A-Za-z0-9_-]+)\?tab=tasks&task=([A-Za-z0-9_-]+)$/);
-			if (taskLink) return this.navigate({ pathname: '/projectManagement/[id]', params: { id: taskLink[1], task: taskLink[2] } }, fallbackRoute, data);
 			const proposalCommunityId = path.match(/^\/communities\/([A-Za-z0-9_-]+)\?tab=projects$/)?.[1];
 			if (proposalCommunityId) {
 				return this.navigate({ pathname: '/communities/[id]', params: { id: proposalCommunityId, tab: 'projects' } }, fallbackRoute, data);
@@ -434,9 +450,8 @@ export class NotificationDestinationRegistry {
 			data.destinationKind === 'project' ||
 			(type === 'mention' && data.projectId)
 		) {
-			const params: { projectId?: string; taskId?: string } = {};
+			const params: { projectId?: string } = {};
 			if (data.projectId) params.projectId = data.projectId;
-			if (data.taskId) params.taskId = data.taskId;
 			return this.navigate(
 				{ pathname: '/projectManagement', params },
 				fallbackRoute,
@@ -641,6 +656,21 @@ export class NotificationDestinationRegistry {
 	private chatRouteOr(peerId: string | undefined, fallbackRoute: Href): Href {
 		if (peerId) return this.chatRoute(peerId);
 		return fallbackRoute;
+	}
+
+	/** The project and task a notice is about, from its link or its fields. */
+	private projectTaskOf(data: NotificationDestinationInput): { projectId: string; taskId: string } | null {
+		for (const link of [data.path, data.actionUrl]) {
+			const [, projectId, query] = /^\/projectManagement\/([A-Za-z0-9_-]+)\?([^#]*)/.exec(link ?? '') ?? [];
+			const taskId = /(?:^|&)task=([A-Za-z0-9_-]+)(?:&|$)/.exec(query ?? '')?.[1];
+			if (projectId && taskId) return { projectId, taskId };
+		}
+		return data.projectId && data.taskId ? { projectId: data.projectId, taskId: data.taskId } : null;
+	}
+
+	/** The chat in "/communities/{id}?tab=chats&chat={chatId}". */
+	private groupChatIdOf(link: string | undefined): string {
+		return /^\/communities\/[^?#]*\?(?:[^#]*&)?chat=([A-Za-z0-9_-]+)(?:[&#]|$)/.exec(link ?? '')?.[1] ?? '';
 	}
 
 	private readString(value: unknown): string {

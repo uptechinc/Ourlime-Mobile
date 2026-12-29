@@ -106,15 +106,15 @@ export function ChatMediaPanel({
 
   return (
     <Modal visible={visible} animationType="none" transparent presentationStyle="overFullScreen" onRequestClose={onClose}>
-      <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close shared content" style={{ flex: 1, backgroundColor: colors.surface, paddingTop: 50 }}>
+      <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close media, links and files" style={{ flex: 1, backgroundColor: colors.surface, paddingTop: 50 }}>
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <TouchableOpacity onPress={onClose} style={{ padding: 6, marginRight: 8 }}>
+          <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Back" style={{ width: 44, height: 44, marginLeft: -10, marginRight: 4, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="arrow-left" size={22} color={colors.icon} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>Shared Content</Text>
-            <Text style={{ fontSize: 12, color: colors.mutedText }}>with {friendName}</Text>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>Media, links and files</Text>
+            <Text numberOfLines={1} style={{ fontSize: 13, color: colors.mutedText }}>{friendName}</Text>
           </View>
         </View>
 

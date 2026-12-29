@@ -13,7 +13,6 @@ import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 
 export type DeleteMessageModalProps = {
   visible: boolean;
-  isOwnMessage: boolean;
   onDeleteForMe: () => void;
   onDeleteForEveryone?: () => void;
   onClose: () => void;
@@ -21,7 +20,6 @@ export type DeleteMessageModalProps = {
 
 export function DeleteMessageModal({
   visible,
-  isOwnMessage,
   onDeleteForMe,
   onDeleteForEveryone,
   onClose,
@@ -59,17 +57,17 @@ export function DeleteMessageModal({
 
             {/* Title & Description */}
             <Text style={[styles.title, { color: isDark ? '#f8fafc' : '#0f172a' }]}>
-              Delete Message?
+              Delete message?
             </Text>
             <Text style={[styles.description, { color: colors.mutedText }]}>
-              {isOwnMessage
-                ? 'Choose whether to delete this message for everyone or only on your device.'
-                : 'This message will be removed from your chat history.'}
+              {onDeleteForEveryone
+                ? 'Delete for me: only you stop seeing it. Delete for everyone: nobody can see it any more.'
+                : 'Only you stop seeing it. Everyone else still does.'}
             </Text>
 
             {/* Action Buttons */}
             <View style={styles.actionsColumn}>
-              {isOwnMessage && onDeleteForEveryone && (
+              {onDeleteForEveryone && (
                 <AnimatedActionButton
                   onPress={() => {
                     onDeleteForEveryone();
@@ -80,7 +78,7 @@ export function DeleteMessageModal({
                   style={[styles.button, styles.primaryDeleteBtn]}
                 >
                   <Icon name="trash-2" size={16} color="#ffffff" style={{ marginRight: 8 }} />
-                  <Text style={styles.primaryDeleteText}>Delete for Everyone</Text>
+                  <Text style={styles.primaryDeleteText}>Delete for everyone</Text>
                 </AnimatedActionButton>
               )}
 
@@ -112,7 +110,7 @@ export function DeleteMessageModal({
                     { color: isDark ? '#f8fafc' : '#334155' },
                   ]}
                 >
-                  Delete for Me
+                  Delete for me
                 </Text>
               </AnimatedActionButton>
 

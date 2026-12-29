@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
-import { ProjectButton, ProjectSegmented, PROJECT_RIPPLE } from '@/components/projectManagement/ProjectUiParts';
+import { PROJECT_CARD, ProjectButton, ProjectSegmented, PROJECT_RIPPLE } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { formatProjectBudgetAmount, useProjectBudget } from '@/lib/hooks/useProjectBudget';
 import { PROJECT_EXPENSE_LIMIT, type ProjectExpenseStatus } from '@/lib/types/projectBudget';
@@ -86,10 +86,10 @@ function ProjectBudgetDetails({ projectId, active }: { projectId: string; active
 export default function ProjectBudgetPanel({ projectId, active }: { projectId: string; active: boolean }) {
   const { colors } = useAppTheme();
   const [expanded, setExpanded] = useState(false);
-  return <View style={{ gap: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12 }}>
+  return <View style={[PROJECT_CARD, { paddingVertical: 8, borderColor: colors.border, backgroundColor: colors.surface }]}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} android_ripple={PROJECT_RIPPLE}
       style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <Text style={{ color: colors.text, fontWeight: '800' }}>Budget and expenses</Text>
+      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>Budget and expenses</Text>
       {expanded ? <ChevronUp size={18} color={colors.secondaryText} /> : <ChevronDown size={18} color={colors.secondaryText} />}
     </Pressable>
     {expanded ? <ProjectBudgetDetails projectId={projectId} active={active} /> : null}

@@ -42,7 +42,7 @@ const COPY: { [kind in ProjectTransitionKind]: ProjectTransitionCopy } = {
     description: 'The project becomes read-only. You can reopen it later if more work comes up.' },
   cancel: { menuLabel: 'Cancel project', title: 'Cancel this project?', confirmLabel: 'Cancel project', doneMessage: 'Project cancelled', reasonLabel: 'Why are you cancelling it?', tone: 'danger',
     description: 'Work becomes read-only and the reason is recorded in project activity.' },
-  archive: { menuLabel: 'Archive project', title: 'Archive this project?', confirmLabel: 'Archive', doneMessage: 'Project archived', reasonLabel: 'Why are you archiving it?', tone: 'danger',
+  archive: { menuLabel: 'Archive project', title: 'Archive this project?', confirmLabel: 'Archive', doneMessage: 'Project archived', reasonLabel: 'Note for the team (optional)', tone: 'warning',
     description: 'The project becomes read-only for everyone and moves out of active work. Nothing is deleted, and you can restore it later.' },
   restore: { menuLabel: 'Restore project', title: 'Restore this project?', confirmLabel: 'Restore', doneMessage: 'Project restored', reasonLabel: 'Note for the team (optional)', tone: 'success',
     description: 'The project becomes active again and the team can add and change work.' },
@@ -71,9 +71,9 @@ export class ProjectLifecycleRules {
     return this.targets(from).includes(to);
   }
 
-  /** Cancellation, archiving and reopening closed work require a reason. */
+  /** Cancellation and reopening closed work require a reason. Archiving can be undone, so a note is optional there. */
   public reasonRequired(from: ProjectStatus, to: ProjectStatus): boolean {
-    return to === 'archived' || to === 'cancelled' || ((from === 'completed' || from === 'cancelled') && to === 'active');
+    return to === 'cancelled' || ((from === 'completed' || from === 'cancelled') && to === 'active');
   }
 
   public kind(from: ProjectStatus, to: ProjectStatus): ProjectTransitionKind {

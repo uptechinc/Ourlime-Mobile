@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Archive, ArchiveRestore, CheckCircle2, CircleX, PauseCircle, PencilRuler, PlayCircle, RotateCcw } from 'lucide-react-native';
+import { PROJECT_CARD } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { ProjectStatus } from '@/lib/types/project';
 import CancellationRequestNotice from '@/components/projectManagement/CancellationRequestNotice';
@@ -39,7 +40,7 @@ export default function ProjectStatusBanner({ status, changedAt, changedByName, 
   const day = changedAt ? changedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const when = [day ? `on ${day}` : '', changedByName ? `by ${changedByName}` : ''].filter(Boolean).join(' ');
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 8 }}>
     {request}
     <View accessibilityRole="summary" accessibilityLabel={`${copy.label}${when ? ` ${when}` : ''}. ${copy.detail}`} style={[styles.banner, { backgroundColor: tone.surface }]}>
       <View style={styles.row}>
@@ -61,10 +62,10 @@ export default function ProjectStatusBanner({ status, changedAt, changedByName, 
 }
 
 const createStyles = (colors: AppThemeColors, isDark: boolean) => StyleSheet.create({
-  banner: { borderRadius: 18, borderWidth: 1, borderColor: isDark ? colors.border : 'rgba(15,23,42,0.06)', padding: 14, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  banner: { ...PROJECT_CARD, borderColor: isDark ? colors.border : 'rgba(15,23,42,0.06)', },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   title: { fontSize: 14, fontWeight: '900' },
   detail: { fontSize: 13, lineHeight: 18, opacity: 0.9 },
-  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, borderRadius: 12, backgroundColor: '#047857', overflow: 'hidden' },
+  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, borderRadius: 12, backgroundColor: '#047857', overflow: 'hidden' },
   buttonText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
 });

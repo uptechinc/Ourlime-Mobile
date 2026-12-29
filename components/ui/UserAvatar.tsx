@@ -21,6 +21,7 @@ type UserAvatarProps = {
   userId?: string | null;
   firstName?: string;
   size?: number;
+  /** Left out: a colour of the person's own. */
   backgroundColor?: string;
 };
 
@@ -35,6 +36,10 @@ const presetAvatarImages: Record<PresetAvatarName, number> = {
   realisticAvatarBlackWoman,
 };
 
+/** One colour for each person, so two people with the same first letter still look different. All carry white text. */
+const AVATAR_COLORS = ['#047857', '#1d4ed8', '#7c3aed', '#be185d', '#b45309', '#0f766e', '#4338ca', '#b91c1c'];
+const avatarColorOf = (key: string): string => AVATAR_COLORS[[...key].reduce((hash, letter) => (hash * 31 + (letter.codePointAt(0) ?? 0)) % 100_003, 7) % AVATAR_COLORS.length];
+
 const INVALID_NAMES = new Set(['null', 'undefined']);
 
 export default function UserAvatar({
@@ -42,7 +47,7 @@ export default function UserAvatar({
   userId,
   firstName = 'User',
   size = 48,
-  backgroundColor = '#10b981',
+  backgroundColor,
 }: UserAvatarProps) {
   const memberId = userId?.trim() || '';
   const [failedSources, setFailedSources] = useState<string[]>([]);
@@ -77,9 +82,9 @@ export default function UserAvatar({
   };
 
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: backgroundColor ?? avatarColorOf(memberId || normalizedName), alignItems: 'center', justifyContent: 'center' }}>
       {resolution.kind !== 'initial' ? (
-        <Text style={{ position: 'absolute', color: '#ffffff', fontSize: Math.max(14, size * 0.4), fontWeight: '800' }}>{initial}</Text>
+        <Text allowFontScaling={false} style={{ position: 'absolute', color: '#ffffff', fontSize: Math.max(14, size * 0.4), fontWeight: '800' }}>{initial}</Text>
       ) : null}
       {resolution.kind === 'preset' ? (
         <Image
@@ -96,7 +101,7 @@ export default function UserAvatar({
         <CachedImage uri={resolution.uri} recyclingKey={source ?? resolution.uri} accessibilityLabel={`${firstName} profile picture`} style={{ width: size, height: size, borderRadius: size / 2 }} onError={handleImageError} />
       ) : null}
       {resolution.kind === 'initial' ? (
-        <Text style={{ color: '#ffffff', fontSize: Math.max(14, size * 0.4), fontWeight: '800' }}>{initial}</Text>
+        <Text allowFontScaling={false} style={{ color: '#ffffff', fontSize: Math.max(14, size * 0.4), fontWeight: '800' }}>{initial}</Text>
       ) : null}
     </View>
   );

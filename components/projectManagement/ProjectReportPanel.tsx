@@ -1,11 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { BarChart3, Download, RefreshCw } from 'lucide-react-native';
+import { BarChart3, FileText, Table } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
-import { PanelHeader } from '@/components/projectManagement/ProjectPanelParts';
-import { ProjectButton, ProjectProgressBar, ProjectSection } from '@/components/projectManagement/ProjectUiParts';
+import { ProjectButton, ProjectProgressBar, ProjectSection, ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
 import { ProjectListRow, formatWhen, projectListStyle } from '@/components/projectManagement/ProjectFormParts';
 import { formatCalendarDate, formatDuration } from '@/components/projectManagement/projectFormat';
 import { projectOperationsService } from '@/lib/services/ProjectOperationsService';
@@ -16,6 +15,8 @@ import { PROJECT_REPORT_MESSAGES, projectReportFailureMessage } from '@/lib/util
 type ProjectReportPanelProps = {
   projectId: string;
   nameOf: (uid: string) => string;
+  /** Shares the tasks or a readable summary. */
+  onExport: (kind: 'csv' | 'summary') => void;
 };
 
 const STATUS_WORDS: { [status: string]: string } = {
@@ -30,7 +31,7 @@ const STATUS_WORDS: { [status: string]: string } = {
  * In staff preview the report is read only (functions/src/ProjectReportService.ts): no CSV sharing, and preview
  * refusals (ended, not offered, not a member) are explained instead of a generic failure.
  */
-export default function ProjectReportPanel({ projectId, nameOf }: ProjectReportPanelProps) {
+export default function ProjectReportPanel({ projectId, nameOf, onExport }: ProjectReportPanelProps) {
   const { colors } = useAppTheme();
   const { getDecision } = usePageAccess();
   const isPreview = getDecision('/projectManagement').isDeveloperPreview;
@@ -89,18 +90,19 @@ export default function ProjectReportPanel({ projectId, nameOf }: ProjectReportP
   const muted = { color: colors.mutedText, fontSize: 13 } as const;
   return (
     <View style={{ gap: 12 }}>
-      <PanelHeader
-        icon={<BarChart3 size={18} color={colors.accent} />}
-        title="Project report"
-        description={report ? `Made ${formatWhen(report.generatedAt)}. Figures come from the server, not this phone.` : 'Progress, milestones, deliverables, risks and time, from the server.'}
-        action={<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {isPreview ? null : <ProjectButton label="Share CSV" icon={<Download size={18} color="#ffffff" />} onPress={() => void handleExport()} isBusy={exporting} busyLabel="Preparing CSV" isDisabled={!report || loading} accessibilityHint="Shares this report as a spreadsheet file" />}
-          <ProjectButton variant="secondary" label="Refresh" icon={<RefreshCw size={16} color={colors.text} />} onPress={() => void load()} isDisabled={loading || exporting} />
-        </View>}
-      />
+      <ProjectSection title="Export" style={{ gap: 0 }}>
+        <View style={{ marginHorizontal: -16 }}>
+          <ProjectSheetRow label="Tasks (spreadsheet)" icon={<Table size={20} color={colors.icon} />} onPress={() => onExport('csv')} />
+          <ProjectSheetRow label="Summary (text)" icon={<FileText size={20} color={colors.icon} />} onPress={() => onExport('summary')} />
+          {isPreview ? null : <ProjectSheetRow label="Report (spreadsheet)" icon={<BarChart3 size={20} color={colors.icon} />} isDisabled={!report || loading || exporting} right={exporting ? <ActivityIndicator size="small" color={colors.accent} /> : undefined} onPress={() => void handleExport()} />}
+        </View>
+      </ProjectSection>
       {loading ? <ActivityIndicator color={colors.accent} accessibilityRole="progressbar" accessibilityLabel="Making the report" /> : null}
       {isPreview && report ? <Text style={muted}>{PROJECT_REPORT_MESSAGES.previewExports}</Text> : null}
-      {error ? <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontSize: 13 }}>{error}</Text> : null}
+      {error ? <View style={{ gap: 8 }}>
+        <Text accessibilityRole="alert" style={{ color: colors.destructiveText, fontSize: 13 }}>{error}</Text>
+        <ProjectButton variant="secondary" isCompact label="Try again" onPress={() => void load()} />
+      </View> : null}
       {report ? <>
         {report.truncated.length ? <Text style={muted}>This report includes only the first records for {report.truncated.join(', ')}. Counts based on these records are partial.</Text> : null}
         <ProjectSection title={`Progress · ${report.project.progress}%`}>

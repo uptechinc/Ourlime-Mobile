@@ -1,4 +1,8 @@
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import type { ProjectStatus as WorkflowStatus } from './projectWork';
+
+/** One of a project's own task statuses (projects/{id}.workflow). The contract calls it ProjectStatus, a name the project's lifecycle uses here. */
+export type { WorkflowStatus };
 
 /** Wave 2: 'draft' added and 'paused' replaces the stored 'on-hold' (decoders read 'on-hold' as 'paused'). */
 export type ProjectStatus = 'draft' | 'active' | 'paused' | 'completed' | 'archived' | 'cancelled';
@@ -22,7 +26,13 @@ export type SubTask = {
   title: string;
   completed: boolean;
   createdAt: string;
+  /** Who does it and by when; absent on older items. */
+  assignee?: string;
+  dueDate?: string | null;
 };
+
+/** The parts of a checklist item a person can change (mutateProjectTask "update_subtask"). */
+export type SubTaskUpdate = { title?: string; assignee?: string; dueDate?: string | null; completed?: boolean };
 
 export type Comment = {
   id: string;
@@ -67,6 +77,10 @@ export type TaskAuditLogEntry = {
   detail: string;
   userId: string;
   timestamp: string;
+  /** The fields an 'update' or a checklist change changed ('reopened': unticked). */
+  changed?: string[];
+  /** The new value when it was one field, or the name of what was added. */
+  to?: string;
 };
 
 export type ArchivedTaskSummary = { id: string; title: string; description: string; version: number };
@@ -76,6 +90,12 @@ export type Task = {
   title: string;
   description: string;
   status: Status;
+  /** The project's own status, when the project has more than one of this kind (statusOfTask in projectWork.ts). */
+  statusId?: string;
+  /** Position on the board; absent until someone orders the cards. */
+  order?: number;
+  /** ISO time the task became done (server-set). */
+  completedAt?: string | null;
   priority: Priority;
   assignee: string;
   assignees?: string[];
@@ -164,6 +184,8 @@ export type AutomationRule = {
 export type TeamMember = {
   id: string;
   name: string;
+  /** For finding people by username; absent when the profile could not be read. */
+  userName?: string;
   email: string;
   role: ProjectRole;
   avatar: string;
@@ -234,6 +256,8 @@ export type ProjectRecord = {
   context: ProjectContext;
   /** Shown when context is 'organization' ('' otherwise). */
   organizationName: string;
+  /** The project's own task statuses in order. Absent on records an older version saved: read it with projectInsightRules.workflowOf. */
+  workflow?: WorkflowStatus[];
 };
 
 export type ProjectContext = 'personal' | 'organization' | 'public';
@@ -373,6 +397,7 @@ export type FullTaskInput = {
   title: string;
   description: string;
   status: Status;
+  statusId?: string;
   priority: Priority;
   assignee: string;
   assignees: string[];
@@ -387,7 +412,10 @@ export type FullTaskInput = {
 };
 
 /** Editable task fields accepted by mutateProjectTask "update" (functions/src/TaskFieldService.ts). */
-export type TaskFieldUpdate = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'assignees' | 'assignedToAll' | 'startDate' | 'dueDate' | 'estimatedTime' | 'tags' | 'dependencies' | 'milestoneId'>> & { recurrence?: RecurrenceRule | null };
+export type TaskFieldUpdate = Partial<Pick<Task, 'title' | 'description' | 'status' | 'statusId' | 'order' | 'priority' | 'assignee' | 'assignees' | 'assignedToAll' | 'startDate' | 'dueDate' | 'estimatedTime' | 'tags' | 'dependencies' | 'milestoneId'>> & { recurrence?: RecurrenceRule | null };
+
+/** What a quick add needs: a title, and whatever the place it was added from already says. */
+export type QuickTaskInput = Partial<Omit<FullTaskInput, 'title'>> & { title: string; subTasks?: { title: string }[] };
 
 /** A file picked on the phone, waiting to be uploaded as a task attachment. */
 export type PickedTaskFile = { uri: string; name: string; size: number; mimeType: string };

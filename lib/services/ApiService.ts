@@ -25,6 +25,8 @@ export type ApiRequestOptions = {
 	priority?: ApiRequestPriority;
 	availabilityImpact?: 'global' | 'request-only';
 	baseUrlOverride?: string;
+	/** For a side check the app can do without: a refused sign-in there fails the request, but does not sign the person out. */
+	keepSignedInOn401?: boolean;
 };
 
 export type ApiRequestHeaders = {
@@ -201,6 +203,7 @@ export class ApiService {
 			if (
 				response.status === 401 &&
 				options.authenticated &&
+				!options.keepSignedInOn401 &&
 				didRetryAuthentication
 			) {
 				const userId = auth.currentUser?.uid;

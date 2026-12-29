@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "id": "1.3.5-ota-2026-12-28",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "ota",
+      "date": "2026-12-28",
+      "notes": [
+        "Community chats: a Community can now have many chats, with Announcements, General and any others you add. Find them in the Chat tab, next to your private chats.",
+        "In community chats you can reply, mention people, react, pin, star, forward, and send photos, files, voice notes, stickers and polls.",
+        "Mute one chat or a whole Community, and pin, archive or clear chats. Swipe a chat to archive it or mark it unread.",
+        "Add people by name, or share an invite link or QR code. Admins choose who can write, who can join, and answer requests.",
+        "E-Projects has a new My work page: everything given to you in all projects, sorted by overdue, today and this week.",
+        "See a project as a list, board, calendar, timeline, workload or dashboard with graphs, and make your own statuses.",
+        "Give a task to several people, invite new people while you assign, and change or archive many tasks at once.",
+        "Reminders: set one on a task or on its own, let it repeat, and get an alert before a task is due or when it is late.",
+        "Turn a chat message into a task. The chat shows a card with the project, the person and the date.",
+        "Discover, Search and Home: friends now show Friends, and people who sent you a request show Accept.",
+        "Fixes: undo buttons work, the keyboard stays open after you send a message, and short notices show above open sheets."
+      ]
+    },
+    {
       "id": "1.3.5",
       "version": "1.3.5",
       "versionCode": 14,

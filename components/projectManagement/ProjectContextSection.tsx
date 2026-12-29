@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
-import { Building2, Globe2, User } from 'lucide-react-native';
+import { ActivityIndicator, Text, TextInput, View } from 'react-native';
+import { Building2, Check, Globe2, User } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
-import { ProjectButton, ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
+import CustomModal from '@/components/ui/CustomModal';
+import { PROJECT_CARD, ProjectButton, ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
 import { ORGANIZATION_NAME_LIMIT, projectConnectionService } from '@/lib/services/ProjectConnectionService';
 import type { ProjectContext, ProjectRecord } from '@/lib/types/project';
 
@@ -27,38 +28,49 @@ export default function ProjectContextSection({ project, onChanged }: ProjectCon
   const [saving, setSaving] = useState(false);
   useEffect(() => { setContext(project.context); setOrganizationName(project.organizationName); }, [project.context, project.organizationName]);
 
-  const nameMissing = context === 'organization' && !organizationName.trim();
-  const changed = context !== project.context || (context === 'organization' && organizationName.trim() !== project.organizationName);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const isNameChanged = organizationName.trim() !== project.organizationName || project.context !== 'organization';
 
-  const handleSave = async (): Promise<void> => {
-    if (nameMissing || saving) return;
+  /** Each choice is saved as it is made, like the switches below it. */
+  const save = async (next: ProjectContext): Promise<void> => {
+    if (saving) return;
     setSaving(true);
     try {
-      await projectConnectionService.updateContext(project.id, context, organizationName);
-      toast.success(context === 'public' ? 'The project is now public' : 'Saved');
+      await projectConnectionService.updateContext(project.id, next, organizationName);
+      toast.success(next === 'public' ? 'The project is now public' : 'Saved');
       onChanged();
     } catch (error: unknown) {
+      setContext(project.context);
       toast.error(error instanceof Error ? error.message : 'The change could not be saved.');
     } finally { setSaving(false); }
   };
+  const handleChoose = (next: ProjectContext): void => {
+    if (saving || next === context) return;
+    if (next === 'public') { setIsConfirming(true); return; }
+    setContext(next);
+    // An organization is saved once it has a name.
+    if (next === 'personal' && project.context !== 'personal') void save(next);
+  };
 
   return (
-    <View style={{ padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
-      <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>Who is this project for?</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Who is this project for?">
+    <View style={[PROJECT_CARD, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+      <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>Who is this project for?</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Who is this project for?" style={{ marginHorizontal: -16 }}>
         {CHOICES.map(({ value, label, detail, Icon }) => (
-          <ProjectSheetRow key={value} label={label} detail={detail} isSelected={context === value} onPress={() => setContext(value)}
+          <ProjectSheetRow key={value} label={label} detail={detail} isSelected={context === value} isDisabled={saving} onPress={() => handleChoose(value)}
+            right={saving && context === value ? <ActivityIndicator size="small" color={colors.accent} /> : context === value ? <Check size={20} color={colors.accentText} /> : undefined}
             icon={<Icon size={18} color={context === value ? colors.accentText : colors.icon} />} />
         ))}
       </View>
       {context === 'organization' ? (
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: 8 }}>
           <TextInput value={organizationName} onChangeText={setOrganizationName} maxLength={ORGANIZATION_NAME_LIMIT} placeholder="Organization name" placeholderTextColor={colors.mutedText}
             accessibilityLabel="Organization name" style={{ minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text, fontSize: 15 }} />
-          <Text style={{ color: colors.mutedText, fontSize: 12, textAlign: 'right' }}>{organizationName.length}/{ORGANIZATION_NAME_LIMIT}</Text>
+          {isNameChanged ? <ProjectButton label="Use this name" variant="secondary" isCompact isBusy={saving} isDisabled={!organizationName.trim()} onPress={() => void save('organization')} /> : null}
         </View>
       ) : null}
-      <ProjectButton label="Save" busyLabel="Saving…" isBusy={saving} isDisabled={!changed || nameMissing} onPress={() => void handleSave()} />
+      <CustomModal visible={isConfirming} type="warning" title="Make this project public?" message="Anyone with the link can then see its name, progress and milestones. Tasks, files and people stay private." confirmText="Make public" cancelText="Cancel"
+        onConfirm={() => { setIsConfirming(false); setContext('public'); void save('public'); }} onCancel={() => setIsConfirming(false)} onClose={() => setIsConfirming(false)} />
     </View>
   );
 }
