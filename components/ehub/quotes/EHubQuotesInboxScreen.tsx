@@ -15,6 +15,7 @@ import { EHubQuoteFilePicker, EHubQuoteFiles } from '@/components/ehub/quotes/EH
 import { useEHubQuoteRecipients } from '@/lib/hooks/ehub/useEHubQuoteRecipients';
 import EHubSectionNav from '@/components/ehub/EHubSectionNav';
 import { EHubNotice, useEHubLayout } from '@/components/ehub/EHubParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { formatQuoteDate, formatQuoteMoney, QUOTE_REQUEST_FIELDS, QUOTE_STATUS_LABELS, useEHubQuotes, type EHubQuoteCommand } from '@/lib/hooks/ehub/useEHubQuotes';
@@ -314,6 +315,7 @@ export default function EHubQuotesInboxScreen(props: EHubQuotesInboxScreenProps)
                 params: { next: `${INBOX}?tab=quotes&mode=${props.mode}${props.providerId ? `&provider=${encodeURIComponent(props.providerId)}` : ''}${props.quoteId ? `&quote=${encodeURIComponent(props.quoteId)}` : ''}` },
               })} /></View>}
         </View>
+        <CopyrightFooter />
       </ScrollView>
     </KeyboardSafeView>
   </View>;

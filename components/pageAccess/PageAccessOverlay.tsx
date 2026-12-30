@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { pageAccessService } from '@/lib/services/PageAccessService';
 import type { PageAccessStatus } from '@/lib/types/pageAccess';
+import { CopyrightFooterOnDark } from '@/components/ui/CopyrightFooter';
 
 const STICKERS: Record<PageAccessStatus, ImageSourcePropType> = {
   enabled: require('@/assets/images/stickers/greetings/Good Job.png'),
@@ -153,6 +154,7 @@ export default function PageAccessOverlay() {
             </TouchableOpacity>
           ) : null}
         </View>
+        <CopyrightFooterOnDark />
       </SafeAreaView>
     </View>
   );

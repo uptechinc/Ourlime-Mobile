@@ -7,6 +7,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER, StatusPill, formatWhen } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService, type AnnouncementDraft, type InstructorAnnouncement } from '@/lib/services/InstructorService';
 
@@ -222,6 +223,7 @@ export default function InstructorAnnouncementsScreen() {
               </View>
             ))}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
       <CustomModal

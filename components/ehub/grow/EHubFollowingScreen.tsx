@@ -7,6 +7,7 @@ import CachedImage from '@/components/ui/CachedImage';
 import EHubSectionNav from '@/components/ehub/EHubSectionNav';
 import { EHubEmptyState, EHubNotice, useEHubLayout } from '@/components/ehub/EHubParts';
 import { SellerButton } from '@/components/ehub/EHubSellerFormParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useEHubFollowedStores } from '@/lib/hooks/ehub/useEHubGrow';
 import type { EHubFollowedStore } from '@/lib/types/ehubGrow';
@@ -66,6 +67,7 @@ export default function EHubFollowingScreen() {
         {notice ? <EHubNotice tone={notice.tone} text={notice.text} actionLabel="Dismiss" onAction={() => setNotice(null)} /> : null}
         {content}
       </View>
+      <CopyrightFooter />
     </ScrollView>
   </View>;
 }

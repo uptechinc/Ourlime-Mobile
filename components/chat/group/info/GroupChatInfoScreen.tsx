@@ -12,6 +12,7 @@ import { useGroupChatInfo } from '@/lib/hooks/useGroupChatInfo';
 import { useGroupChatMedia } from '@/lib/hooks/useGroupChatMedia';
 import { useGroupChatRequests } from '@/lib/hooks/useGroupChatRequests';
 import { useSheets } from '@/lib/hooks/useSheets';
+import { memberRoleLabel } from '@/lib/messaging/groupMembers';
 import { canHaveJoinRequests, type GroupChatMember } from '@/lib/types/groupChat';
 import ChatListNotice from '../list/ChatListNotice';
 import InfoHeader, { type InfoSheet } from './InfoHeader';
@@ -49,10 +50,11 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
 
   const renderMember = ({ item }: { item: GroupChatMember }) => {
     const isViewer = item.userId === viewerId;
+    const roleLabel = memberRoleLabel(item.userId, item.role, info.home);
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${isViewer ? 'You' : item.name}${item.tag ? `, ${item.tag}` : ''}${item.role === 'admin' ? ', group admin' : ''}`}
+        accessibilityLabel={`${isViewer ? 'You' : item.name}${item.tag ? `, ${item.tag}` : ''}${roleLabel ? `, ${roleLabel === 'Admin' ? 'group admin' : roleLabel}` : ''}`}
         accessibilityHint={isViewer ? 'Changes your tag' : undefined}
         onPress={() => (isViewer ? sheets.openSheet('tag') : setChosen(item))}
         android_ripple={{ color: colors.control }}
@@ -64,7 +66,7 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
           {item.tag ? <Text numberOfLines={1} style={{ color: colors.secondaryText, fontSize: 13 }}>{item.tag}</Text> : isViewer ? <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '600' }}>Add your tag</Text>
             : item.userName ? <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 13 }}>@{item.userName}</Text> : null}
         </View>
-        {item.role === 'admin' ? <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '700' }}>Admin</Text> : null}
+        {roleLabel ? <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '700' }}>{roleLabel}</Text> : null}
       </Pressable>
     );
   };
@@ -90,7 +92,7 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
         <>
           <FlashList
             data={shown}
-            extraData={[viewerId, colors]}
+            extraData={[viewerId, colors, info.home]}
             keyExtractor={(member) => member.userId}
             renderItem={renderMember}
             keyboardShouldPersistTaps="handled"
@@ -102,9 +104,9 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
           />
           <InfoSheets info={info} chat={chat} viewerId={viewerId} sheets={sheets} onRequestsClosed={() => void requests.reload()} />
           <MemberActionsSheet
-            member={chosen} viewerIsAdmin={info.isAdmin} canRemove={chat.kind !== 'announcements'} isStandalone={!chat.communityId}
+            member={chosen} home={info.home} viewerIsAdmin={info.isAdmin} canRemove={chat.kind !== 'announcements'} isStandalone={!chat.communityId}
             onShareHistory={!chat.newMembersSeeHistory && chat.kind !== 'announcements' && info.canAddPeople ? (member, count) => void info.shareHistory(member, count) : undefined}
-            onSetRole={(member, role) => void info.setRole(member, role)} onRemove={(member) => void info.remove(member)} onClose={() => setChosen(null)}
+            onSetRole={(member, role) => void info.setRole(member, role)} onRemove={(member) => void info.remove(member)} onRemoveCommunityAdmin={(member) => void info.removeCommunityAdmin(member)} onClose={() => setChosen(null)}
           />
           <ChatMediaPanel visible={isMediaOpen} onClose={() => setIsMediaOpen(false)} messages={media.messages} friendName={chat.name} onImagePress={(url) => { setIsMediaOpen(false); setPhotoUrl(url); }} />
           <ProfileImageViewer visible={photoUrl !== ''} imageUrl={photoUrl} label={chat.name} onClose={() => setPhotoUrl('')} />

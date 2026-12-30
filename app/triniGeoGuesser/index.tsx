@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { ArrowLeft, Compass, Flame, MapPin, Play, Trophy } from 'lucide-react-native';
 import UserAvatar from '@/components/ui/UserAvatar';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
@@ -112,6 +113,7 @@ export default function GeoGuesserHomeScreen() {
             ))}
           </View>
         </View>
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

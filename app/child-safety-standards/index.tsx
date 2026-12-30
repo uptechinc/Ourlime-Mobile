@@ -7,6 +7,7 @@ import { policyDocumentService } from '@/lib/services/PolicyDocumentService';
 import PolicyPageHeader from '@/components/policies/PolicyPageHeader';
 import PolicySectionContent from '@/components/policies/PolicySectionContent';
 import { PolicyScrollView, usePolicyAnchorScroll } from '@/components/policies/PolicyScrollView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const CHILD_SAFETY_EMAIL = 'ourlimechildsafety@gmail.com';
 const CHILDRENS_AUTHORITY_URL = 'https://ttchildren.org/report-child-abuse/';
@@ -85,6 +86,7 @@ export default function ChildSafetyStandardsRoute() {
           <Flag size={18} color={colors.onAccent} />
           <Text style={{ color: colors.onAccent, fontWeight: '900' }}>Report a Child Safety Concern</Text>
         </TouchableOpacity>
+        <CopyrightFooter />
       </PolicyScrollView>
     </SafeAreaView>
   );

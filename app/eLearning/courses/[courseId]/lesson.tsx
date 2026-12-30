@@ -43,6 +43,7 @@ import AssignmentProjectButton from '@/components/eLearning/course/AssignmentPro
 import { courseHref, lessonTypeLabel, openCourseFile } from '@/components/eLearning/course/workspaceHelpers';
 import { ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, ProgressBar, formatMinutes, roundProgress } from '@/components/eLearning/ELearningParts';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useCountdownTicker } from '@/lib/hooks/useCountdownTicker';
 import { formatOpensAt, lessonOpensAt, opensInText } from '@/lib/services/LearningDepthRules';
 import type { Course, CourseModule, CourseLesson, Enrollment, QuizAttemptRecord, QuizAttemptResult } from '@/lib/types/course';
@@ -548,6 +549,7 @@ export default function LessonScreen() {
               </>
               )}
             </View>
+            <CopyrightFooter />
           </ScrollView>
         </KeyboardSafeView>
       )}

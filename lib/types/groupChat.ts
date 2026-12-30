@@ -272,6 +272,9 @@ export type GroupChatHome = {
   /** Community owner and admins: manage every chat, invite links and importing. */
   canManage: boolean;
   viewerRole: GroupCommunityRole;
+  /** The Community's owner and admins: they are admins of every group they are in. Only for its members; missing from older servers. */
+  communityOwnerId?: string;
+  communityAdminIds?: string[];
   /** A member who may not make groups may suggest one. */
   canSuggest: boolean;
   /** Suggestions waiting for an answer: all of them for those who may make groups, else the person's own. */
@@ -357,6 +360,8 @@ export type GroupChatInput =
   | { action: 'add_members'; chatId: string; userIds: string[] }
   | { action: 'add_community_members'; communityId: string; userIds: string[] }
   | { action: 'remove_member'; chatId: string; userId: string }
+  /** Several people at once, with one line in the chat. Whoever may not be removed is left in and comes back in `kept`. */
+  | { action: 'remove_members'; chatId: string; userIds: string[] }
   | { action: 'set_role'; chatId: string; userId: string; role: GroupChatRole }
   | { action: 'leave'; chatId: string }
   | { action: 'send'; chatId: string; messageId: string; draft: GroupMessageDraft }
@@ -439,6 +444,7 @@ export type GroupChatResult = {
   add_members: { added: number; skipped: GroupChatAddSkip[] };
   add_community_members: { added: number; skipped: GroupChatAddSkip[] };
   remove_member: Done;
+  remove_members: { removed: number; kept: string[] };
   set_role: Done;
   leave: Done;
   send: { messageId: string; timestamp: number };

@@ -25,6 +25,7 @@ import { LessonStudyLibrary } from '@/components/eLearning/study/LessonStudyLibr
 import LearnerExport from '@/components/eLearning/LearnerExport';
 import LearnerRecordsCard from '@/components/eLearning/learner/LearnerRecordsCard';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const STATUS_FILTERS: MyLearningStatus[] = ['All', 'In progress', 'Not started', 'Completed'];
 const SORTS: { value: MyLearningSort; label: string }[] = [{ value: 'recent', label: 'Recent' }, { value: 'progress', label: 'Progress' }];
@@ -272,6 +273,7 @@ export default function MyLearningScreen() {
           </>
         )}
         {!loading && activeUserId ? <MyCertificatesSection reloadKey={certificateReloadKey} /> : null}
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

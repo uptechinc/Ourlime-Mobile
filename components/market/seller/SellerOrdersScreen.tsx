@@ -5,6 +5,7 @@ import CachedImage from '@/components/ui/CachedImage';
 import CustomModal from '@/components/ui/CustomModal';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SellerButton } from '@/components/ehub/EHubSellerFormParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useSellerOrders } from '@/lib/hooks/useSellerOrders';
@@ -107,6 +108,7 @@ export default function SellerOrdersScreen() {
           </View> : null}
         </View>;
       })}
+      <CopyrightFooter />
     </ScrollView>}
 
     <Modal visible={Boolean(shipping)} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShipping(null)}>

@@ -11,6 +11,7 @@ import { formatMarketPrice } from '@/lib/utils/formatMarketPrice';
 import { MarketOrdersSkeleton } from '../MarketSkeletons';
 import { MarketButton } from '../MarketFormModal';
 import WriteReviewModal from '../reviews/WriteReviewModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type BadgeTone = 'pending' | 'positive' | 'info' | 'danger' | 'neutral';
 const STATUS_BADGES: Record<MarketOrderStatus, { label: string; tone: BadgeTone }> = {
@@ -118,6 +119,7 @@ export default function MarketOrdersScreen() {
             : <Pressable accessibilityRole="button" disabled={busy} onPress={() => setConfirmCancelId(order.id)} style={styles.outlineButton}><Text style={{ color: colors.destructiveText, fontWeight: '900' }}>Cancel Order</Text></Pressable> : null}
         </View>;
       })}
+      <CopyrightFooter />
     </ScrollView>
     {reviewTarget ? <WriteReviewModal productId={reviewTarget.productId} productTitle={reviewTarget.title} onClose={() => setReviewTarget(null)} onSuccess={() => setNotice('Review submitted successfully!')} /> : null}
   </SafeAreaView>;

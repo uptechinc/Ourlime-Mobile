@@ -8,6 +8,7 @@ import CachedImage from '@/components/ui/CachedImage';
 import EHubSectionNav from '@/components/ehub/EHubSectionNav';
 import { EHubEmptyState, EHubNotice, useEHubLayout } from '@/components/ehub/EHubParts';
 import { SellerButton } from '@/components/ehub/EHubSellerFormParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useEHubShowcaseReview } from '@/lib/hooks/ehub/useEHubGrow';
 import type { EHubCommunityShowcase, EHubShowcaseDecisionRequest } from '@/lib/types/ehubGrow';
@@ -95,6 +96,7 @@ export default function EHubShowcaseReviewScreen() {
         {notice ? <EHubNotice tone={notice.tone} text={notice.text} actionLabel="Dismiss" onAction={() => setNotice(null)} /> : null}
         {content}
       </View>
+      <CopyrightFooter />
     </ScrollView>
     <CustomModal visible={pending !== null} type={pending ? CONFIRM[pending.action].type : 'info'} title={pending ? CONFIRM[pending.action].title : ''}
       message={pending ? `${pending.showcase.storeName} in ${pending.communityName}. ${CONFIRM[pending.action].text}` : ''}

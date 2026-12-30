@@ -12,6 +12,7 @@ import { JobShareButton } from '@/components/jobs/JobCardActions';
 import { JobDetailBottomBar } from '@/components/jobs/JobDetailBottomBar';
 import { JOBS_ACTION_GREEN } from '@/components/jobs/JobCardParts';
 import { JobDetailBottomBarSkeleton, JobDetailSkeleton } from '@/components/jobs/JobsSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useJobsViewer } from '@/lib/hooks/useJobsViewer';
 import { getJobAvailability } from '@/lib/job/JobRules';
@@ -97,6 +98,7 @@ export default function JobDetailScreen() {
               </View>
             ) : null}
             <JobDetailsBody job={job} onReport={isCreator ? undefined : () => setReportJob(job)} />
+            <CopyrightFooter />
           </ScrollView>
           <JobDetailBottomBar
             jobId={job.id}

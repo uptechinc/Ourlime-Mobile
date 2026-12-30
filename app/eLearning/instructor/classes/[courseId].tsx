@@ -14,6 +14,7 @@ import CourseStaffSection from '@/components/eLearning/instructor/classes/Course
 import { hasSessionAttendance } from '@/lib/types/sessionAttendance';
 import SessionRow from '@/components/eLearning/course/SessionRow';
 import { formatWhen } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { cohortJoinProblem, cohortSummary } from '@/lib/services/AssignmentPolicy';
 import { instructorService } from '@/lib/services/InstructorService';
 import { serverMessage, teachingWorkflowService } from '@/lib/services/TeachingWorkflowService';
@@ -337,6 +338,7 @@ export default function InstructorClassesScreen() {
               ))}
             </View>
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
 

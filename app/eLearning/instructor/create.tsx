@@ -15,6 +15,7 @@ import CourseCreateSkeleton from '@/components/eLearning/instructor/CourseCreate
 import ReleaseTimeField from '@/components/eLearning/instructor/ReleaseTimeField';
 import { formatReleaseTime, releaseErrorsByKey, releaseSchedule } from '@/lib/helpers/courseReleaseEditor';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELearningScrollView, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StepProgress, StickyActionBar } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useCourseFileLibrary } from '@/lib/hooks/useCourseFileLibrary';
@@ -770,6 +771,7 @@ function CourseCreateEditor() {
               </>
             ) : null}
           </View>
+          <CopyrightFooter />
         </ELearningScrollView>
         <StickyActionBar note={barNote}>
           {step > 1 ? (

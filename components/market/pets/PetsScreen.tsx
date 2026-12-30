@@ -9,6 +9,7 @@ import { PET_ADOPTION_STATUS_LABELS, petsService } from '@/lib/services/PetsServ
 import { PET_ADOPTION_STATUSES, PET_TYPES, type CreatePetListingInput, type PetAdoptionStatus, type PetListing, type PetPhotoPick, type PetType } from '@/lib/types/pets';
 import { PetListingsSkeleton } from './PetsSkeletons';
 import { PetCreateListingSheet } from './PetsModals';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 export const PETS_HERO = '#173f35';
 const LIME = '#d9f36a';
@@ -153,6 +154,7 @@ export default function PetsScreen() {
           <Text style={styles.emptyTitle}>No matching adoption listings</Text>
           <Text style={styles.emptyText}>Try changing the animal type, location, or status.</Text>
         </View>}
+      <CopyrightFooter />
     </ScrollView>
     <PetCreateListingSheet visible={isCreateOpen} onCreate={handleCreate} onClose={() => setIsCreateOpen(false)} />
   </SafeAreaView>;

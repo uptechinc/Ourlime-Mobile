@@ -36,6 +36,7 @@ import { PROJECT_ACTION_GREEN } from '@/components/projectManagement/ProjectUiPa
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import ContactSyncCard from '@/components/discover/ContactSyncCard';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
@@ -549,6 +550,7 @@ export default function DiscoverScreen() {
               )}
             </View> : null}
         </View>
+        <CopyrightFooter />
       </ScrollView>
       {cancelModalUser ? (
         <CustomModal

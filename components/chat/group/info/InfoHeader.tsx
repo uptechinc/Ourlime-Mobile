@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
-import { Bell, BellOff, ChevronRight, History, Image as ImageIcon, Link2, Star, UserPlus, UsersRound } from 'lucide-react-native';
+import { Bell, BellOff, ChevronRight, History, Image as ImageIcon, Link2, Star, UserMinus, UserPlus, UsersRound } from 'lucide-react-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import ProfileImageViewer from '@/components/profile/ProfileImageViewer';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -19,7 +19,7 @@ import SheetSearch from './SheetSearch';
 /** From this many people on, the list can be searched. */
 const SEARCH_FROM = 12;
 
-export type InfoSheet = 'notify' | 'changes' | 'tag' | 'report' | 'link' | 'unlink' | 'similar' | 'similarWait' | 'edit' | 'people' | 'invite' | 'mute' | 'requests' | 'more' | 'clear' | 'leave' | 'delete';
+export type InfoSheet = 'notify' | 'changes' | 'tag' | 'report' | 'link' | 'unlink' | 'similar' | 'similarWait' | 'edit' | 'people' | 'removePeople' | 'invite' | 'mute' | 'requests' | 'more' | 'clear' | 'leave' | 'delete';
 
 type InfoHeaderProps = {
   info: GroupChatInfoState;
@@ -63,8 +63,9 @@ export default function InfoHeader({ info, chat, viewerId, requestCount, isLoadi
       <PickerRow role="button" label="Media, links and files" leading={<ImageIcon size={20} color={colors.icon} />} trailing={isLoadingMedia ? <ActivityIndicator color={colors.accent} /> : arrow} isDisabled={isLoadingMedia} onPress={onOpenMedia} />
       <PickerRow role="button" label="Starred messages" leading={<Star size={20} color={colors.icon} />} trailing={arrow} onPress={() => router.push(groupChatStarredRoute(chat.id))} />
       {requestCount > 0 ? <PickerRow role="button" label="Requests to join" detail={`${peopleCount(requestCount)} waiting`} leading={<UserPlus size={20} color={colors.accentText} />} trailing={arrow} onPress={() => openSheet('requests')} /> : null}
-      {info.isAdmin ? <ChatSettingRows chat={chat} onChange={(changes) => void info.changeSetting(changes)} /> : null}
+      {info.isAdmin ? <ChatSettingRows info={info} chat={chat} viewerId={viewerId} /> : null}
       {chat.kind !== 'announcements' ? <PickerRow role="button" label="Member changes" detail="Who joined and left" leading={<History size={20} color={colors.icon} />} trailing={arrow} onPress={() => openSheet('changes')} /> : null}
+      {info.isAdmin && letsPeopleIn && info.removable.length > 0 ? <PickerRow role="button" label="Remove people" detail="Choose several at once" leading={<UserMinus size={20} color={colors.icon} />} trailing={arrow} onPress={() => openSheet('removePeople')} /> : null}
       <SectionLabel text={info.canSeeMembers ? 'People' : 'Admins'} />
       {info.canSeeMembers ? null : <Text style={{ paddingHorizontal: 16, paddingVertical: 4, color: colors.mutedText, fontSize: 14 }}>Only admins see everyone in this group.</Text>}
       {info.members.length >= SEARCH_FROM ? <SheetSearch value={search} onChange={onChangeSearch} placeholder="Search people" /> : null}

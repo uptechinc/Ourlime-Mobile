@@ -16,6 +16,7 @@ import JobDetailsModal from '@/components/jobs/JobDetailsModal';
 import JobFiltersSheet, { EMPTY_JOB_FILTERS, JOB_SORT_SHORT_LABELS, getActiveJobFilterChips, type JobFiltersState, type JobSortOption } from '@/components/jobs/JobFiltersSheet';
 import { JOBS_ACTION_GREEN, JobChip } from '@/components/jobs/JobCardParts';
 import { JobsListSkeleton } from '@/components/jobs/JobsSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { JobsService, type JobRecord } from '@/lib/job/JobsService';
 import { jobCategoryPopularity } from '@/lib/job/JobCategoryPopularity';
 import { jobListFilterService } from '@/lib/job/JobListFilterService';
@@ -264,6 +265,7 @@ export default function JobsPage() {
           </View>
 
           {renderContent()}
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
 

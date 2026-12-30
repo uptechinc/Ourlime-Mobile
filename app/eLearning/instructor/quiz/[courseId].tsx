@@ -14,6 +14,7 @@ import { instructorService } from '@/lib/services/InstructorService';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useQuizQuestionBank } from '@/lib/hooks/useQuizQuestionBank';
 import { QuizQuestionBankPanel } from '@/components/eLearning/instructor/QuizQuestionBankPanel';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { BankQuestion } from '@/lib/types/quizQuestionBank';
 import type { QuizQuestionInput, QuizQuestionType } from '@/lib/types/instructor';
 
@@ -356,6 +357,7 @@ function QuizEditor({ id, courseName }: { id: string; courseName?: string }) {
             ) : null}
             {saveError ? <FieldMessage error={saveError} /> : null}
           </View>
+          <CopyrightFooter />
         </ELearningScrollView>
         <StickyActionBar>
           <ELearningButton label="Save quiz" busyLabel="Saving…" isBusy={isSaving} onPress={() => void handleSave()} style={styles.flex} />

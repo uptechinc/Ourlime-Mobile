@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { auth } from '@/lib/firebaseConfig';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type ProtectedHelpRoute =
 	| '/help/tickets/new'
@@ -274,6 +275,7 @@ export default function HelpRoute() {
 						material.
 					</Text>
 				</View>
+				<CopyrightFooter />
 			</ScrollView>
 		</SafeAreaView>
 	);

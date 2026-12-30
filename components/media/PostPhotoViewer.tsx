@@ -7,6 +7,7 @@ import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-
 import { X } from 'lucide-react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import ZoomablePhoto from '@/components/media/ZoomablePhoto';
+import { useHoldFeedPlayback } from '@/lib/store/useFeedPlaybackHoldStore';
 
 type PostPhotoViewerProps = {
   /** Photo URLs of the post, in order. */
@@ -35,6 +36,7 @@ export default function PostPhotoViewer({ photos, initialIndex, onClose }: PostP
   const scrollRef = useRef<ScrollView>(null);
   const [index, setIndex] = useState(initialIndex ?? 0);
   const visible = initialIndex !== null && photos.length > 0;
+  useHoldFeedPlayback(visible);
 
   useEffect(() => {
     if (initialIndex === null) return;

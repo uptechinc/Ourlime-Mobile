@@ -15,6 +15,7 @@ import HeldModuleResources from '@/components/eLearning/resources/HeldModuleReso
 import { useLessonStaffView } from '@/lib/hooks/useLessonStaffView';
 import WorkspaceScreenState from '@/components/eLearning/course/WorkspaceScreenState';
 import { courseHref, lessonHref, lessonTypeLabel, pluralize } from '@/components/eLearning/course/workspaceHelpers';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useCourseWorkspace } from '@/lib/hooks/useCourseWorkspace';
 import { isActiveEnrollment } from '@/lib/services/CourseService';
@@ -157,6 +158,7 @@ export default function CourseModulesScreen() {
               </View>
             );
           })}
+          <CopyrightFooter />
         </ScrollView>
       )}
       <CustomModal visible={openError} type="error" title="Could not open" message="This resource could not be opened on this device." onClose={() => setOpenError(false)} />

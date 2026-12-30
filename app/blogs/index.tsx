@@ -22,6 +22,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import FilterSheet, { readMultiFilter, readSingleFilter, type AnyFilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import { BlogCatalogListSkeleton } from '@/components/blog/BlogCatalogSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { BlogsAndArticlesService } from '@/lib/blogs&articles/BlogsAndArticlesService';
 import { DEFAULT_BLOG_QUERY } from '@/lib/services/BlogCatalogResourceService';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
@@ -320,6 +321,7 @@ export default function BlogsScreen() {
             </TouchableOpacity>
           ) : null}
         </View>
+        <CopyrightFooter />
       </ScrollView>
 
       <FilterSheet visible={isFilterSheetOpen} title="Sort & filter" groups={filterGroups} applyLabel="Show blogs" onApply={handleApplyFilters} onClose={() => setIsFilterSheetOpen(false)} />

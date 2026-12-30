@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, memo } from 'react';
+import type { Ref } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +31,8 @@ type PostCardSectionProps = {
   post: PostItem;
   isVisible?: boolean;
   shouldLoadVideo?: boolean;
+  /** Set by screens that measure where the media is to decide which video plays. */
+  mediaRef?: Ref<View>;
   isProfileRepost?: boolean;
   canModerateCommunityPost?: boolean;
   /** Set on a private or hidden Community's page: the post is seen by its members, not the public. */
@@ -54,7 +57,7 @@ const formatTimestamp = (createdAt: string): string => {
   return createdDate.toLocaleDateString();
 };
 
-function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isProfileRepost = false, canModerateCommunityPost = false, communityAudience, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate, onRepostRemoved }: PostCardSectionProps) {
+function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, mediaRef, isProfileRepost = false, canModerateCommunityPost = false, communityAudience, onCommentClick, onPostDelete, onAuthorBlocked, onPostUpdate, onRepostRemoved }: PostCardSectionProps) {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const { activeUserId: currentUserId } = useAppData();
@@ -184,6 +187,8 @@ function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isPr
     stats: { ...post.stats, shares },
   });
 
+  const repostToastId = `repost-${post.id}`;
+
   /** Sends the latest choice to the server, one request at a time, until it matches what's on screen. */
   const syncRepost = async (): Promise<void> => {
     if (repostSyncingRef.current) return;
@@ -194,16 +199,17 @@ function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isPr
         if (target) await postService.repost(post.id);
         else await postService.removeRepost(post.id);
         confirmedRepostRef.current = target;
-        if (confirmedRepostRef.current === desiredRepostRef.current) {
-          screenToastService.success(`repost-${post.id}`, target ? 'Reposted' : 'Repost removed');
-        }
         if (!target && desiredRepostRef.current === false && onRepostRemoved) {
           onRepostRemoved(post.id, withViewerRepost(false, Math.max(0, post.stats.shares - (post.repostedByViewer ? 1 : 0))));
         }
       }
     } catch (error: unknown) {
-      // Put the card back the way the server has it.
+      console.error('[syncRepost] Error:', error);
       const confirmed = confirmedRepostRef.current;
+      // A second tap already undid the change that failed: the card and its message match the server.
+      if (desiredRepostRef.current === confirmed) return;
+      // Put the card back the way the server has it.
+      screenToastService.dismiss(repostToastId);
       desiredRepostRef.current = confirmed;
       setIsReposted(confirmed);
       setShareCount((count) => Math.max(0, count + (confirmed ? 1 : -1)));
@@ -225,6 +231,8 @@ function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isPr
     setIsReposted(next);
     setShareCount(nextCount);
     onPostUpdate(withViewerRepost(next, nextCount));
+    // Shown at once; syncRepost takes it away again if the server says no.
+    screenToastService.success(repostToastId, next ? 'Reposted' : 'Repost removed');
     void syncRepost();
   };
 
@@ -351,7 +359,7 @@ function PostCardSection({ post, isVisible = false, shouldLoadVideo = true, isPr
       </View>
 
       {/* 3. Media (Images & Videos) — 100% Edge-to-Edge */}
-      {post.media.length > 0 ? <View style={{ marginTop: 12 }}><ImageAndVideoPostSection media={post.media} isParentVisible={isVisible} shouldLoadVideo={shouldLoadVideo} onLike={() => handleLike('doubleTap')} /></View> : null}
+      {post.media.length > 0 ? <View ref={mediaRef} collapsable={false} style={{ marginTop: 12 }}><ImageAndVideoPostSection media={post.media} isParentVisible={isVisible} shouldLoadVideo={shouldLoadVideo} onLike={() => handleLike('doubleTap')} /></View> : null}
 
       {/* 4. Footer & Actions */}
       <View style={{ paddingHorizontal: 16 }}>

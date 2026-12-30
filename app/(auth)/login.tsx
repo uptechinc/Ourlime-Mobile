@@ -26,6 +26,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
+import { CopyrightFooterOnDark } from '@/components/ui/CopyrightFooter';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const GREEN = '#01eb53';
@@ -493,6 +494,7 @@ export default function LoginScreen() {
 
             </Animated.View>
           </View>
+          <CopyrightFooterOnDark />
         </ScrollView>
         </KeyboardSafeView>
       </SafeAreaView>

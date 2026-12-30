@@ -9,6 +9,7 @@ import {
 	View,
 } from 'react-native';
 import { TicketListSkeleton } from '@/components/help/HelpSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -211,6 +212,7 @@ export default function SupportTicketsScreen() {
 						</Text>
 					</TouchableOpacity>
 				) : null}
+				<CopyrightFooter />
 			</ScrollView>
 		</SafeAreaView>
 	);

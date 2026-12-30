@@ -19,6 +19,7 @@ import { ELearningButton, ELearningChip, ELearningEmptyState, ELearningHeader, E
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService, type InstructorLesson, type InstructorSubmission } from '@/lib/services/InstructorService';
 import { openCourseFile } from '@/components/eLearning/course/workspaceHelpers';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const CONTENT_MAX_WIDTH = 820;
 const ALL_ITEMS = '__all__';
@@ -417,6 +418,7 @@ export default function InstructorGradingScreen() {
 
               {queue.length === 0 ? renderQueueEmpty() : <View style={styles.list}>{queue.map(renderSubmission)}</View>}
             </View>
+            <CopyrightFooter />
           </ScrollView>
         </KeyboardSafeView>
       )}

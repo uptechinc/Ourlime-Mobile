@@ -11,6 +11,7 @@ import ProjectTaskToolbar from '@/components/projectManagement/work/views/Projec
 import SelectionBar from '@/components/projectManagement/work/views/SelectionBar';
 import type { ProjectViewContext } from '@/components/projectManagement/work/views/projectViewContext';
 import CustomModal from '@/components/ui/CustomModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { ProjectViewState } from '@/lib/hooks/useProjectViewPreferences';
 import type { TaskSelection } from '@/lib/hooks/useTaskSelection';
 import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
@@ -62,6 +63,7 @@ export default function ProjectTaskArea({ view, context, preferences, selection,
           {view === 'calendar'
             ? <ProjectCalendarPanel tasks={matching} milestones={context.milestones} workflow={source.workflow} onOpenTask={context.onOpenTask} assigneeHint={context.assigneeHint(dayPlace)} onAddTask={context.canWrite ? (title, dueDate) => context.onQuickAdd(title, { ...dayPlace, dueDate }) : undefined} />
             : <ProjectTimelinePanel tasks={context.tasks} matchingTasks={projectTaskFilterRules.isFiltered(filter) ? matching : undefined} milestones={context.milestones} deliverables={deliverables} workflow={source.workflow} onSelectTask={context.onOpenTask} />}
+          <CopyrightFooter />
         </ScrollView>
       ) : null}
       {context.canWrite && !selection.isSelecting ? <NewTaskButton onPress={context.onCreateTask} /> : null}

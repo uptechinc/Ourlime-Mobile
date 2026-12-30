@@ -6,6 +6,7 @@ import { Play, TrendingUp } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
 import CachedImage from '@/components/ui/CachedImage';
 import { Skeleton } from '@/components/ui/Skeleton';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { gamesService, type GameListItem } from '@/lib/services/GamesService';
 
@@ -92,6 +93,7 @@ export default function GamesScreen() {
             </View>
           )}
         </View>
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

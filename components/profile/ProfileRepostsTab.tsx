@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '@/types/userTypes';
 import { limeService } from '@/lib/services/LimeService';
 import { useFeedQuery } from '@/lib/hooks/useFeedQuery';
+import { useOnScreenVideoPost } from '@/lib/hooks/useOnScreenVideoPost';
 import { feedResourceService } from '@/lib/services/FeedResourceService';
 import PostCardSection from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/PostCardSection';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
@@ -57,6 +58,8 @@ export default function ProfileRepostsTab({ userId, refreshKey }: ProfileReposts
   const repostedPosts = allPosts.filter(
     (post) => post.repostedByUserIds?.includes(userId) === true
   );
+
+  const { playingPostId, loadedPostIds, getMediaRef } = useOnScreenVideoPost(repostedPosts);
 
   const loadRepostedLimes = useCallback(async () => {
     setIsLimesLoading(true);
@@ -340,7 +343,9 @@ export default function ProfileRepostsTab({ userId, refreshKey }: ProfileReposts
                 <View key={post.id} style={{ width: '100%', paddingHorizontal: 12, marginBottom: 14 }}>
                   <PostCardSection
                     post={post}
-                    isVisible={true}
+                    isVisible={playingPostId === post.id}
+                    shouldLoadVideo={loadedPostIds.has(post.id)}
+                    mediaRef={getMediaRef(post)}
                     isProfileRepost={true}
                     onCommentClick={setActivePostId}
                     onPostDelete={(postId) =>

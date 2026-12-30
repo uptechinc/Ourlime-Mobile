@@ -16,6 +16,7 @@ import { EHubDiscoverResultsSkeleton } from '@/components/ehub/EHubSkeletons';
 import type { EHubProvider, EHubProviderKind } from '@/lib/types/ehubDiscovery';
 import { EHUB_WEEKDAYS } from '@/lib/types/ehubQuotes';
 import EHubSponsoredLabel from '@/components/ehub/EHubSponsoredLabel';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useEHubFeatures } from '@/lib/hooks/ehub/useEHubFeatures';
 import { eHubService } from '@/lib/services/EHubService';
 import { EHUB_SERVICE_TAXONOMY } from '@/lib/utils/ehubServiceTaxonomy';
@@ -170,6 +171,7 @@ export default function EHubDiscoverScreen() {
               : <EHubLinkButton label="Load more providers" onPress={() => void providers.loadMore()} />
           ) : null}
         </View>
+        <CopyrightFooter />
       </ScrollView>
       {appointmentDate && timePickerOpen ? <FilterSheet visible title="Advertised start time"
         groups={[{ key: 'time', label: 'Trinidad and Tobago time', options: TIME_OPTIONS, value: appointmentTime, defaultValue: '' }]}

@@ -19,6 +19,11 @@ type CustomVideoPlayerProps = {
   showSpeed?: boolean;
   onRetry?: () => void;
   captions?: VideoCaption[];
+  /** Where to start playing. */
+  startSeconds?: number;
+  /** Plays only this part of the video, over and over. */
+  trimStartSeconds?: number;
+  trimEndSeconds?: number;
 };
 
 const SPEEDS: PlaybackSpeed[] = [1, 1.5, 2, 0.5];
@@ -38,7 +43,7 @@ const overlayButton = {
  * The app's video player (same look and gestures as feed videos): tap to play/pause, hold for 2x, drag the seek bar,
  * mute and speed buttons. Used everywhere a video is played outside the feed instead of the system controls.
  */
-export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = false, loop = false, contentFit = 'contain', showSpeed = true, onRetry, captions }: CustomVideoPlayerProps) {
+export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = false, loop = false, contentFit = 'contain', showSpeed = true, onRetry, captions, startSeconds = 0, trimStartSeconds = 0, trimEndSeconds }: CustomVideoPlayerProps) {
   const [isMuted, setIsMuted] = useState(startMuted);
   const [isPlaying, setIsPlaying] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'readyToPlay' | 'error'>('loading');
@@ -49,10 +54,16 @@ export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = f
   const flashOpacity = useRef(new Animated.Value(0)).current;
   const heldRef = useRef(false);
   const touchStartRef = useRef({ x: 0, y: 0 });
+  const startAppliedRef = useRef(startSeconds <= 0);
+  const isTrimmed = trimStartSeconds > 0 || Boolean(trimEndSeconds);
 
   const player = useVideoPlayer(ensureMediaUrl(url) || url, (instance) => {
-    instance.loop = loop;
+    // The player's own loop goes back to 0, which would show the part that was cut off.
+    instance.loop = loop && !isTrimmed;
     instance.muted = startMuted;
+    if (startSeconds > 0) instance.currentTime = startSeconds;
+    // timeUpdate, which stops a trimmed video at its end, is only sent when an interval is set.
+    if (trimEndSeconds) instance.timeUpdateEventInterval = 0.25;
     if (autoPlay) instance.play();
   });
 
@@ -60,6 +71,22 @@ export default function CustomVideoPlayer({ url, autoPlay = true, startMuted = f
   useEventListener(player, 'statusChange', ({ status: nextStatus, error }) => {
     setStatus(nextStatus);
     setErrorMessage(nextStatus === 'error' ? error?.message ?? 'This video could not be played.' : null);
+    // iOS drops a start position set before the video has loaded.
+    if (nextStatus === 'readyToPlay' && !startAppliedRef.current) {
+      startAppliedRef.current = true;
+      if (Math.abs(player.currentTime - startSeconds) > 1) player.currentTime = startSeconds;
+    }
+  });
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    if (!trimEndSeconds || currentTime < trimEndSeconds) return;
+    player.currentTime = trimStartSeconds;
+    player.play();
+  });
+  // When the chosen part runs to the very end, the video can finish before timeUpdate sees it.
+  useEventListener(player, 'playToEnd', () => {
+    if (!loop || !isTrimmed) return;
+    player.currentTime = trimStartSeconds;
+    player.play();
   });
 
   const { session, snapshot, refresh } = usePlaybackInteraction(player, true, speed);

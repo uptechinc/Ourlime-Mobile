@@ -62,6 +62,7 @@ import PrerequisiteCoursesCard from '@/components/eLearning/course/PrerequisiteC
 import { learningDepthService } from '@/lib/services/LearningDepthService';
 import { prerequisiteBlockMessage } from '@/lib/services/LearningDepthRules';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { courseLanguageLabel, formatCourseEffort } from '@/lib/types/courseDraft';
 
 /** "en" or "EN" reads as "English"; full names pass through (the authoring list, shared with the website). */
@@ -564,6 +565,7 @@ export default function CourseDetailScreen() {
                   </View>
                 ) : null}
               </View>
+              <CopyrightFooter />
             </ScrollView>
           </KeyboardSafeView>
 

@@ -4,6 +4,7 @@ import { Stack, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, BookOpen, ChevronRight, Compass, Home, LifeBuoy, Users, type LucideIcon } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const WORRIED_STICKER = require('@/assets/images/stickers/reactions/Worried.png');
 
@@ -102,6 +103,7 @@ export default function NotFoundScreen() {
               })}
             </View>
           </View>
+          <CopyrightFooter />
         </ScrollView>
       </SafeAreaView>
     </>

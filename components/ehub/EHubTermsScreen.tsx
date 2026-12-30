@@ -7,6 +7,7 @@ import EHubSectionNav from '@/components/ehub/EHubSectionNav';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useEHubLayout } from '@/components/ehub/EHubParts';
 import { EHubScrollView, useEHubSectionScroll } from '@/components/ehub/EHubScrollView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { isEHubTermsSection, type EHubTermsSection } from '@/lib/services/EHubService';
 import { EHUB_PROVIDER_DECLARATION_VERSION, EHUB_SELLER_AGREEMENT_VERSION } from '@/lib/types/ehubSeller';
 
@@ -93,6 +94,7 @@ export default function EHubTermsScreen() {
             <ArrowLeft size={16} color="#ffffff" /><Text style={styles.returnText}>{canReturn ? 'Return to previous E-Hub page' : 'Return to E-Hub Home'}</Text>
           </TouchableOpacity>
         </View>
+        <CopyrightFooter />
       </EHubScrollView>
     </View>
   );

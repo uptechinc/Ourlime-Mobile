@@ -13,6 +13,7 @@ import { EMPTY_TASK_FILTER, projectTaskFilterRules, type ProjectTaskFilter } fro
 import { projectTaskGroupRules, type TaskGroup, type TaskGroupBy } from '@/lib/services/ProjectTaskGroupRules';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import type { Task } from '@/lib/types/project';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type Foldable = Pick<TaskGroup, 'key' | 'isFinished'>;
 type ProjectListViewProps = {
@@ -100,7 +101,7 @@ export default function ProjectListView({ context, tasks, filter, onChangeFilter
       contentContainerStyle={styles.content}
       ListHeaderComponent={!isFiltered && canWrite && tasks.length === 0 && rows.length > 0 ? <Text style={[styles.intro, { color: colors.mutedText }]}>No tasks yet. Add the first one below.</Text> : null}
       ListEmptyComponent={empty}
-      ListFooterComponent={footer ? <View style={styles.footer}>{footer}</View> : null}
+      ListFooterComponent={<>{footer ? <View style={styles.footer}>{footer}</View> : null}<CopyrightFooter /></>}
       // A row that was just added must not make the list jump while someone types.
       maintainVisibleContentPosition={{ disabled: true }}
       refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.accent} />}

@@ -13,6 +13,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { instructorService, type InstructorCourse, type InstructorStatus } from '@/lib/services/InstructorService';
 import { courseStagePresentation } from '@/components/eLearning/instructor/courseStatus';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const CONTENT_MAX_WIDTH = 820;
 const THUMB_WIDTH = 72;
@@ -110,6 +111,7 @@ export default function InstructorGradingCoursesScreen() {
       ) : status === 'none' ? (
         <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { setIsRefreshing(true); void load(); }} tintColor={colors.accent} />}>
           <View style={[styles.column, { width: Math.min(width, CONTENT_MAX_WIDTH) }]}>{staffSection}</View>
+          <CopyrightFooter />
         </ScrollView>
       ) : error && courses.length === 0 ? (
         <View style={styles.centerFill}>
@@ -156,6 +158,7 @@ export default function InstructorGradingCoursesScreen() {
             )}
             {staffSection}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
     </SafeAreaView>

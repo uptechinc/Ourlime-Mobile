@@ -13,6 +13,7 @@ import RubricEditor from '@/components/eLearning/instructor/RubricEditor';
 import { buildPolicyInput, buildRubricInput, NO_LATE_PENALTY, NO_RESUBMISSION, policyDraftFrom } from '@/lib/services/AssignmentPolicy';
 import type { AssignmentPolicyDraft, RubricCriterionDraft } from '@/lib/types/instructor';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELearningScrollView, ELEARNING_GUTTER, StickyActionBar } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService } from '@/lib/services/InstructorService';
 import type { AssignmentFile } from '@/lib/types/course';
@@ -240,6 +241,7 @@ export default function CreateAssignmentScreen() {
             </FormSection>
             {saveError ? <FieldMessage error={saveError} /> : null}
           </View>
+          <CopyrightFooter />
         </ELearningScrollView>
         <StickyActionBar note={progress}>
           <ELearningButton label="Save assignment" busyLabel="Saving…" isBusy={Boolean(progress)} onPress={() => void handleSave()} style={styles.flex} />

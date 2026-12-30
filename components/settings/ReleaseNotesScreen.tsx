@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-n
 import { useRouter } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
 import AppUpdateSettingsRow from '@/components/settings/AppUpdateSettingsRow';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppUpdate } from '@/lib/hooks/useAppUpdate';
 import { releaseHistoryService } from '@/lib/services/ReleaseHistoryService';
@@ -44,6 +45,7 @@ export default function ReleaseNotesScreen() {
             </View>;
           })}
         </View>
+        <CopyrightFooter />
       </ScrollView>
     </View>
   );

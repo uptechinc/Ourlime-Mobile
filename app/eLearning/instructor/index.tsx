@@ -11,6 +11,7 @@ import TeachingInvitationsSection from '@/components/eLearning/instructor/classe
 import { NeedsAttention } from '@/components/ui/NeedsAttention';
 import { pluralize } from '@/components/eLearning/course/workspaceHelpers';
 import { courseStage, courseStagePresentation } from '@/components/eLearning/instructor/courseStatus';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -341,6 +342,7 @@ export default function InstructorDashboardScreen() {
               </>
             ) : null}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
       <CustomModal

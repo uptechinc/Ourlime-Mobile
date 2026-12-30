@@ -11,6 +11,7 @@ import PostCardSection from '@/components/home/MiddleSection/MiddleSectionCompon
 import PollCardSection from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/PollCardSection';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
 import { SkeletonPostCard } from '@/components/home/SkeletonLoaders';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
 const postService = PostService.getInstance();
@@ -131,6 +132,7 @@ export default function PostScreen() {
           ) : (
             <PostCardSection post={post} isVisible onCommentClick={() => setCommentsOpen(true)} onPostDelete={() => router.back()} onAuthorBlocked={() => router.back()} onPostUpdate={setPost} />
           )}
+          <CopyrightFooter />
         </ScrollView>
       )}
       {commentsOpen && post && authService.getCurrentUser()?.uid ? <CommentsModal post={post} userId={authService.getCurrentUser()?.uid ?? ''} onClose={() => setCommentsOpen(false)} onPostUpdate={setPost} focusRootCommentId={rootCommentId} focusCommentId={commentId} focusReplyId={replyId} /> : null}

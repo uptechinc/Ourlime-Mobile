@@ -25,6 +25,7 @@ import MarketCartModal from './cart/MarketCartModal';
 import ProductFilter, { MARKET_SORT_OPTIONS } from './filters/ProductFilter';
 import { MarketCatalogSkeleton, MarketCategoryChipsSkeleton } from './MarketSkeletons';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import PromotionSlider from './promotion/PromotionSlider';
 
 type MarketplaceScreenProps = { entryPoint?: 'market' | 'ehub' };
@@ -207,6 +208,7 @@ export default function MarketplaceScreen({ entryPoint = 'market' }: Marketplace
         {isCatalogLoading ? <MarketCatalogSkeleton layout={savedSearches.viewMode} /> : !products.length && !catalog.error ? <View style={styles.empty}><ShoppingBag color={colors.mutedText} size={42} /><Text style={styles.emptyTitle}>No listings found</Text><Text style={styles.emptyText}>Try another search, category, or filter.</Text>{activeFilterCount ? <MarketButton label="Clear filters" onPress={() => setFilters(EMPTY_MARKET_FILTERS)} /> : null}</View>
           : <View style={styles.grid}>{products.map((product) => <MarketProductCard key={product.id} layout={savedSearches.viewMode} product={product} onOpen={openProduct} onQuickAdd={handleQuickAdd} quantityInCart={quantityInCart(product.id)} />)}</View>}
         {catalog.data?.cursor ? <MarketButton label={catalog.status === 'refreshing' ? 'Loading listings…' : 'Load more listings'} disabled={catalog.status === 'refreshing'} onPress={() => void catalog.loadMore()} /> : null}
+        <CopyrightFooter />
       </ScrollView>
     </KeyboardSafeView>
 

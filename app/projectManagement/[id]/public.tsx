@@ -9,6 +9,7 @@ import {
   PROJECT_GUTTER, PROJECT_RIPPLE, ProjectEmptyState, ProjectPill, ProjectProgressBar, ProjectScreenHeader, ProjectSection, projectStatusTone,
 } from '@/components/projectManagement/ProjectUiParts';
 import { formatCalendarDate } from '@/components/projectManagement/projectFormat';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { projectConnectionService } from '@/lib/services/ProjectConnectionService';
 import { projectLifecycleRules } from '@/lib/services/ProjectLifecycleRules';
 import type { PublicProjectView } from '@/lib/types/project';
@@ -116,6 +117,7 @@ export default function PublicProjectScreen() {
           </ProjectSection>
         ) : null}
         <Text style={[muted, { textAlign: 'center' }]}>Tasks, files and the people on the team stay private.</Text>
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

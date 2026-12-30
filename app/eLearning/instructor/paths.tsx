@@ -7,6 +7,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import PathFormSheet from '@/components/eLearning/instructor/PathFormSheet';
 import { InstructorDashboardSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -168,6 +169,7 @@ export default function InstructorPathsScreen() {
               </View>
             ))}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
       <PathFormSheet

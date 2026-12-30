@@ -6,6 +6,7 @@ import { Award, Users } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { PROJECT_GUTTER, ProjectButton, ProjectEmptyState, ProjectScreenHeader, ProjectSection } from '@/components/projectManagement/ProjectUiParts';
 import { formatWhen } from '@/components/projectManagement/ProjectFormParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { lifecycleImpactErrorCode, projectLifecycleImpactService } from '@/lib/services/ProjectLifecycleImpactService';
 import type { PublicImpactRecord } from '@/lib/types/projectLifecycleImpact';
 
@@ -77,6 +78,7 @@ export default function ProjectImpactScreen() {
             <Text style={{ color: colors.mutedText, fontSize: 12 }}>Only people who agreed to be named are listed.</Text>
           </ProjectSection>
           <ProjectButton variant="secondary" label="Back" onPress={() => router.back()} />
+          <CopyrightFooter />
         </ScrollView>
       )}
     </SafeAreaView>

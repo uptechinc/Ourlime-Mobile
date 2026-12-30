@@ -706,7 +706,6 @@ function createStyles(colors: AppThemeColors) {
     footerColumn: { width: 'auto', flex: 1, minWidth: 150 },
     footerGroup: { minWidth: 140, gap: 6 },
     footerLink: { minHeight: 32, justifyContent: 'center' },
-    copyright: { width: '100%', marginTop: 28, paddingTop: 18, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
 
     // EHubEnquiryInboxScreen
     list14: { gap: 14 },

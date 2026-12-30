@@ -34,6 +34,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { BadgeCheck, Check, ChevronRight, PartyPopper, User } from 'lucide-react-native';
 import { GENDERS, MINIMUM_INTERESTS, REGISTRATION_INTERESTS, STUDENT_LEVELS } from './registrationOptions';
 import { withCleanup } from '@/lib/utils/withCleanup';
+import { CopyrightFooterOnDark } from '@/components/ui/CopyrightFooter';
 // ─── Constants ────────────────────────────────────────────────────────────────
 const GREEN = '#01eb53';
 const GREEN_DARK = '#10b981';
@@ -1313,6 +1314,7 @@ export default function Register() {
             </TouchableOpacity>
           ) : null}
 
+          <CopyrightFooterOnDark />
         </ScrollView>
       </KeyboardSafeView>
 

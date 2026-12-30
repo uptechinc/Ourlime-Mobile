@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { BarChart3, CalendarClock, ChevronLeft, Eye, FileEdit, Heart, MessageCircle, Trash2 } from 'lucide-react-native';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import CreateBlogModal from '@/components/blogs/CreateBlogModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { BlogsAndArticlesService } from '@/lib/blogs&articles/BlogsAndArticlesService';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -240,6 +241,7 @@ export default function MyBlogPostsScreen() {
         <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} />}>
           {loadError ? <Text style={{ color: colors.destructive }}>{loadError}</Text> : null}
           {renderBody()}
+          <CopyrightFooter />
         </ScrollView>
       )}
 

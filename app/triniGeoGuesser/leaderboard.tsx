@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { ArrowLeft, Compass, Play, Trophy } from 'lucide-react-native';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { Skeleton, SkeletonCircle } from '@/components/ui/Skeleton';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { GEO_DIFFICULTIES, geoGuesserService, type GeoDifficulty, type GeoLeaderboardEntry, type GeoPlayerCount } from '@/lib/services/GeoGuesserService';
@@ -168,6 +169,7 @@ export default function GeoGuesserLeaderboardScreen() {
             <Text style={styles.factText}><Text style={styles.factLabel}>🇹🇹 Did You Know? </Text>{TRINI_FACTS[factIndex]}</Text>
           </View>
         </View>
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

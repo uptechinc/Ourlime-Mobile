@@ -6,6 +6,7 @@ import { Users } from 'lucide-react-native';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
 import AssignmentGroupsEditor from '@/components/eLearning/groups/AssignmentGroupsEditor';
 import CustomModal from '@/components/ui/CustomModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
 import { learningCollaborationService } from '@/lib/services/LearningCollaborationService';
@@ -86,6 +87,7 @@ export default function AssignmentGroupScreen() {
       ) : isManager ? (
         <ScrollView contentContainerStyle={styles.column}>
           <AssignmentGroupsEditor courseId={course} lessonId={lesson} onRefused={handleManagerRefused} />
+          <CopyrightFooter />
         </ScrollView>
       ) : group === undefined && !error ? (
         <View style={styles.center}><ActivityIndicator color={colors.accent} accessibilityLabel="Loading your group" /></View>
@@ -118,6 +120,7 @@ export default function AssignmentGroupScreen() {
               )}
             </View>
           ) : null}
+          <CopyrightFooter />
         </ScrollView>
       )}
       <CustomModal visible={notice !== null} type="info" title="Group work" message={notice ?? ''} confirmText="OK" onConfirm={() => setNotice(null)} onClose={() => setNotice(null)} />

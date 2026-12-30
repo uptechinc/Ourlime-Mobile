@@ -6,6 +6,7 @@ import { CheckCircle2 } from 'lucide-react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { PetsButton, PetsErrorText, PetsField, PetsLabel, PetsToggleRow } from '@/components/market/pets/PetsSheet';
 import { SkeletonBox } from '@/components/ui/Skeleton';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { courierService } from '@/lib/services/CourierService';
@@ -163,6 +164,7 @@ export default function CourierRegisterScreen() {
           {error ? <PetsErrorText message={error} /> : null}
           <View style={{ flexDirection: 'row', marginTop: 4 }}><PetsButton label={existingCourier ? 'Save and send for review' : 'Submit for review'} onPress={() => void handleSubmit()} busy={isSaving} /></View>
         </>}
+        <CopyrightFooter />
       </ScrollView>
     </KeyboardSafeView>
   </SafeAreaView>;

@@ -8,6 +8,7 @@ import { policyDocumentService, type PolicyDocument } from '@/lib/services/Polic
 import PolicyPageHeader from '@/components/policies/PolicyPageHeader';
 import PolicySectionContent from '@/components/policies/PolicySectionContent';
 import { PolicyScrollView, usePolicyAnchorScroll } from '@/components/policies/PolicyScrollView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const LOGO = require('@/assets/transparentLogo.png');
 const GREEN = '#10b981';
@@ -111,6 +112,7 @@ export default function PoliciesScreen({ initialAnchor, title = 'Policies & Guid
             </View>
           </View>
         ))}
+        <CopyrightFooter />
       </PolicyScrollView>
       {showTopButton ? (
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to the policy list" onPress={scrollToTop} style={{ position: 'absolute', right: 18, bottom: 28, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: GREEN, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}>

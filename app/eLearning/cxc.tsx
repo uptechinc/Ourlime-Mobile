@@ -7,6 +7,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { CxcHubContentSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { ELearningEmptyState, ELearningHeader, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { courseService } from '@/lib/services/CourseService';
 import type { CxcSubject } from '@/lib/types/course';
 
@@ -145,6 +146,7 @@ export default function CxcStudyCenterScreen() {
             ) : null}
           </>
         )}
+        <CopyrightFooter />
       </ScrollView>
       </KeyboardSafeView>
     </SafeAreaView>

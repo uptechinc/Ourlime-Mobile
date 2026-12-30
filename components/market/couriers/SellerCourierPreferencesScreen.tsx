@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Check, MapPin } from 'lucide-react-native';
 import { PetsButton, PetsErrorText } from '@/components/market/pets/PetsSheet';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { courierService } from '@/lib/services/CourierService';
 import { withCleanup } from '@/lib/utils/withCleanup';
@@ -84,6 +85,7 @@ export default function SellerCourierPreferencesScreen() {
         })
         : <Text style={styles.empty}>No couriers are approved yet. Once couriers register and are approved, you can pick them here.</Text>}
       {message ? message.tone === 'error' ? <PetsErrorText message={message.text} /> : <Text accessibilityRole="text" style={styles.success}>{message.text}</Text> : null}
+      <CopyrightFooter />
     </ScrollView>
     {couriers.length ? <View style={styles.footer}><PetsButton label="Save couriers" onPress={() => void handleSave()} disabled={!hasChanges} busy={isSaving} /></View> : null}
   </SafeAreaView>;

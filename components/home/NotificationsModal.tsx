@@ -24,6 +24,7 @@ import { AuthService } from '@/lib/services/AuthService';
 import { SkeletonNotificationRow, SkeletonNotificationSectionHeader } from './SkeletonLoaders';
 import type { NotificationData, NotificationType } from '@/lib/types/notification';
 import type { DeletableContentType } from '@/lib/types/adminContent';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import ContentAppealModal from '@/components/moderation/ContentAppealModal';
 import { NotificationService } from '@/lib/services/NotificationService';
 import { notificationDestinationRegistry } from '@/lib/navigation/NotificationDestinationRegistry';
@@ -948,7 +949,7 @@ export default function NotificationsModal({ visible = true, onClose, mode = 'mo
               </Text>
             </View>
           )}
-          ListFooterComponent={loadingMore || (loadingCompleteList && !completeList) ? <ActivityIndicator color="#10b981" style={{ marginVertical: 16 }} /> : null}
+          ListFooterComponent={loadingMore || (loadingCompleteList && !completeList) ? <ActivityIndicator color="#10b981" style={{ marginVertical: 16 }} /> : mode === 'screen' ? <CopyrightFooter /> : null}
         />
         {feedback ? (
           <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 16, right: 16, bottom: 28, alignItems: 'center' }}>

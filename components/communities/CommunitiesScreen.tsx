@@ -46,6 +46,7 @@ import type { ReportReasonCategory } from '@/lib/services/ModerationService';
 import type { ChildSafetyIntakeValues } from '@/lib/types/childSafety';
 import CommunityFiltersSheet from './CommunityFiltersSheet';
 import CommunityCardSkeleton from './CommunityCardSkeleton';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type ConfirmationAction = 'leave' | null;
 type ConfirmationState = {
@@ -781,7 +782,7 @@ export default function CommunitiesScreen() {
 							color={colors.accent}
 							style={{ marginVertical: 16 }}
 						/>
-					) : null
+					) : <CopyrightFooter />
 				}
 				ListEmptyComponent={renderEmptyComponent}
 			/>

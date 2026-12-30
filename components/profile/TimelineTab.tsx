@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { ProfilePostListSkeleton } from '@/components/profile/ProfileTabSkeletons';
 import type { FeedFilter } from '@/lib/services/PostService';
 import { useFeedQuery } from '@/lib/hooks/useFeedQuery';
+import { useOnScreenVideoPost } from '@/lib/hooks/useOnScreenVideoPost';
 import { feedResourceService } from '@/lib/services/FeedResourceService';
 import PostCardSection from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/PostCardSection';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
@@ -36,6 +37,7 @@ export default function TimelineTab({ userId }: TimelineTabProps) {
   const query = { userId: viewerId, scope: 'home' as const, filter: apiFilters[activeFilter], authorId: userId };
   const { resource, refresh, loadMore } = useFeedQuery(query);
   const posts = (resource.data?.posts ?? []).filter((post) => post.userId === userId);
+  const { playingPostId, loadedPostIds, getMediaRef } = useOnScreenVideoPost(posts);
   const activePost = activePostId ? posts.find((post) => post.id === activePostId) ?? null : null;
   const isInitialLoading = !resource.data && (resource.status === 'idle' || resource.status === 'hydrating');
 
@@ -61,7 +63,9 @@ export default function TimelineTab({ userId }: TimelineTabProps) {
             return <View key={post.id} style={{ width: '100%', paddingHorizontal: 12, marginBottom: 14 }}>
               <PostCardSection
                 post={post}
-                isVisible={true}
+                isVisible={playingPostId === post.id}
+                shouldLoadVideo={loadedPostIds.has(post.id)}
+                mediaRef={getMediaRef(post)}
                 isProfileRepost={isProfileRepost}
                 onCommentClick={setActivePostId}
                 onPostDelete={(postId) => void feedResourceService.removePosts((item) => item.id === postId)}

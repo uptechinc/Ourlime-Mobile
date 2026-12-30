@@ -60,3 +60,14 @@ export function describeSkipped(skipped: readonly GroupChatAddSkip[], nameOf: (u
   const who = names.length === 0 ? peopleCount(skipped.length) : `${names.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
   return isSameReason && first.reason !== 'unavailable' ? `Not added, ${SKIP_REASONS[first.reason]}: ${who}.` : `Not added: ${who}.`;
 }
+
+/** What "Everyone in the Community" does to a new group. The number is left out until it is known. */
+export const everyoneNow = (memberCount: number | undefined): string => `${memberCount && memberCount > 1 ? `All ${memberCount.toLocaleString()} people are` : 'Everyone is'} added now, and anyone who joins later`;
+
+/** One sentence about who may not be removed, or null when nobody had to stay. */
+export function describeKept(kept: readonly string[], nameOf: (userId: string) => string): string | null {
+  if (kept.length === 0) return null;
+  const names = kept.slice(0, 3).map(nameOf).filter(Boolean);
+  const rest = kept.length - names.length;
+  return `${peopleCount(kept.length)} had to stay${names.length > 0 ? `: ${names.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}` : ''}.`;
+}

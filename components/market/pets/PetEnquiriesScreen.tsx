@@ -7,6 +7,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { petsService } from '@/lib/services/PetsService';
 import type { PetEnquiry, PetEnquiryStatus } from '@/lib/types/pets';
 import { PetEnquiriesSkeleton } from './PetsSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const ACTIONS: readonly { status: Exclude<PetEnquiryStatus, 'withdrawn'>; label: string }[] = [
   { status: 'reviewing', label: 'Reviewing' }, { status: 'accepted', label: 'Accept' }, { status: 'declined', label: 'Decline' },
@@ -98,6 +99,7 @@ export default function PetEnquiriesScreen() {
           </View>
         </View>)
         : <View style={styles.empty}><Text style={styles.emptyText}>No adoption enquiries yet.</Text></View>}
+      <CopyrightFooter />
     </ScrollView>
   </SafeAreaView>;
 }

@@ -43,6 +43,7 @@ import CoverCarousel from '@/components/profile/CoverCarousel';
 import ProfileThemeBackdrop, { themedContentCard } from '@/components/profile/ProfileThemeBackdrop';
 import { getProfileThemePreset } from '@/lib/profile/profileThemes';
 import SocialLinksRow from '@/components/profile/SocialLinksRow';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useProfileHeaderDetails } from '@/lib/hooks/useProfileHeaderDetails';
 import { messagingEligibilityService } from '@/lib/services/MessagingEligibilityService';
 
@@ -692,6 +693,7 @@ export default function UserProfileScreen() {
               </View>
             )}
           </View> : null}
+          <CopyrightFooter />
         </ScrollView>
         </View>
       )}

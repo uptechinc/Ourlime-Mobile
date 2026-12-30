@@ -9,6 +9,7 @@ import AdminOverflowMenu from '@/components/admin/AdminOverflowMenu';
 import { AdminWorkspaceBodySkeleton } from '@/components/admin/AdminSkeletons';
 import AdminState, { type AdminStateLoadingVariant } from '@/components/admin/AdminState';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { getAdminTone, radius, space, type, type AdminIconName, type AdminToneName } from '@/lib/admin/adminTokens';
 import type { AdminHeaderAction, AdminOverflowItem } from '@/lib/admin/adminTypes';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -191,6 +192,7 @@ export default function AdminScreen({
 	const renderStateBody = (stateBody: ReactNode) => (
 		<ScrollView style={{ flex: 1 }} contentContainerStyle={[contentPadding, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
 			{stateBody}
+			<CopyrightFooter />
 		</ScrollView>
 	);
 
@@ -225,6 +227,7 @@ export default function AdminScreen({
 		return (
 			<ScrollView style={{ flex: 1 }} contentContainerStyle={contentPadding} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
 				{children}
+				<CopyrightFooter />
 			</ScrollView>
 		);
 	};

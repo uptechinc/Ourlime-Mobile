@@ -15,6 +15,7 @@ import { MarketButton, MarketField } from '../MarketFormModal';
 import MarketPickupContact from './MarketPickupContact';
 import CheckoutCourierPicker from '@/components/market/couriers/CheckoutCourierPicker';
 import PaymentsUnavailableModal, { arePaymentsEnabled } from '@/components/payments/PaymentsUnavailableModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const EMPTY_ADDRESS: MarketShippingAddress = { fullName: '', phone: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: 'Trinidad and Tobago' };
 const ACKNOWLEDGMENT = 'I have reviewed the product description, condition, price, seller information, shipping or pickup method, return policy, and total charges. I understand that seller identity verification does not mean Ourlime endorses the seller or guarantees the product. I will use the approved payment process and report suspicious requests, misleading listings, counterfeit products, or unsafe activity.';
@@ -154,6 +155,7 @@ export default function MarketCheckoutScreen() {
           <FileText size={18} color={colors.text} /><Text style={styles.cardSubtitle}>Share Receipt</Text>
         </Pressable>
         <MarketButton label="View Order History" onPress={() => router.replace('/market/orders' as Href)} />
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>;
   }
@@ -233,6 +235,7 @@ export default function MarketCheckoutScreen() {
         <MarketButton label={submitting ? 'Placing order…' : 'Place Order & Pay'} disabled={submitting || !lines.length || !canMutate || Boolean(cart.cart.conflicts.length)} onPress={() => void handlePlaceOrder()} />
         <PaymentsUnavailableModal visible={paymentsNoticeOpen} onClose={() => setPaymentsNoticeOpen(false)} feature="Placing this order" alternative="Your cart is saved. You can message the seller from the product page in the meantime." />
         <Text style={[styles.muted, { textAlign: 'center' }]}>Stock is not reserved until an order is placed.</Text>
+        <CopyrightFooter />
       </ScrollView>
     </KeyboardSafeView>
   </SafeAreaView>;

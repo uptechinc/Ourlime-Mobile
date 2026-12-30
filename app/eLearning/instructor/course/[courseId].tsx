@@ -17,6 +17,7 @@ import InstructorRecordToolsCard from '@/components/eLearning/instructor/Instruc
 import CourseVersionsCard from '@/components/eLearning/course/CourseVersionsCard';
 import ContentReleaseCard from '@/components/eLearning/course/ContentReleaseCard';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { settleAll } from '@/lib/utils/settleAll';
@@ -366,6 +367,7 @@ export default function InstructorCourseScreen() {
               </View>
             ))}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
       {transcriptLesson ? <CourseTranscriptEditor key={`${activeUserId}:${transcriptLesson.id}`} courseId={id} lesson={transcriptLesson} onClose={() => setTranscriptLesson(null)}

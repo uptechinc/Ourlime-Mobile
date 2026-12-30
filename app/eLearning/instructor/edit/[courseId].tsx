@@ -6,6 +6,7 @@ import { BookOpen, ChevronRight, FileText, HelpCircle, Pencil, PlayCircle } from
 import CustomModal from '@/components/ui/CustomModal';
 import { LessonEditor, ModuleEditor } from '@/components/eLearning/instructor/CourseContentEditors';
 import { ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { instructorService } from '@/lib/services/InstructorService';
@@ -160,6 +161,7 @@ export default function CourseEditorScreen() {
               </View>
             ))}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
       <CustomModal

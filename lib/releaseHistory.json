@@ -13,11 +13,12 @@
         "Send several photos as one album, share your location or a contact, and make words bold or italic.",
         "Communities: members can suggest a group and reply under announcements, and an owner can hand the Community over to someone else.",
         "Group admins can set messages to delete themselves, hide the member list, and choose if new members see earlier messages.",
-        "Private chats: search, pin, select several messages, and choose who can message you.",
-        "Favorites and your own lists keep the chats you use most together.",
+        "Private chats: search, pin, select several messages, and choose who can message you. Favorites and your own lists keep the chats you use most together.",
         "Delete for everyone now also removes the photo or file, unless it was also shared somewhere else.",
         "Tapping a notification about an event or a reply opens that message.",
-        "Jobs: a job that was turned down shows why, and you can change it and send it again."
+        "Jobs: a job that was turned down shows why, and you can change it and send it again.",
+        "Videos: tap one to watch it full screen. If a video can't load, it now says so and you can try again. They play one at a time, and go quiet while you write a post.",
+        "Groups: admins can remove several people at once, and it is clearer who gets added when you make one. A Community owner can stop someone being a Community admin from the member list."
       ]
     },
     {

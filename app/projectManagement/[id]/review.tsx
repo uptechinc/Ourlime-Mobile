@@ -14,6 +14,7 @@ import { DELIVERABLE_NOTE_LIMIT, projectOperationsService, QUESTION_TEXT_LIMIT }
 import { reviewedVersionLabel } from '@/lib/services/ProjectImpactRules';
 import { opensThroughServer } from '@/lib/services/ProjectFileLinkRules';
 import { projectFileKey, useProjectFileOpener } from '@/components/projectManagement/useProjectFileOpener';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { PortalDeliverable, PortalQuestion, StakeholderPortal } from '@/lib/types/project';
 
 const STATUS: { [status: string]: { label: string; tone: ProjectTone } } = {
@@ -204,6 +205,7 @@ export default function ProjectReviewScreen() {
 
           {isStakeholder ? <ProjectButton variant="danger" label="Leave this project" onPress={() => setLeaveOpen(true)} /> : null}
         </>}
+        <CopyrightFooter />
       </ScrollView>
 
       <ProjectNoteSheet

@@ -15,6 +15,7 @@ import { ELEARNING_ACTION_GREEN, formatWhen } from '@/components/eLearning/ELear
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { courseInteractionService } from '@/lib/services/CourseInteractionService';
 import type { CourseDiscussion, CourseDiscussionReply, DiscussionCursor } from '@/lib/types/course';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 /** The callable's refusal as the website words it (web discussions callableMessage). */
 const sendErrorMessage = (error: unknown): string => {
@@ -182,7 +183,7 @@ export default function CourseDiscussionsScreen() {
             onEndReached={() => { if (cursor && !loadingMore) void loadPage(cursor, false); }}
             onEndReachedThreshold={0.4}
             ListEmptyComponent={loading ? <CourseDiscussionsSkeleton /> : <View style={styles.center}><MessageCircle size={42} color={colors.mutedText} /><Text style={styles.title}>{error ? 'Discussions unavailable' : 'No discussions yet'}</Text><Text style={styles.muted}>{error ?? 'Ask the first question about this course.'}</Text>{error ? <TouchableOpacity onPress={() => void loadPage(null, true)} style={styles.retryButton}><Text style={styles.buttonText}>Try Again</Text></TouchableOpacity> : null}</View>}
-            ListFooterComponent={loadingMore ? <View style={styles.card}><Skeleton width="35%" height={12} borderRadius={6} /><Skeleton width="90%" height={14} borderRadius={7} /><Skeleton width="60%" height={14} borderRadius={7} /></View> : null}
+            ListFooterComponent={loadingMore ? <View style={styles.card}><Skeleton width="35%" height={12} borderRadius={6} /><Skeleton width="90%" height={14} borderRadius={7} /><Skeleton width="60%" height={14} borderRadius={7} /></View> : <CopyrightFooter />}
             extraData={{ expandedId, replies, loadingRepliesId, replyError }}
             renderItem={renderDiscussion}
           />

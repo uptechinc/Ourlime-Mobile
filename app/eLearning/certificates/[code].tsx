@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Award, ShieldCheck, ShieldX } from 'lucide-react-native';
 import { ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
 import CustomModal from '@/components/ui/CustomModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { learningDepthService } from '@/lib/services/LearningDepthService';
 import { CERTIFICATE_LABEL, certificateWebLink, formatCertificateDate } from '@/lib/services/LearningDepthRules';
 import { contentShareService } from '@/lib/services/ContentShareService';
@@ -126,6 +127,7 @@ export default function CertificateScreen() {
             </Pressable>
             <Text style={styles.muted}>Anyone with the link sees only these facts and whether the certificate is still valid.</Text>
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
       <CustomModal visible={notice !== null} type="info" title="Certificate" message={notice ?? ''} confirmText="OK" onConfirm={() => setNotice(null)} onClose={() => setNotice(null)} />

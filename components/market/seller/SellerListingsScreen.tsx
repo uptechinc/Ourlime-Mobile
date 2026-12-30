@@ -6,6 +6,7 @@ import { ArrowUpDown, Copy, ExternalLink, FilePenLine, Package, Plus, Power, Sea
 import CachedImage from '@/components/ui/CachedImage';
 import CustomModal from '@/components/ui/CustomModal';
 import { SellerButton } from '@/components/ehub/EHubSellerFormParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useMarketListings, useSellerEligibility } from '@/lib/hooks/useMarketListings';
@@ -184,6 +185,7 @@ export default function SellerListingsScreen() {
         <Text style={styles.emptyText}>{market.listings.length || draft ? 'Try another search or status filter.' : 'Add your first product and submit it for review.'}</Text>
         {!market.listings.length && !draft && isApproved && canMutate ? <SellerButton label="Add your first product" icon={<Plus size={17} color="#ffffff" />} onPress={() => openEditor()} /> : null}
       </View> : null}
+      <CopyrightFooter />
     </ScrollView>}
     <CustomModal visible={Boolean(confirm)} type={confirm?.kind === 'delete' ? 'danger' : 'warning'}
       title={confirm?.kind === 'delete' ? 'Delete listing?' : confirm && isPublished(confirm.listing) ? 'Unpublish listing?' : 'Submit for review?'}

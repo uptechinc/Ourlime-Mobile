@@ -27,6 +27,7 @@ import EHubSellerGrowPanel from '@/components/ehub/grow/EHubSellerGrowPanel';
 import EHubSellerExportButton from '@/components/ehub/export/EHubSellerExportButton';
 import { EHubSellerQuoteInsights } from '@/components/ehub/quotes/EHubSellerQuoteInsights';
 import EHubProviderAvailability from '@/components/ehub/quotes/EHubProviderAvailability';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { EHUB_PROVIDER_DECLARATION_VERSION } from '@/lib/types/ehubSeller';
 import { EHUB_NEW_STORE_ID } from '@/lib/types/ehubSeller';
 import { findEHubRegulatedCategory } from '@/lib/utils/ehubRegulatedCategories';
@@ -279,6 +280,7 @@ export default function EHubSellerCenterScreen() {
               </>}
             </View>
           </View>
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
       <CustomModal visible={confirmation !== null} type={confirmCopy.type} title={confirmCopy.title} message={confirmCopy.message} confirmText={confirmCopy.confirmText} cancelText="Cancel"

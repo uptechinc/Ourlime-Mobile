@@ -11,6 +11,7 @@ import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useEHubEnquiries } from '@/lib/hooks/useEHub';
 import { EHubEmptyState, EHubNotice, formatEHubPrice, useEHubLayout } from '@/components/ehub/EHubParts';
 import { EHubEnquiryInboxSkeleton, EHubEnquiryListSkeleton } from '@/components/ehub/EHubSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { EHubEnquiry, EHubEnquiryMode, EHubManageableEnquiryStatus, EHubOrderRequest } from '@/lib/types/ehubDiscovery';
 
 const MODES: { value: EHubEnquiryMode; label: string }[] = [
@@ -164,6 +165,7 @@ export default function EHubEnquiryInboxScreen() {
                   </View>;
                 })}</View>}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
       <CustomModal visible={deleteTarget !== null} type="danger" title="Delete this enquiry?" message="You can delete a sent enquiry only while it is still unread. This cannot be undone." confirmText="Delete enquiry" cancelText="Cancel"

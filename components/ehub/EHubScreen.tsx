@@ -20,6 +20,7 @@ import { EHUB_COMPARE_LIMIT, EHubCompareBar, EHubCompareSheet, type EHubStoreRat
 import EHubHeroSlider, { type EHubHeroSlide } from '@/components/ehub/EHubHeroSlider';
 import { EHubScrollView, useEHubSectionScroll } from '@/components/ehub/EHubScrollView';
 import { EHubProductGridSkeleton, EHubProviderGridSkeleton } from '@/components/ehub/EHubSkeletons';
+import { CopyrightFooterOnDark } from '@/components/ui/CopyrightFooter';
 
 type ProductSort = 'catalog' | 'price-low' | 'price-high' | 'name';
 type HomeSection = 'products' | 'saved' | 'professionals';
@@ -339,7 +340,8 @@ export default function EHubScreen() {
           <View style={styles.footerLinks}>
             {FOOTER_LINKS.map((link) => <Pressable key={link.label} accessibilityRole="link" onPress={() => router.push(link.route as Href)} hitSlop={6} style={styles.footerLink}><Text style={styles.footerLinkText}>{link.label}</Text></Pressable>)}
           </View>
-          <Text style={styles.copyright}>© 2026 Ourlime EHub. Discovery, catalogs, and enquiries—not payment or booking.</Text>
+          <Text style={styles.footerNote}>Discovery, catalogs, and enquiries, not payment or booking.</Text>
+          <CopyrightFooterOnDark />
         </View>
       </EHubScrollView>
       <EHubCompareBar products={comparedProducts} bottomInset={insets.bottom} onOpen={() => setIsCompareOpen(true)} onRemove={handleRemoveCompare} onClear={handleClearCompare} />
@@ -437,5 +439,5 @@ const createStyles = (colors: AppThemeColors, gutter: number, isTablet: boolean)
   footerLinks: { marginTop: 6, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 18 },
   footerLink: { minHeight: 44, justifyContent: 'center' },
   footerLinkText: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: '700' },
-  copyright: { marginTop: 10, color: 'rgba(255,255,255,0.45)', fontSize: 12, textAlign: 'center' },
+  footerNote: { marginTop: 10, color: 'rgba(255,255,255,0.45)', fontSize: 12, textAlign: 'center' },
 });

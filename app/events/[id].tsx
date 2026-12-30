@@ -20,6 +20,7 @@ import EventGalleryViewer from '@/components/events/detail/EventGalleryViewer';
 import { RegistrationsDialog } from '@/components/events/EventDialogs';
 import { useEventActions } from '@/components/events/useEventActions';
 import { STATUS_BADGES, accessibilityLabel, daysRemaining, describeEventRecurrence, formatEventLong } from '@/components/events/eventPresentation';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -283,6 +284,7 @@ export default function EventDetailScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        <CopyrightFooter />
       </ScrollView>
     );
   };

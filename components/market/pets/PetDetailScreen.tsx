@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { CheckCircle2, Heart, Mail, MapPin, PawPrint, Phone, ShieldCheck, Syringe, type LucideIcon } from 'lucide-react-native';
 import SaveButton from '@/components/ui/SaveButton';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { PET_ADOPTION_STATUS_LABELS, PET_HEALTH_LABELS, petsService } from '@/lib/services/PetsService';
@@ -152,6 +153,7 @@ export default function PetDetailScreen() {
           <Text style={styles.safetyText}>Never send payment or a deposit. Meet safely and confirm health information directly with the carer.</Text>
         </View>
       </View>
+      <CopyrightFooter />
     </ScrollView>
     <PetInterestSheet listing={interestListing} onSubmit={handleInterest} onClose={() => setInterestListing(null)} />
   </SafeAreaView>;

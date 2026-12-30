@@ -21,6 +21,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { RelationshipService } from '@/lib/services/RelationshipService';
 import { AuthService } from '@/lib/services/AuthService';
 import CustomModal from '@/components/ui/CustomModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { useFriendshipDirections } from '@/lib/hooks/useFriendshipDirections';
 import { friendButton } from '@/lib/relationships/friendButton';
@@ -317,6 +318,7 @@ export default function SearchScreen() {
             })}
           </View>
         )}
+        <CopyrightFooter />
       </ScrollView>
       {cancelModalUser ? (
         <CustomModal

@@ -8,6 +8,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import MessageText from '@/components/chat/MessageText';
 import { ApplicationsSkeleton } from '@/components/jobs/JobsSkeletons';
 import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS, JobStatusPill, formatShortDate, getApplicationStatusPresentation } from '@/components/jobs/JobCardParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { ApplicantInterview } from '@/lib/job/JobRules';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import { jobApplicationService, type JobApplicationStatus, type MyJobApplication } from '@/lib/services/JobApplicationService';
@@ -179,6 +180,7 @@ export default function MyJobApplicationsScreen() {
             <RotateCcw size={16} color={colors.accentText} /><Text style={styles.refreshText}>Refresh statuses</Text>
           </Pressable>
         ) : null}
+        <CopyrightFooter />
       </ScrollView>
       <CustomModal
         visible={withdrawTarget !== null}

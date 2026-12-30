@@ -7,7 +7,6 @@ import CustomModal from '@/components/ui/CustomModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useGroupChatMembers, useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import { useGroupChatExport } from '@/lib/hooks/useGroupChatExport';
-import { useGroupChatHomeState } from '@/lib/hooks/useGroupChatHome';
 import type { GroupChatInfoState } from '@/lib/hooks/useGroupChatInfo';
 import type { useSheets } from '@/lib/hooks/useSheets';
 import { canLeaveGroupChat, similarGroupPlace } from '@/lib/messaging/groupChatText';
@@ -23,6 +22,7 @@ import MemberChangesSheet from './MemberChangesSheet';
 import MuteSheet from './MuteSheet';
 import MyTagSheet from './MyTagSheet';
 import NotifySheet from './NotifySheet';
+import RemovePeopleSheet from './RemovePeopleSheet';
 import ReportGroupSheet from './ReportGroupSheet';
 import RequestsSheet from './RequestsSheet';
 import SheetNote from './SheetNote';
@@ -43,7 +43,7 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
   // Everyone in the Community is in its Announcements chat, so they are offered first.
   const announcementsChatId = !chat.communityId ? '' : rows.find((row) => row.communityId === chat.communityId && row.kind === 'announcements')?.chatId ?? '';
   const { members: communityMembers } = useGroupChatMembers(sheet === 'people' ? announcementsChatId : '');
-  const { home, hasFailed: hasHomeFailed, retry: retryHome } = useGroupChatHomeState(chat.communityId);
+  const { home, hasHomeFailed, reloadHome } = info;
   const similarPlace = similarGroupPlace(chat.communityId, home);
   const { readCount, exportChat } = useGroupChatExport(chat.id, viewerId, chat.name, info.row?.clearedAt ?? 0);
   const isStaff = home?.canManage === true || home?.viewerRole === 'moderator';
@@ -70,6 +70,7 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
       <RequestsSheet visible={sheet === 'requests'} chatId={chat.id} chatName={chat.name} onClose={() => { closeSheet(); onRequestsClosed(); }} />
       <NotifySheet visible={sheet === 'notify'} notifyFor={info.notifyFor} isMuted={info.isMuted} onChoose={(notifyFor) => { closeSheet(); void info.setNotifyFor(notifyFor); }} onMute={() => openSheet('mute')} onClose={closeSheet} />
       {sheet === 'changes' ? <MemberChangesSheet chatId={chat.id} clearedAt={info.row?.clearedAt ?? 0} onClose={closeSheet} /> : null}
+      {sheet === 'removePeople' ? <RemovePeopleSheet info={info} chat={chat} viewerId={viewerId} onClose={closeSheet} /> : null}
       {sheet === 'tag' ? <MyTagSheet tag={info.myTag} onSave={info.setMyTag} onClose={closeSheet} /> : null}
       {sheet === 'report' ? <ReportGroupSheet chatId={chat.id} name={chat.name} onClose={closeSheet} /> : null}
       {sheet === 'link' ? <LinkGroupSheet source={{ kind: 'group', chatId: chat.id, name: chat.name, communityId: chat.communityId }} onClose={closeSheet} /> : null}
@@ -80,7 +81,7 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
         {hasHomeFailed ? (
           <>
             <SheetNote text={`Could not load ${chat.communityTitle || 'the Community'}.`} />
-            <PickerRow role="button" label="Try again" leading={<RotateCcw size={20} color={colors.icon} />} onPress={retryHome} />
+            <PickerRow role="button" label="Try again" leading={<RotateCcw size={20} color={colors.icon} />} onPress={reloadHome} />
           </>
         ) : <ActivityIndicator accessibilityLabel="Loading the Community" color={colors.accent} style={{ paddingVertical: 24 }} />}
       </PickerSheet>

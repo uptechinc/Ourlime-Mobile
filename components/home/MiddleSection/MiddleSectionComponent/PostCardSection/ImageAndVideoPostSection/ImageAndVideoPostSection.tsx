@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useIsFocused } from 'expo-router';
 import {
   Dimensions,
@@ -22,6 +21,9 @@ import CachedImage from '@/components/ui/CachedImage';
 import { PlayfulFloatingHeart, type PlayfulFloatingHeartRef } from '@/components/ui/PlayfulFloatingHeart';
 import { ensureMediaUrl } from '@/lib/helpers/mediaUrl';
 import PostPhotoViewer from '@/components/media/PostPhotoViewer';
+import PostVideoViewer, { type PostViewerVideo } from '@/components/media/PostVideoViewer';
+import { FEED_BUFFER_OPTIONS, useFeedVideoRecovery } from '@/lib/hooks/useFeedVideoRecovery';
+import { useFeedPlaybackHoldStore, useIsFeedPlaybackHeld } from '@/lib/store/useFeedPlaybackHoldStore';
 
 type DisplayPostMedia = {
   id?: string;
@@ -109,6 +111,7 @@ function VideoPostItem({
   isActiveSlide,
   isParentVisible,
   onLike,
+  onOpen,
   onSeekingChange,
   trimStartSeconds,
   trimEndSeconds,
@@ -118,21 +121,16 @@ function VideoPostItem({
   isActiveSlide: boolean;
   isParentVisible: boolean;
   onLike?: () => void;
+  /** A single tap opens the video full screen, from where it has got to. */
+  onOpen: (currentSeconds: number) => void;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
 }) {
   const heldRef = useRef(false);
   const touchStartRef = useRef({ x: 0, y: 0 });
   const [isMuted, setIsMuted] = useState(true);
-  const [playStateIcon, setPlayStateIcon] = useState<'play' | 'pause'>('pause');
-  const playIconOpacity = useSharedValue(0);
-  const playIconStyle = useAnimatedStyle(() => ({ opacity: playIconOpacity.value }));
   // Until the first frame is drawn the view stays the same black as the card (no thumbnail, no flash).
   const [hasFirstFrame, setHasFirstFrame] = useState(false);
-  // A tap to pause holds until the post leaves the screen; coming back plays it again.
-  const [isPausedByUser, setIsPausedByUser] = useState(false);
-  const isPausedByUserRef = useRef(false);
-  isPausedByUserRef.current = isPausedByUser;
 
   // Double tap state tracking
   const lastTapRef = useRef<number>(0);
@@ -140,11 +138,13 @@ function VideoPostItem({
 
   const heartRef = useRef<PlayfulFloatingHeartRef>(null);
 
-  const isInView = isActiveSlide && isParentVisible;
+  // Paused while the composer or a full-screen viewer covers the feed.
+  const isHeld = useIsFeedPlaybackHeld();
+  const isInView = isActiveSlide && isParentVisible && !isHeld;
   // Created paused at the first frame (or the trim start); the effect below plays it once it's in view.
   const player = useVideoPlayer(url, (p) => {
     if (Platform.OS === 'android') {
-      p.bufferOptions = { preferredForwardBufferDuration: 3, minBufferForPlayback: 0.5, maxBufferBytes: 4 * 1024 * 1024, prioritizeTimeOverSizeThreshold: false };
+      p.bufferOptions = FEED_BUFFER_OPTIONS;
     }
     p.loop = typeof trimEndSeconds !== 'number';
     p.muted = true;
@@ -158,25 +158,26 @@ function VideoPostItem({
 
   useEffect(() => {
     if (typeof trimEndSeconds !== 'number' || trimEndSeconds <= 0) return;
-    const sub = player.addListener('timeUpdate', (event) => {
-      const start = trimStartSeconds ?? 0;
-      if (event.currentTime >= trimEndSeconds) {
-        try {
-          player.currentTime = start;
-          player.play();
-        } catch {
-          // ignore
-        }
+    const playAgain = () => {
+      try {
+        player.currentTime = trimStartSeconds ?? 0;
+        player.play();
+      } catch {
+        // ignore
       }
+    };
+    const timeSubscription = player.addListener('timeUpdate', (event) => {
+      if (event.currentTime >= trimEndSeconds) playAgain();
     });
-    return () => sub.remove();
+    // When the chosen part runs to the very end, the video can finish before timeUpdate sees it.
+    const endSubscription = player.addListener('playToEnd', playAgain);
+    return () => {
+      timeSubscription.remove();
+      endSubscription.remove();
+    };
   }, [player, trimStartSeconds, trimEndSeconds]);
 
   const { session, snapshot, refresh, isPlaybackActive } = usePlaybackInteraction(player, isInView);
-
-  useEffect(() => {
-    if (!isInView) setIsPausedByUser(false);
-  }, [isInView]);
 
   const toggleMute = () => {
     try {
@@ -187,11 +188,18 @@ function VideoPostItem({
     }
   };
 
-  // Plays while in view (and not paused by a tap); pauses in place when it scrolls away so it resumes on return.
-  const shouldPlay = isPlaybackActive && !isPausedByUser;
+  // Plays while in view; pauses in place when it scrolls away so it resumes on return.
+  const { isWaiting, hasFailed, retry } = useFeedVideoRecovery({
+    player,
+    url,
+    shouldPlay: isPlaybackActive,
+    hasFirstFrame,
+    isSeeking: snapshot.status !== 'idle',
+    startSeconds: trimStartSeconds,
+  });
   useEffect(() => {
     try {
-      if (shouldPlay) {
+      if (isPlaybackActive) {
         player.play();
       } else {
         player.pause();
@@ -199,7 +207,7 @@ function VideoPostItem({
     } catch {
       // Ignore calls on released native handles
     }
-  }, [shouldPlay, player]);
+  }, [isPlaybackActive, player]);
 
   // NOTE: Clean up unmount without calling player.pause() directly on native C++ instance to avoid release rejection error
   useEffect(() => {
@@ -208,9 +216,14 @@ function VideoPostItem({
     };
   }, []);
 
-  const flashPlayStateIcon = (type: 'play' | 'pause') => {
-    setPlayStateIcon(type);
-    playIconOpacity.value = withSequence(withTiming(1, { duration: 0 }), withDelay(450, withTiming(0, { duration: 250 })));
+  const handleOpen = () => {
+    // The composer or another viewer opened since the tap: two at once would stack, and iOS shows only one.
+    if (useFeedPlaybackHoldStore.getState().holders > 0) return;
+    try {
+      onOpen(player.currentTime);
+    } catch {
+      onOpen(trimStartSeconds ?? 0);
+    }
   };
 
   const handlePress = () => {
@@ -230,13 +243,10 @@ function VideoPostItem({
       lastTapRef.current = 0;
       return;
     } else {
-      // Potential single tap: flip what the viewer asked for (not player.playing, which is false while buffering).
+      // A tap that is not followed by a second one opens the video full screen.
       singleTapTimerRef.current = setTimeout(() => {
         singleTapTimerRef.current = null;
-        const nextPaused = !isPausedByUserRef.current;
-        isPausedByUserRef.current = nextPaused;
-        setIsPausedByUser(nextPaused);
-        flashPlayStateIcon(nextPaused ? 'pause' : 'play');
+        handleOpen();
       }, DOUBLE_TAP_DELAY);
     }
     lastTapRef.current = now;
@@ -261,14 +271,19 @@ function VideoPostItem({
         onFirstFrameRender={() => setHasFirstFrame(true)}
       />
       {!hasFirstFrame ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center' }}>
-          {isInView ? <ActivityIndicator color="rgba(255,255,255,0.7)" /> : null}
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000000' }} />
+      ) : null}
+      {isWaiting ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color="rgba(255,255,255,0.7)" accessibilityLabel="Loading video" />
         </View>
       ) : null}
 
       {/* Main Touch Overlay for Single Tap, Double Tap, and Long Press 2x */}
       <Pressable
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 44 }}
+        accessibilityRole="button"
+        accessibilityLabel="Video. Tap to view full screen, double tap to like, hold for 2x speed"
         onPress={handlePress}
         onLongPress={handlePressIn}
         onPressOut={handlePressOut}
@@ -310,28 +325,26 @@ function VideoPostItem({
 
         {/* Floating Heart Overlay on Double Tap */}
         <PlayfulFloatingHeart ref={heartRef} size={96} />
-
-        {/* Play/Pause badge after a single tap, showing what the tap did */}
-        <Reanimated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              top: '40%',
-              alignSelf: 'center',
-              width: 56,
-              height: 56,
-              borderRadius: 28,
-              backgroundColor: 'rgba(0, 0, 0, 0.65)',
-              justifyContent: 'center',
-              alignItems: 'center',
-            },
-            playIconStyle,
-          ]}
-        >
-          <Ionicons name={playStateIcon} size={28} color="#ffffff" />
-        </Reanimated.View>
       </Pressable>
+
+      {hasFailed ? (
+        <View
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 24, backgroundColor: 'rgba(0, 0, 0, 0.8)' }}
+        >
+          <Ionicons name="alert-circle" size={32} color="#f87171" />
+          <Text style={{ color: '#ffffff', textAlign: 'center' }}>This video could not be played.</Text>
+          <TouchableOpacity
+            onPress={retry}
+            accessibilityRole="button"
+            accessibilityLabel="Try again to play the video"
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: '#10b981' }}
+          >
+            <Text style={{ color: '#ffffff', fontWeight: '800' }}>Try again</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Floating Mute / Unmute Button */}
       <TouchableOpacity
@@ -392,6 +405,7 @@ export default function ImageAndVideoPostSection({
   const [seeking, setSeeking] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [viewerVideo, setViewerVideo] = useState<PostViewerVideo | null>(null);
   const photoUrls = media.filter((item) => item.type === 'image').map((item) => item.typeUrl);
 
   const handleOpenPhoto = (mediaIndex: number) => {
@@ -442,6 +456,12 @@ export default function ImageAndVideoPostSection({
                 isActiveSlide={index === activeIndex}
                 isParentVisible={Boolean(isParentVisible) && isScreenFocused}
                 onLike={onLike}
+                onOpen={(currentSeconds) => setViewerVideo({
+                  url: item.typeUrl,
+                  startSeconds: currentSeconds,
+                  trimStartSeconds: item.trimStartSeconds,
+                  trimEndSeconds: item.trimEndSeconds,
+                })}
                 onSeekingChange={setSeeking}
                 trimStartSeconds={item.trimStartSeconds}
                 trimEndSeconds={item.trimEndSeconds}
@@ -525,6 +545,7 @@ export default function ImageAndVideoPostSection({
       {photoUrls.length > 0 ? (
         <PostPhotoViewer photos={photoUrls} initialIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
       ) : null}
+      {photoUrls.length < media.length ? <PostVideoViewer video={viewerVideo} onClose={() => setViewerVideo(null)} /> : null}
     </View>
   );
 }

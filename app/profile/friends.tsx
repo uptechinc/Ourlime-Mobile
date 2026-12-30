@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import FriendsTab from '@/components/profile/FriendsTab';
 import { FriendRowsSkeleton } from '@/components/profile/ProfileTabSkeletons';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { AuthService } from '@/lib/services/AuthService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { RelationshipHubSection } from '@/lib/types/relationshipHub';
@@ -39,6 +40,7 @@ export default function FriendsScreen() {
       <KeyboardSafeView style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
           {userId ? <FriendsTab key={toSection(tab)} userId={userId} initialSection={toSection(tab)} /> : <View style={{ paddingTop: 14 }}><FriendRowsSkeleton count={6} /></View>}
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
     </SafeAreaView>

@@ -32,6 +32,12 @@ export class ScreenToastService {
     }, SCREEN_TOAST_LIFETIME_MS));
   }
 
+  /** Takes one toast away early, e.g. when the change it announced failed. */
+  public dismiss(id: string): void {
+    toast.dismiss(id);
+    this.forget(id);
+  }
+
   /** Called by the toast host when the route changes. */
   public dismissAll(): void {
     this.activeIds.forEach((id) => toast.dismiss(id));

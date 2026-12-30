@@ -9,6 +9,7 @@ import IdentityVerificationModal from '@/components/jobs/IdentityVerificationMod
 import { CheckRow, ChoiceChips, ErrorList, FieldMessage, FilePickRow, FormField, FormSection, Segmented, TagInput, ToggleRow } from '@/components/eLearning/instructor/InstructorForm';
 import { InstructorApplicationSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELearningScrollView, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, StepProgress, StickyActionBar } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { COURSE_MAIN_CATEGORIES, getUniqueSubcategories } from '@/lib/constants/courseCategories';
@@ -381,6 +382,7 @@ export default function InstructorRegisterScreen() {
               </Pressable>
             </View>
           </View>
+          <CopyrightFooter />
         </ScrollView>
       </SafeAreaView>
     );
@@ -416,6 +418,7 @@ export default function InstructorRegisterScreen() {
               <Pressable accessibilityRole="button" onPress={() => void loadGate()} android_ripple={{ color: 'rgba(15,23,42,0.12)' }} style={styles.linkButton}><Text style={styles.linkText}>I've been verified — check again</Text></Pressable>
             </View>
           </View>
+          <CopyrightFooter />
         </ScrollView>
         <IdentityVerificationModal
           isOpen={isVerificationOpen}
@@ -560,6 +563,7 @@ export default function InstructorRegisterScreen() {
 
             {submitError ? <FieldMessage error={submitError} /> : null}
           </View>
+          <CopyrightFooter />
         </ELearningScrollView>
         <StickyActionBar note={progress}>
           <ELearningButton variant="secondary" label={stepIndex === 0 ? 'Cancel' : 'Back'} icon={stepIndex === 0 ? undefined : <ChevronLeft size={18} color={colors.text} />} isDisabled={Boolean(progress)} onPress={handleBack} style={styles.flex} />

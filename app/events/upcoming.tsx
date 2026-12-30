@@ -10,6 +10,7 @@ import EventFiltersSheet from '@/components/events/EventFiltersSheet';
 import { EventListCardsSkeleton } from '@/components/events/EventSkeletons';
 import { useEventActions } from '@/components/events/useEventActions';
 import { DEFAULT_EVENT_FILTERS, SORT_LABELS, matchesEventFilters, sortEvents, type Coordinates, type EventFilters, type EventSort, type EventViewMode } from '@/components/events/eventPresentation';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { eventService } from '@/lib/services/EventService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
@@ -128,6 +129,7 @@ export default function UpcomingEventsPage() {
             ) : null}
           </>
         )}
+        <CopyrightFooter />
       </ScrollView>
       <EventFiltersSheet
         visible={filtersOpen}

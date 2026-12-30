@@ -20,6 +20,7 @@ import type { MyWorkState } from '@/lib/services/ProjectMyWorkService';
 import { projectQuickDateRules } from '@/lib/services/ProjectQuickDateRules';
 import type { ProjectRole } from '@/lib/types/project';
 import type { WorkTask } from '@/lib/types/projectWork';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type MyWorkTabProps = {
   myWork: MyWorkState & MyWorkActions;
@@ -134,7 +135,7 @@ export default function MyWorkTab({ myWork, currentUserId, invitationCount, role
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={header}
           ListEmptyComponent={renderEmpty()}
-          ListFooterComponent={work?.truncated ? <Text style={[styles.footer, { color: colors.mutedText }]}>There are more tasks than this list can hold. Open a project to see all of its tasks.</Text> : null}
+          ListFooterComponent={<>{work?.truncated ? <Text style={[styles.footer, { color: colors.mutedText }]}>There are more tasks than this list can hold. Open a project to see all of its tasks.</Text> : null}<CopyrightFooter /></>}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void handleRefresh()} tintColor={colors.accent} />}
           contentContainerStyle={{ paddingBottom: 24 + (addable.length ? 0 : bottomInset) }}
         />

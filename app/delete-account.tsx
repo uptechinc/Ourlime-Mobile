@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import PolicyPageHeader from '@/components/policies/PolicyPageHeader';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const LOGO = require('@/assets/transparentLogo.png');
 const ADMIN_EMAIL = 'ourlimeadmin@gmail.com';
@@ -96,6 +97,7 @@ export default function DeleteAccountRoute() {
             </Text>
           </View>
         </View>
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

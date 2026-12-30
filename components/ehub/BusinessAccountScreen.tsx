@@ -14,6 +14,7 @@ import { EHUB_MAX_BUSINESSES_PER_OWNER } from '@/lib/types/ehubSeller';
 import { EHubEmptyState, EHubNotice, useEHubLayout } from '@/components/ehub/EHubParts';
 import { SellerButton, SellerChipField, SellerTextField } from '@/components/ehub/EHubSellerFormParts';
 import { BusinessAccountSkeleton } from '@/components/ehub/EHubSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 /**
  * The website's /profile/business-account: request a business account, then edit its name, description,
@@ -141,6 +142,7 @@ export default function BusinessAccountScreen() {
                 </View>
               </> : null}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
     </View>

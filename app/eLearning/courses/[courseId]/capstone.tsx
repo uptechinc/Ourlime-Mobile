@@ -7,6 +7,7 @@ import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER
 import CustomModal from '@/components/ui/CustomModal';
 import CapstoneCriterionEditor from '@/components/eLearning/capstones/CapstoneCriterionEditor';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
 import { capstoneFlagLabel, capstoneStatusLabel, learningCollaborationService } from '@/lib/services/LearningCollaborationService';
@@ -169,6 +170,7 @@ export default function CourseCapstoneScreen() {
               ))}
             </View>
           ) : null}
+          <CopyrightFooter />
         </ScrollView>
         </KeyboardSafeView>
       )}

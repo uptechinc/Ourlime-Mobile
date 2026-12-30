@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { ShieldCheck } from 'lucide-react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { SellerButton, SellerStepHeader } from '@/components/ehub/EHubSellerFormParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useMarketListingEditor } from '@/lib/hooks/useMarketListingEditor';
@@ -38,7 +39,7 @@ export default function SellerListingEditorScreen() {
   }
   if (seller.eligibility.status !== 'approved') {
     return <SellerScreenFrame title={title} subtitle="Lime Market seller" fallbackRoute="/market/seller">
-      <ScrollView contentContainerStyle={{ padding: 16 }}><SellerEligibilityNotice eligibility={seller.eligibility} onApplicationClosed={() => void seller.refresh()} /></ScrollView>
+      <ScrollView contentContainerStyle={{ padding: 16 }}><SellerEligibilityNotice eligibility={seller.eligibility} onApplicationClosed={() => void seller.refresh()} /><CopyrightFooter /></ScrollView>
     </SellerScreenFrame>;
   }
   return <ListingEditor productId={productId} title={title} canMutate={getDecision('/market').canMutate} />;
@@ -115,6 +116,7 @@ function ListingEditor({ productId, title, canMutate }: { productId: string | nu
             disabled={!canMutate || (!editor.isEditing && !editor.form.disclaimerAccepted)} onPress={() => void handleSubmit()} />}</View>
       </View>
       {!canMutate ? <Text style={styles.progress}>Preview sessions cannot submit listings.</Text> : null}
+      <CopyrightFooter />
     </ScrollView>
     <CustomModal visible={isSaved} type="success" title="Submitted for review" message="Your listing was saved and sent to an administrator for review. You will be notified when it is approved or needs changes."
       onClose={() => { setIsSaved(false); router.replace('/market/seller' as Href); }} />

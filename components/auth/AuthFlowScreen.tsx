@@ -4,6 +4,7 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { CopyrightFooterOnDark } from '@/components/ui/CopyrightFooter';
 
 type AuthFlowScreenProps = {
   title: string;
@@ -50,6 +51,7 @@ export default function AuthFlowScreen({ title, subtitle, children, iconName }: 
             <Text style={{ marginTop: 8, marginBottom: 24, color: '#94a3b8', fontSize: 14, lineHeight: 20, textAlign: iconName ? 'center' : 'left' }}>{subtitle}</Text>
             {children}
           </View>
+          <CopyrightFooterOnDark />
         </ScrollView>
       </KeyboardSafeView>
     </SafeAreaView>

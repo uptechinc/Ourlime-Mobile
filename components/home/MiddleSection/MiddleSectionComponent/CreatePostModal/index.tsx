@@ -45,6 +45,7 @@ import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { postSubmissionService } from '@/lib/services/PostSubmissionService';
 import { usePostSubmissionStore } from '@/lib/store/usePostSubmissionStore';
+import { useHoldFeedPlayback } from '@/lib/store/useFeedPlaybackHoldStore';
 import VideoThumbnailPicker from '@/components/media/VideoThumbnailPicker';
 import DraftDiscardSheet from '@/components/drafts/DraftDiscardSheet';
 import DraftsSheet from '@/components/drafts/DraftsSheet';
@@ -75,6 +76,8 @@ const emojis = ['😀', '😂', '😍', '🥳', '😎', '🤔', '😢', '😡', 
 const normalizeHashtag = (value: string): string => value.trim().replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '').toLowerCase();
 
 export default function CreatePostModal({ setTogglePostForm, userProfile, communityId, communityName, initialShowDrafts = false }: CreatePostModalProps) {
+  // Mounted only while open: videos in the feed behind it stay paused and silent.
+  useHoldFeedPlayback(true);
   const { colors } = useAppTheme();
   const captionInputRef = useRef<TextInput>(null);
   const [postType, setPostType] = useState<PostType>('regular');
@@ -320,12 +323,21 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
       setComposerFeedback({ title: 'Permission needed', message: 'Allow photo access to attach images and videos.' });
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: postType === 'poll' ? ['images'] : ['images', 'videos'],
-      allowsMultipleSelection: true,
-      quality: 1,
-      selectionLimit: availableSlots,
-    });
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: postType === 'poll' ? ['images'] : ['images', 'videos'],
+        allowsMultipleSelection: true,
+        quality: 1,
+        selectionLimit: availableSlots,
+        // iPhone only: turns HEVC videos into H.264, which every phone and browser can play. Photos are not changed.
+        videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
+      });
+    } catch (error: unknown) {
+      console.error('[handlePickMedia] Error:', error);
+      setComposerFeedback({ title: 'Media could not be added', message: 'We could not open that photo or video. Try again, or choose another one.' });
+      return;
+    }
     if (result.canceled) return;
     const validated = await mediaService.validateSelection(result.assets, media.length + cropQueue.length + trimQueue.length);
     if (validated.errors.length > 0) setComposerFeedback({ title: 'Some media could not be added', message: validated.errors.join('\n\n') });

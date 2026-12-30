@@ -52,6 +52,7 @@ import type { PostItem } from '@/lib/services/PostService';
 import CreateEventModal from '@/components/events/createEventModal/CreateEventModal';
 import type { Event } from '@/types/eventTypes';
 import PostCardSection from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/PostCardSection';
+import { useOnScreenVideoPost } from '@/lib/hooks/useOnScreenVideoPost';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
 import CreatePostModal from '@/components/home/MiddleSection/MiddleSectionComponent/CreatePostModal';
 import PostUploadProgressBanner from '@/components/home/PostUploadProgressBanner';
@@ -92,6 +93,7 @@ import CommunityReportModal from '@/components/communities/CommunityReportModal'
 import CustomModal from '@/components/ui/CustomModal';
 import IdentityVerificationModal from '@/components/jobs/IdentityVerificationModal';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import {
 	postAuthorizationService,
 	POST_VERIFICATION_REQUIRED_MESSAGE,
@@ -177,6 +179,7 @@ export default function CommunityDetailScreen() {
 			Boolean(community?.permissions.canView)
 		);
 	const posts = useMemo(() => postResource.data ?? [], [postResource.data]);
+	const { playingPostId, loadedPostIds, getMediaRef } = useOnScreenVideoPost(posts);
 	const categoriesData = useResourceStore(
 		(state) => state.communityCategories.data
 	);
@@ -1193,6 +1196,9 @@ export default function CommunityDetailScreen() {
 											<View key={post.id} style={{ paddingHorizontal: 12, marginBottom: 14 }}>
 												<PostCardSection
 													post={post}
+													isVisible={playingPostId === post.id}
+													shouldLoadVideo={loadedPostIds.has(post.id)}
+													mediaRef={getMediaRef(post)}
 													canModerateCommunityPost={
 														community.permissions.canModerate
 													}
@@ -1413,6 +1419,7 @@ export default function CommunityDetailScreen() {
 							) : null}
 						</>
 					)}
+					<CopyrightFooter />
 				</ScrollView>
 				</KeyboardSafeView>
 			)}

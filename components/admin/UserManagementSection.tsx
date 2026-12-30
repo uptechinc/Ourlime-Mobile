@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getIdentityReviewLabel, getIdentityReviewStatus, IDENTITY_REVIEW_OPTIONS, type IdentityReviewFilter } from '@/lib/admin/identityReviewStatus';
-import { ActivityIndicator, Image, Modal, RefreshControl, ScrollView, Share, Text, TextInput, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Image, Modal, Platform, RefreshControl, ScrollView, Share, Text, TextInput, View, type TextStyle } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -89,6 +89,8 @@ function formatDeliveryStatus(operation: UserLifecycleOperation): string {
 	if (operation.delivery.emailStatus === 'queued') return 'Email queued for automatic retry.';
 	return `Email delivery failed${operation.delivery.errorCode ? ` (${operation.delivery.errorCode})` : ''}.`;
 }
+
+const REJECT_REASON_MESSAGE = 'Write a reason before you reject.';
 
 const getInputStyle = (colors: AppThemeColors, multiline = false, invalid = false): TextStyle => ({
 	...type.body,
@@ -244,6 +246,7 @@ export default function UserManagementSection() {
 	const [draftRole, setDraftRole] = useState<AdminUserRole>('user');
 	const [newStatus, setNewStatus] = useState<AdminAccountStatus>('active');
 	const [statusReason, setStatusReason] = useState('');
+	const [isRejectReasonMissing, setIsRejectReasonMissing] = useState(false);
 	const [suspensionDays, setSuspensionDays] = useState('7');
 	const [lifecycleReason, setLifecycleReason] = useState('');
 	const [lifecycleDialog, setLifecycleDialog] = useState<LifecycleAction | null>(null);
@@ -408,6 +411,7 @@ export default function UserManagementSection() {
 		setDraftRole(user.role);
 		setNewStatus(ACCOUNT_STATUSES.find((status) => status === user.accountStatus) ?? 'active');
 		setStatusReason(user.statusReason);
+		setIsRejectReasonMissing(false);
 		setLifecycleReason('');
 		setLifecycleError(null);
 		setLifecycleOperation(null);
@@ -529,8 +533,20 @@ export default function UserManagementSection() {
 		}, 'Email marked as verified.');
 	};
 
+	const handleStatusReasonChange = (reason: string) => {
+		setStatusReason(reason);
+		setIsRejectReasonMissing(false);
+	};
+
 	const handleIdentity = async (verificationStatus: 'verified' | 'rejected') => {
 		if (!selectedUser) return;
+		const needsReason = verificationStatus === 'rejected' && !statusReason.trim();
+		setIsRejectReasonMissing(needsReason);
+		if (needsReason) {
+			// Android reads the message out through its live region.
+			if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(REJECT_REASON_MESSAGE);
+			return;
+		}
 		await runMutation(async () => {
 			await adminUserService.updateIdentityVerification(selectedUser.id, verificationStatus, statusReason);
 			setStudentOfferRevision(revision => revision + 1);
@@ -714,7 +730,7 @@ export default function UserManagementSection() {
 						<Text style={[type.label, { color: colors.mutedText }]}>Reason shown to the user</Text>
 						<TextInput
 							value={statusReason}
-							onChangeText={setStatusReason}
+							onChangeText={handleStatusReasonChange}
 							multiline
 							accessibilityLabel="Administrative reason shown to the user"
 							placeholder="Administrative reason shown to the user"
@@ -750,15 +766,22 @@ export default function UserManagementSection() {
 							tone={user.verificationStatus === 'verified' ? 'positive' : user.verificationStatus === 'rejected' ? 'danger' : user.verificationStatus === 'pending' ? 'pending' : 'neutral'}
 						/>
 						<IdentityDocuments userId={user.id} refreshSignal={detailRefreshSignal} onPreview={setPreviewDocumentUrl} />
-						<TextInput
-							value={statusReason}
-							onChangeText={setStatusReason}
-							multiline
-							accessibilityLabel="Review notes or rejection reason"
-							placeholder="Review notes or rejection reason"
-							placeholderTextColor={colors.mutedText}
-							style={getInputStyle(colors, true)}
-						/>
+						<View style={{ gap: space.xs }}>
+							<Text style={[type.label, { color: colors.mutedText }]}>Reason (needed to reject)</Text>
+							<TextInput
+								value={statusReason}
+								onChangeText={handleStatusReasonChange}
+								multiline
+								accessibilityLabel="Reason, needed to reject"
+								accessibilityHint={isRejectReasonMissing ? REJECT_REASON_MESSAGE : undefined}
+								placeholder="Review notes or rejection reason"
+								placeholderTextColor={colors.mutedText}
+								style={getInputStyle(colors, true, isRejectReasonMissing)}
+							/>
+							{isRejectReasonMissing ? (
+								<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[type.meta, { color: getAdminTone(colors, 'danger').text }]}>{REJECT_REASON_MESSAGE}</Text>
+							) : null}
+						</View>
 						<View style={{ flexDirection: 'row', gap: space.sm }}>
 							<AdminButton label="Approve" icon="check" tone="positive" disabled={busy} onPress={() => void handleIdentity('verified')} style={{ flex: 1 }} />
 							<AdminButton label="Reject" icon="x" tone="danger" disabled={busy} onPress={() => void handleIdentity('rejected')} style={{ flex: 1 }} />

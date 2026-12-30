@@ -27,6 +27,7 @@ import {
   PRODUCT_DETAIL_GUTTER, ProductDetailSection, ProductExpandableText, ProductInfoRow, ProductOptionPicker, ProductQuantityStepper,
   ProductRail, ProductSellerCard, ProductSpecList, describeProductStock, getDiscountPercent, type ProductSpec,
 } from '@/components/ehub/productDetail/ProductDetailParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 /** Wide screens (960+) put the gallery and the buying column side by side, capped at this width. */
 const WIDE_MAXIMUM_WIDTH = 1080;
@@ -288,6 +289,7 @@ export default function EHubProductDetailScreen() {
           <ProductRail title="More from this seller" products={detail.moreFromSeller} cardWidth={railCardWidth} onOpen={handleOpenProduct} />
           <ProductRail title="You may also like" products={detail.relatedProducts} cardWidth={railCardWidth} onOpen={handleOpenProduct} />
         </View>
+        <CopyrightFooter />
       </ScrollView>
       {isWide ? null : <ProductTopBar title={product.title} isSolid={isHeaderSolid} isFloating saveTarget={{ type: 'ehub_product', itemId: product.id, snapshot: { title: product.title, thumbnail: product.imageUrl ?? null } }} onBack={() => router.back()} onShare={handleShare} onOpenCart={() => setIsCartOpen(true)} />}
       <ProductBottomBar price={currentPrice} originalPrice={originalPrice} isAvailable={isAvailable} isAdded={added.isFlashing} onAddToCart={handleAddToCart} onMessage={handleEnquire} />

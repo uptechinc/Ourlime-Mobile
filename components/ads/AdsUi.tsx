@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { CircleAlert, Star, Upload } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
 export const ADS_GREEN = '#10b981';
@@ -52,6 +53,7 @@ export function AdsScreen({ title, children, loading = false, skeleton, refreshi
             refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ADS_GREEN} colors={[ADS_GREEN]} /> : undefined}
           >
             {children}
+            <CopyrightFooter />
           </ScrollView>
         )}
         {!loading && footer ? (

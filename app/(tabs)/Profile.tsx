@@ -27,6 +27,7 @@ import ProfileThemeBackdrop, { themedContentCard } from '@/components/profile/Pr
 import { getProfileThemePreset } from '@/lib/profile/profileThemes';
 import ProfileSkeleton from '@/components/profile/ProfileSkeleton';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
@@ -246,6 +247,7 @@ export default function ProfileScreen() {
           {activeTab === 'gallery' && <GalleryTab userId={profile.uid} />}
           {activeTab === 'admin' && <AdminTab profile={profile} />}
           </View>
+          <CopyrightFooter />
         </ScrollView>
         </KeyboardSafeView>
       ) : (

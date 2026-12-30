@@ -10,6 +10,7 @@ import ClassSchedule from '@/components/eLearning/schedule/ClassSchedule';
 import { ELearningHubSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseCard, ELearningEmptyState, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, ProgressBar, formatWhen, roundProgress } from '@/components/eLearning/ELearningParts';
 import { lessonHref, pluralize } from '@/components/eLearning/course/workspaceHelpers';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useLearningOverview } from '@/lib/hooks/useLearningOverview';
 import { useAppData } from '@/lib/contexts/AppDataContext';
@@ -223,6 +224,7 @@ export default function ELearningScreen() {
               ) : null}
             </>
           ) : null}
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
     </View>

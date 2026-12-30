@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import PageHeader from '@/components/ui/PageHeader';
 import EventsCalendar from '@/components/events/EventsCalendar';
 import { EventsCalendarSkeleton } from '@/components/events/EventSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { eventService } from '@/lib/services/EventService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { Event } from '@/types/eventTypes';
@@ -49,6 +50,7 @@ export default function CalendarPage() {
         ) : (
           <EventsCalendar events={events} onOpenEvent={(eventId) => router.push({ pathname: '/events/[id]', params: { id: eventId } })} />
         )}
+        <CopyrightFooter />
       </ScrollView>
     </SafeAreaView>
   );

@@ -5,12 +5,14 @@ import { toast } from 'sonner-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import { useChatIdentity } from '@/lib/hooks/useChatIdentity';
 import { useGroupChatMembers } from '@/lib/hooks/useGroupChat';
+import { useGroupChatHome } from '@/lib/hooks/useGroupChatHome';
 import { describeSkipped, VISIBILITY_CHOICES, WHO_CHOICES } from '@/lib/messaging/groupChatText';
 import { groupChatRoute } from '@/lib/navigation/groupChatRoutes';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
 import { GROUP_CHAT_LIMITS, type GroupChatPerson, type GroupChatVisibility, type GroupChatWho } from '@/lib/types/groupChat';
 import SectionLabel from '../info/SectionLabel';
 import PeoplePickerSheet from '../invite/PeoplePickerSheet';
+import AudienceChoices from './AudienceChoices';
 import ChatIdentityFields from './ChatIdentityFields';
 import ChosenPeopleRow from './ChosenPeopleRow';
 import FormSheet from './FormSheet';
@@ -38,6 +40,7 @@ function CreateGroupChatContent({ communityId, communityTitle, announcementsChat
   const [id] = useState(() => groupChatService.newId());
   const [isForEveryone, setIsForEveryone] = useState(!initialPeople);
   const { members } = useGroupChatMembers(isForEveryone ? '' : announcementsChatId);
+  const memberCount = useGroupChatHome(communityId)?.memberCount;
   const [people, setPeople] = useState<GroupChatPerson[]>(initialPeople ?? []);
   const [visibility, setVisibility] = useState<GroupChatVisibility>('open');
   const [whoCanSend, setWhoCanSend] = useState<GroupChatWho>('all');
@@ -67,17 +70,14 @@ function CreateGroupChatContent({ communityId, communityTitle, announcementsChat
   };
 
   return (
-    <FormSheet title={`New group in ${communityTitle}`} actionLabel="Create" isActionDisabled={!identity.name.trim()} isSaving={isSaving} savingLabel="Creating the group…" errorMessage={errorMessage} onAction={() => void create()} onClose={onClose}>
+    <FormSheet title="New group" actionLabel={isForEveryone ? 'Create and add everyone' : 'Create'} isActionDisabled={!identity.name.trim()} isSaving={isSaving} savingLabel="Creating the group…" errorMessage={errorMessage} onAction={() => void create()} onClose={onClose}>
       <ChatIdentityFields
         photoUri={identity.photoUri} onPickPhoto={() => void identity.pickPhoto()} onRemovePhoto={identity.removePhoto}
         name={identity.name} onChangeName={identity.setName} nameLabel="Group name"
         description={identity.description} onChangeDescription={identity.setDescription} descriptionLimit={GROUP_CHAT_LIMITS.descriptionLength} isDisabled={isSaving}
       />
       <SectionLabel text="Who is in it" />
-      <View accessibilityRole="radiogroup">
-        <PickerRow label={`Everyone in ${communityTitle}`} isSelected={isForEveryone} isDisabled={isSaving} onPress={() => setIsForEveryone(true)} />
-        <PickerRow label="Only people I pick" isSelected={!isForEveryone} isDisabled={isSaving} onPress={() => setIsForEveryone(false)} />
-      </View>
+      <AudienceChoices communityTitle={communityTitle} memberCount={memberCount} isForEveryone={isForEveryone} isDisabled={isSaving} onChange={setIsForEveryone} />
       {isForEveryone ? null : (
         <>
           <ChosenPeopleRow people={people} isDisabled={isSaving} onPress={() => setIsPicking(true)} />

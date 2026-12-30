@@ -51,6 +51,7 @@ import CreateBlogModal from '@/components/blogs/CreateBlogModal';
 import AdminDeletionModal from '@/components/moderation/AdminDeletionModal';
 import { adminAccessService } from '@/lib/services/AdminAccessService';
 import ReportPostModal, { type ReportTarget } from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { stripHtml } from '@/lib/utils/htmlUtils';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import type { BlogComment, BlogCommentReply, BlogListItem, BlogPostDetail } from '@/lib/types/blog';
@@ -578,6 +579,7 @@ export default function BlogDetailScreen() {
               />
             </View>
           </View>
+          <CopyrightFooter />
         </ScrollView>
         </KeyboardAvoidingView>
       )}

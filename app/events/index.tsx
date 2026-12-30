@@ -17,6 +17,7 @@ import {
   ACCESSIBILITY_OPTIONS, DATE_OPTIONS, DEFAULT_EVENT_FILTERS, FORMAT_OPTIONS, PRICE_OPTIONS, SORT_LABELS, formatEventRange, matchesEventFilters, sortEvents,
   type Coordinates, type EventFilters, type EventSort, type EventViewMode,
 } from '@/components/events/eventPresentation';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { eventService } from '@/lib/services/EventService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
@@ -246,6 +247,7 @@ export default function EventsPage() {
             ) : null}
           </>
         )}
+        <CopyrightFooter />
       </ScrollView>
 
       <EventFiltersSheet

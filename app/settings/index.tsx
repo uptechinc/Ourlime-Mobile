@@ -29,6 +29,7 @@ import ActiveSessionsSection from '@/components/settings/ActiveSessionsSection';
 import AppUpdateSettingsRow from '@/components/settings/AppUpdateSettingsRow';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import BlockListSection from '@/components/settings/BlockListSection';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { WebPrivacySettings } from '@/lib/profile/settings/SettingsService';
 
 type SettingsTab = 'appearance' | 'account' | 'privacy' | 'notifications' | 'blocked' | 'security' | 'safety' | 'app';
@@ -410,6 +411,7 @@ export default function SettingsScreen() {
             <TouchableOpacity onPress={() => router.push('/policies')} style={styles.policyButton}><Icon name="file-text" size={18} color="#047857" /><Text style={styles.policyButtonText}>Policies & Community Guidelines</Text></TouchableOpacity>
           </View>
         )}
+        <CopyrightFooter />
       </ScrollView>
       </KeyboardSafeView>
       <CustomModal visible={modal.visible} type={modal.type} title={modal.title} message={modal.message} confirmText={modal.action === 'logout' ? 'Sign Out' : 'OK'} cancelText={modal.action === 'logout' ? 'Cancel' : undefined} onClose={() => setModal((current) => ({ ...current, visible: false }))} onConfirm={modal.action === 'logout' ? () => { void authService.logout().then(() => router.replace('/(auth)/login')); } : undefined} />

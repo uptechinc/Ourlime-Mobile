@@ -5,6 +5,7 @@ import { useRouter, type Href } from 'expo-router';
 import { ClipboardCheck, HeartHandshake, MessageCircle, ShieldCheck } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { PETS_HERO } from './PetsScreen';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const STEPS = [
   { icon: ClipboardCheck, title: 'Moderated listings', description: 'Member submissions remain private until an authorised moderator reviews them.' },
@@ -33,6 +34,7 @@ export default function PetProgrammeScreen() {
         <Text style={styles.stepTitle}>{title}</Text>
         <Text style={styles.stepText}>{description}</Text>
       </View>)}
+      <CopyrightFooter />
     </ScrollView>
   </SafeAreaView>;
 }

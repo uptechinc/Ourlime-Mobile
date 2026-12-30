@@ -17,6 +17,7 @@ import { useProjectPulses } from '@/lib/hooks/useProjectPulses';
 import { DEFAULT_PROJECT_FILTERS, PROJECT_ROLE_FILTERS, PROJECT_SORTS, PROJECT_STATUS_FILTERS, projectDirectoryRules, type ProjectDirectoryFilters } from '@/lib/services/ProjectDirectoryRules';
 import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectRecord } from '@/lib/types/project';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type ProjectsTabProps = {
   projects: ProjectRecord[];
@@ -125,10 +126,11 @@ export default function ProjectsTab({ projects, invitations, currentUserId, focu
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
         ListEmptyComponent={renderEmpty()}
-        ListFooterComponent={isEmpty ? null : (
+        ListFooterComponent={isEmpty ? <CopyrightFooter /> : (
           <View style={styles.footer}>
             <Text style={[styles.noticeText, { color: colors.mutedText }]}>{portfolio.openTasks} open and {portfolio.finishedTasks} finished tasks in your current projects</Text>
             <MySharedHoursSheet />
+            <CopyrightFooter />
           </View>
         )}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void handleRefresh()} tintColor={colors.accent} />}

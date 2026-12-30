@@ -34,6 +34,8 @@ import { adPilotService, SPONSORED_MAX_SLOTS, sponsoredSlotAfter, type Sponsored
 import FriendSearchPanel from '@/components/home/FriendSearchPanel';
 import { SkeletonPostCard } from '@/components/home/SkeletonLoaders';
 import HomeNeedsAttention from '@/components/home/HomeNeedsAttention';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { pickActivePostId, resolveActivePostId } from '@/lib/posts/activeFeedPost';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useAppDrawer } from '@/lib/contexts/AppDrawerContext';
 
@@ -199,18 +201,23 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
     void feedResourceService.patchPost(updatedPost);
   }, []);
 
+  const lastVisiblePostIdsRef = useRef<string[]>([]);
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
       const visiblePostRows = viewableItems
         .map((token) => token.item as FeedRow)
         .filter((row): row is Extract<FeedRow, { kind: 'post' }> => row.kind === 'post');
-      // Prefer a visible post with a video, so scrolling a little past it (or back up to the post above) keeps it playing.
-      const row = visiblePostRows.find((postRow) => postRow.post.media?.some((mediaItem) => mediaItem.type === 'video'))
-        ?? visiblePostRows[0];
-      const nextPostId = row?.kind === 'post' ? row.post.id : null;
-      setActiveMediaPostId((currentPostId) => currentPostId === nextPostId ? currentPostId : nextPostId);
+      lastVisiblePostIdsRef.current = visiblePostRows.map((row) => row.post.id);
+      // Prefers a visible post with a video, so scrolling a little past it (or back up to the post above) keeps it playing.
+      setActiveMediaPostId(pickActivePostId(visiblePostRows.map((row) => row.post)));
     },
   ).current;
+
+  // A filter, feed or refresh change can drop the active post without the visible rows changing, so no event follows.
+  const loadedPosts = resource.data?.posts;
+  useEffect(() => {
+    setActiveMediaPostId((currentPostId) => resolveActivePostId(currentPostId, lastVisiblePostIdsRef.current, loadedPosts ?? []));
+  }, [activeMediaPostId, loadedPosts]);
 
   // The author's own views never count; the tracker and the recordViews function handle repeats.
   const viewerIdRef = useRef(userProfile.uid);
@@ -463,13 +470,18 @@ export default function MiddleSection({ userProfile, onCreatePost }: MiddleSecti
           return <View style={{ marginHorizontal: 16, marginBottom: 14 }}><GamesFeedCard /></View>;
 
         case 'footer':
-          return loadingMore ? (
-            <ActivityIndicator color="#10b981" style={{ marginVertical: 18 }} />
-          ) : !hasMore && posts.length > 0 ? (
-            <Text style={{ marginVertical: 22, color: '#9ca3af', textAlign: 'center', fontSize: 13 }}>
-              That&apos;s a wrap — no more posts.
-            </Text>
-          ) : null;
+          return (
+            <View>
+              {loadingMore ? (
+                <ActivityIndicator color="#10b981" style={{ marginVertical: 18 }} />
+              ) : !hasMore && posts.length > 0 ? (
+                <Text style={{ marginVertical: 22, color: '#9ca3af', textAlign: 'center', fontSize: 13 }}>
+                  That&apos;s a wrap. No more posts.
+                </Text>
+              ) : null}
+              <CopyrightFooter />
+            </View>
+          );
 
         default:
           return null;

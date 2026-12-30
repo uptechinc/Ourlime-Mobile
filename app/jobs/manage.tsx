@@ -22,6 +22,7 @@ import {
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
 import { toast } from 'sonner-native';
 import { getModerationNotice, resolveJobAction } from '@/lib/job/JobRules';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type ApplicationFilter = 'all' | ApplicationStatus;
 type ApplicationSort = 'newest' | 'oldest' | 'name';
@@ -342,6 +343,7 @@ export default function ManageJobsScreen() {
       keyExtractor={(application) => application.id}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={<View style={styles.emptyApplications}><Text style={styles.jobTitle}>No matching applicants</Text><Text style={styles.meta}>Try another filter or search.</Text></View>}
+      ListFooterComponent={CopyrightFooter}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />}
       renderItem={({ item: application }) => <ApplicationCard

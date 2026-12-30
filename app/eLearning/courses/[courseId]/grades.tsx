@@ -6,6 +6,7 @@ import { AlertCircle, BarChart2, CheckCircle2, ChevronDown, ChevronRight, Chevro
 import { CourseGradesSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER, ProgressBar, StatusPill, formatWhen, roundProgress, type ELearningTone } from '@/components/eLearning/ELearningParts';
 import { formatDate, lessonHref, pluralize } from '@/components/eLearning/course/workspaceHelpers';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
@@ -199,6 +200,7 @@ export default function CourseGradesScreen() {
               );
             })}
           </View>
+          <CopyrightFooter />
         </ScrollView>
       )}
     </SafeAreaView>

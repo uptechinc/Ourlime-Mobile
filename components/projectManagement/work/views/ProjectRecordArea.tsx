@@ -20,6 +20,7 @@ import { projectReviewHref } from '@/components/projectManagement/projectReviewR
 import ProjectDashboardView from '@/components/projectManagement/work/insights/ProjectDashboardView';
 import ProjectOverviewView from '@/components/projectManagement/work/views/ProjectOverviewView';
 import type { ProjectViewContext } from '@/components/projectManagement/work/views/projectViewContext';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { ProjectManagement } from '@/lib/hooks/useProjectManagement';
 import type { useProjectRecords } from '@/lib/hooks/useProjectRecords';
@@ -117,6 +118,7 @@ export default function ProjectRecordArea(props: ProjectRecordAreaProps) {
     // Keyed by view so each one opens at its top.
     <ScrollView key={view} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.accent} />}>
       {renderView()}
+      <CopyrightFooter />
     </ScrollView>
   );
 }

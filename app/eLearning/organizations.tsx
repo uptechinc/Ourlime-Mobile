@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { Building2 } from 'lucide-react-native';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
 import CustomModal from '@/components/ui/CustomModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { auth } from '@/lib/firebaseConfig';
 import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
@@ -193,6 +194,7 @@ export default function OrganizationsScreen() {
               ) : null}
             </>
           ) : null}
+          <CopyrightFooter />
         </ScrollView>
       )}
       <CustomModal

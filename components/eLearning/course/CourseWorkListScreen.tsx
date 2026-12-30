@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ClipboardList, HelpCircle } from 'lucide-react-native';
 import { CourseWorkListSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useCourseWorkspace } from '@/lib/hooks/useCourseWorkspace';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
@@ -76,6 +77,7 @@ export default function CourseWorkListScreen({ kind }: CourseWorkListScreenProps
               })}
             </View>
           ))}
+          <CopyrightFooter />
         </ScrollView>
       )}
     </SafeAreaView>

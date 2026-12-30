@@ -17,6 +17,7 @@ import type { MarketContactItem, MarketProduct, MarketVariant } from '@/lib/type
 import { formatMarketPrice } from '@/lib/utils/formatMarketPrice';
 import { ProductDetailsSkeleton } from '../MarketSkeletons';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import ListingDiscussion from '../ListingDiscussion';
 import MarketProductCard from '../MarketProductCard';
 import QuantityStepper from '../QuantityStepper';
@@ -320,6 +321,7 @@ export default function ProductDetailsScreen({ productId }: ProductDetailsScreen
         <View style={styles.grid}>{detail.related.map((related: MarketProduct) => <MarketProductCard key={related.id} product={related}
           onOpen={(entry) => router.push(`/market/${encodeURIComponent(entry.id)}` as Href)} onQuickAdd={(entry) => router.push(`/market/${encodeURIComponent(entry.id)}` as Href)} />)}</View>
       </View> : null}
+      <CopyrightFooter />
     </ScrollView>
     {cartOpen ? <MarketCartModal ownerId={ownerId} canMutate={canMutate} cart={cart} onClose={() => setCartOpen(false)} /> : null}
     {reportOpen ? <ReportPostModal visible onClose={() => setReportOpen(false)} target={{

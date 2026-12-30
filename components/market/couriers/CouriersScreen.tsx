@@ -9,6 +9,7 @@ import { courierService } from '@/lib/services/CourierService';
 import { COURIER_SERVICE_AREAS, COURIER_STATUS_LABELS, type Courier } from '@/lib/types/couriers';
 import CourierCard from './CourierCard';
 import { CourierCardsSkeleton } from './CouriersSkeletons';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const HERO = '#173f35';
 const LIME = '#d9f36a';
@@ -108,6 +109,7 @@ export default function CouriersScreen() {
           <Text style={styles.emptyTitle}>{couriers.length ? 'No couriers match' : 'No couriers listed yet'}</Text>
           <Text style={styles.emptyText}>{couriers.length ? 'Try another area or search.' : 'Run a delivery service? Register it and be the first one listed.'}</Text>
         </View>}
+      <CopyrightFooter />
     </ScrollView>
   </SafeAreaView>;
 }

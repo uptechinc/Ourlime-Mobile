@@ -24,6 +24,7 @@ import EHubSponsoredLabel from '@/components/ehub/EHubSponsoredLabel';
 import EHubFollowButton from '@/components/ehub/grow/EHubFollowButton';
 import EHubShowcaseList from '@/components/ehub/grow/EHubShowcaseList';
 import { EHubCredentialBadgesForBusiness } from '@/components/ehub/credentials/EHubCredentialBadges';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { formatProviderHours } from '@/lib/utils/eHubAppointmentDisplay';
 
 type Notice = { tone: 'success' | 'error'; text: string };
@@ -298,6 +299,7 @@ export default function EHubProviderProfileScreen() {
               {layout.isWide || !(requestedProduct || requestedService) ? <>{catalog}{enquiryForm}</> : <>{enquiryForm}{catalog}</>}
             </View>
           </View>
+          <CopyrightFooter />
         </EHubScrollView>
       </KeyboardSafeView>
       {reportModal}

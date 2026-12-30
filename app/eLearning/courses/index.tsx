@@ -23,6 +23,7 @@ import { courseService, isActiveEnrollment } from '@/lib/services/CourseService'
 import { instructorService } from '@/lib/services/InstructorService';
 import type { CatalogPriceFilter, CatalogSort, Course, Enrollment } from '@/lib/types/course';
 import LearningPathsSection from '@/components/eLearning/course/LearningPathsSection';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'] as const;
 const PRICE_FILTERS: CatalogPriceFilter[] = ['All', 'Free', 'Paid'];
@@ -304,6 +305,7 @@ export default function CoursesCatalogScreen() {
               {filteredCourses.map((course) => renderCourse(course, cardWidth))}
             </View>
           )}
+          <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
 

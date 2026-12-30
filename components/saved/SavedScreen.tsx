@@ -9,6 +9,7 @@ import { useSavedItemsList } from '@/lib/hooks/useSavedItems';
 import { useSavedStore } from '@/lib/store/useSavedStore';
 import { SavedItemCatalog } from '@/lib/services/SavedItemCatalog';
 import { SAVED_ITEM_TYPES, SAVED_TYPE_LABELS, type ResolvedSavedItem, type SavedItemType, type SavedItemUnavailableReason } from '@/lib/types/saved';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 const UNAVAILABLE_COPY: { [reason in SavedItemUnavailableReason]: string } = {
   deleted: 'This item was removed or is no longer available.',
@@ -138,7 +139,7 @@ export default function SavedScreen() {
         onEndReached={() => { if (hasMore) void fetchMore(); }}
         onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refresh()} tintColor={colors.accent} />}
-        ListFooterComponent={isLoadingMore ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : null}
+        ListFooterComponent={isLoadingMore ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : <CopyrightFooter />}
         keyboardShouldPersistTaps="handled"
       />
     </View>
