@@ -36,16 +36,8 @@ export const REGISTRATION_INTERESTS: readonly RegistrationInterest[] = [
 /** The website requires at least two interests before the profile preview. */
 export const MINIMUM_INTERESTS = 2;
 
-/** The website's student levels (components/register/DemographicsStep.tsx), stored as studentLevel. */
-export const STUDENT_LEVELS: readonly string[] = [
-  'Primary School',
-  'Secondary School Form 1',
-  'Secondary School Form 2',
-  'Secondary School Form 3',
-  'Secondary School Form 4',
-  'Secondary School Form 5',
-  'Other Student',
-];
+/** Shared with the Student/Regular switch. */
+export { STUDENT_LEVELS } from '@/lib/helpers/accountMode';
 
 /** The website's gender options: the value is what is saved, the label what is shown. */
 export const GENDERS: readonly { value: string; label: string }[] = [

@@ -16,6 +16,8 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
+import AccountModeSwitch from '@/components/account/AccountModeSwitch';
+import AccountTypeTag from '@/components/account/AccountTypeTag';
 
 type SectionItem = {
     id: string;
@@ -365,16 +367,19 @@ export default function SlideOutMenu({
                                     }} numberOfLines={1}>
                                         {displayName}
                                     </Text>
-                                    {displayHandle ? (
-                                        <Text style={{
-                                            fontSize: 13,
-                                            color: 'rgba(255,255,255,0.82)',
-                                            marginTop: 2,
-                                            fontWeight: '500',
-                                        }} numberOfLines={1}>
-                                            {displayHandle}
-                                        </Text>
-                                    ) : null}
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                                        {displayHandle ? (
+                                            <Text style={{
+                                                flexShrink: 1,
+                                                fontSize: 13,
+                                                color: 'rgba(255,255,255,0.82)',
+                                                fontWeight: '500',
+                                            }} numberOfLines={1}>
+                                                {displayHandle}
+                                            </Text>
+                                        ) : null}
+                                        {userProfile?.accountMode ? <AccountTypeTag mode={userProfile.accountMode} /> : null}
+                                    </View>
                                 </View>
                                 <AnimatedActionButton
                                     onPress={swipeDismiss.dismissWithAnimation}
@@ -402,6 +407,13 @@ export default function SlideOutMenu({
                             keyboardShouldPersistTaps="handled"
                             contentContainerStyle={{ paddingTop: 4, paddingBottom: 16 }}
                         >
+                            {/* Student / Regular */}
+                            {userProfile?.accountMode ? (
+                                <View style={{ paddingHorizontal: 12, paddingTop: 12 }}>
+                                    <AccountModeSwitch onCloseMenu={onClose} />
+                                </View>
+                            ) : null}
+
                             {/* Account section */}
                             {renderSectionLabel('My Account')}
                              <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 12 }}>

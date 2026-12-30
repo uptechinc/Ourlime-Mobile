@@ -202,6 +202,9 @@ export class AuthService {
     return onSnapshot(
       doc(db, 'users', uid),
       (snapshot) => {
+        // Offline after a restart the cache holds no account, or only the fields this phone is still waiting to send
+        // (last seen). Neither says anything about the account; the server's answer follows once it is reachable.
+        if (snapshot.metadata.fromCache && (!snapshot.exists() || snapshot.metadata.hasPendingWrites)) return;
         const profileRecord = this.toRecord(snapshot.data());
         this.invalidateUserProfile(uid);
         onChange({

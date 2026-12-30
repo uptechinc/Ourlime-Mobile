@@ -12,6 +12,8 @@ type PageAccessContextValue = {
   loading: boolean;
   error: string | null;
   profile: UserProfile | null;
+  /** Shows a Student/Regular switch the server just confirmed, before the live profile catches up. */
+  showAccountType: (uid: string, accountType: string) => void;
   authorization: AuthorizationState;
   getDecision: (route: string) => PageAccessDecision;
   activeOverlayRoute: string | null;
@@ -70,6 +72,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
         return;
       }
       setProfileLoading(true);
+      let latestProfile: UserProfile | null = null;
       // Role and account changes apply as soon as they reach the phone (this also catches up after an offline start).
       const listenForAccessChanges = () => authService.subscribeToUserAccessProfile(
         user.uid,
@@ -79,6 +82,11 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
           setProfile((currentProfile) => currentProfile
             ? { ...currentProfile, ...accessProfile }
             : currentProfile);
+          // A Student/Regular switch, made here or on the website, must also show after an offline start.
+          if (latestProfile && latestProfile.accountType !== accessProfile.accountType) {
+            latestProfile = { ...latestProfile, ...accessProfile };
+            void authService.keepOfflineProfile(latestProfile).catch(() => undefined);
+          }
         },
         () => { if (requestGeneration === generation) { setProfileError('Your access could not be verified.'); setPreviewRoute(null); } },
       );
@@ -88,6 +96,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
           if (requestGeneration !== generation) return;
           if (!nextProfile) throw new Error('Access profile unavailable.');
           setProfile(nextProfile);
+          latestProfile = nextProfile;
           void authService.keepOfflineProfile(nextProfile).catch(() => undefined);
           unsubscribeAccessProfile = listenForAccessChanges();
         } catch (profileLoadError: unknown) {
@@ -100,6 +109,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
           if (requestGeneration !== generation) return;
           if (offlineProfile) {
             setProfile(offlineProfile);
+            latestProfile = offlineProfile;
             unsubscribeAccessProfile = listenForAccessChanges();
             return;
           }
@@ -144,6 +154,9 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
     (route: string) => pageAccessService.getDecision(settings, route, authorization, previewRoute, !settingsLoading && !profileLoading && !error && !profileError),
     [authorization, settings, previewRoute, settingsLoading, profileLoading, error, profileError],
   );
+  const showAccountType = useCallback((uid: string, accountType: string) => {
+    setProfile((current) => (current?.uid === uid ? { ...current, accountType } : current));
+  }, []);
   const enterPreview = useCallback((route: string) => {
     if (!getDecision(route).canEnterPreview) return;
     nativeSessionService.setPreview(pageAccessService.normalizeRoute(route));
@@ -161,13 +174,14 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
     loading: settingsLoading || profileLoading,
     error: error ?? profileError,
     profile,
+    showAccountType,
     authorization,
     getDecision,
     activeOverlayRoute,
     triggerOverlay,
     clearOverlay,
     enterPreview, exitPreview, retry,
-  }), [activeOverlayRoute, authorization, clearOverlay, enterPreview, error, exitPreview, getDecision, premiumTrialExpiresAt, profile, profileError, profileLoading, retry, settings, settingsLoading, triggerOverlay]);
+  }), [activeOverlayRoute, authorization, clearOverlay, enterPreview, error, exitPreview, getDecision, premiumTrialExpiresAt, profile, profileError, profileLoading, retry, settings, settingsLoading, showAccountType, triggerOverlay]);
 
   return <PageAccessContext.Provider value={value}>{children}</PageAccessContext.Provider>;
 }

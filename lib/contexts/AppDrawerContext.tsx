@@ -8,6 +8,7 @@ import { getAppNavigationItems } from '@/lib/navigation/AppNavigation';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
 import { usePendingApprovalsCount } from '@/lib/hooks/usePendingApprovalsCount';
+import { readAccountMode } from '@/lib/helpers/accountMode';
 import { formatPendingBadge } from '@/lib/services/PendingApprovalsRules';
 import type { AppDrawerState, MenuItem } from '@/lib/types/componentProps';
 
@@ -19,7 +20,7 @@ const AppDrawerContext = createContext<AppDrawerContextValue | null>(null);
 const authService = AuthService.getInstance();
 
 export function AppDrawerProvider({ children }: AppDrawerProviderProps) {
-  const { authorization, getDecision, triggerOverlay } = usePageAccess();
+  const { authorization, getDecision, profile: accessProfile, triggerOverlay } = usePageAccess();
   const user = authService.getCurrentUser();
   const { resource } = useProfileResource({ kind: 'own', userId: user?.uid ?? '' });
   const { total: pendingApprovals } = usePendingApprovalsCount();
@@ -107,6 +108,7 @@ export function AppDrawerProvider({ children }: AppDrawerProviderProps) {
             lastName: profile.lastName,
             userName: profile.userName,
             profilePicture: profile.profilePicture,
+            accountMode: accessProfile ? readAccountMode(accessProfile.accountType) : null,
           } : undefined}
         />
       </View>

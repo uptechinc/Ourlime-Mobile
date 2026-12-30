@@ -1,3 +1,4 @@
+import type { AccountMode } from '@/lib/helpers/accountMode';
 import type { Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import type { AppNavigationSection } from '@/lib/navigation/AppNavigation';
@@ -25,6 +26,8 @@ export type MenuUserProfile = {
     lastName?: string;
     userName?: string;
     profilePicture?: string | null;
+    /** Student or Regular; null for staff accounts without a mode. */
+    accountMode?: AccountMode | null;
 };
 
 export type AppDrawerState = 'closed' | 'opening' | 'open' | 'closing';

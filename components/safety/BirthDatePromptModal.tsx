@@ -4,12 +4,15 @@ import DateTimePickerSheet from '@/components/ui/DateTimePickerSheet';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { CalendarDays, ShieldCheck } from 'lucide-react-native';
+import { toast } from 'sonner-native';
 import { auth, db } from '@/lib/firebaseConfig';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { isTooYoungForRegular, REGULAR_MINIMUM_AGE } from '@/lib/helpers/accountMode';
 import { dateOfBirthService, type RegistrationAccountType } from '@/lib/services/DateOfBirthService';
+import { birthDatePromptService } from '@/lib/services/BirthDatePromptService';
 import { privateProfileService } from '@/lib/services/PrivateProfileService';
 
-type PromptState = { uid: string; accountType: RegistrationAccountType } | null;
+type PromptState = { uid: string; accountType: RegistrationAccountType; isForRegular?: boolean } | null;
 
 const readAccountType = (value: unknown): RegistrationAccountType => (value === 'student' || value === 'regular' ? value : '');
 
@@ -43,6 +46,17 @@ export default function BirthDatePromptModal() {
     })();
   }), []);
 
+  // Switching to a Regular account asks for the birth date it needs, even after "Not now".
+  useEffect(() => birthDatePromptService.subscribe(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    setValue('');
+    setError('');
+    setDismissed(false);
+    // Only a Student is asked this way; Regular accounts already have the mode that needs it.
+    setPrompt({ uid, accountType: 'student', isForRegular: true });
+  }), []);
+
   if (!prompt || dismissed) return null;
 
   const save = async (): Promise<void> => {
@@ -52,6 +66,9 @@ export default function BirthDatePromptModal() {
     try {
       await setDoc(privateProfileService.reference(prompt.uid), { dateOfBirth: value, updatedAt: serverTimestamp() }, { merge: true });
       setPrompt(null);
+      if (prompt.isForRegular) {
+        toast.success(`Date of birth saved. ${isTooYoungForRegular(value) ? `Regular is available when you turn ${REGULAR_MINIMUM_AGE}.` : 'You can switch to Regular now.'}`);
+      }
     } catch (caught) {
       console.error('[BirthDatePromptModal.save] Error:', caught instanceof Error ? caught.message : 'Unable to save.');
       setError('We couldn\'t save your date of birth. Check your connection and try again.');
@@ -70,6 +87,7 @@ export default function BirthDatePromptModal() {
           </View>
           <Text style={{ color: colors.text, fontSize: 19, fontWeight: '800' }}>Add your date of birth</Text>
           <Text style={{ color: colors.mutedText, fontSize: 14, lineHeight: 20 }}>
+            {prompt.isForRegular ? 'You need a date of birth on your account to switch to Regular. ' : ''}
             Ourlime checks everyone&apos;s age to keep younger members safe. Until you add your date of birth, buying and selling, polls and messages to people who aren&apos;t your friends stay switched off.
           </Text>
           <Pressable

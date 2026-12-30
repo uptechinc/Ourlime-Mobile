@@ -8,6 +8,7 @@ import { DeepLinkService } from '@/lib/services/DeepLinkService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
+import AccountModePicker from '@/components/account/AccountModePicker';
 import StatusPicker from './StatusPicker';
 import SocialLinksRow from './SocialLinksRow';
 import ProfileImageViewer from './ProfileImageViewer';
@@ -159,8 +160,13 @@ export default function ProfileHeader({
         </View>
 
         <Text style={{ fontSize: 14, color: colors.mutedText, marginTop: 2 }}>{handle}</Text>
-        {/* Own profile: pick the status others see (same options as the website). */}
-        {currentUserId && profile.uid === currentUserId ? <StatusPicker userId={currentUserId} /> : null}
+        {/* Own profile: pick the status others see (same options as the website), and Student or Regular. */}
+        {currentUserId && profile.uid === currentUserId ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 8 }}>
+            <StatusPicker userId={currentUserId} />
+            <AccountModePicker />
+          </View>
+        ) : null}
 
         {/* Bio */}
         {profile.bio ? (
