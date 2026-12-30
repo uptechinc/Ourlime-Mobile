@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Linking, Platform, type AppStateStatus, type EmitterSubscription } from 'react-native';
-import { appVersionService, type AppRelease, type AppVersionCheck, type InstalledBuild, type MobileAppConfig } from './AppVersionService';
+import { ANDROID_STORE_URL, IOS_STORE_APP_URL, IOS_STORE_URL, appVersionService, type AppRelease, type AppVersionCheck, type InstalledBuild, type MobileAppConfig } from './AppVersionService';
 import { appUpdateStateMachine, type AppUpdateEvent } from './AppUpdateStateMachine';
 import { otaUpdateService } from './OtaUpdateService';
 import { nativeAppUpdateService, type ApkInstallEvent, type PlayUpdateInfo } from './NativeAppUpdateService';
@@ -19,7 +19,6 @@ const SNOOZE_KEY_PREFIX = 'ourlime_update_snoozed_until_';
 const LAST_SEEN_BUILD_KEY = 'ourlime_last_seen_version_code';
 const LAST_SEEN_OTA_KEY = 'ourlime_last_seen_update_id';
 const ANDROID_MARKET_URL = 'market://details?id=com.ourlime.mobile';
-const ANDROID_STORE_URL = 'https://play.google.com/store/apps/details?id=com.ourlime.mobile';
 
 const readStorage = async (key: string): Promise<string | null> => {
   try {
@@ -385,11 +384,12 @@ export class AppUpdateService {
    */
   public async openExternalUpdate(release: AppRelease | null): Promise<void> {
     const state = useAppUpdateStore.getState();
-    const storeUrl = state.versionCheck.status === 'supported' ? (Platform.OS === 'android' ? ANDROID_STORE_URL : 'https://ourlime.com') : state.versionCheck.storeUrl;
+    const storeUrl = state.versionCheck.status === 'supported' ? (Platform.OS === 'ios' ? IOS_STORE_APP_URL : ANDROID_STORE_URL) : state.versionCheck.storeUrl;
     const isSideload = nativeAppUpdateService.getDistribution() === 'sideload';
     const urls = Platform.OS === 'android' && isSideload && release?.apkUrl && release.sideloadUpdates
       ? [release.apkUrl]
-      : storeUrl === ANDROID_STORE_URL ? [ANDROID_MARKET_URL, ANDROID_STORE_URL] : [storeUrl];
+      : storeUrl === ANDROID_STORE_URL ? [ANDROID_MARKET_URL, ANDROID_STORE_URL]
+        : storeUrl === IOS_STORE_APP_URL ? [IOS_STORE_APP_URL, IOS_STORE_URL] : [storeUrl];
     for (const url of urls) {
       try {
         await Linking.openURL(url);

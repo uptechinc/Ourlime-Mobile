@@ -65,8 +65,10 @@ export type AppVersionCheck =
 
 // The app keeps running while this loads (the screen appears when the answer arrives), so the wait can be long.
 const CONFIG_TIMEOUT_MS = 30000;
-const ANDROID_STORE_URL = 'https://play.google.com/store/apps/details?id=com.ourlime.mobile';
-const WEBSITE_URL = 'https://ourlime.com';
+export const ANDROID_STORE_URL = 'https://play.google.com/store/apps/details?id=com.ourlime.mobile';
+export const IOS_STORE_URL = 'https://apps.apple.com/app/id6842477470';
+/** Opens the App Store app itself; the https link can end up in a browser. */
+export const IOS_STORE_APP_URL = 'itms-apps://apps.apple.com/app/id6842477470';
 const STORE_URL_PATTERN = /^(https:\/\/|market:\/\/|itms-apps:\/\/)/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const DEFAULT_MESSAGE = 'This version of Ourlime is no longer supported. Update to the latest version to keep using the app.';
@@ -254,7 +256,7 @@ export class AppVersionService {
   private storeUrl(config: MobileAppConfig, platform: string): string {
     const configured = readString(platform === 'ios' ? config.iosStoreUrl : config.androidStoreUrl);
     if (STORE_URL_PATTERN.test(configured)) return configured;
-    return platform === 'android' ? ANDROID_STORE_URL : WEBSITE_URL;
+    return platform === 'ios' ? IOS_STORE_APP_URL : ANDROID_STORE_URL;
   }
 
   private async loadConfig(): Promise<MobileAppConfig | null> {
