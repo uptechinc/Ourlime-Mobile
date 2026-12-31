@@ -54,6 +54,8 @@ export type UserProfile = {
   userName: string;
   email: string;
   accountType: string;
+  /** The study level of a Student (users/{uid}.studentLevel). */
+  studentLevel?: string;
   role?: string;
   isAdmin?: boolean;
   isDeveloper?: boolean;
@@ -85,7 +87,7 @@ export type UserProfile = {
 
 export type UserAccessProfile = Pick<
   UserProfile,
-  'accountType' | 'role' | 'isAdmin' | 'isDeveloper'
+  'accountType' | 'studentLevel' | 'role' | 'isAdmin' | 'isDeveloper'
 >;
 
 export type RegistrationVerificationType = 'student_id' | 'national_id' | 'guardian' | 'drivers_license' | 'skipped' | '';
@@ -209,6 +211,7 @@ export class AuthService {
         this.invalidateUserProfile(uid);
         onChange({
           accountType: this.readString(profileRecord.accountType, 'regular'),
+          studentLevel: this.readString(profileRecord.studentLevel) || undefined,
           role: this.readString(profileRecord.role) || undefined,
           isAdmin: profileRecord.isAdmin === true,
           isDeveloper: profileRecord.isDeveloper === true,
@@ -678,6 +681,7 @@ export class AuthService {
         userName: this.readString(profileRecord.userName),
         email: ownPrivateProfile ? ownPrivateProfile.email || auth.currentUser?.email || '' : '',
         accountType: this.readString(profileRecord.accountType, 'regular'),
+        studentLevel: this.readString(profileRecord.studentLevel) || undefined,
         role: this.readString(profileRecord.role) || undefined,
         isAdmin: profileRecord.isAdmin === true,
         isDeveloper: profileRecord.isDeveloper === true,

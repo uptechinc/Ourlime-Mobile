@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,16 +7,25 @@ import { STUDENT_LEVELS } from '@/lib/helpers/accountMode';
 
 type StudentLevelSheetProps = {
   visible: boolean;
+  /** The member is already a Student and only changes the level. */
+  isChange: boolean;
+  currentLevel: string;
   isSaving: boolean;
   onClose: () => void;
   onConfirm: (studentLevel: string) => void;
 };
 
-/** Asked once, the first time an account becomes a Student. */
-export default function StudentLevelSheet({ visible, isSaving, onClose, onConfirm }: StudentLevelSheetProps) {
+/** Asked the first time an account becomes a Student, and opened again to change the level. */
+export default function StudentLevelSheet({ visible, isChange, currentLevel, isSaving, onClose, onConfirm }: StudentLevelSheetProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [level, setLevel] = useState('');
+  const canSave = Boolean(level) && !(isChange && level === currentLevel);
+
+  // Start from the saved level each time it opens. Older accounts can hold a level that is no longer offered.
+  useEffect(() => {
+    if (visible) setLevel(STUDENT_LEVELS.includes(currentLevel) ? currentLevel : '');
+  }, [currentLevel, visible]);
   const handleClose = (): void => { if (!isSaving) onClose(); };
 
   return (
@@ -24,9 +33,9 @@ export default function StudentLevelSheet({ visible, isSaving, onClose, onConfir
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
         <Pressable accessibilityLabel="Close" onPress={handleClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
         <View style={{ maxHeight: '85%', backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
-          <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>Set up your Student side</Text>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{isChange ? 'Change your study level' : 'Set up your Student side'}</Text>
           <Text style={{ fontSize: 13, lineHeight: 19, color: colors.mutedText, marginTop: 4, marginBottom: 10 }}>
-            You keep the same login, profile, friends and chats. You can switch back at any time. What level are you currently in?
+            {isChange ? 'Choose the level you are in now.' : 'You keep the same login, profile, friends and chats. You can switch back at any time. What level are you currently in?'}
           </Text>
           <ScrollView style={{ flexGrow: 0 }}>
             {STUDENT_LEVELS.map((option) => {
@@ -48,12 +57,12 @@ export default function StudentLevelSheet({ visible, isSaving, onClose, onConfir
           </ScrollView>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ disabled: !level || isSaving, busy: isSaving }}
-            disabled={!level || isSaving}
+            accessibilityState={{ disabled: !canSave || isSaving, busy: isSaving }}
+            disabled={!canSave || isSaving}
             onPress={() => onConfirm(level)}
-            style={{ minHeight: 48, marginTop: 12, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, opacity: level ? 1 : 0.5 }}
+            style={{ minHeight: 48, marginTop: 12, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, opacity: canSave ? 1 : 0.5 }}
           >
-            {isSaving ? <ActivityIndicator color={colors.onAccent} /> : <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '800' }}>Switch to Student</Text>}
+            {isSaving ? <ActivityIndicator color={colors.onAccent} /> : <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '800' }}>{isChange ? 'Save' : 'Switch to Student'}</Text>}
           </TouchableOpacity>
         </View>
       </View>

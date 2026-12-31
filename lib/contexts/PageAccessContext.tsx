@@ -13,7 +13,7 @@ type PageAccessContextValue = {
   error: string | null;
   profile: UserProfile | null;
   /** Shows a Student/Regular switch the server just confirmed, before the live profile catches up. */
-  showAccountType: (uid: string, accountType: string) => void;
+  showAccountType: (uid: string, accountType: string, studentLevel?: string) => void;
   authorization: AuthorizationState;
   getDecision: (route: string) => PageAccessDecision;
   activeOverlayRoute: string | null;
@@ -83,7 +83,7 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
             ? { ...currentProfile, ...accessProfile }
             : currentProfile);
           // A Student/Regular switch, made here or on the website, must also show after an offline start.
-          if (latestProfile && latestProfile.accountType !== accessProfile.accountType) {
+          if (latestProfile && (latestProfile.accountType !== accessProfile.accountType || latestProfile.studentLevel !== accessProfile.studentLevel)) {
             latestProfile = { ...latestProfile, ...accessProfile };
             void authService.keepOfflineProfile(latestProfile).catch(() => undefined);
           }
@@ -154,8 +154,8 @@ export function PageAccessProvider({ children }: PageAccessProviderProps) {
     (route: string) => pageAccessService.getDecision(settings, route, authorization, previewRoute, !settingsLoading && !profileLoading && !error && !profileError),
     [authorization, settings, previewRoute, settingsLoading, profileLoading, error, profileError],
   );
-  const showAccountType = useCallback((uid: string, accountType: string) => {
-    setProfile((current) => (current?.uid === uid ? { ...current, accountType } : current));
+  const showAccountType = useCallback((uid: string, accountType: string, studentLevel?: string) => {
+    setProfile((current) => (current?.uid === uid ? { ...current, accountType, ...(studentLevel ? { studentLevel } : {}) } : current));
   }, []);
   const enterPreview = useCallback((route: string) => {
     if (!getDecision(route).canEnterPreview) return;

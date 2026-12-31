@@ -17,9 +17,13 @@ type AccountModeState = {
   switchingTo: AccountMode | null;
   /** The member is a Student under 16, so Regular is shown locked. The server checks this too. */
   isRegularLocked: boolean;
+  /** The saved study level, for a Student to see and change. */
+  studentLevel: string;
   isStudentLevelOpen: boolean;
   notice: AccountModeNotice;
+  openStudentLevel: () => void;
   closeStudentLevel: () => void;
+  /** Switches the mode; for a Student, 'student' with another level changes only the level. */
   switchTo: (target: AccountMode, studentLevel?: string) => Promise<void>;
 };
 
@@ -28,6 +32,7 @@ export function useAccountMode(onCloseMenu?: () => void): AccountModeState {
   const { profile, showAccountType } = usePageAccess();
   const userId = profile?.uid ?? '';
   const mode = profile ? readAccountMode(profile.accountType) : null;
+  const studentLevel = profile?.studentLevel ?? '';
   const [switchingTo, setSwitchingTo] = useState<AccountMode | null>(null);
   const [isRegularLocked, setIsRegularLocked] = useState(false);
   const [isStudentLevelOpen, setIsStudentLevelOpen] = useState(false);
@@ -51,17 +56,21 @@ export function useAccountMode(onCloseMenu?: () => void): AccountModeState {
     return () => { isCurrent = false; };
   }, [mode, userId]);
 
+  const openStudentLevel = useCallback(() => {
+    setNotice(null);
+    setIsStudentLevelOpen(true);
+  }, []);
   const closeStudentLevel = useCallback(() => setIsStudentLevelOpen(false), []);
 
-  const switchTo = useCallback(async (target: AccountMode, studentLevel?: string): Promise<void> => {
-    if (!userId || switchingTo || target === mode) return;
+  const switchTo = useCallback(async (target: AccountMode, requestedLevel?: string): Promise<void> => {
+    if (!userId || switchingTo || (target === mode && !requestedLevel)) return;
     setSwitchingTo(target);
     setNotice(null);
     try {
-      const saved = await accountModeService.switchMode(userId, target, studentLevel);
-      showAccountType(userId, saved);
+      const saved = await accountModeService.switchMode(userId, target, requestedLevel);
+      showAccountType(userId, saved, requestedLevel);
       setIsStudentLevelOpen(false);
-      setNotice({ kind: 'success', text: `You're now using your ${ACCOUNT_MODE_LABELS[saved]} account.` });
+      setNotice({ kind: 'success', text: target === mode ? 'Study level updated.' : `You're now using your ${ACCOUNT_MODE_LABELS[saved]} account.` });
     } catch (error: unknown) {
       const reason = accountModeService.refusalReason(error);
       if (reason === 'STUDENT_LEVEL_REQUIRED') {
@@ -82,5 +91,5 @@ export function useAccountMode(onCloseMenu?: () => void): AccountModeState {
     }
   }, [mode, onCloseMenu, showAccountType, switchingTo, userId]);
 
-  return { mode, switchingTo, isRegularLocked, isStudentLevelOpen, notice, closeStudentLevel, switchTo };
+  return { mode, switchingTo, isRegularLocked, studentLevel, isStudentLevelOpen, notice, openStudentLevel, closeStudentLevel, switchTo };
 }
