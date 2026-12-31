@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "1.3.5-ota-2026-12-31",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "ota",
+      "date": "2026-12-31",
+      "notes": [
+        "Students can change their study level at any time: open the menu and tap Change under the Student and Regular switch.",
+        "iPhone: the update prompt now opens the App Store."
+      ]
+    },
+    {
       "id": "1.3.5-ota-2026-12-30",
       "version": "1.3.5",
       "versionCode": 14,
