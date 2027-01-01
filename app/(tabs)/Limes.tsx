@@ -1674,7 +1674,7 @@ export function ReelItem({
         {videoFrame.fit === 'contain' ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000000' }]} /> : null}
         {/* Carries the picture's colours up behind the clock when a tall video leaves a little space there. */}
         {videoFrame.top > 0 && preparedThumbnailUrl && !posterFailed ? (
-          <Image source={{ uri: preparedThumbnailUrl }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" blurRadius={24} cachePolicy="memory-disk" />
+          <Image source={{ uri: preparedThumbnailUrl }} style={styles.blurredBackdrop} contentFit="cover" contentPosition="top" blurRadius={24} cachePolicy="memory-disk" />
         ) : null}
 
         <View style={[StyleSheet.absoluteFill, { top: videoFrame.top }]}>
@@ -2105,6 +2105,14 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.25)',
+  },
+  // Wider than the screen, so the soft edges of the blur stay out of sight.
+  blurredBackdrop: {
+    position: 'absolute',
+    top: -60,
+    left: -60,
+    right: -60,
+    bottom: 0,
   },
   bottomShade: {
     position: 'absolute',
