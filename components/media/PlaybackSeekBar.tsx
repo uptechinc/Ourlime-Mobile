@@ -7,8 +7,10 @@ type PlaybackSeekBarProps = {
   snapshot: PlaybackSnapshot;
   onChange: () => void;
   onSeekingChange?: (seeking: boolean) => void;
+  /** Height of the strip that can be dragged. */
+  touchHeight?: number;
 };
-export function PlaybackSeekBar({ session, snapshot, onChange, onSeekingChange }: PlaybackSeekBarProps) {
+export function PlaybackSeekBar({ session, snapshot, onChange, onSeekingChange, touchHeight = 44 }: PlaybackSeekBarProps) {
   const width = useRef(0);
   const start = useRef(0);
   const ownsGesture = useRef(false);
@@ -76,7 +78,7 @@ export function PlaybackSeekBar({ session, snapshot, onChange, onSeekingChange }
         }}
         onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}
         {...responder.panHandlers}
-        style={{ height: 44, justifyContent: 'flex-end' }}
+        style={{ height: touchHeight, justifyContent: 'flex-end' }}
       >
         <View pointerEvents="none" style={{ height: interacting ? 4 : 2, backgroundColor: '#ffffff55' }}>
           <View style={{ height: '100%', width: `${progress}%`, backgroundColor: '#10b981' }} />
