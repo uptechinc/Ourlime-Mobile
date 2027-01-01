@@ -27,13 +27,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image, type ImageLoadEventData } from 'expo-image';
 import { LimesFeedSkeleton } from '@/components/limes/LimesFeedSkeleton';
 import Icon from 'react-native-vector-icons/Feather';
-import { Ionicons } from '@expo/vector-icons';
 import {
+  Heart,
+  MessageCircle,
   Repeat2,
+  Send,
+  Volume2,
   VolumeX,
   Play,
   Plus,
   Compass,
+  MoreVertical,
+  Maximize2,
   Minimize2,
   ChevronLeft,
   X,
@@ -282,6 +287,9 @@ export default function LimesScreen() {
 
   const [feedTab, setFeedTab] = useState<'forYou' | 'following'>('forYou');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const { width: screenWidth } = useWindowDimensions();
+  // The tabs need the room on the narrowest phones and while a category is showing.
+  const showCreateLabel = screenWidth >= 360 && !activeCategory;
   const [categorySheetVisible, setCategorySheetVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -590,33 +598,7 @@ export default function LimesScreen() {
           </>
         ) : (
           <>
-        <TouchableOpacity
-          onPress={() => setIsCreateModalOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Create a Lime"
-          style={styles.iconHeaderBtn}
-          activeOpacity={0.7}
-        >
-          <View style={styles.createIcon}>
-            <Plus size={18} color="#ffffff" strokeWidth={3} />
-          </View>
-        </TouchableOpacity>
-
         <View style={styles.tabToggleRow}>
-          <TouchableOpacity
-            onPress={() => handleFeedTabChange('following')}
-            style={styles.tabBtn}
-            hitSlop={8}
-            activeOpacity={0.65}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: feedTab === 'following' }}
-          >
-            <Text style={[styles.tabText, feedTab === 'following' && styles.activeTabText]}>
-              Following
-            </Text>
-            {feedTab === 'following' && <View style={styles.activeTabIndicator} />}
-          </TouchableOpacity>
-
           <TouchableOpacity
             onPress={() => handleFeedTabChange('forYou')}
             style={styles.tabBtn}
@@ -631,28 +613,59 @@ export default function LimesScreen() {
             {feedTab === 'forYou' && !activeCategory && <View style={styles.activeTabIndicator} />}
           </TouchableOpacity>
 
+          <View style={styles.tabDivider} />
+
+          <TouchableOpacity
+            onPress={() => handleFeedTabChange('following')}
+            style={styles.tabBtn}
+            hitSlop={8}
+            activeOpacity={0.65}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: feedTab === 'following' }}
+          >
+            <Text style={[styles.tabText, feedTab === 'following' && styles.activeTabText]}>
+              Following
+            </Text>
+            {feedTab === 'following' && <View style={styles.activeTabIndicator} />}
+          </TouchableOpacity>
+
           {activeCategory ? (
-            <TouchableOpacity
-              onPress={handleClearCategory}
-              accessibilityRole="button"
-              accessibilityLabel={`Stop showing only ${activeCategory}`}
-              style={[styles.tabBtn, { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }]}
-            >
-              <Text numberOfLines={1} style={[styles.tabText, styles.activeTabText, { flexShrink: 1 }]}>{activeCategory}</Text>
-              <X size={15} color="#10b981" strokeWidth={3} />
-            </TouchableOpacity>
+            <>
+              <View style={styles.tabDivider} />
+              <TouchableOpacity
+                onPress={handleClearCategory}
+                style={[styles.tabBtn, { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }]}
+              >
+                <Text numberOfLines={1} style={[styles.tabText, styles.activeTabText, { flexShrink: 1 }]}>{activeCategory}</Text>
+                <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800', marginTop: -2 }}>×</Text>
+              </TouchableOpacity>
+            </>
           ) : null}
         </View>
 
-        <TouchableOpacity
-          onPress={() => setCategorySheetVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Browse Lime categories"
-          style={styles.iconHeaderBtn}
-          activeOpacity={0.7}
-        >
-          <Compass size={26} color={activeCategory ? '#10b981' : '#ffffff'} />
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TouchableOpacity
+            onPress={() => setCategorySheetVisible(true)}
+            style={[
+              styles.iconHeaderBtn,
+              categorySheetVisible && { backgroundColor: 'rgba(16,185,129,0.2)', borderColor: '#10b981' },
+            ]}
+            activeOpacity={0.7}
+          >
+            <Compass size={18} color="#ffffff" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setIsCreateModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Create a Lime"
+            style={styles.createButton}
+            activeOpacity={0.8}
+          >
+            <Plus size={16} color="#ffffff" />
+            {showCreateLabel ? <Text style={styles.createButtonText}>Create</Text> : null}
+          </TouchableOpacity>
+        </View>
           </>
         )}
       </SafeAreaView>
@@ -1419,7 +1432,6 @@ export function ReelItem({
   onDeleted,
 }: ReelItemProps) {
   const [paused, setPaused] = useState(false);
-  const commentCount = reel.stats?.comments ?? 0;
   const likedByMe = Array.isArray(reel.likes) && currentUserId ? reel.likes.includes(currentUserId) : false;
   // Rapid taps stay consistent: one request at a time; the cached Lime is updated once it settles.
   const { liked: isLiked, count: likeCount, toggle: toggleLike, like: likeOnce } = useLikeSync({
@@ -1480,10 +1492,6 @@ export function ReelItem({
   const railStyle: ViewStyle = { gap: rail.gap, height: rail.height, width: rail.width, flexWrap: rail.columns > 1 ? 'wrap' : 'nowrap', right: 8 + insets.right };
   const [isFullscreen, setIsFullscreen] = useState(false);
   const fullscreenButtonFrame: FullscreenButtonFrame = { top: insets.top + 12, right: insets.right + 16 };
-  const fullscreenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (fullscreenTimerRef.current) clearTimeout(fullscreenTimerRef.current);
-  }, [isActive]);
 
   useEffect(() => {
     setPosterFailed(false);
@@ -1655,10 +1663,7 @@ export function ReelItem({
   }, [reel.user.userName, onProfilePress]);
 
   const handleEnterFullscreen = useCallback(() => {
-    setShowOptionsMenu(false);
-    // iOS ignores a new full-screen window while the options sheet is still closing.
-    if (fullscreenTimerRef.current) clearTimeout(fullscreenTimerRef.current);
-    fullscreenTimerRef.current = setTimeout(() => setIsFullscreen(true), 400);
+    setIsFullscreen(true);
   }, []);
 
   const handleExitFullscreen = useCallback(() => {
@@ -1764,59 +1769,66 @@ export function ReelItem({
 
       {/* 5. Right Sidebar — highest z-index, fully interactive */}
       <View style={[styles.rightSidebar, railStyle]} pointerEvents="box-none">
-        <View style={styles.railCreator}>
-          <TouchableOpacity onPress={handleProfilePress} accessibilityRole="button" accessibilityLabel={`Open @${reel.user.userName}'s profile`} activeOpacity={0.8}>
-            <Image
-              source={{
-                uri:
-                  reel.user.profileImage ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(reel.user.firstName || 'L')}&background=10b981&color=fff`,
-              }}
-              style={styles.avatar}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-            />
-          </TouchableOpacity>
-          {!isOwnAuthor && !isFollowing ? (
-            <TouchableOpacity
-              onPress={() => onFollowToggle(reel.authorUserId, isFollowing)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Follow @${reel.user.userName}`}
-              style={styles.followBadge}
-              activeOpacity={0.8}
-            >
-              <Plus size={14} color="#ffffff" strokeWidth={3.5} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
+        <TouchableOpacity onPress={onToggleMute} hitSlop={4} accessibilityRole="button" accessibilityLabel={muted ? 'Unmute Lime' : 'Mute Lime'} style={styles.plainBtn} activeOpacity={0.7}>
+          {muted ? <VolumeX size={28} color="#ffffff" /> : <Volume2 size={28} color="#ffffff" />}
+        </TouchableOpacity>
 
-        <AnimatedActionButton feedback="like" accessibilityLabel={`${isLiked ? 'Unlike' : 'Like'} Lime, ${likeCount} ${likeCount === 1 ? 'like' : 'likes'}`} onPress={toggleLikeButton} style={styles.actionBtn}>
-          <Ionicons name="heart" size={32} color={isLiked ? '#ef4444' : '#ffffff'} style={styles.actionIcon} />
-          <Text style={styles.actionCount}>{likeCount > 0 ? formatCompactCount(likeCount) : 'Like'}</Text>
+        <TouchableOpacity
+          onPress={handleEnterFullscreen}
+          hitSlop={4}
+          style={styles.plainBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Watch Lime fullscreen"
+          activeOpacity={0.7}
+        >
+          <Maximize2 size={26} color="#ffffff" />
+        </TouchableOpacity>
+
+        <AnimatedActionButton feedback="like" accessibilityLabel={isLiked ? 'Unlike Lime' : 'Like Lime'} onPress={toggleLikeButton} style={styles.actionBtn}>
+          <Heart
+            size={28}
+            color={isLiked ? '#ef4444' : '#ffffff'}
+            fill={isLiked ? '#ef4444' : 'none'}
+          />
+          <Text style={styles.actionCount}>{formatCompactCount(likeCount)}</Text>
         </AnimatedActionButton>
 
-        <AnimatedActionButton feedback="comment" accessibilityLabel={`Open Lime comments, ${commentCount}`} onPress={onCommentPress} style={styles.actionBtn}>
-          <Ionicons name="chatbubble-ellipses" size={30} color="#ffffff" style={styles.actionIcon} />
-          <Text style={styles.actionCount}>{commentCount > 0 ? formatCompactCount(commentCount) : 'Comment'}</Text>
+        <AnimatedActionButton feedback="comment" accessibilityLabel="Open Lime comments" onPress={onCommentPress} style={styles.actionBtn}>
+          <MessageCircle size={28} color="#ffffff" />
+          <Text style={styles.actionCount}>{formatCompactCount(reel.stats?.comments ?? 0)}</Text>
         </AnimatedActionButton>
 
-        <SaveButton target={{ type: 'lime', itemId: reel.id, snapshot: { title: reel.caption || 'Lime', thumbnail: reel.thumbnailUrl || reel.media.thumbnailUrl || null, authorId: reel.userId || null } }} variant="video" iconSize={29} />
+        <AnimatedActionButton
+          accessibilityLabel={isOwnReel ? 'You cannot repost your own Lime' : isReposted ? 'Remove Lime repost' : 'Repost Lime'}
+          onPress={() => void toggleRepostButton()}
+          disabled={isOwnReel}
+          style={[styles.actionBtn, isOwnReel && { opacity: 0.45 }]}
+        >
+          <Repeat2
+            size={28}
+            color={isReposted ? '#10b981' : '#ffffff'}
+          />
+          <Text style={[styles.actionCount, isReposted && { color: '#10b981' }]}>{formatCompactCount(repostCount)}</Text>
+        </AnimatedActionButton>
 
         <AnimatedActionButton feedback="share" accessibilityLabel="Share Lime" onPress={() => void handleOpenShare()} style={styles.actionBtn}>
-          <Ionicons name="arrow-redo" size={31} color="#ffffff" style={styles.actionIcon} />
-          <Text style={styles.actionCount}>{shareCount > 0 ? formatCompactCount(shareCount) : 'Share'}</Text>
+          <Send size={28} color="#ffffff" />
+          <Text style={styles.actionCount}>{formatCompactCount(shareCount)}</Text>
         </AnimatedActionButton>
+
+        <View style={styles.plainBtn}>
+          <SaveButton target={{ type: 'lime', itemId: reel.id, snapshot: { title: reel.caption || 'Lime', thumbnail: reel.thumbnailUrl || reel.media.thumbnailUrl || null, authorId: reel.userId || null } }} variant="video" iconSize={26} />
+        </View>
 
         <TouchableOpacity
           onPress={() => setShowOptionsMenu((prev) => !prev)}
-          hitSlop={6}
+          hitSlop={4}
           accessibilityRole="button"
-          accessibilityLabel="More options: repost, full screen, sound"
-          style={styles.moreBtn}
+          accessibilityLabel="More options"
+          style={styles.plainBtn}
           activeOpacity={0.7}
         >
-          <Ionicons name="ellipsis-horizontal" size={28} color="#ffffff" style={styles.actionIcon} />
+          <MoreVertical size={28} color="#ffffff" />
         </TouchableOpacity>
       </View>
 
@@ -1826,18 +1838,6 @@ export function ReelItem({
         reel={reel}
         currentUserId={currentUserId}
         isFollowing={isFollowing}
-        quickActions={[
-          {
-            key: 'repost',
-            label: `${isReposted ? 'Reposted' : 'Repost'}${repostCount > 0 ? ` · ${formatCompactCount(repostCount)}` : ''}`,
-            icon: 'repeat',
-            isOn: isReposted,
-            disabled: isOwnReel,
-            onPress: () => { setShowOptionsMenu(false); void toggleRepostButton(); },
-          },
-          { key: 'fullscreen', label: 'Full screen', icon: 'maximize-2', onPress: handleEnterFullscreen },
-          { key: 'sound', label: muted ? 'Sound on' : 'Mute', icon: muted ? 'volume-2' : 'volume-x', onPress: () => { setShowOptionsMenu(false); onToggleMute(); } },
-        ]}
         onClose={() => setShowOptionsMenu(false)}
         onEditRequest={() => {
           setShowOptionsMenu(false);
@@ -1876,28 +1876,43 @@ export function ReelItem({
           </TouchableOpacity>
         ) : null}
 
-        <TouchableOpacity style={styles.creatorIdentity} onPress={handleProfilePress} activeOpacity={0.8}>
-          <Text style={styles.creatorName} numberOfLines={1}>
-            {reel.user.firstName} {reel.user.lastName}
-            <Text style={styles.handle}>{`  @${reel.user.userName}`}</Text>
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.creatorRow} pointerEvents="box-none">
+          <TouchableOpacity onPress={handleProfilePress} activeOpacity={0.8}>
+            <Image
+              source={{
+                uri:
+                  reel.user.profileImage ||
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(reel.user.firstName || 'L')}&background=10b981&color=fff`,
+              }}
+              style={styles.avatar}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+            />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.creatorIdentity} onPress={handleProfilePress} activeOpacity={0.8}>
+            <Text style={styles.creatorName} numberOfLines={1}>
+              {reel.user.firstName} {reel.user.lastName}
+            </Text>
+            <Text style={styles.handle} numberOfLines={1}>@{reel.user.userName}</Text>
+          </TouchableOpacity>
+          {!isOwnAuthor ? (
+            <TouchableOpacity
+              onPress={() => onFollowToggle(reel.authorUserId, isFollowing)}
+              style={[styles.followBtn, isFollowing && styles.followingBtn]}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.followText, isFollowing && styles.followingText]}>
+                {isFollowing ? 'Following' : 'Follow'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
 
         {reel.caption ? <LimeCaption caption={reel.caption} onProfilePress={onProfilePress} /> : null}
 
         <View style={styles.soundRow}>
-          {/* One tap brings the sound back when Limes are muted. */}
-          <TouchableOpacity
-            onPress={onToggleMute}
-            hitSlop={{ top: 6, bottom: 0, left: 6, right: 6 }}
-            accessibilityRole="button"
-            accessibilityLabel={muted ? 'Turn sound on' : 'Mute Lime'}
-            style={[styles.soundRow, { flexShrink: 1 }]}
-            activeOpacity={0.7}
-          >
-            {muted ? <VolumeX size={14} color="#ffffff" /> : <Icon name="music" size={14} color="#10b981" />}
-            <Text style={[styles.soundText, { flexShrink: 1 }]} numberOfLines={1}>{muted ? 'Sound off. Tap to turn on' : 'Original Sound'}</Text>
-          </TouchableOpacity>
+          <Icon name="music" size={14} color="#10b981" />
+          <Text style={[styles.soundText, { flexShrink: 1 }]} numberOfLines={1}>Original Sound – @{reel.user.userName}</Text>
           {/* Views (public on Limes, as on Instagram) */}
           <Text style={styles.soundText}>· {formatCompactCount(reel.views)} {reel.views === 1 ? 'view' : 'views'}</Text>
         </View>
@@ -1998,7 +2013,8 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 10,
+    minHeight: 44,
+    paddingHorizontal: 16,
     paddingTop: 2,
     paddingBottom: 6,
   },
@@ -2041,14 +2057,14 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     flexShrink: 1,
     alignItems: 'center',
-    gap: 20,
+    gap: 12,
   },
   tabBtn: {
     paddingVertical: 4,
   },
   tabText: {
     color: 'rgba(255, 255, 255, 0.72)',
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     textShadowColor: 'rgba(0, 0, 0, 0.4)',
     textShadowOffset: { width: 0, height: 1 },
@@ -2061,26 +2077,43 @@ export const styles = StyleSheet.create({
   // Out of the row's flow, so the selected tab's label stays level with the other one.
   activeTabIndicator: {
     position: 'absolute',
-    alignSelf: 'center',
-    width: 26,
+    left: 0,
+    right: 0,
     bottom: -1,
     height: 3,
     backgroundColor: '#10b981',
     borderRadius: 2,
   },
+  tabDivider: {
+    width: 1,
+    height: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+  },
   iconHeaderBtn: {
-    width: 44,
-    height: 44,
+    padding: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  createIcon: {
-    width: 30,
-    height: 26,
-    borderRadius: 9,
+  createButton: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
     backgroundColor: '#10b981',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    shadowColor: '#10b981',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  createButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
   },
   loadMoreFooter: {
     width: '100%',
@@ -2153,48 +2186,37 @@ export const styles = StyleSheet.create({
     right: 8,
     bottom: LIME_SEEK_STRIP,
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
     zIndex: 99,
   },
-  railCreator: {
-    width: 56,
-    height: 60,
-    alignItems: 'center',
-  },
-  followBadge: {
-    position: 'absolute',
-    bottom: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#10b981',
-  },
+  // Only as tall as the icon and count, so the space between every pair of buttons looks the same.
   actionBtn: {
-    minWidth: 56,
+    minWidth: 52,
     height: 50,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.95,
+    shadowRadius: 6,
   },
-  moreBtn: {
-    width: 56,
-    height: 32,
+  plainBtn: {
+    minWidth: 52,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  actionIcon: {
-    textShadowColor: 'rgba(0, 0, 0, 0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.95,
+    shadowRadius: 6,
   },
   actionCount: {
     color: '#ffffff',
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '600',
-    marginTop: 2,
-    textShadowColor: 'rgba(0, 0, 0, 0.6)',
+    fontWeight: '800',
+    marginTop: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.95)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
@@ -2205,21 +2227,26 @@ export const styles = StyleSheet.create({
     right: 80,
     zIndex: 20,
   },
+  creatorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
   creatorIdentity: {
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    marginBottom: 6,
+    flexShrink: 1,
+    maxWidth: '55%',
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1.5,
     borderColor: '#ffffff',
   },
   creatorName: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '800',
     textShadowColor: 'rgba(0, 0, 0, 0.9)',
     textShadowOffset: { width: 0, height: 1 },
@@ -2232,6 +2259,28 @@ export const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.9)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  followBtn: {
+    minHeight: 36,
+    justifyContent: 'center',
+    marginLeft: 2,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#10b981',
+  },
+  followingBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
+  },
+  followText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  followingText: {
+    color: '#ffffff',
   },
   caption: {
     color: '#ffffff',

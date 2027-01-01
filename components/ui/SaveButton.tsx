@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Bookmark } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useSaved } from '@/lib/hooks/useSavedItems';
@@ -11,7 +10,7 @@ import { screenToastService } from '@/lib/services/ScreenToastService';
 export type SaveButtonProps = {
   target: SaveTarget;
   /**
-   * 'plain': borderless 44dp icon (cards); 'overlay': round white chip over images; 'video': solid white icon with a label beside a full-screen video; 'outlined': 48dp bordered
+   * 'plain': borderless 44dp icon (cards); 'overlay': round white chip over images; 'video': bare white icon beside a full-screen video; 'outlined': 48dp bordered
    * square (detail bars); 'pill': icon and label.
    */
   variant?: 'plain' | 'overlay' | 'video' | 'outlined' | 'pill';
@@ -59,10 +58,7 @@ export default function SaveButton({ target, variant = 'plain', iconSize = 20, s
       android_ripple={{ color: colors.control, borderless: variant === 'plain' }}
       style={containerStyle}
     >
-      {variant === 'video'
-        ? <Ionicons name="bookmark" size={iconSize} color={iconColor} style={styles.videoShadow} />
-        : <Bookmark size={iconSize} color={iconColor} fill={isSaved ? iconColor : 'transparent'} />}
-      {variant === 'video' ? <Text style={[styles.videoLabel, styles.videoShadow]}>{isSaved ? 'Saved' : 'Save'}</Text> : null}
+      <Bookmark size={iconSize} color={iconColor} fill={isSaved ? iconColor : 'transparent'} />
       {variant === 'pill' ? <Text style={[styles.pillLabel, { color: isSaved ? colors.onAccent : colors.text }]}>{isSaved ? 'Saved' : 'Save'}</Text> : null}
     </Pressable>
   );
@@ -74,9 +70,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
     width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.92)', shadowColor: '#0f172a', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
-  video: { minWidth: 52, height: 50, alignItems: 'center', justifyContent: 'center' },
-  videoLabel: { color: '#ffffff', fontSize: 12, lineHeight: 16, fontWeight: '600', marginTop: 2 },
-  videoShadow: { textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  video: { width: 44, height: 28, alignItems: 'center', justifyContent: 'center' },
   outlined: { width: 48, height: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 40, flexDirection: 'row', gap: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   activeFill: { backgroundColor: colors.accent, borderColor: colors.accent },

@@ -94,12 +94,12 @@ export function getLimeVideoFrame(width: number, height: number, aspect: number)
   return { top: spaceAbove > 0 && spaceAbove <= height * TALL_VIDEO_MAX_SPACE_ABOVE ? spaceAbove : 0, fit: 'cover' };
 }
 
-/** The Limes button column: the creator's photo (60), four labelled buttons (50) and the three dots (32), above the seek bar and below the top bar. */
-const LIME_RAIL_BUTTONS = 6;
-const LIME_RAIL_BUTTON_HEIGHT = 60;
-const LIME_RAIL_CONTENT_HEIGHT = LIME_RAIL_BUTTON_HEIGHT + 4 * 50 + 32;
-const LIME_RAIL_COLUMN_WIDTH = 56;
-const LIME_RAIL_GAP = 16;
+/** The Limes button column: four buttons with a count (50) and four without (36), above the seek bar and below the top bar. */
+const LIME_RAIL_BUTTONS = 8;
+const LIME_RAIL_BUTTON_HEIGHT = 50;
+const LIME_RAIL_CONTENT_HEIGHT = 4 * LIME_RAIL_BUTTON_HEIGHT + 4 * 36;
+const LIME_RAIL_COLUMN_WIDTH = 52;
+const LIME_RAIL_GAP = 12;
 const LIME_RAIL_MIN_GAP = 2;
 /** Height of the strip at the bottom of a Lime that drags the seek bar; buttons and text stay above it. */
 export const LIME_SEEK_STRIP = 24;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,15 +19,6 @@ type ActionFeedback = {
   type: CustomModalType;
 };
 
-export type LimeQuickAction = {
-  key: string;
-  label: string;
-  icon: string;
-  isOn?: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-};
-
 type LimeOptionsSheetProps = {
   visible: boolean;
   reel: Reel;
@@ -40,8 +31,6 @@ type LimeOptionsSheetProps = {
   onReport: (reelId: string, reportedUserId: string, reportType: 'lime' | 'user') => void;
   onBlock?: (userId: string) => void;
   onEditRequest?: () => void;
-  /** Controls that used to sit beside the video, shown as a row of tiles at the top. */
-  quickActions?: LimeQuickAction[];
 };
 
 const relationshipService = RelationshipService.getInstance();
@@ -58,7 +47,6 @@ export default function LimeOptionsSheet({
   onReport,
   onBlock,
   onEditRequest,
-  quickActions = [],
 }: LimeOptionsSheetProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
@@ -204,27 +192,8 @@ export default function LimeOptionsSheet({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.optionsScroll} contentContainerStyle={styles.optionsList} showsVerticalScrollIndicator={false}>
-            {quickActions.length > 0 ? (
-              <View style={styles.quickRow}>
-                {quickActions.map((action) => (
-                  <TouchableOpacity
-                    key={action.key}
-                    disabled={action.disabled}
-                    onPress={action.onPress}
-                    accessibilityRole="button"
-                    accessibilityLabel={action.label}
-                    accessibilityState={{ selected: action.isOn, disabled: action.disabled }}
-                    style={[styles.quickTile, { backgroundColor: colors.control }, action.disabled && { opacity: 0.45 }]}
-                    activeOpacity={0.7}
-                  >
-                    <Icon name={action.icon} size={20} color={action.isOn ? colors.accentText : colors.icon} />
-                    <Text style={[styles.quickLabel, { color: action.isOn ? colors.accentText : colors.text }]} numberOfLines={1}>{action.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-
+          {/* Options List */}
+          <View style={styles.optionsList}>
             {!isAuthorSelf ? (
               <>
                 {/* 1. Add Friend */}
@@ -423,7 +392,7 @@ export default function LimeOptionsSheet({
                 </View>
               </TouchableOpacity>
             ) : null}
-          </ScrollView>
+          </View>
         </SwipeDismissSurface>
       </Modal>
 
@@ -490,7 +459,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    maxHeight: '88%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,
@@ -527,30 +495,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  optionsScroll: {
-    flexGrow: 0,
-    flexShrink: 1,
-  },
   optionsList: {
-    paddingTop: 12,
+    marginTop: 12,
     gap: 8,
-  },
-  quickRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  quickTile: {
-    flex: 1,
-    minHeight: 68,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 6,
-    borderRadius: 16,
-  },
-  quickLabel: {
-    fontSize: 12,
-    fontWeight: '700',
   },
   optionItem: {
     flexDirection: 'row',

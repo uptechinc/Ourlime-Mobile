@@ -7,10 +7,9 @@
       "kind": "ota",
       "date": "2026-12-31",
       "notes": [
-        "Limes has a cleaner look: fewer, solid buttons in the lower half of the screen, with the creator's photo and a quick follow button on top.",
+        "Limes: the side buttons are evenly spaced and sit lower, so they cover less of the video. The view count is now beside the sound name.",
         "Limes: tall videos show their full width, and words at the top of a video sit below the tabs on most iPhones. Wide videos show whole.",
-        "Limes: Repost, Full screen and Mute are now in the three-dot menu. Tap the sound line to mute or unmute, and tap a caption to read all of it.",
-        "Limes: Create is the green plus at the top left, and categories are at the top right.",
+        "Limes: tap a caption to read all of it.",
         "Fixes: dragging the Limes progress bar, and the Retry button when a Lime doesn't load."
       ]
     },
