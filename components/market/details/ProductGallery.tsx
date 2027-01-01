@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Film, ShoppingBag } from 'lucide-react-native';
 import SaveButton from '@/components/ui/SaveButton';
 import type { SaveTarget } from '@/lib/types/saved';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type ProductGalleryProps = {
   title: string;
@@ -22,7 +23,7 @@ export const isMarketVideo = (uri: string): boolean => {
 /** Web ProductDetailsContent gallery: a large preview (image or video) above a row of thumbnails. */
 export default function ProductGallery({ title, media, saveTarget, badges }: ProductGalleryProps) {
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const [selected, setSelected] = useState(media[0] ?? '');
   const current = media.includes(selected) ? selected : media[0] ?? '';
   const size = Math.min(width, 560);

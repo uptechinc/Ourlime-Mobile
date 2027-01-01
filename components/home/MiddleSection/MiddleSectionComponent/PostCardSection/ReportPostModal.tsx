@@ -32,6 +32,7 @@ import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import ChildSafetyIntakeFields from '@/components/safety/ChildSafetyIntakeFields';
 import type { ChildSafetyDangerAnswer } from '@/lib/types/childSafety';
 import { useRouter } from 'expo-router';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 /** A non-post target (blog, blog comment, ...) reported through the same moderation API. */
 export type ReportTarget = {
@@ -224,7 +225,7 @@ export default function ReportPostModal({
 				animationType="none"
 				onRequestClose={swipeDismiss.dismissWithAnimation}
 			>
-				<Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}>
+				<Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}><ReadableColumn>
 					<SafeAreaView
 						style={{ flex: 1, backgroundColor: colors.canvas }}
 						edges={['top', 'left', 'right']}
@@ -602,7 +603,7 @@ export default function ReportPostModal({
 						) : null}
 						</KeyboardSafeView>
 					</SafeAreaView>
-				</Animated.View>
+				</ReadableColumn></Animated.View>
 			</Modal>
 			<CustomModal
 				visible={feedback !== null}

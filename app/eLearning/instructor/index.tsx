@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
@@ -17,6 +17,7 @@ import { useAppData } from '@/lib/contexts/AppDataContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { canLearning } from '@/lib/utils/learningPermissions';
 import { instructorService, type InstructorCourse, type InstructorSettableStatus, type InstructorStatus } from '@/lib/services/InstructorService';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 900;
 const THUMB_SIZE = 72;
@@ -34,7 +35,7 @@ export default function InstructorDashboardScreen() {
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
   const { authorization } = usePageAccess();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [status, setStatus] = useState<InstructorStatus | null>(null);
   const [declineReason, setDeclineReason] = useState('');

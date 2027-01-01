@@ -7,7 +7,6 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -24,6 +23,7 @@ import { instructorService } from '@/lib/services/InstructorService';
 import type { CatalogPriceFilter, CatalogSort, Course, Enrollment } from '@/lib/types/course';
 import LearningPathsSection from '@/components/eLearning/course/LearningPathsSection';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'] as const;
 const PRICE_FILTERS: CatalogPriceFilter[] = ['All', 'Free', 'Paid'];
@@ -49,7 +49,7 @@ export default function CoursesCatalogScreen() {
   const params = useLocalSearchParams<{ category?: string; q?: string; subcategory?: string }>();
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const { activeUserId } = useAppData();
   // Web courses/page.tsx shows "Create Course" to instructors.
   const [isInstructor, setIsInstructor] = useState(false);

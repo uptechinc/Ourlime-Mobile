@@ -5,6 +5,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import CustomModal from '@/components/ui/CustomModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { MAX_DRAFTS_PER_KIND, draftDaysLeft, type CreationDraft, type CreationDraftKind } from '@/lib/services/CreationDraftService';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type DraftsSheetProps = {
   visible: boolean;
@@ -105,7 +106,7 @@ export default function DraftsSheet({ visible, kind, drafts, loading, notice, op
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(2,6,23,0.65)' },
-  sheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: StyleSheet.hairlineWidth },
+  sheet: { ...SHEET_COLUMN, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: StyleSheet.hairlineWidth },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 17, fontWeight: '800' },
   subtitle: { fontSize: 12, marginTop: 2 },

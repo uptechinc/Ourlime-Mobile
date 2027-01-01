@@ -19,6 +19,7 @@ import { ChatVideoPlayer } from '@/components/chat/ChatVideoViewer';
 import { VoiceNotePlayer } from '@/components/chat/VoiceNotePlayer';
 import { chatFileShareService } from '@/lib/services/ChatFileShareService';
 import { ensureMediaUrl } from '@/lib/helpers/mediaUrl';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type DocumentPreviewModalProps = {
   visible: boolean;
@@ -75,6 +76,7 @@ function getWebViewerUrl(kind: AttachmentPreviewKind, fileUrl: string): string |
 }
 
 export function DocumentPreviewModal({ visible, attachment, onClose }: DocumentPreviewModalProps) {
+  const insets = useSafeAreaInsets();
   const [textContent, setTextContent] = useState('');
   const [textError, setTextError] = useState<string | null>(null);
   const [isLoadingText, setIsLoadingText] = useState(false);
@@ -156,7 +158,7 @@ export function DocumentPreviewModal({ visible, attachment, onClose }: DocumentP
 
   return (
     <Modal visible={visible} animationType="none" transparent presentationStyle="overFullScreen" onRequestClose={onClose}>
-      <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor="#475569" accessibilityLabel="Swipe down to close document preview" style={{ flex: 1, backgroundColor: '#0f172a', paddingTop: 44 }}>
+      <SwipeDismissSurface visible={visible} isFullBleed onDismiss={onClose} handleColor="#475569" accessibilityLabel="Swipe down to close document preview" style={{ flex: 1, backgroundColor: '#0f172a', paddingTop: Math.max(44, insets.top) }}>
         {/* Header */}
         <View style={{
           flexDirection: 'row',

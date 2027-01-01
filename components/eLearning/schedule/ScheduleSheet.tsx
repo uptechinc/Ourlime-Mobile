@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type ScheduleSheetProps = {
   visible: boolean;
@@ -47,7 +48,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   // flexShrink: with the keyboard open the backdrop is padded by its height; shrink (and scroll) instead of sliding off the top.
-  sheet: { maxHeight: '88%', flexShrink: 1, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 18 },
+  sheet: { maxHeight: '88%', flexShrink: 1, backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 18 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 20, paddingRight: 8, paddingBottom: 12 },
   headerCopy: { flex: 1, minWidth: 0, gap: 4, paddingTop: 10 },
   title: { color: colors.text, fontSize: 18, fontWeight: '800' },

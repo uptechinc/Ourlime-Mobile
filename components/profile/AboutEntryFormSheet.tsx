@@ -5,6 +5,7 @@ import { X } from 'lucide-react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import DateTimeField from '@/components/ui/DateTimeField';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 /** Shared shape of a work-experience or education row as edited in the form. */
 export type AboutEntryFormValues = {
@@ -76,7 +77,7 @@ export default function AboutEntryFormSheet({ visible, kind, initialValues, onCl
   const labelStyle = { color: colors.secondaryText, fontWeight: '700', fontSize: 13, marginBottom: 6 } as const;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}><ReadableColumn>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
           <TouchableOpacity onPress={onClose} disabled={saving} accessibilityLabel="Close" style={{ padding: 6 }}><X size={22} color={colors.text} /></TouchableOpacity>
@@ -112,6 +113,6 @@ export default function AboutEntryFormSheet({ visible, kind, initialValues, onCl
           </ScrollView>
         </KeyboardSafeView>
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }

@@ -16,6 +16,7 @@ import { useDeepLinkNavigation } from '@/lib/hooks/useDeepLinkNavigation';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { sharedContentMessageService } from '@/lib/services/SharedContentMessageService';
 import { getLocalStickerSource } from '@/assets/images/stickers/stickerMap';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ChatMediaPanelProps = {
   visible: boolean;
@@ -37,6 +38,7 @@ export function ChatMediaPanel({
   onImagePress,
 }: ChatMediaPanelProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const { openLink } = useDeepLinkNavigation();
   const [activeTab, setActiveTab] = useState<MediaTab>('media');
   const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
@@ -106,7 +108,7 @@ export function ChatMediaPanel({
 
   return (
     <Modal visible={visible} animationType="none" transparent presentationStyle="overFullScreen" onRequestClose={onClose}>
-      <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close media, links and files" style={{ flex: 1, backgroundColor: colors.surface, paddingTop: 50 }}>
+      <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close media, links and files" style={{ flex: 1, backgroundColor: colors.surface, paddingTop: Math.max(50, insets.top) }}>
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Back" style={{ width: 44, height: 44, marginLeft: -10, marginRight: 4, alignItems: 'center', justifyContent: 'center' }}>

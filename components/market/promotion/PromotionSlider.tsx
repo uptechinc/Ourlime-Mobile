@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Gift, Package, Sun, TrendingUp, type LucideIcon } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type Promotion = {
   id: string;
@@ -25,7 +26,7 @@ const PROMOTIONS: readonly Promotion[] = Object.freeze([
 
 export default function PromotionSlider({ onSelect }: PromotionSliderProps) {
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const cardWidth = Math.min(Math.max(width - 52, 260), 420);
 

@@ -16,6 +16,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type ChangePasswordModalProps = {
   visible: boolean;
@@ -197,7 +198,7 @@ const createStyles = (colors: AppThemeColors, isDark: boolean) =>
     backdrop: { flex: 1, backgroundColor: colors.modalScrim, justifyContent: 'flex-end' },
     sheet: {
       backgroundColor: colors.surface,
-      borderTopLeftRadius: 24,
+      ...SHEET_COLUMN, borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
       padding: 20,
       paddingBottom: 40,

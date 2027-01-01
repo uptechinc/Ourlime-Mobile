@@ -14,6 +14,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { SkeletonLikeUserRow } from '@/components/home/SkeletonLoaders';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type LikesModalProps = { visible: boolean; postId: string; origin: PostOrigin; onClose: () => void };
 
@@ -124,7 +125,7 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
   return (
     <>
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" animationType="none" onRequestClose={swipeDismiss.dismissWithAnimation}>
-      <Animated.View style={[styles.safeArea, swipeDismiss.animatedStyle]}>
+      <Animated.View style={[styles.safeArea, swipeDismiss.animatedStyle]}><ReadableColumn>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <SwipeDismissHandle gesture={swipeDismiss.gesture} color={colors.border} animatedStyle={swipeDismiss.handleAnimatedStyle} accessibilityLabel="Swipe down to close likes" />
         <View style={styles.header}>
@@ -162,7 +163,7 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
           {hasMore && !loading ? <TouchableOpacity onPress={() => void load(cursor)} style={styles.loadMore}><Text style={styles.loadMoreText}>Load more</Text></TouchableOpacity> : null}
         </ScrollView>
       </SafeAreaView>
-      </Animated.View>
+      </ReadableColumn></Animated.View>
     </Modal>
     <CustomModal visible={feedback !== null} type="danger" title={feedback?.title ?? ''} message={feedback?.message ?? ''} onClose={() => setFeedback(null)} />
     </>

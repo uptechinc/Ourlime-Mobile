@@ -16,6 +16,7 @@ import {
   Modal,
   Platform,
   RefreshControl,
+  useWindowDimensions,
   type AppStateStatus,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -78,8 +79,9 @@ import { useResourceStore } from '@/lib/store/useResourceStore';
 import { formatCompactCount, viewTracker } from '@/lib/services/ViewTracker';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { getVerticalVideoFit } from '@/lib/helpers/responsiveLayout';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const authService = AuthService.getInstance();
 const limeResourceService = LimeResourceService.getInstance();
 const limeMediaPreloadService = LimeMediaPreloadService.getInstance();
@@ -463,6 +465,13 @@ export default function LimesScreen() {
     setPagerScrolling(false);
   }, [displayedLimes.length, viewportHeight]);
 
+  const settledIndexRef = useRef(activeIndex);
+  settledIndexRef.current = activeIndex;
+  // Rotating or resizing the window changes the page height; keep the same Lime on screen.
+  useEffect(() => {
+    if (settledIndexRef.current > 0) limesListRef.current?.scrollToOffset({ offset: settledIndexRef.current * viewportHeight, animated: false });
+  }, [viewportHeight]);
+
   const handlePagerDragStart = useCallback((): void => {
     if (pagerSettleTimerRef.current) clearTimeout(pagerSettleTimerRef.current);
     pagerSettleTimerRef.current = null;
@@ -511,7 +520,7 @@ export default function LimesScreen() {
     // The real top bar is already drawn over the list, so only the reel body is a placeholder.
     <LimesFeedSkeleton header="none" height={viewportHeight} />
   ) : (
-    <View style={[styles.loadingScreen, styles.emptyFeed]}>
+    <View style={[styles.loadingScreen, styles.emptyFeed, { height: viewportHeight }]}>
       <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: '800', marginTop: 12 }}>
         {resource?.status === 'error'
           ? 'Couldn’t load Limes'
@@ -696,7 +705,7 @@ export default function LimesScreen() {
         ListEmptyComponent={emptyFeed}
         ListFooterComponent={
           isLoadingMore ? (
-            <View style={styles.loadMoreFooter}>
+            <View style={[styles.loadMoreFooter, { height: viewportHeight }]}>
               <ActivityIndicator size="large" color="#10b981" />
               <Text style={{ color: '#64748b', marginTop: 12, fontSize: 13 }}>Loading more…</Text>
             </View>
@@ -947,6 +956,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
 ) {
   const safeUrl = url && url.length > 4 ? ensureMediaUrl(url) : undefined;
   const surfaceMode: PlaybackSurfaceMode = isFullscreen ? 'fullscreen' : 'inline';
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [surfaceState, setSurfaceState] = useState<PlaybackSurfaceState>('preparing');
   const [surfaceGeneration, setSurfaceGeneration] = useState(1);
   const [decodedSurfaceMode, setDecodedSurfaceMode] = useState<PlaybackSurfaceMode | null>(null);
@@ -1171,6 +1181,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
   }, [reloadSource]);
 
   const showPoster = surfaceState !== 'decoded' || decodedSurfaceMode !== surfaceMode;
+  const videoFit = getVerticalVideoFit(windowWidth, windowHeight);
 
   if (isFullscreen) {
     return (
@@ -1196,7 +1207,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
                 player={player}
                 style={StyleSheet.absoluteFill}
                 nativeControls={false}
-                contentFit="cover"
+                contentFit={videoFit}
                 surfaceType="textureView"
                 fullscreenOptions={{ enable: false }}
                 useExoShutter={false}
@@ -1212,7 +1223,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
                 <Image
                   source={{ uri: posterUrl }}
                   style={StyleSheet.absoluteFill}
-                  contentFit="cover"
+                  contentFit={videoFit}
                   cachePolicy="memory-disk"
                   onError={onPosterError}
                 />
@@ -1261,7 +1272,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
           player={player}
           style={{ width: '100%', height: '100%' }}
           nativeControls={false}
-          contentFit="cover"
+          contentFit={videoFit}
           surfaceType="textureView"
           fullscreenOptions={{ enable: false }}
           useExoShutter={false}
@@ -1280,7 +1291,7 @@ const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, ReelVideoPlayerProps>(
             <Image
               source={{ uri: posterUrl }}
               style={StyleSheet.absoluteFill}
-              contentFit="cover"
+              contentFit={videoFit}
               cachePolicy="memory-disk"
               onError={onPosterError}
             />
@@ -1436,6 +1447,8 @@ export function ReelItem({
     void refreshPlayUrl(true);
   }, [playUrl, refreshPlayUrl]);
   const [posterFailed, setPosterFailed] = useState(false);
+  const { width: windowWidth } = useWindowDimensions();
+  const videoFit = getVerticalVideoFit(windowWidth, height);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenButtonFrame, setFullscreenButtonFrame] = useState<FullscreenButtonFrame>({
     top: Math.round(SCREEN_HEIGHT * 0.27),
@@ -1621,7 +1634,7 @@ export function ReelItem({
     fullscreenButton.measureInWindow((buttonX, buttonY, buttonWidth) => {
       setFullscreenButtonFrame({
         top: buttonY,
-        right: Math.max(12, SCREEN_WIDTH - buttonX - buttonWidth),
+        right: Math.max(12, Dimensions.get('window').width - buttonX - buttonWidth),
       });
       setIsFullscreen(true);
     });
@@ -1673,7 +1686,7 @@ export function ReelItem({
               <Image
                 source={{ uri: preparedThumbnailUrl }}
                 style={StyleSheet.absoluteFill}
-                contentFit="cover"
+                contentFit={videoFit}
                 cachePolicy="memory-disk"
                 onError={() => setPosterFailed(true)}
               />
@@ -1941,7 +1954,6 @@ export const styles = StyleSheet.create({
     gap: 0,
   },
   emptyFeed: {
-    height: SCREEN_HEIGHT,
     paddingHorizontal: 24,
   },
   container: {
@@ -2044,14 +2056,13 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
   },
   loadMoreFooter: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
+    width: '100%',
     backgroundColor: '#000',
     alignItems: 'center',
     justifyContent: 'center',
   },
   reelContainer: {
-    width: SCREEN_WIDTH,
+    width: '100%',
     flex: 1,
     backgroundColor: '#000000',
   },

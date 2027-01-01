@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "id": "1.3.5-ota-2026-12-31-2",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "ota",
+      "date": "2026-12-31",
+      "notes": [
+        "Ourlime now fits your screen better on iPhones and iPads of every size, and on Android tablets.",
+        "On iPad, feeds, chats, forms and menus sit in a comfortable column in the middle of the screen instead of stretching edge to edge.",
+        "Bigger screens show more at once: Market, Limes and photo grids add extra columns.",
+        "Turn your device or resize the window and Ourlime adjusts straight away, keeping you on the same photo or Lime.",
+        "Fixes: pop-up menus that were too wide on iPad, and Market listings that were squeezed into one column on the smallest iPhones."
+      ]
+    },
+    {
       "id": "1.3.5-ota-2026-12-31",
       "version": "1.3.5",
       "versionCode": 14,

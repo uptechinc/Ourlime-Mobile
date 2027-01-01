@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Skeleton, SkeletonBox, SkeletonCircle, SkeletonText } from '@/components/ui/Skeleton';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useMarketSavedSearches } from '@/lib/hooks/useMarketSavedSearches';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getMarketColumns, MARKET_CARD_SIZES } from '@/lib/helpers/responsiveLayout';
 
 /**
  * Market loading skeletons. Each one mirrors the real screen's JSX and StyleSheet values
@@ -50,7 +52,8 @@ type MarketProductCardSkeletonProps = { layout?: 'grid' | 'list' };
 /** MarketProductCard placeholder: 158 px image tile (grid) or 132 px image column (list), same body rows. */
 export function MarketProductCardSkeleton({ layout = 'grid' }: MarketProductCardSkeletonProps): ReactNode {
   const { colors } = useAppTheme();
-  const styles = useMemo(() => createCardStyles(colors), [colors]);
+  const columns = getMarketColumns(useContentWidth());
+  const styles = useMemo(() => createCardStyles(colors, columns), [colors, columns]);
   const isList = layout === 'list';
   return <View style={isList ? styles.listCard : styles.card}>
     <View style={isList ? styles.listImageFrame : styles.imageFrame}>
@@ -75,8 +78,8 @@ export function MarketProductCardSkeleton({ layout = 'grid' }: MarketProductCard
   </View>;
 }
 
-const createCardStyles = (colors: AppThemeColors) => StyleSheet.create({
-  card: { flexBasis: '47%', flexGrow: 1, maxWidth: '49%', minWidth: 150, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+const createCardStyles = (colors: AppThemeColors, columns: 2 | 3 | 4) => StyleSheet.create({
+  card: { ...MARKET_CARD_SIZES[columns], flexGrow: 1, minWidth: 130, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   imageFrame: { height: 158, backgroundColor: colors.control },
   listCard: { width: '100%', flexDirection: 'row', borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   listImageFrame: { width: 132, minHeight: 150, backgroundColor: colors.control },
@@ -129,7 +132,7 @@ type MarketplacePageSkeletonProps = {
 export function MarketplacePageSkeleton({ signedIn = true }: MarketplacePageSkeletonProps): ReactNode {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createPageStyles(colors), [colors]);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const { viewMode } = useMarketSavedSearches();
   const promotionWidth = Math.min(Math.max(width - 52, 260), 420);
   const shortcutCount = signedIn ? 5 : 3;
@@ -207,7 +210,7 @@ const createPageStyles = (colors: AppThemeColors) => StyleSheet.create({
 export function ProductDetailsSkeleton(): ReactNode {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createDetailStyles(colors), [colors]);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const galleryHeight = Math.min(width, 560) * 0.9;
   return <ScrollView scrollEnabled={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <View style={[styles.gallery, { height: galleryHeight }]}>

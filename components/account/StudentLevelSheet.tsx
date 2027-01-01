@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { STUDENT_LEVELS } from '@/lib/helpers/accountMode';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type StudentLevelSheetProps = {
   visible: boolean;
@@ -32,7 +33,7 @@ export default function StudentLevelSheet({ visible, isChange, currentLevel, isS
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={handleClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
         <Pressable accessibilityLabel="Close" onPress={handleClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-        <View style={{ maxHeight: '85%', backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
+        <View style={{ maxHeight: '85%', backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
           <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{isChange ? 'Change your study level' : 'Set up your Student side'}</Text>
           <Text style={{ fontSize: 13, lineHeight: 19, color: colors.mutedText, marginTop: 4, marginBottom: 10 }}>
             {isChange ? 'Choose the level you are in now.' : 'You keep the same login, profile, friends and chats. You can switch back at any time. What level are you currently in?'}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarPlus, Plus, UserMinus, UserPlus, Users } from 'lucide-react-native';
@@ -22,6 +22,7 @@ import { settleAll } from '@/lib/utils/settleAll';
 import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { CourseCohort, CourseSession, RosterLearner } from '@/lib/types/course';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 820;
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -52,7 +53,7 @@ export default function InstructorClassesScreen() {
   const { colors } = useAppTheme();
   // ELEARNING_RETIRE_DIRECT_ASSISTANT_ADD: the server refuses the direct add, so assistants come from Course staff invitations.
   const { retireDirectAssistantAdd } = useLearningFeatures();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [cohorts, setCohorts] = useState<CourseCohort[]>([]);
   const [sessions, setSessions] = useState<CourseSession[]>([]);

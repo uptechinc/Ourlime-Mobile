@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -22,6 +22,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { settleAll } from '@/lib/utils/settleAll';
 import { instructorService, type CourseInsights, type InstructorCourseDetail, type InstructorCurriculum, type InstructorLesson, type InstructorStatus, type InstructorSubmission } from '@/lib/services/InstructorService';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 860;
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -52,7 +53,7 @@ export default function InstructorCourseScreen() {
   const id = typeof courseId === 'string' ? courseId : '';
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [course, setCourse] = useState<InstructorCourseDetail | null>(null);
   const [curriculum, setCurriculum] = useState<InstructorCurriculum>({ kind: 'unavailable' });

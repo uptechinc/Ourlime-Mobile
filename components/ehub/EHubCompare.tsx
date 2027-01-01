@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ArrowRight, Check, Package, ShoppingCart, Star, X } from 'lucide-react-native';
 import Animated, { FadeOutDown, SlideInDown, useReducedMotion, FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { getEHubCurrentPrice, normalizeEHubSalePrice } from '@/lib/services/EHub
 import { EHUB_ACTION_GREEN, formatEHubPrice, getEHubStockStatus, getEHubWithheldRating } from '@/components/ehub/EHubParts';
 import type { EHubCatalogProduct } from '@/lib/types/ehubDiscovery';
 import type { RatingPublicDisplay } from '@/lib/types/ratings';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 /** How many products can be compared at once (two columns fit a phone side by side). */
 export const EHUB_COMPARE_LIMIT = 2;
@@ -167,12 +168,13 @@ type CompareSheetProps = CompareTableProps & { visible: boolean; onClose: () => 
 /** The comparison as a bottom sheet over the E-Hub home, opened from the compare bar. */
 export function EHubCompareSheet({ visible, onClose, onClear, products, getStoreRating, onOpenProduct, onAddedToCart, onOpenCart }: CompareSheetProps) {
   const { colors } = useAppTheme();
+  const sheetHostHeight = useSheetHostHeight();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const handleOpenProduct = (productId: string) => { onClose(); onOpenProduct(productId); };
   const handleClear = () => { onClear(); onClose(); };
   return <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
-    <View style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+    <View style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
       <ModalBackdrop onPress={onClose} accessibilityLabel="Close comparison" style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
       <ModalMotionSurface variant="sheet" style={{ maxHeight: '90%' }}>
         <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close the comparison" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>

@@ -7,6 +7,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useAppUpdate } from '@/lib/hooks/useAppUpdate';
 import { appUpdateService } from '@/lib/services/AppUpdateService';
 import AppUpdatePanel from '@/components/ui/AppUpdatePanel';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 /**
  * Non-blocking "Update available" / "What's new" sheet. Mounted at the root (works before sign-in) and starts the
@@ -43,7 +44,7 @@ export default function AppUpdateSheet() {
         <View
           style={{
             backgroundColor: colors.surface,
-            borderTopLeftRadius: 24,
+            ...SHEET_COLUMN, borderTopLeftRadius: 24,
             borderTopRightRadius: 24,
             paddingTop: 10,
             paddingBottom: Math.max(insets.bottom, 16) + 8,

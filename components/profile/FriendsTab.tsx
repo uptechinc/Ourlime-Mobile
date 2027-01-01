@@ -22,6 +22,7 @@ import { conversationResourceService } from '@/lib/services/ConversationResource
 import { profileResourceService } from '@/lib/services/ProfileResourceService';
 import { feedResourceService } from '@/lib/services/FeedResourceService';
 import { auth } from '@/lib/firebaseConfig';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type FriendsTabProps = { userId: string; initialSection?: RelationshipHubSection };
 type RelationshipFilter = 'all' | 'online' | 'recent' | 'mutual';
@@ -302,7 +303,7 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
 
       <Modal visible={menuItem !== null} transparent animationType="fade" onRequestClose={() => setMenuItem(null)}>
         <TouchableOpacity activeOpacity={1} onPress={() => setMenuItem(null)} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15, 23, 42, 0.45)' }}>
-          <SafeAreaView /* discipline-exempt safe-area-edges: bottom bar or sheet, must not pad its top */ edges={['bottom', 'left', 'right']} style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 }}>
+          <SafeAreaView /* discipline-exempt safe-area-edges: bottom bar or sheet, must not pad its top */ edges={['bottom', 'left', 'right']} style={{ backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 }}>
             <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 12 }} />
             {menuItem ? <Text numberOfLines={1} style={{ color: colors.text, fontWeight: '900', fontSize: 16, marginBottom: 8 }}>@{menuItem.userName}</Text> : null}
             {menuItem ? menuActions(menuItem).map((action) => (

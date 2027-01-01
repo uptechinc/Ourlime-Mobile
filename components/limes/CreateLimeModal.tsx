@@ -34,6 +34,8 @@ import DraftDiscardSheet from '@/components/drafts/DraftDiscardSheet';
 import { creationDraftService, DraftLimitError, MAX_DRAFTS_PER_KIND, type CreationDraft } from '@/lib/services/CreationDraftService';
 import CustomVideoPlayer from '@/components/media/CustomVideoPlayer';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 const authService = AuthService.getInstance();
 const searchService = SearchService.getInstance();
 const MAX_LIME_VIDEO_DURATION_SECONDS = 30;
@@ -193,7 +195,7 @@ function LimeVideoConfirmationModal({
   const formattedFrameTime = `${frameMinutes.toString().padStart(2, '0')}:${frameSeconds.toString().padStart(2, '0')}`;
 
   return (
-    <Modal visible={Boolean(asset)} animationType="slide" presentationStyle="fullScreen" onRequestClose={onCancel}>
+    <Modal visible={Boolean(asset)} animationType="slide" presentationStyle="fullScreen" onRequestClose={onCancel}><ReadableColumn>
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.confirmationScreen, { backgroundColor: colors.canvas }]}>
         <View style={[styles.confirmationHeader, { borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={onCancel} accessibilityRole="button" accessibilityLabel="Cancel selected Lime video" style={styles.confirmationHeaderAction}>
@@ -247,7 +249,7 @@ function LimeVideoConfirmationModal({
           {asset?.duration ? <Text style={[styles.confirmationMeta, { color: colors.mutedText }]}>{Math.round(asset.duration / 1000)} seconds</Text> : null}
         </ScrollView>
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 
@@ -1011,7 +1013,7 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 28,
+    ...SHEET_COLUMN, borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: 10,
     paddingHorizontal: 20,

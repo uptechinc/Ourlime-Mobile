@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
@@ -26,6 +25,7 @@ import LearnerExport from '@/components/eLearning/LearnerExport';
 import LearnerRecordsCard from '@/components/eLearning/learner/LearnerRecordsCard';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const STATUS_FILTERS: MyLearningStatus[] = ['All', 'In progress', 'Not started', 'Completed'];
 const SORTS: { value: MyLearningSort; label: string }[] = [{ value: 'recent', label: 'Recent' }, { value: 'progress', label: 'Progress' }];
@@ -53,7 +53,7 @@ export default function MyLearningScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const { activeUserId, nativeSession, retryNativeSession } = useAppData();
 
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);

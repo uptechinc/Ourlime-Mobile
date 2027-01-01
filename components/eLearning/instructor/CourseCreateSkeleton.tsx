@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 /** Mirrors the course editor while the instructor check runs: step strip, the "Course details" card and the bottom bar. */
 export default function CourseCreateSkeleton() {
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.fill}>

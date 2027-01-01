@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import type { RegistrationVerificationType } from '@/lib/services/AuthService';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 const GREEN = '#01eb53';
 const GREEN_DARK = '#10b981';
@@ -1149,7 +1150,7 @@ const styles = StyleSheet.create({
   },
   actionSheet: {
     backgroundColor: '#0f172a',
-    borderTopLeftRadius: 24,
+    ...SHEET_COLUMN, borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
     borderTopWidth: 1,

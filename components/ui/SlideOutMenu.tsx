@@ -18,6 +18,7 @@ import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import AccountModeSwitch from '@/components/account/AccountModeSwitch';
 import AccountTypeTag from '@/components/account/AccountTypeTag';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type SectionItem = {
     id: string;
@@ -314,7 +315,7 @@ export default function SlideOutMenu({
             onShow={onOpened}
             onRequestClose={swipeDismiss.dismissWithAnimation}
         >
-            <Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}>
+            <Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}><ReadableColumn>
             <SafeAreaView edges={['top', 'bottom', 'left', 'right']} accessibilityViewIsModal style={{ flex: 1, backgroundColor: colors.canvas }}>
 
                         {/* ─── Profile Header ─── */}
@@ -494,7 +495,7 @@ export default function SlideOutMenu({
                             </AnimatedActionButton>
                         </View>
             </SafeAreaView>
-            </Animated.View>
+            </ReadableColumn></Animated.View>
         </Modal>
     );
 }

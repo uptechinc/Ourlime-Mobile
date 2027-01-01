@@ -5,6 +5,7 @@ import type { KeyboardTypeOptions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 const FormBusyContext = createContext(false);
 
@@ -15,7 +16,7 @@ type MarketFormModalProps = {
 };
 export default function MarketFormModal({ visible, title, onClose, children, busy = false, refreshControl }: MarketFormModalProps) {
   const { colors } = useAppTheme();
-  return <FormBusyContext.Provider value={busy}><Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+  return <FormBusyContext.Provider value={busy}><Modal visible={visible} animationType="slide" onRequestClose={onClose}><ReadableColumn>
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <View style={{ padding: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surface }}>
         <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800', flex: 1 }}>{title}</Text>
@@ -25,7 +26,7 @@ export default function MarketFormModal({ visible, title, onClose, children, bus
         <ScrollView keyboardShouldPersistTaps="handled" refreshControl={refreshControl} contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>{children}</ScrollView>
       </KeyboardSafeView>
     </SafeAreaView>
-  </Modal></FormBusyContext.Provider>;
+  </ReadableColumn></Modal></FormBusyContext.Provider>;
 }
 
 type MarketFieldProps = { label: string; value: string; onChangeText: (value: string) => void; error?: string; keyboardType?: KeyboardTypeOptions; multiline?: boolean; placeholder?: string };

@@ -19,6 +19,7 @@ import {
   type LimeCoverSelection,
 } from '@/lib/services/LimeThumbnailService';
 import { CoverFramePreview, CoverFrameScrubber } from '@/components/media/CoverFrameScrubber';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type VideoThumbnailPickerProps = {
   videoUri: string;
@@ -221,7 +222,7 @@ export default function VideoThumbnailPicker({
         ) : null}
       </View>
 
-      <Modal visible={editorVisible} animationType="slide" onRequestClose={() => setEditorVisible(false)}>
+      <Modal visible={editorVisible} animationType="slide" onRequestClose={() => setEditorVisible(false)}><ReadableColumn>
         <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.editor, { backgroundColor: colors.canvas }]}>
           <View style={[styles.editorHeader, { borderBottomColor: colors.border }]}>
             <TouchableOpacity onPress={() => setEditorVisible(false)} accessibilityRole="button" accessibilityLabel="Close cover editor" style={styles.headerAction}>
@@ -274,7 +275,7 @@ export default function VideoThumbnailPicker({
 
           {extractionState.status === 'loading' ? <View style={styles.busyOverlay} pointerEvents="none"><ActivityIndicator size="large" color="#ffffff" /><Text style={styles.busyText}>{extractionState.message}</Text></View> : null}
         </SafeAreaView>
-      </Modal>
+      </ReadableColumn></Modal>
 
       <CustomModal
         visible={dialogState.visible}

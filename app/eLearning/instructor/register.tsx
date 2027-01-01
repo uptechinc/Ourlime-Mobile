@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
@@ -17,6 +17,7 @@ import { instructorService, type InstructorStatus } from '@/lib/services/Instruc
 import { instructorApplicationDraftService, type InstructorApplicationDraft } from '@/lib/services/InstructorApplicationDraftService';
 import { memoryPressureService } from '@/lib/services/MemoryPressureService';
 import type { ApplicationType, CourseAvailability, CourseVisibility, PickedUpload } from '@/lib/types/instructor';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 // The website's instructor application (app/eLearning/instructor/register): same steps, choices and checks.
 type StepId = 'type' | 'background' | 'teaching' | 'organization' | 'sample' | 'agreements';
@@ -73,7 +74,7 @@ export default function InstructorRegisterScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView | null>(null);
   const [gate, setGate] = useState<Gate>({ kind: 'loading' });

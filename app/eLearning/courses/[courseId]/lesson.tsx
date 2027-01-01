@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +46,7 @@ import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useCountdownTicker } from '@/lib/hooks/useCountdownTicker';
 import { formatOpensAt, lessonOpensAt, opensInText } from '@/lib/services/LearningDepthRules';
 import type { Course, CourseModule, CourseLesson, Enrollment, QuizAttemptRecord, QuizAttemptResult } from '@/lib/types/course';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 
 export default function LessonScreen() {
@@ -58,7 +58,7 @@ export default function LessonScreen() {
   const { colors } = useAppTheme();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const { activeUserId } = useAppData();
   const [transcriptLessonId, setTranscriptLessonId] = useState<string | null>(null);
 

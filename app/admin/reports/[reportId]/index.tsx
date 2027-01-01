@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -29,6 +29,7 @@ import { AdminModerationService, type AdminModerationAction, type AdminModeratio
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminIconName, type AdminToneName } from '@/lib/admin/adminTokens';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 const moderationService = AdminModerationService.getInstance();
 const postService = PostService.getInstance();
@@ -113,6 +114,7 @@ type ActionPickerSheetProps = {
 /** "Take action": step 1 picks a category, step 2 an action in it. */
 function ActionPickerSheet({ visible, onClose, onPick }: ActionPickerSheetProps) {
 	const { colors } = useAppTheme();
+	const sheetHostHeight = useSheetHostHeight();
 	const insets = useSafeAreaInsets();
 	const [step, setStep] = useState<ActionGroup | null>(null);
 	const pendingPickRef = useRef<AdminModerationAction | null>(null);
@@ -139,7 +141,7 @@ function ActionPickerSheet({ visible, onClose, onPick }: ActionPickerSheetProps)
 	return (
 		<Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose} onDismiss={runPendingPick}>
 			{/* Same Android full-screen workaround as FilterSheet, so the sheet sits on the bottom edge. */}
-			<View style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+			<View style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
 				<ModalBackdrop onPress={onClose} accessibilityLabel="Close actions" style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
 				<ModalMotionSurface variant="sheet" style={{ maxHeight: '85%' }}>
 					<SwipeDismissSurface

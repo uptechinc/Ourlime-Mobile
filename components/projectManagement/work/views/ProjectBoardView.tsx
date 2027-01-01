@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View, type ScrollView } from 'react-native';
+import { StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import ProjectTaskCard from '@/components/projectManagement/ProjectTaskCard';
 import { PROJECT_GUTTER, ProjectRefScrollView } from '@/components/projectManagement/ProjectUiParts';
@@ -12,6 +12,7 @@ import type { TaskSelection } from '@/lib/hooks/useTaskSelection';
 import type { ProjectTaskFilter } from '@/lib/services/ProjectTaskFilterRules';
 import { projectTaskGroupRules, type TaskGroup, type TaskGroupBy } from '@/lib/services/ProjectTaskGroupRules';
 import type { Task } from '@/lib/types/project';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type ProjectBoardViewProps = { context: ProjectViewContext; tasks: Task[]; filter: ProjectTaskFilter; groupBy: TaskGroupBy; selection: TaskSelection };
 const GAP = 12;
@@ -21,7 +22,7 @@ const PEEK = 40;
 
 /** Columns that page sideways, with quick add on top. A card's status opens the Move sheet. */
 export default function ProjectBoardView({ context, tasks, filter, groupBy, selection }: ProjectBoardViewProps) {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const scrollRef = useRef<ScrollView | null>(null);
   // Each column scrolls by itself, so it needs a real height.
   const [height, setHeight] = useState(0);

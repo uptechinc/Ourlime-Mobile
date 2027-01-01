@@ -100,6 +100,7 @@ import { simpleChatMessageService } from '@/lib/services/SimpleChatMessageServic
 import { conversationResourceService, isPlaceholderPeer } from '@/lib/services/ConversationResourceService';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import { sharedPostPresentationService } from '@/lib/services/SharedPostPresentationService';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
@@ -1206,7 +1207,7 @@ export default function ChatPage() {
             {/* ── Starred messages (website settings menu) ─────────────── */}
             <Modal visible={showStarred} transparent animationType="slide" onRequestClose={() => setShowStarred(false)}>
                 <Pressable onPress={() => setShowStarred(false)} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
-                    <Pressable style={{ maxHeight: '75%', backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 32 }}>
+                    <Pressable style={{ maxHeight: '75%', backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 32 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
                             <Icon name="star" size={18} color="#f59e0b" />
                             <Text style={{ flex: 1, marginLeft: 8, color: colors.text, fontSize: 17, fontWeight: '900' }}>Starred messages</Text>

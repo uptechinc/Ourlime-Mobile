@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Heart, Minus, Package, Plus, Send, ShoppingCart, Trash2, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
@@ -14,6 +14,7 @@ import { EHUB_ACTION_GREEN, EHubNotice, formatEHubPrice } from '@/components/ehu
 import { EHUB_COMPARE_LIMIT, EHubCompareTable, type EHubStoreRating } from '@/components/ehub/EHubCompare';
 import EHubOrderRequestForm from '@/components/ehub/EHubOrderRequestForm';
 import type { EHubCatalogProduct } from '@/lib/types/ehubDiscovery';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 export const EHUB_CART_NOTICE = 'Payments, escrow, platform-managed refunds, and guaranteed fulfilment are not active. An order request asks the seller to confirm stock, price and delivery; nothing is paid or reserved.';
 
@@ -46,6 +47,7 @@ type CartSheetProps = { visible: boolean; onClose: () => void; onOpenProduct: (p
 export function EHubCartSheet({ visible, onClose, onOpenProduct }: CartSheetProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const sheetHostHeight = useSheetHostHeight();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const { cart, cartTotal, cartGroups, removeFromCart, removeManyFromCart, updateQuantity } = useEHubCommerce();
@@ -64,7 +66,7 @@ export function EHubCartSheet({ visible, onClose, onOpenProduct }: CartSheetProp
   };
 
   return <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={requestGroup ? () => setRequestSellerId(null) : onClose}>
-    <KeyboardSafeView style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+    <KeyboardSafeView style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
       <ModalBackdrop onPress={onClose} accessibilityLabel="Close cart" style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
       <ModalMotionSurface variant="sheet" style={{ maxHeight: '88%' }}>
         <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close the cart" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 10 }]}>

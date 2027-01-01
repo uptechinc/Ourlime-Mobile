@@ -10,6 +10,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import PlayfulTabIcon from '@/components/navigation/PlayfulTabIcon';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
+import { renderTabScreen } from '@/components/navigation/ResponsiveScreen';
 
 const authService = AuthService.getInstance();
 const conversationResourceService = ConversationResourceService.getInstance();
@@ -43,6 +44,7 @@ const TabLayout = () => {
   return (
     <Tabs
       backBehavior="initialRoute"
+      screenLayout={renderTabScreen}
       screenListeners={{
         tabPress: () => {
           void interactionFeedbackService.play('selection');

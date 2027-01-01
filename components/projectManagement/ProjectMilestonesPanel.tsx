@@ -22,6 +22,7 @@ import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectTaskFilter } from '@/lib/services/ProjectTaskFilterRules';
 import { statusOfTask } from '@/lib/types/projectWork';
 import type { Milestone, ProjectRecord, Task } from '@/lib/types/project';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type ProjectMilestonesPanelProps = {
   project: ProjectRecord;
@@ -173,7 +174,7 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
         );
       })}
 
-      <Modal visible={isCreateOpen} animationType="slide" onRequestClose={() => { if (!creating) onCloseCreate(); }}>
+      <Modal visible={isCreateOpen} animationType="slide" onRequestClose={() => { if (!creating) onCloseCreate(); }}><ReadableColumn>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.canvas }}>
           <ProjectScreenHeader
             title="Add milestone"
@@ -201,7 +202,7 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
           </KeyboardSafeView>
           <AppToastHost isInSheet />
         </GestureHandlerRootView>
-      </Modal>
+      </ReadableColumn></Modal>
 
       <ProjectActionSheet visible={menuTarget !== null} title={menuTarget?.name ?? ''} onClose={() => setMenuTarget(null)}>
         {menuTarget ? <>

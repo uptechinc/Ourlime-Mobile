@@ -47,6 +47,7 @@ import {
 	type ReportReasonCategory,
 } from '@/lib/services/ModerationService';
 import type { ChildSafetyIntakeValues } from '@/lib/types/childSafety';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 const moderationService = ModerationService.getInstance();
 
@@ -814,7 +815,7 @@ export default function CommentsModal({
 			animationType="none"
 			onRequestClose={swipeDismiss.dismissWithAnimation}
 		>
-			<Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}>
+			<Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}><ReadableColumn>
 				<SafeAreaView
 					style={{ flex: 1, backgroundColor: colors.surface }}
 					edges={['top', 'left', 'right']}
@@ -1490,7 +1491,7 @@ export default function CommentsModal({
 					onConfirm={dialogState.onConfirm}
 					onClose={closeDialog}
 				/>
-			</Animated.View>
+			</ReadableColumn></Animated.View>
 		</Modal>
 	);
 }

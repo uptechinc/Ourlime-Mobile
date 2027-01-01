@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
+import { getSheetSideInset, SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
+import ReadableColumn from './ReadableColumn';
 import SwipeDismissHandle from './SwipeDismissHandle';
 
 type SwipeDismissSurfaceProps = {
@@ -12,6 +14,8 @@ type SwipeDismissSurfaceProps = {
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** Calls and media editors: content uses the whole screen on tablets instead of a centred column. */
+  isFullBleed?: boolean;
 };
 
 export default function SwipeDismissSurface({
@@ -22,10 +26,13 @@ export default function SwipeDismissSurface({
   style,
   disabled = false,
   accessibilityLabel,
+  isFullBleed = false,
 }: SwipeDismissSurfaceProps) {
+  const { width } = useWindowDimensions();
   const swipeDismiss = useSwipeDismiss({ visible, onDismiss, disabled });
-  return (
-    <Animated.View style={[style, swipeDismiss.animatedStyle]}>
+  const { flex, position } = StyleSheet.flatten(style) ?? {};
+  const content = (
+    <>
       <SwipeDismissHandle
         gesture={swipeDismiss.gesture}
         color={handleColor}
@@ -33,6 +40,17 @@ export default function SwipeDismissSurface({
         accessibilityLabel={accessibilityLabel}
       />
       {children}
-    </Animated.View>
+    </>
   );
+  // A surface that fills the screen keeps its colour edge to edge and centres its content; a sheet is centred itself.
+  if (flex === 1) {
+    return (
+      <Animated.View style={[style, swipeDismiss.animatedStyle]}>
+        {isFullBleed ? content : <ReadableColumn backgroundColor="transparent">{content}</ReadableColumn>}
+      </Animated.View>
+    );
+  }
+  const sideInset = getSheetSideInset(width);
+  const sheetStyle = position === 'absolute' ? [style, { left: sideInset, right: sideInset }] : [SHEET_COLUMN, style];
+  return <Animated.View style={[sheetStyle, swipeDismiss.animatedStyle]}>{content}</Animated.View>;
 }

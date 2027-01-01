@@ -33,6 +33,7 @@ import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import ChildSafetyIntakeFields from '@/components/safety/ChildSafetyIntakeFields';
 import type { ChildSafetyDangerAnswer } from '@/lib/types/childSafety';
 import { useRouter } from 'expo-router';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type ReportLimeModalProps = {
 	visible: boolean;
@@ -344,7 +345,7 @@ const createStyles = (colors: ThemeColors) =>
 		},
 		sheet: {
 			backgroundColor: colors.surface,
-			borderTopLeftRadius: 24,
+			...SHEET_COLUMN, borderTopLeftRadius: 24,
 			borderTopRightRadius: 24,
 			paddingHorizontal: 20,
 			borderTopWidth: 1,

@@ -14,6 +14,7 @@ import type { SellerOrder, SellerOrderStatus, ShipmentDetails } from '@/lib/type
 import SellerScreenFrame from './SellerScreenFrame';
 import { SellerOrdersSkeleton } from './SellerSkeletons';
 import { ListingInput } from './ListingFormParts';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'muted';
 /** Website STATUS_BADGES (profile/products/orders). */
@@ -163,7 +164,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   address: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, padding: 10, borderRadius: 12, backgroundColor: colors.control },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim },
-  sheet: { maxHeight: '88%', padding: 18, paddingBottom: 30, gap: 14, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.canvas },
+  sheet: { maxHeight: '88%', padding: 18, paddingBottom: 30, gap: 14, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.canvas },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   sheetTitle: { color: colors.text, fontSize: 18, fontWeight: '900' },
 });

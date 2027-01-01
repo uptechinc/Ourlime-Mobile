@@ -9,6 +9,7 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type PickerSheetProps = {
   visible: boolean;
@@ -57,7 +58,7 @@ export default function PickerSheet({ visible, title, onClose, actionLabel, onAc
 }
 
 const styles = StyleSheet.create({
-  sheet: { maxHeight: '88%', flexShrink: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: StyleSheet.hairlineWidth },
+  sheet: { maxHeight: '88%', flexShrink: 1, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: StyleSheet.hairlineWidth },
   header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 8 },
   title: { flex: 1, fontSize: 17, fontWeight: '800' },
   action: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },

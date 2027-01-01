@@ -10,6 +10,7 @@ import type { ProjectOutcomeInput, ProjectStatus } from '@/lib/types/project';
 import { useProjectLifecycleImpact } from '@/lib/hooks/useProjectLifecycleImpact';
 import { lifecycleImpactErrorCode, projectLifecycleImpactService } from '@/lib/services/ProjectLifecycleImpactService';
 import { CANCELLATION_EXPIRY_DAYS } from '@/lib/services/ProjectLifecycleImpactRules';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type ProjectLifecycleSheetProps = {
   visible: boolean;
@@ -231,7 +232,7 @@ export default function ProjectLifecycleSheet({ visible, projectName, status, in
 
 const createStyles = (colors: AppThemeColors, isDark: boolean) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32, maxHeight: '88%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+  sheet: { backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32, maxHeight: '88%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
   eyebrow: { fontSize: 11, fontWeight: '800', color: colors.mutedText, textTransform: 'uppercase', letterSpacing: 0.6 },
   title: { fontSize: 18, fontWeight: '900', color: colors.text },
   projectName: { fontSize: 13, fontWeight: '700', color: colors.secondaryText },

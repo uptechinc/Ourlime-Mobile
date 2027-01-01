@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, Sparkles, X } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { ProjectPlanTier } from '@/lib/types/project';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type ProjectUpgradeSheetProps = {
   visible: boolean;
@@ -48,7 +49,7 @@ export default function ProjectUpgradeSheet({ visible, projectName, currentTier,
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!upgrading) onClose(); }}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!upgrading) onClose(); }}><ReadableColumn>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
           <TouchableOpacity onPress={onClose} disabled={upgrading} accessibilityLabel="Close" style={{ padding: 6 }}><X size={22} color={colors.text} /></TouchableOpacity>
@@ -100,6 +101,6 @@ export default function ProjectUpgradeSheet({ visible, projectName, currentTier,
           )}
         </View>
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }

@@ -1,9 +1,10 @@
 import { CalendarDays, Edit3, EyeOff, Flag, Heart, Lock, Settings2, Share2, ShieldCheck, Trash2, Users } from 'lucide-react-native';
-import { ActivityIndicator, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import CachedImage from '@/components/ui/CachedImage';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { CommunityCardModel } from '@/lib/types/community';
 import type { CommunityVisibility } from '@/lib/communityPermissions';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type CommunityDetailHeaderProps = {
   community: CommunityCardModel;
@@ -34,7 +35,7 @@ export default function CommunityDetailHeader({ community, busyAction, onMembers
   const resolvedVisibility: CommunityVisibility = visibility ?? (community.isHidden ? 'hidden' : community.isPrivate ? 'private' : 'public');
   const isRestricted = resolvedVisibility !== 'public';
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const isNarrow = width < 390;
   const isOwner = community.membershipState === 'owner';
   const isMember = community.membershipState === 'member';

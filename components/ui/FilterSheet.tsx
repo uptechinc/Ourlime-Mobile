@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { RotateCcw, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { getAdminTone, radius as adminRadius, space as adminSpace, type as adminType } from '@/lib/admin/adminTokens';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 /** Dark enough for white text on it in both themes. */
 const SELECTED_FILL = '#047857';
@@ -70,6 +71,7 @@ const isOptionSelected = (draft: FilterValues, group: AnyFilterGroup, optionValu
 /** Bottom sheet holding a screen's filter and sort groups; changes apply together when the user taps Apply. */
 export default function FilterSheet({ visible, title, groups, applyLabel = 'Show results', variant = 'default', onApply, onClose }: FilterSheetProps) {
   const { colors } = useAppTheme();
+  const sheetHostHeight = useSheetHostHeight();
   const isAdmin = variant === 'admin';
   const positive = getAdminTone(colors, 'positive');
   const insets = useSafeAreaInsets();
@@ -89,7 +91,7 @@ export default function FilterSheet({ visible, title, groups, applyLabel = 'Show
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
       {/* Android sizes a translucent modal's root to the window (without system bars); use the full screen so the sheet sits on the bottom edge. */}
-      <View style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+      <View style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
         <ModalBackdrop onPress={onClose} accessibilityLabel={`Close ${title.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
         <ModalMotionSurface variant="sheet" style={{ maxHeight: '85%' }}>
           <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel={`Swipe down to close ${title.toLowerCase()}`} style={{ flexShrink: 1, maxHeight: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 12) + 10 }}>

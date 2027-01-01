@@ -41,6 +41,7 @@ import {
   type WordSortValue,
 } from '@/lib/helpers/adminSystemToolsSort';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type ActiveTab = 'locations' | 'words';
 type DeleteTarget = { type: 'location'; item: ManagedGeoLocation } | { type: 'word'; item: ManagedWordleWord };
@@ -467,7 +468,7 @@ export default function AdminGameContentWorkspace() {
         {renderList()}
       </View>
 
-      <Modal visible={formOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={closeForm}>
+      <Modal visible={formOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={closeForm}><ReadableColumn>
         <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
           <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.xs, backgroundColor: colors.navigation, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <AdminIconButton icon="x" label="Close form" iconSize={22} disabled={saving} onPress={closeForm} />
@@ -493,7 +494,7 @@ export default function AdminGameContentWorkspace() {
             </View>
           </KeyboardSafeView>
         </SafeAreaView>
-      </Modal>
+      </ReadableColumn></Modal>
 
       <AdminDialog
         visible={Boolean(deleteTarget)}

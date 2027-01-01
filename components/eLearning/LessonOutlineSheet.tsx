@@ -7,6 +7,7 @@ import { lessonTypeLabel } from '@/components/eLearning/course/workspaceHelpers'
 import { formatMinutes } from '@/components/eLearning/ELearningParts';
 import type { CourseModule } from '@/lib/types/course';
 import { formatOpensAt, lessonOpensAt } from '@/lib/services/LearningDepthRules';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type LessonOutlineSheetProps = {
   visible: boolean;
@@ -95,7 +96,7 @@ export default function LessonOutlineSheet({ visible, modules, currentLessonId, 
 
 const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim },
-  sheet: { maxHeight: '80%', backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  sheet: { ...SHEET_COLUMN, maxHeight: '80%', backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginTop: 8, backgroundColor: colors.border },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 4, paddingVertical: 4 },
   flex: { flex: 1, minWidth: 0 },

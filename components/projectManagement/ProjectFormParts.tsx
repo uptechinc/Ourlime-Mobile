@@ -7,6 +7,7 @@ import DateTimeField from '@/components/ui/DateTimeField';
 import { PROJECT_RIPPLE, ProjectButton, ProjectChip } from '@/components/projectManagement/ProjectUiParts';
 import { parseCalendarString, toCalendarString } from '@/components/projectManagement/projectFormat';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 /**
  * Form building blocks for the optional project modules (deliverables, registers, time log, clients): labelled text
@@ -203,7 +204,7 @@ function createStyles(colors: AppThemeColors) {
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim },
     // flexShrink: with the keyboard open the backdrop is padded by its height; shrink (and scroll) instead of sliding off the top.
-    sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32, maxHeight: '90%', flexShrink: 1 },
+    sheet: { backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32, maxHeight: '90%', flexShrink: 1 },
     title: { fontSize: 18, fontWeight: '900', color: colors.text },
     error: { fontSize: 13, fontWeight: '700', color: colors.destructiveText, backgroundColor: colors.destructiveSurface, borderRadius: 12, padding: 12, overflow: 'hidden' },
     actions: { flexDirection: 'row', gap: 10 },

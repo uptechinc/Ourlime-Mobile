@@ -5,6 +5,7 @@ import AdminButton from '@/components/admin/AdminButton';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { getAdminTone, radius, space, type, type AdminIconName } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { DIALOG_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 export type AdminDialogTone = 'positive' | 'danger' | 'pending';
 
@@ -197,6 +198,7 @@ export default function AdminDialog({
 				<TouchableOpacity activeOpacity={1} onPress={dismiss} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} accessibilityLabel="Close dialog" />
 				<View
 					style={{
+						...DIALOG_COLUMN,
 						maxHeight: '90%',
 						borderRadius: radius.dialog,
 						borderWidth: 1,

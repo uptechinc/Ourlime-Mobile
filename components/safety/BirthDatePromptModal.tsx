@@ -11,6 +11,7 @@ import { isTooYoungForRegular, REGULAR_MINIMUM_AGE } from '@/lib/helpers/account
 import { dateOfBirthService, type RegistrationAccountType } from '@/lib/services/DateOfBirthService';
 import { birthDatePromptService } from '@/lib/services/BirthDatePromptService';
 import { privateProfileService } from '@/lib/services/PrivateProfileService';
+import { DIALOG_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type PromptState = { uid: string; accountType: RegistrationAccountType; isForRegular?: boolean } | null;
 
@@ -81,7 +82,7 @@ export default function BirthDatePromptModal() {
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => setDismissed(true)}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: 'rgba(2, 6, 23, 0.7)' }}>
-        <View style={{ borderRadius: 20, padding: 20, gap: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+        <View style={{ ...DIALOG_COLUMN, borderRadius: 20, padding: 20, gap: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
           <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#d1fae5' }}>
             <ShieldCheck size={24} color={colors.accent} />
           </View>

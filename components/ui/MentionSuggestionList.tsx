@@ -16,13 +16,16 @@ const ROW_HEIGHT = 54;
  * Rows shown before the list scrolls. Based on the screen's height (not the window, which shrinks when the keyboard
  * opens): 4 rows on a normal phone, fewer on a small one so the keyboard, the list and the input all still fit.
  */
-const screenHeight = Dimensions.get('screen').height;
-const DEFAULT_VISIBLE_ROWS = screenHeight < 700 ? 2 : screenHeight < 800 ? 3 : 4;
+function getDefaultVisibleRows(): number {
+  const screenHeight = Dimensions.get('screen').height;
+  return screenHeight < 700 ? 2 : screenHeight < 800 ? 3 : 4;
+}
 
 /** The "@" picker: avatar, name and @username per row, scrolls after four rows. Sits directly above (or below) the input. */
 export default function MentionSuggestionList({ suggestions, isSearching = false, maxVisibleRows, onSelect }: MentionSuggestionListProps) {
   const { colors } = useAppTheme();
-  const visibleRows = Math.max(1, Math.min(maxVisibleRows ?? DEFAULT_VISIBLE_ROWS, DEFAULT_VISIBLE_ROWS));
+  const defaultVisibleRows = getDefaultVisibleRows();
+  const visibleRows = Math.max(1, Math.min(maxVisibleRows ?? defaultVisibleRows, defaultVisibleRows));
   if (suggestions.length === 0 && !isSearching) return null;
 
   return (

@@ -3,6 +3,7 @@ import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { presenceService, ACTIVITY_STATUS_COLORS, type StatusPreference } from '@/lib/services/PresenceService';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type StatusOption = { value: StatusPreference; label: string; color: string };
 
@@ -67,7 +68,7 @@ export default function StatusPicker({ userId }: StatusPickerProps) {
 
       <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
         <Pressable onPress={() => setMenuVisible(false)} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
-          <Pressable style={{ backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 32 }}>
+          <Pressable style={{ backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 32 }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: 4 }}>Set your status</Text>
             <Text style={{ fontSize: 13, color: colors.mutedText, marginBottom: 10 }}>
               Others see this while you&apos;re using Ourlime, and Offline when you&apos;re not.

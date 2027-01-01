@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -20,6 +20,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService, type InstructorLesson, type InstructorSubmission } from '@/lib/services/InstructorService';
 import { openCourseFile } from '@/components/eLearning/course/workspaceHelpers';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 820;
 const ALL_ITEMS = '__all__';
@@ -65,7 +66,7 @@ export default function InstructorGradingScreen() {
   const assistantCohortIds = useMemo(() => (typeof cohorts === 'string' && cohorts ? cohorts.split(',').filter(Boolean) : null), [cohorts]);
   const isAssistant = assistantCohortIds !== null;
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [submissions, setSubmissions] = useState<InstructorSubmission[]>([]);
   const [assessments, setAssessments] = useState<InstructorLesson[]>([]);

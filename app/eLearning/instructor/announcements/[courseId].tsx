@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Megaphone, Pencil, Trash2 } from 'lucide-react-native';
@@ -10,6 +10,7 @@ import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService, type AnnouncementDraft, type InstructorAnnouncement } from '@/lib/services/InstructorService';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 860;
 const TITLE_MAX = 200;
@@ -30,7 +31,7 @@ export default function InstructorAnnouncementsScreen() {
   const { courseId, title: titleParam } = useLocalSearchParams<{ courseId: string; title?: string }>();
   const id = typeof courseId === 'string' ? courseId : '';
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [items, setItems] = useState<InstructorAnnouncement[]>([]);
   const [isLoading, setIsLoading] = useState(true);

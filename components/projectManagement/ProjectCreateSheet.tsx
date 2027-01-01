@@ -13,6 +13,7 @@ import ProjectPeopleField from '@/components/projectManagement/ProjectPeopleFiel
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectTemplateService, type ProjectTemplate, type ProjectTemplateId } from '@/lib/services/ProjectTemplateService';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 export type ProjectCreateValues = {
   templateId: ProjectTemplateId;
@@ -115,7 +116,7 @@ export default function ProjectCreateSheet({ visible, onClose, onSubmit }: Proje
   const milestoneNames = new Map(plan.milestones.map((milestone) => [milestone.key, milestone.name]));
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}><ReadableColumn>
       <View style={styles.root}>
         <ProjectScreenHeader
           title={step === 'template' ? 'New project' : template.name}
@@ -205,7 +206,7 @@ export default function ProjectCreateSheet({ visible, onClose, onSubmit }: Proje
           </KeyboardSafeView>
         )}
       </View>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 

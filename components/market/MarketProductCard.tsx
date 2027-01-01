@@ -6,6 +6,8 @@ import SaveButton from '@/components/ui/SaveButton';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { MarketProduct } from '@/lib/types/reliability';
 import { formatMarketPrice } from '@/lib/utils/formatMarketPrice';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getMarketColumns, MARKET_CARD_SIZES } from '@/lib/helpers/responsiveLayout';
 
 type MarketProductCardProps = {
   product: MarketProduct;
@@ -29,7 +31,8 @@ function priceLabel(product: MarketProduct): string {
 
 export default function MarketProductCard({ product, onOpen, onQuickAdd, layout = 'grid', quantityInCart = 0 }: MarketProductCardProps) {
   const { colors } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const columns = getMarketColumns(useContentWidth());
+  const styles = useMemo(() => createStyles(colors, columns), [colors, columns]);
   const handleQuickAdd = (event: GestureResponderEvent) => { event.stopPropagation(); onQuickAdd(product); };
   // Web MarketProductCard share button: the listing's ourlime.com link.
   const handleShare = (event: GestureResponderEvent) => {
@@ -71,8 +74,8 @@ ${deepLinkService.getMarketProductShareUrl(product.id)}` }).catch((error: unknow
   </Pressable>;
 }
 
-const createStyles = (colors: AppThemeColors) => StyleSheet.create({
-  card: { flexBasis: '47%', flexGrow: 1, maxWidth: '49%', minWidth: 150, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+const createStyles = (colors: AppThemeColors, columns: 2 | 3 | 4) => StyleSheet.create({
+  card: { ...MARKET_CARD_SIZES[columns], flexGrow: 1, minWidth: 130, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   pressed: { opacity: 0.82 },
   imageFrame: { height: 158, backgroundColor: colors.control },
   listCard: { width: '100%', flexDirection: 'row', borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },

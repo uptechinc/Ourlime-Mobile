@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dimensions, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthService } from '@/lib/services/AuthService';
@@ -9,11 +9,13 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { profileGalleryService } from '@/lib/services/ProfileGalleryService';
 import PostPhotoViewer from '@/components/media/PostPhotoViewer';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getGalleryColumns, getGridTileWidth } from '@/lib/helpers/responsiveLayout';
 
 type GalleryTabProps = { userId: string };
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const COLUMN_SIZE = (SCREEN_WIDTH - 48) / 3;
+const GALLERY_PADDING = 16;
+const GALLERY_GAP = 8;
 const GALLERY_SKELETON_ITEMS = [
   'gallery-skeleton-1',
   'gallery-skeleton-2',
@@ -26,6 +28,8 @@ const authService = AuthService.getInstance();
 
 export default function GalleryTab({ userId }: GalleryTabProps) {
   const { colors } = useAppTheme();
+  const contentWidth = useContentWidth();
+  const tileSize = getGridTileWidth(contentWidth, getGalleryColumns(contentWidth), GALLERY_PADDING, GALLERY_GAP);
   const viewerId = authService.getCurrentUser()?.uid ?? userId;
   const { resource, refresh, loadMore } = useFeedQuery({ userId: viewerId, scope: 'home', filter: 'all', authorId: userId });
   const router = useRouter();
@@ -50,7 +54,7 @@ export default function GalleryTab({ userId }: GalleryTabProps) {
     return (
       <View style={styles.galleryGrid} accessibilityLabel="Loading profile gallery">
         {GALLERY_SKELETON_ITEMS.map((skeletonId) => (
-          <Skeleton key={skeletonId} width={COLUMN_SIZE} height={COLUMN_SIZE} borderRadius={12} />
+          <Skeleton key={skeletonId} width={tileSize} height={tileSize} borderRadius={12} />
         ))}
       </View>
     );
@@ -90,7 +94,7 @@ export default function GalleryTab({ userId }: GalleryTabProps) {
           onPress={() => handleOpenMedia(mediaItem)}
           accessibilityRole="imagebutton"
           accessibilityLabel={mediaItem.type === 'video' ? 'Open video' : 'View photo full screen'}
-          style={styles.mediaTile}
+          style={[styles.mediaTile, { width: tileSize, height: tileSize }]}
         >
           <CachedImage uri={mediaItem.typeUrl} style={styles.mediaImage} recyclingKey={mediaItem.id || mediaItem.typeUrl} />
           {mediaItem.type === 'video' ? (
@@ -111,13 +115,13 @@ export default function GalleryTab({ userId }: GalleryTabProps) {
 }
 
 const styles = StyleSheet.create({
-  galleryGrid: { padding: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  galleryGrid: { padding: GALLERY_PADDING, flexDirection: 'row', flexWrap: 'wrap', gap: GALLERY_GAP },
   centeredState: { paddingVertical: 40, paddingHorizontal: 24, alignItems: 'center' },
   errorText: { textAlign: 'center' },
   retryButton: { marginTop: 12, minHeight: 44, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   emptyText: { marginTop: 10, fontSize: 14, fontWeight: '500' },
   staleNotice: { width: '100%', minHeight: 40, paddingHorizontal: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  mediaTile: { width: COLUMN_SIZE, height: COLUMN_SIZE, borderRadius: 12, overflow: 'hidden', backgroundColor: '#0f172a', position: 'relative' },
+  mediaTile: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#0f172a', position: 'relative' },
   mediaImage: { width: '100%', height: '100%' },
   videoBadge: { position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0, 0, 0, 0.6)', justifyContent: 'center', alignItems: 'center' },
   loadMoreButton: { width: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' },

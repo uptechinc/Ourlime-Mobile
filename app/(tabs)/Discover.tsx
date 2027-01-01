@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   StatusBar,
   Image,
-  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -37,11 +36,12 @@ import { linkPresentationService } from '@/lib/services/LinkPresentationService'
 import ShareContentSheet from '@/components/sharing/ShareContentSheet';
 import ContactSyncCard from '@/components/discover/ContactSyncCard';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getDiscoverCardWidth } from '@/lib/helpers/responsiveLayout';
 
 const authService = AuthService.getInstance();
 const relationshipService = RelationshipService.getInstance();
 const searchService = SearchService.getInstance();
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const SEE_ALL = { minHeight: 44, justifyContent: 'center' } as const;
 /** The reason most suggestions have; the heading already says it. */
 const USUAL_REASON = 'Suggested for you';
@@ -63,6 +63,7 @@ function SectionLoadError({ message, onRetry, textColor, inset = false }: Sectio
 
 export default function DiscoverScreen() {
   const { isDark, colors } = useAppTheme();
+  const communityCardWidth = getDiscoverCardWidth(useContentWidth());
   const router = useRouter();
   const { activeUserId } = useAppData();
   const { resource, refresh, removeSuggestion } = useDiscoverResource(activeUserId ?? '');
@@ -407,7 +408,7 @@ export default function DiscoverScreen() {
                     key={community.id}
                     onPress={() => router.push({ pathname: '/communities/[id]', params: { id: community.id } })}
                     style={{
-                      width: SCREEN_WIDTH * 0.72,
+                      width: communityCardWidth,
                       borderRadius: 20,
                       backgroundColor: colors.surface,
                       borderWidth: 1,

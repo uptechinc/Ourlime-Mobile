@@ -12,6 +12,7 @@ import {
 import { projectService } from '@/lib/services/ProjectService';
 import type { CommunityLinkCandidate, ProjectRecord } from '@/lib/types/project';
 import { withCleanup } from '@/lib/utils/withCleanup';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type ProjectCommunityLinkCardProps = {
   project: ProjectRecord;
@@ -153,7 +154,7 @@ function CommunityPickerModal({ visible, projectId, onClose }: CommunityPickerMo
   const close = (): void => { if (!sending) onClose(); };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={close}>
+    <Modal visible={visible} animationType="slide" onRequestClose={close}><ReadableColumn>
       <View style={{ flex: 1, backgroundColor: colors.canvas }}>
         <ProjectScreenHeader
           title="Link to a Community"
@@ -190,7 +191,7 @@ function CommunityPickerModal({ visible, projectId, onClose }: CommunityPickerMo
           <ProjectButton label="Send request" busyLabel="Sending…" isBusy={sending} isDisabled={!selected} onPress={() => void handleSend()} />
         </View>
       </View>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 

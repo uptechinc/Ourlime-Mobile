@@ -1,11 +1,12 @@
 import { useMemo, type ReactNode } from 'react';
-import { ActivityIndicator, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CheckCircle2, Trash2, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 type ReviewSheetProps = {
   visible: boolean;
@@ -23,11 +24,12 @@ type ReviewSheetProps = {
 /** A bottom sheet for writing or editing a review: header, scrolling form, and a pinned footer above the keyboard. */
 export function ReviewSheet({ visible, title, subtitle, onClose, isBusy = false, footer, children }: ReviewSheetProps) {
   const { colors } = useAppTheme();
+  const sheetHostHeight = useSheetHostHeight();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const close = () => { if (!isBusy) onClose(); };
   return <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={close}>
-    <KeyboardSafeView style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+    <KeyboardSafeView style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
       <ModalBackdrop onPress={close} accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
       <ModalMotionSurface variant="sheet" style={{ maxHeight: '92%' }}>
         <SwipeDismissSurface visible={visible} onDismiss={close} disabled={isBusy} handleColor={colors.border} accessibilityLabel="Swipe down to close" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>

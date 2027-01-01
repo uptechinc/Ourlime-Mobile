@@ -31,6 +31,7 @@ import { notificationDestinationRegistry } from '@/lib/navigation/NotificationDe
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 const notificationService = NotificationService.getInstance();
 
 type NotificationsModalProps = {
@@ -707,7 +708,7 @@ export default function NotificationsModal({ visible = true, onClose, mode = 'mo
   };
 
   const workspace = (
-      <Animated.View style={[{ flex: 1 }, mode === 'modal' ? swipeDismiss.animatedStyle : undefined]}>
+      <Animated.View style={[{ flex: 1 }, mode === 'modal' ? swipeDismiss.animatedStyle : undefined]}><ReadableColumn>
       <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.surface} />
         {mode === 'modal' ? <SwipeDismissHandle gesture={swipeDismiss.gesture} color={colors.border} animatedStyle={swipeDismiss.handleAnimatedStyle} accessibilityLabel="Swipe down to close notifications" /> : null}
@@ -970,7 +971,7 @@ export default function NotificationsModal({ visible = true, onClose, mode = 'mo
           />
         ) : null}
       </SafeAreaView>
-      </Animated.View>
+      </ReadableColumn></Animated.View>
   );
 
   if (mode === 'screen') return workspace;

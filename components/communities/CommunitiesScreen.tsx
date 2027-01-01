@@ -7,7 +7,6 @@ import {
 	Text,
 	TextInput,
 	TouchableOpacity,
-	useWindowDimensions,
 	View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -47,6 +46,7 @@ import type { ChildSafetyIntakeValues } from '@/lib/types/childSafety';
 import CommunityFiltersSheet from './CommunityFiltersSheet';
 import CommunityCardSkeleton from './CommunityCardSkeleton';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type ConfirmationAction = 'leave' | null;
 type ConfirmationState = {
@@ -68,7 +68,7 @@ const SCOPES: { value: CommunityDirectoryScope; label: string }[] = [
 
 export default function CommunitiesScreen() {
 	const { colors } = useAppTheme();
-	const { width } = useWindowDimensions();
+	const width = useContentWidth();
 	const { activeUserId } = useAppData();
 	const [searchText, setSearchText] = useState('');
 	const [searchQuery, setSearchQuery] = useState('');

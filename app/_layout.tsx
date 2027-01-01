@@ -30,6 +30,7 @@ import RegionalAccessRestrictedModal from '@/components/ui/RegionalAccessRestric
 import BirthDatePromptModal from '@/components/safety/BirthDatePromptModal';
 import AppUpdateRequiredModal from '@/components/ui/AppUpdateRequiredModal';
 import AppUpdateSheet from '@/components/ui/AppUpdateSheet';
+import { renderRootScreen } from '@/components/navigation/ResponsiveScreen';
 
 export { RouteErrorBoundary as ErrorBoundary } from '@/components/ui/AppErrorBoundary';
 
@@ -73,6 +74,7 @@ function AppRouteTree() {
         <AppDrawerProvider>
         <NotificationProvider>
           <Stack
+            screenLayout={renderRootScreen}
             screenOptions={{
               headerShown: false,
               animation: 'slide_from_right',

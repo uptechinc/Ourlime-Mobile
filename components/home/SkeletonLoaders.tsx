@@ -1,10 +1,11 @@
-import { View, Dimensions } from 'react-native';
+import { View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { SkeletonBox, SkeletonCircle } from '@/components/ui/Skeleton';
 import { feedCardContainerStyle } from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/feedCardStyles';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getDiscoverCardWidth } from '@/lib/helpers/responsiveLayout';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
 
 type SkeletonTextLineProps = {
   /** Font size of the real text; the bar is drawn at ~80% of it. */
@@ -152,10 +153,11 @@ export function SkeletonUserCard() {
 /** Discover → Featured Communities card (72% screen wide, 110 cover, title, members, "View community"). */
 export function SkeletonCommunityCard() {
   const { colors } = useAppTheme();
+  const cardWidth = getDiscoverCardWidth(useContentWidth());
   return (
     <View
       style={{
-        width: SCREEN_WIDTH * 0.72,
+        width: cardWidth,
         borderRadius: 20,
         backgroundColor: colors.surface,
         borderWidth: 1,

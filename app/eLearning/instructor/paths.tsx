@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { AlertCircle, Circle, MinusCircle, Plus, Route, ShieldAlert } from 'lucide-react-native';
@@ -18,6 +18,7 @@ import { pathLevelLabel } from '@/lib/services/LearningDepthRules';
 import { serverMessage } from '@/lib/services/TeachingWorkflowService';
 import { canLearning, learningDenialReason } from '@/lib/utils/learningPermissions';
 import type { Course, ManagedLearningPath } from '@/lib/types/course';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 900;
 
@@ -32,7 +33,7 @@ type Gate = 'loading' | 'allowed' | 'denied' | 'error';
 export default function InstructorPathsScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { activeUserId } = useAppData();
   const { authorization, loading: accessLoading } = usePageAccess();

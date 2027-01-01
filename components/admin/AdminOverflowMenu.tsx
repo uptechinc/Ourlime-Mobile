@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -9,6 +9,7 @@ import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { getAdminTone, radius, space, type } from '@/lib/admin/adminTokens';
 import type { AdminOverflowItem } from '@/lib/admin/adminTypes';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 export type { AdminOverflowItem } from '@/lib/admin/adminTypes';
 
@@ -30,6 +31,7 @@ export type AdminOverflowMenuProps = {
  */
 export default function AdminOverflowMenu({ items, trigger = 'header', title = 'Actions', triggerLabel = 'More actions', disabled = false }: AdminOverflowMenuProps) {
 	const { colors } = useAppTheme();
+	const sheetHostHeight = useSheetHostHeight();
 	const insets = useSafeAreaInsets();
 	const [visible, setVisible] = useState(false);
 	const pendingActionRef = useRef<(() => void) | null>(null);
@@ -112,7 +114,7 @@ export default function AdminOverflowMenu({ items, trigger = 'header', title = '
 				onDismiss={runPendingAction}
 			>
 				{/* Same Android full-screen workaround as FilterSheet, so the sheet sits on the bottom edge. */}
-				<View style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+				<View style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
 					<ModalBackdrop onPress={handleClose} accessibilityLabel={`Close ${title.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
 					<ModalMotionSurface variant="sheet" style={{ maxHeight: '80%' }}>
 						<SwipeDismissSurface

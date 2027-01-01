@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, BarChart2, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Circle, ClipboardList, HelpCircle, MessageSquareText } from 'lucide-react-native';
@@ -12,6 +12,7 @@ import { useAppData } from '@/lib/contexts/AppDataContext';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
 import { settleAll } from '@/lib/utils/settleAll';
 import type { AssignmentSubmission, Course, CourseModule, Enrollment, GradeRow, GradeStatus, QuizAttemptRecord } from '@/lib/types/course';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 760;
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -39,7 +40,7 @@ export default function CourseGradesScreen() {
   const id = typeof courseId === 'string' ? courseId : '';
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [course, setCourse] = useState<Course | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);

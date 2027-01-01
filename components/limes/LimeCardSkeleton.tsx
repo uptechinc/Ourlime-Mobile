@@ -1,40 +1,35 @@
 import type { ReactNode } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getGridTileWidth, getLimeGridColumns } from '@/lib/helpers/responsiveLayout';
 
 /* Same grid maths as the profile Limes / Reposts tabs. */
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const COLUMN_GAP = 8;
 const HORIZONTAL_PADDING = 12;
-const NUM_COLUMNS = 2;
-export const SKELETON_CARD_WIDTH =
-  (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - COLUMN_GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
-export const SKELETON_CARD_HEIGHT = SKELETON_CARD_WIDTH * (16 / 9);
 
 /** Bars drawn on the card's dark caption overlay. */
 const OVERLAY_BAR_COLOR = 'rgba(255, 255, 255, 0.35)';
 
 type LimeCardSkeletonProps = {
-  width?: number;
-  height?: number;
   /** Reposted Limes show a "Repost" badge in the top-left corner. */
   showRepostBadge?: boolean;
 };
 
 /** One Lime thumbnail card: rounded 14 surface, thumbnail, bottom overlay with caption and like/comment counts. */
 export function LimeCardSkeleton({
-  width = SKELETON_CARD_WIDTH,
-  height = SKELETON_CARD_HEIGHT,
   showRepostBadge = false,
 }: LimeCardSkeletonProps): ReactNode {
   const { colors } = useAppTheme();
+  const contentWidth = useContentWidth();
+  const width = getGridTileWidth(contentWidth, getLimeGridColumns(contentWidth), HORIZONTAL_PADDING, COLUMN_GAP);
 
   return (
     <View
       style={[
         styles.card,
-        { width, height, backgroundColor: colors.surface, borderColor: colors.border },
+        { width, height: width * (16 / 9), backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
       {/* Thumbnail */}
@@ -73,7 +68,7 @@ type LimeGridSkeletonProps = {
   showHeader?: boolean;
 };
 
-/** The profile Limes tab while it loads (12 padding, two columns, 8 gap). */
+/** The profile Limes tab while it loads (12 padding, 8 gap, two columns on phones). */
 export function LimeGridSkeleton({ count = 4, showHeader = false }: LimeGridSkeletonProps): ReactNode {
   return (
     <View style={styles.gridContainer} accessibilityLabel="Loading Limes">

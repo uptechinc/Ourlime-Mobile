@@ -6,6 +6,7 @@ import { EyeOff, Flag, Info, Megaphone, MoreHorizontal } from 'lucide-react-nati
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
 import { adPilotService, type SponsoredPost } from '@/lib/services/AdPilotService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type SponsoredPostCardProps = {
   post: SponsoredPost;
@@ -105,7 +106,7 @@ export default function SponsoredPostCard({ post, onHidden }: SponsoredPostCardP
 
       <Modal visible={isMenuOpen} transparent animationType="fade" onRequestClose={() => setIsMenuOpen(false)}>
         <Pressable style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }} onPress={() => setIsMenuOpen(false)}>
-          <Pressable style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingBottom: 32 }}>
+          <Pressable style={{ backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingBottom: 32 }}>
             <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 8 }} />
             {menuItem('Hide ad', <EyeOff size={20} color={colors.icon} />, () => void handleHide())}
             {menuItem('Report ad', <Flag size={20} color={colors.icon} />, () => { setIsMenuOpen(false); setIsReportOpen(true); })}

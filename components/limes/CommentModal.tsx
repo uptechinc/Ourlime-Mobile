@@ -39,6 +39,7 @@ import type { ChildSafetyIntakeValues } from '@/lib/types/childSafety';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MentionSuggestionList from '@/components/ui/MentionSuggestionList';
 import { useMentionAutocomplete } from '@/lib/hooks/useMentionAutocomplete';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 const authService = AuthService.getInstance();
 const moderationService = ModerationService.getInstance();
@@ -908,7 +909,7 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 28,
+    ...SHEET_COLUMN, borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: 8,
     paddingHorizontal: 20,

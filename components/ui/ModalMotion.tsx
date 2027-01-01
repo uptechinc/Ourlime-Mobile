@@ -16,6 +16,7 @@ import Animated, {
   ZoomIn,
   ZoomOut,
 } from 'react-native-reanimated';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -64,7 +65,7 @@ export function ModalMotionSurface({ children, variant, style }: ModalMotionSurf
         : ZoomOut.duration(150);
 
   return (
-    <Animated.View entering={entering} exiting={exiting} style={style}>
+    <Animated.View entering={entering} exiting={exiting} style={variant === 'sheet' ? [SHEET_COLUMN, style] : style}>
       {children}
     </Animated.View>
   );

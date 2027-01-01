@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
@@ -14,6 +14,7 @@ import { useAppData } from '@/lib/contexts/AppDataContext';
 import { instructorService, type InstructorCourse, type InstructorStatus } from '@/lib/services/InstructorService';
 import { courseStagePresentation } from '@/components/eLearning/instructor/courseStatus';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 820;
 const THUMB_WIDTH = 72;
@@ -30,7 +31,7 @@ export default function InstructorGradingCoursesScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [status, setStatus] = useState<InstructorStatus | null>(null);
   const [courses, setCourses] = useState<InstructorCourse[]>([]);

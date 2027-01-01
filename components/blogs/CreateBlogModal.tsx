@@ -26,6 +26,7 @@ import RichBlogContent from '@/components/blog/RichBlogContent';
 import { stripHtml } from '@/lib/utils/htmlUtils';
 import { BLOG_COMMENT_MODE_LABELS, BLOG_COMMENT_MODES, BLOG_LICENCE_LABELS, BLOG_SELECTABLE_LICENCES, blogPublishingService } from '@/lib/services/BlogPublishingService';
 import type { BlogCategoryOption, BlogEditorDraft, BlogEditorSource, BlogPostDetail, BlogSubmitStatus } from '@/lib/types/blog';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type CreateBlogModalProps = {
   isOpen: boolean;
@@ -665,7 +666,7 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
   const primaryDisabled = isLastStep ? !disclaimerAccepted || isBusy : !canProceed(currentStep);
 
   return (
-    <Modal visible={isOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (!isBusy) onClose(); }}>
+    <Modal visible={isOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (!isBusy) onClose(); }}><ReadableColumn>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={[styles.screen, { backgroundColor: colors.canvas }]}>
         <View style={[styles.header, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Pressable onPress={onClose} disabled={isBusy} style={styles.headerIcon} accessibilityLabel="Close editor">
@@ -717,7 +718,7 @@ export default function CreateBlogModal({ isOpen, onClose, userId, onSuccess, ed
         onConfirm={handleNoticeClose}
         onClose={handleNoticeClose}
       />
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 

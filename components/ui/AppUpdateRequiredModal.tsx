@@ -5,6 +5,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useAppVersionGate } from '@/lib/hooks/useAppVersionGate';
 import { useAppUpdate } from '@/lib/hooks/useAppUpdate';
 import AppUpdatePanel from '@/components/ui/AppUpdatePanel';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 /**
  * Blocks the app when this build is older than siteConfig/mobileApp.minimumVersion. On sideload builds with a
@@ -21,7 +22,7 @@ export default function AppUpdateRequiredModal() {
   const isFlowUnderWay = status !== 'available' && status !== 'checking' && status !== 'up_to_date' && status !== 'idle';
 
   return (
-    <Modal visible transparent={false} animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
+    <Modal visible transparent={false} animationType="fade" statusBarTranslucent onRequestClose={() => undefined}><ReadableColumn>
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 24 }}>
           <View style={{ alignItems: 'center' }}>
@@ -72,6 +73,6 @@ export default function AppUpdateRequiredModal() {
           ) : null}
         </ScrollView>
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }

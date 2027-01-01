@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import type { ReactElement } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Skeleton, SkeletonCircle, SkeletonText } from '@/components/ui/Skeleton';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 /**
  * Loading skeletons for every E-Learning screen. Each one mirrors the real screen's layout values
@@ -158,7 +159,7 @@ function HomeCourseCardSkeleton({ styles }: { styles: Styles }): ReactElement {
 /** Course updates, the tab chips and the Learning Materials card: what the home screen shows below the hero while it loads. */
 export function ELearningHomeContentSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const updateCardWidth = (width - 64) * 0.85;
   return (
     <>
@@ -224,7 +225,7 @@ export function ELearningHomeContentSkeleton(): ReactElement {
 export function ELearningPageSkeleton(): ReactElement {
   const { colors } = useAppTheme();
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.pageRoot}>
       <PageHeaderSkeleton titleWidth={96} />
@@ -439,7 +440,7 @@ export function CourseModulesSkeleton(): ReactElement {
 /** Title, the three stat cards and the learning path modules. Place inside the screen's centred `scroll` ScrollView. */
 export function CourseGradesSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const isWide = width >= 600;
   return (
     <View style={[styles.gradesColumn, { width: Math.min(width, 760) }]}>
@@ -590,7 +591,7 @@ const INSTRUCTOR_ACTION_ROWS = [
 /** Status card, stats, "My courses" header and instructor course cards. Place inside the screen's centred `scroll` ScrollView. */
 export function InstructorDashboardSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const isWide = width >= 640;
   return (
     <View style={[styles.instructorColumn, { width: Math.min(width, 900) }]}>
@@ -655,7 +656,7 @@ export function InstructorDashboardSkeleton(): ReactElement {
 /** Cover, status/category, title, meta, action buttons, stats, About and Curriculum. Place inside the screen's centred `scroll` ScrollView. */
 export function InstructorCourseSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   return (
     <View style={[styles.instructorCourseColumn, { width: Math.min(width, 860) }]}>
       <Skeleton width="100%" height={Math.min((Math.min(width, 860) - 32) * (9 / 16), 320)} borderRadius={16} />
@@ -713,7 +714,7 @@ export function InstructorCourseSkeleton(): ReactElement {
 /** Course title, counts line and the collapsed quiz/assignment groups. Place inside the screen's centred `scroll` ScrollView. */
 export function InstructorGradingSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   return (
     <View style={[styles.instructorCourseColumn, { width: Math.min(width, 820) }]}>
       <SkeletonLine width="80%" fontSize={14} />
@@ -741,7 +742,7 @@ export function InstructorGradingSkeleton(): ReactElement {
 /** Step progress, step label, the "Select application type" section with its two cards and the Cancel / Continue buttons. */
 export function InstructorApplicationSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   return (
     <ScrollView scrollEnabled={false} contentContainerStyle={styles.centredScroll}>
       <View style={[styles.applicationColumn, { width: Math.min(width, 720) }]}>
@@ -993,7 +994,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
 /** The hub below its search field: the continue card, the shortcut tiles and two course cards. */
 export function ELearningHubSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const cardWidth = width - 32;
   return (
     <>

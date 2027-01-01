@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Skeleton, SkeletonCircle } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { CommunityTab } from '@/lib/types/community';
@@ -11,6 +11,7 @@ import {
   CommunityPostsSkeleton,
   SkeletonLines,
 } from './CommunityWorkspaceSkeletons';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type CommunityDetailSkeletonProps = {
   activeTab?: CommunityTab;
@@ -26,7 +27,7 @@ const TAB_WIDTHS = [71, 80, 68, 89, 75, 92];
  */
 export default function CommunityDetailSkeleton({ activeTab = 'posts' }: CommunityDetailSkeletonProps): ReactNode {
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const isNarrow = width < 390;
 
   return (

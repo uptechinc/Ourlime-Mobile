@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Award, ShieldCheck, ShieldX } from 'lucide-react-native';
@@ -12,6 +12,7 @@ import { contentShareService } from '@/lib/services/ContentShareService';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { Certificate, PublicCertificate } from '@/lib/types/course';
 import { learningCollaborationService } from '@/lib/services/LearningCollaborationService';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 const CONTENT_MAX_WIDTH = 720;
@@ -27,7 +28,7 @@ export default function CertificateScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const certificateCode = typeof code === 'string' ? decodeURIComponent(code).toUpperCase() : '';
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [notice, setNotice] = useState<string | null>(null);

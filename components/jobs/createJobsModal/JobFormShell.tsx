@@ -6,6 +6,7 @@ import { AlertCircle, X } from 'lucide-react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { JOBS_ACTION_GREEN } from '@/components/jobs/JobCardParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type ThemeColors = ReturnType<typeof useAppTheme>['colors'];
 
@@ -38,7 +39,7 @@ export default function JobFormShell({ visible, title, description, onClose, foo
   const { colors } = useAppTheme();
   const styles = useMemo(() => createShellStyles(colors), [colors]);
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onClose}><ReadableColumn>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.safeArea}>
         <JobSheetHeader title={title} subtitle={description} onClose={onClose} closeLabel={`Close ${title}`} action={headerAction} />
         {progress ? <FormStepper progress={progress} /> : null}
@@ -55,7 +56,7 @@ export default function JobFormShell({ visible, title, description, onClose, foo
           </View>
         </KeyboardSafeView>
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 

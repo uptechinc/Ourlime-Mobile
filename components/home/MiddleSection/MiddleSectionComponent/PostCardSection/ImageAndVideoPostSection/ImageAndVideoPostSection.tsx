@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useIsFocused } from 'expo-router';
 import {
-  Dimensions,
   ScrollView,
   Text,
   View,
@@ -9,6 +8,7 @@ import {
   TouchableOpacity,
   Platform,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,8 @@ import PostPhotoViewer from '@/components/media/PostPhotoViewer';
 import PostVideoViewer, { type PostViewerVideo } from '@/components/media/PostVideoViewer';
 import { FEED_BUFFER_OPTIONS, useFeedVideoRecovery } from '@/lib/hooks/useFeedVideoRecovery';
 import { useFeedPlaybackHoldStore, useIsFeedPlaybackHeld } from '@/lib/store/useFeedPlaybackHoldStore';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getPostMediaHeight } from '@/lib/helpers/responsiveLayout';
 
 type DisplayPostMedia = {
   id?: string;
@@ -43,8 +45,6 @@ type ImageAndVideoPostSectionProps = {
   shouldLoadVideo?: boolean;
   onLike?: () => void;
 };
-
-const MEDIA_WIDTH = Dimensions.get('window').width;
 
 function ImagePostItem({
   url,
@@ -400,12 +400,21 @@ export default function ImageAndVideoPostSection({
   onLike,
 }: ImageAndVideoPostSectionProps) {
   const isScreenFocused = useIsFocused();
+  const contentWidth = useContentWidth();
+  const { height: windowHeight } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [mediaWidth, setMediaWidth] = useState(MEDIA_WIDTH);
+  const [mediaWidth, setMediaWidth] = useState(contentWidth);
   const [seeking, setSeeking] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerVideo, setViewerVideo] = useState<PostViewerVideo | null>(null);
+  const mediaHeight = getPostMediaHeight(mediaWidth, windowHeight);
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+  // Rotating or resizing changes the slide width, which would leave the carousel between two slides.
+  useEffect(() => {
+    if (activeIndexRef.current > 0) scrollRef.current?.scrollTo({ x: activeIndexRef.current * mediaWidth, animated: false });
+  }, [mediaWidth]);
   const photoUrls = media.filter((item) => item.type === 'image').map((item) => item.typeUrl);
 
   const handleOpenPhoto = (mediaIndex: number) => {
@@ -447,7 +456,7 @@ export default function ImageAndVideoPostSection({
         {media.map((item, index) => (
           <View
             key={item.id ?? `${item.typeUrl}-${index}`}
-            style={{ width: mediaWidth, height: 330, backgroundColor: '#111827' }}
+            style={{ width: mediaWidth, height: mediaHeight, backgroundColor: '#111827' }}
           >
             {item.type === 'video' && shouldLoadVideo && index === activeIndex ? (
               <VideoPostItem

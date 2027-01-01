@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -18,6 +18,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { instructorService } from '@/lib/services/InstructorService';
 import type { AssignmentFile } from '@/lib/types/course';
 import type { PickedUpload } from '@/lib/types/instructor';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type AssessmentMode = 'submission' | 'practical' | 'oral';
 const ASSESSMENT_MODES: { value: AssessmentMode; label: string; hint: string }[] = [
@@ -58,7 +59,7 @@ export default function CreateAssignmentScreen() {
   const id = typeof courseId === 'string' ? courseId : '';
   const courseName = typeof courseTitle === 'string' && courseTitle ? courseTitle : undefined;
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView | null>(null);
   const [title, setTitle] = useState('');

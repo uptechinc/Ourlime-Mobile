@@ -17,6 +17,7 @@ import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 const GIF_CATEGORIES = [
   { label: 'Trending', query: '' },
@@ -182,7 +183,7 @@ type ThemeColors = ReturnType<typeof useAppTheme>['colors'];
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: colors.modalScrim, justifyContent: 'flex-end' },
-  sheet: { height: '80%', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
+  sheet: { height: '80%', backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12 },
   title: { flex: 1, color: colors.text, fontSize: 18, fontWeight: '900' },
   closeButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.control },

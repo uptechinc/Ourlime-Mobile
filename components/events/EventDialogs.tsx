@@ -7,6 +7,7 @@ import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import type { EventRegistration } from '@/lib/services/EventEngagementService';
 import type { RegistrationAnswers, RegistrationQuestion } from '@/types/eventTypes';
+import { DIALOG_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type DialogButton = { label: string; onPress: () => void; tone?: 'primary' | 'secondary' | 'danger'; disabled?: boolean };
 type EventDialogProps = { visible: boolean; title: string; description?: string; onClose: () => void; buttons: DialogButton[]; children?: ReactNode; isBusy?: boolean };
@@ -210,7 +211,7 @@ export function RegistrationsDialog({ visible, questions, registrations, onClose
 
 const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   scrim: { flex: 1, backgroundColor: colors.modalScrim, justifyContent: 'center', paddingHorizontal: 16 },
-  card: { maxHeight: '88%', backgroundColor: colors.surface, borderRadius: 20, overflow: 'hidden' },
+  card: { ...DIALOG_COLUMN, maxHeight: '88%', backgroundColor: colors.surface, borderRadius: 20, overflow: 'hidden' },
   cardKeyboard: { maxHeight: '100%', flexShrink: 1 },
   header: { flexDirection: 'row', gap: 12, padding: 18, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   flex: { flex: 1 },

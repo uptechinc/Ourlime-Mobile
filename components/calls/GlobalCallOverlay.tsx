@@ -169,7 +169,7 @@ export default function GlobalCallOverlay() {
 
   return (
     <Modal visible transparent statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" animationType="none" onRequestClose={coordinator.minimize}>
-      <SwipeDismissSurface visible onDismiss={coordinator.minimize} handleColor="rgba(255,255,255,0.35)" accessibilityLabel="Swipe down to minimize call" style={{ flex: 1, backgroundColor: '#0b141a' }}>
+      <SwipeDismissSurface visible isFullBleed onDismiss={coordinator.minimize} handleColor="rgba(255,255,255,0.35)" accessibilityLabel="Swipe down to minimize call" style={{ flex: 1, backgroundColor: '#0b141a' }}>
         {primary === null ? <CallPatternBackground /> : null}
         {isVideo ? <AgoraVideoViews primary={primary} pip={pip} remoteUid={remoteUid} pipStyle={pipStyle} onSwapFocus={coordinator.swapVideoFocus} onToggleControls={handleToggleControls} /> : null}
         {/* Dim my own camera behind the incoming-call screen so the caller's details stay readable. */}

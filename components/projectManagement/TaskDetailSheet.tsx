@@ -7,6 +7,7 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useProjectMembers } from '@/lib/hooks/useProjectMembers';
 import type { Task } from '@/lib/types/project';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type TaskDetailSheetProps = Omit<TaskScreenProps, 'task'> & {
   /** null closes the sheet. Pass the task from the live list, so changes show at once. */
@@ -19,7 +20,7 @@ export default function TaskDetailSheet({ task, teamMembers, ...props }: TaskDet
   const { members } = useProjectMembers(task ? props.project.id : null, teamMembers);
   if (!task) return null;
   return (
-    <Modal visible animationType="slide" onRequestClose={props.onClose}>
+    <Modal visible animationType="slide" onRequestClose={props.onClose}><ReadableColumn>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.surface }}>
           <KeyboardSafeView style={{ flex: 1 }}>
@@ -28,6 +29,6 @@ export default function TaskDetailSheet({ task, teamMembers, ...props }: TaskDet
           <AppToastHost isInSheet />
         </SafeAreaView>
       </GestureHandlerRootView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }

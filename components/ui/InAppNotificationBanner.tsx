@@ -19,6 +19,7 @@ import UserAvatar from '@/components/ui/UserAvatar';
 import { inAppNotificationService, type InAppNotificationPayload } from '@/lib/services/InAppNotificationService';
 import { notificationDestinationRegistry } from '@/lib/navigation/NotificationDestinationRegistry';
 import { notificationService } from '@/lib/services/NotificationService';
+import { DIALOG_MAX_WIDTH } from '@/lib/helpers/responsiveLayout';
 
 type BannerData = InAppNotificationPayload;
 
@@ -216,6 +217,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
+    maxWidth: DIALOG_MAX_WIDTH,
     borderRadius: 22,
     borderWidth: 1.5,
     paddingVertical: 10,

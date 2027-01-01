@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, ImageOff, X } from 'lucide-react-native';
 import { toast } from 'sonner-native';
@@ -9,6 +9,8 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { profileMediaService, type ProfileImageItem, type ProfileImageUse } from '@/lib/services/ProfileMediaService';
 import type { ProfileTheme } from '@/lib/profile/profileThemes';
 import ProfileBackgroundSection from './ProfileBackgroundSection';
+import ReadableColumn from '@/components/ui/ReadableColumn';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type ProfileCustomizationSheetProps = {
   visible: boolean;
@@ -33,7 +35,7 @@ export default function ProfileCustomizationSheet({ visible, userId, profileThem
   const insets = useSafeAreaInsets();
   const safeTop = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0);
   const safeBottom = Math.max(insets.bottom, initialWindowMetrics?.insets.bottom ?? 0);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const [images, setImages] = useState<ProfileImageItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedImage, setSelectedImage] = useState<ProfileImageItem | null>(null);
@@ -84,7 +86,7 @@ export default function ProfileCustomizationSheet({ visible, userId, profileThem
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!savingRef.current) onClose(); }}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!savingRef.current) onClose(); }}><ReadableColumn>
       {/* Padding from the insets: inside a sliding iOS modal the native safe-area view can measure 0, which put the title under the clock. */}
       <View style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: safeTop, paddingBottom: safeBottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
@@ -144,6 +146,6 @@ export default function ProfileCustomizationSheet({ visible, userId, profileThem
           )}
         </ScrollView>
       </View>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }

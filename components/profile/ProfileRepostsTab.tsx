@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  Dimensions,
   Image,
   Text,
   TouchableOpacity,
@@ -21,6 +20,8 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { limeThumbnailService } from '@/lib/services/LimeThumbnailService';
 
 import { ProfileRepostsSkeleton } from '@/components/profile/ProfileTabSkeletons';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getGridTileWidth, getLimeGridColumns } from '@/lib/helpers/responsiveLayout';
 
 type ProfileRepostsTabProps = {
   userId: string;
@@ -29,17 +30,15 @@ type ProfileRepostsTabProps = {
 
 type RepostFilter = 'all' | 'posts' | 'limes';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const COLUMN_GAP = 8;
 const HORIZONTAL_PADDING = 12;
-const NUM_COLUMNS = 2;
-const CARD_WIDTH = (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - COLUMN_GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
-const CARD_HEIGHT = CARD_WIDTH * (16 / 9);
 
 const authService = AuthService.getInstance();
 
 export default function ProfileRepostsTab({ userId, refreshKey }: ProfileRepostsTabProps) {
   const { colors } = useAppTheme();
+  const contentWidth = useContentWidth();
+  const cardWidth = getGridTileWidth(contentWidth, getLimeGridColumns(contentWidth), HORIZONTAL_PADDING, COLUMN_GAP);
   const router = useRouter();
   const viewerId = authService.getCurrentUser()?.uid ?? authService.getVerifiedCurrentUser()?.uid ?? userId;
   const isOwnProfile = viewerId === userId;
@@ -237,8 +236,8 @@ export default function ProfileRepostsTab({ userId, refreshKey }: ProfileReposts
                       }
                       activeOpacity={0.85}
                       style={{
-                        width: CARD_WIDTH,
-                        height: CARD_HEIGHT,
+                        width: cardWidth,
+                        height: cardWidth * (16 / 9),
                         borderRadius: 14,
                         overflow: 'hidden',
                         backgroundColor: colors.surface,

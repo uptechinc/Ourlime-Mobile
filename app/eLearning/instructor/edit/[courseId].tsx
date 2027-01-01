@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { BookOpen, ChevronRight, FileText, HelpCircle, Pencil, PlayCircle } from 'lucide-react-native';
@@ -11,6 +11,7 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { instructorService } from '@/lib/services/InstructorService';
 import type { EditorCourse, EditorLesson, EditorModule } from '@/lib/types/courseEditor';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 860;
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -39,7 +40,7 @@ export default function CourseEditorScreen() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { activeUserId } = useAppData();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const columnWidth = Math.min(width, CONTENT_MAX_WIDTH);
 
   const [data, setData] = useState<EditorCourse | null>(null);

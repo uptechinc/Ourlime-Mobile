@@ -6,6 +6,7 @@ import {
 } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import { DIALOG_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 type RichTextEditorProps = {
   /** Initial HTML; read once on mount (the editor owns its content afterwards). */
@@ -184,7 +185,7 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', gap: 2, paddingHorizontal: 6, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   toolButton: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   linkOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 },
-  linkCard: { borderRadius: 18, padding: 18, gap: 10 },
+  linkCard: { ...DIALOG_COLUMN, borderRadius: 18, padding: 18, gap: 10 },
   linkTitle: { fontSize: 17, fontWeight: '800' },
   linkHint: { fontSize: 12 },
   linkInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },

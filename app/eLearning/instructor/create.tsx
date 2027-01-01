@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,6 +28,7 @@ import { formatCourseFileSize } from '@/lib/helpers/courseFiles';
 import { COURSE_MAIN_CATEGORIES, getSubcategories } from '@/lib/constants/courseCategories';
 import { instructorService, type CourseLevel, type InstructorStatus, type NewCourse, type NewCourseLesson, type StagedCourseFile } from '@/lib/services/InstructorService';
 import type { CourseFileKind, CourseLibraryFile } from '@/lib/types/instructor';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const LEVELS: { value: CourseLevel; label: string }[] = [{ value: 'beginner', label: 'Beginner' }, { value: 'intermediate', label: 'Intermediate' }, { value: 'advanced', label: 'Advanced' }];
 /** "Document" is a text lesson with a file attached, as the website's curriculum step stores it (both apps render it). */
@@ -87,7 +88,7 @@ function CourseCreateEditor() {
   const navigation = useNavigation();
   const { colors } = useAppTheme();
   const { activeUserId } = useAppData();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView | null>(null);
   const library = useCourseFileLibrary();

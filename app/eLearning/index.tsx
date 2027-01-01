@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { BookOpen, BookText, Calendar, ChevronRight, ClipboardCheck, GraduationCap, Library, Megaphone, PlayCircle, Presentation, Search, Users } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
@@ -19,6 +19,7 @@ import { teachingWorkflowService } from '@/lib/services/TeachingWorkflowService'
 import { COURSE_MAIN_CATEGORIES, getSubcategories } from '@/lib/constants/courseCategories';
 import type { CourseAnnouncement, Enrollment, InstructorProfile } from '@/lib/types/course';
 import type { LucideIcon } from 'lucide-react-native';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type HubSection = 'courses' | 'schedule';
 type Styles = ReturnType<typeof createStyles>;
@@ -44,7 +45,7 @@ const catalogHref = (params: { category?: string; subcategory?: string; q?: stri
 export default function ELearningScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { activeUserId } = useAppData();
   const { data, instructorStatus, loading, refreshing, error, refresh } = useLearningOverview();

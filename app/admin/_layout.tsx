@@ -7,6 +7,7 @@ import { AdminWorkspaceBodySkeleton } from '@/components/admin/AdminSkeletons';
 import { getAdminTone, radius, space, type } from '@/lib/admin/adminTokens';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { renderWideScreen } from '@/components/navigation/ResponsiveScreen';
 
 type AdminGateNoticeProps = {
 	icon: string;
@@ -90,6 +91,7 @@ export default function AdminLayout() {
 
 	return (
 		<Stack
+			screenLayout={renderWideScreen}
 			screenOptions={{
 				headerShown: false,
 				animation: 'slide_from_right',

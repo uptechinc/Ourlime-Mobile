@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Dimensions, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -10,6 +10,7 @@ import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import { getAdminTone, radius, space, type, type AdminIconName } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { mobileExportService, type MobileExportColumn } from '@/lib/services/MobileExportService';
+import { useSheetHostHeight } from '@/lib/hooks/useSheetHostHeight';
 
 type MobileAdminExportModalProps = {
   visible: boolean;
@@ -42,6 +43,7 @@ export default function MobileAdminExportModal({
   sheetName = 'Data',
 }: MobileAdminExportModalProps) {
   const { colors } = useAppTheme();
+  const sheetHostHeight = useSheetHostHeight();
   const insets = useSafeAreaInsets();
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const pending = getAdminTone(colors, 'pending');
@@ -92,7 +94,7 @@ export default function MobileAdminExportModal({
       onRequestClose={handleClose}
     >
       {/* Same Android full-screen workaround as FilterSheet, so the sheet sits on the bottom edge. */}
-      <View style={{ height: Dimensions.get('screen').height, justifyContent: 'flex-end' }}>
+      <View style={{ height: sheetHostHeight, justifyContent: 'flex-end' }}>
         {/* The backdrop is a sibling behind the sheet, so taps inside the sheet never reach it. */}
         <ModalBackdrop onPress={handleClose} accessibilityLabel="Close export" style={[StyleSheet.absoluteFill, { backgroundColor: colors.modalScrim }]} />
         <ModalMotionSurface variant="sheet" style={{ maxHeight: '80%' }}>

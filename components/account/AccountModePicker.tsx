@@ -6,6 +6,7 @@ import AccountTypeTag from '@/components/account/AccountTypeTag';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { ACCOUNT_MODE_LABELS, readAccountMode } from '@/lib/helpers/accountMode';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 /** The tag on the member's own profile; tapping it opens the Student/Regular switch. */
 export default function AccountModePicker() {
@@ -25,7 +26,7 @@ export default function AccountModePicker() {
       <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={handleClose}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
           <Pressable accessibilityLabel="Close" onPress={handleClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-          <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 16 }}>
+          <View style={{ backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 16 }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>Account type</Text>
             <Text style={{ fontSize: 13, lineHeight: 19, color: colors.mutedText, marginTop: 4, marginBottom: 12 }}>
               Same login, profile, friends and chats. Switch whenever you like.

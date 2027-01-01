@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 const GREEN_THEME = '#10b981';
 const GREEN_BRIGHT = '#01eb53';
@@ -85,7 +86,7 @@ export default function LocationPickerModal({
       animationType="slide"
       transparent={false}
       onRequestClose={handleClose}
-    >
+    ><ReadableColumn>
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
         <View style={styles.container}>
           {/* Header */}
@@ -187,7 +188,7 @@ export default function LocationPickerModal({
           )}
         </View>
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 

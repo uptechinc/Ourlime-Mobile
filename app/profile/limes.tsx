@@ -62,6 +62,14 @@ export default function ProfileLimesScreen() {
   const limesListRef = useRef<FlatList<Reel>>(null);
   const hasInitializedIndex = useRef(false);
 
+  const settledIndexRef = useRef(activeIndex);
+  // Skips -1, which means no Lime is fully in view (mid-swipe or while the window is changing size).
+  if (activeIndex >= 0) settledIndexRef.current = activeIndex;
+  // Rotating or resizing the window changes the page height; keep the same Lime on screen.
+  useEffect(() => {
+    if (settledIndexRef.current > 0) limesListRef.current?.scrollToOffset({ offset: settledIndexRef.current * viewportHeight, animated: false });
+  }, [viewportHeight]);
+
   const handleRefresh = useCallback(async () => {
     if (!targetUserId) return;
     setRefreshing(true);

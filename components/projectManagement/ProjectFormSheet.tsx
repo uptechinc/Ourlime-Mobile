@@ -10,6 +10,7 @@ import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import ProjectColorPicker from '@/components/projectManagement/ProjectColorPicker';
 import { DEFAULT_PROJECT_COLOR } from '@/components/projectManagement/projectColors';
 import type { ProjectRecord } from '@/lib/types/project';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 /**
  * Status is not here: it changes from the project's status menu (a recorded server transition). Visibility is not
@@ -110,7 +111,7 @@ export default function ProjectFormSheet({ visible, project, onClose, onSubmit, 
   const input = { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text, fontSize: 16 };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!savingRef.current) onClose(); }}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!savingRef.current) onClose(); }}><ReadableColumn>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
@@ -170,6 +171,6 @@ export default function ProjectFormSheet({ visible, project, onClose, onSubmit, 
           <AppToastHost isInSheet />
         </SafeAreaView>
       </GestureHandlerRootView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }

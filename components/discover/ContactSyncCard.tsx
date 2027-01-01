@@ -5,6 +5,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import CustomModal from '@/components/ui/CustomModal';
 import { contactSyncService, type ContactSyncStatus } from '@/lib/services/ContactSyncService';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type ContactSyncCardProps = {
   /** Called after matches change so People you may know reloads. */
@@ -226,7 +227,7 @@ export default function ContactSyncCard({ onMatchesChanged }: ContactSyncCardPro
         navigationBarTranslucent
         presentationStyle="overFullScreen"
         onRequestClose={() => { if (!isSyncing) setShowExplainer(false); }}
-      >
+      ><ReadableColumn>
         <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
           <ScrollView contentContainerStyle={{ padding: 24, flexGrow: 1 }}>
             <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: colors.successSurface, alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
@@ -269,7 +270,7 @@ export default function ContactSyncCard({ onMatchesChanged }: ContactSyncCardPro
             </TouchableOpacity>
           </ScrollView>
         </SafeAreaView>
-      </Modal>
+      </ReadableColumn></Modal>
 
       {copy && (
         <CustomModal

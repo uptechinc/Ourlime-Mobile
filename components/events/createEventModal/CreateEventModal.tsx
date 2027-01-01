@@ -31,6 +31,7 @@ import {
   EventLocationFields, EventPricingFields, EventPublishingFields, EventRegistrationQuestionsField, type CustomRecurrenceValue,
 } from '@/components/events/createEventModal/EventFormSections';
 import type { CoOrganizer, Event, EventFormFields, RegistrationQuestion } from '@/types/eventTypes';
+import { DIALOG_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 const authService = AuthService.getInstance();
 const eventService = EventService.getInstance();
@@ -333,6 +334,7 @@ export default function CreateEventModal({ visible, onClose, onCreated, event, c
         <Animated.View
           style={[
             {
+              ...DIALOG_COLUMN,
               backgroundColor: colors.surface,
               borderRadius: 20,
               overflow: 'hidden',

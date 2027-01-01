@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Dimensions, type ViewStyle } from 'react-native';
+import { useWindowDimensions, type ViewStyle } from 'react-native';
 import { Gesture, type PanGesture } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
@@ -18,7 +18,8 @@ import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackSe
 const DISMISS_DISTANCE = 110;
 const DISMISS_VELOCITY = 650;
 const CLOSE_DURATION_MS = 220;
-const CLOSE_DISTANCE = Dimensions.get('window').height + 120;
+/** How far below the window a surface starts and ends. */
+const CLOSE_OVERSHOOT = 120;
 const SPRING_CONFIG = {
   damping: 22,
   stiffness: 230,
@@ -46,6 +47,10 @@ type SwipeDismissResult = {
 
 export function useSwipeDismiss({ visible, onDismiss, disabled = false, animateOnOpen = true, shouldDismiss }: UseSwipeDismissOptions): SwipeDismissResult {
   const translateY = useSharedValue(0);
+  const closeDistance = useWindowDimensions().height + CLOSE_OVERSHOOT;
+  // Read when a surface opens or closes, so rotating while it is open doesn't replay the opening.
+  const closeDistanceRef = useRef(closeDistance);
+  closeDistanceRef.current = closeDistance;
   const onDismissRef = useRef(onDismiss);
   const disabledRef = useRef(disabled);
   const shouldDismissRef = useRef(shouldDismiss);
@@ -63,7 +68,7 @@ export function useSwipeDismiss({ visible, onDismiss, disabled = false, animateO
     if (!visible) return;
     cancelAnimation(translateY);
     if (animateOnOpen) {
-      translateY.value = CLOSE_DISTANCE;
+      translateY.value = closeDistanceRef.current;
       translateY.value = withSpring(0, SPRING_CONFIG);
       return;
     }
@@ -84,7 +89,7 @@ export function useSwipeDismiss({ visible, onDismiss, disabled = false, animateO
       translateY.value = withSpring(0, SPRING_CONFIG);
       return;
     }
-    translateY.value = withTiming(CLOSE_DISTANCE, {
+    translateY.value = withTiming(closeDistanceRef.current, {
       duration: CLOSE_DURATION_MS,
       easing: Easing.out(Easing.cubic),
       reduceMotion: ReduceMotion.System,
@@ -94,15 +99,15 @@ export function useSwipeDismiss({ visible, onDismiss, disabled = false, animateO
   }, [handleDismissed, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(translateY.value, [0, CLOSE_DISTANCE], [1, 0.88], 'clamp'),
+    opacity: interpolate(translateY.value, [0, closeDistance], [1, 0.88], 'clamp'),
     transform: [
       { translateY: translateY.value },
-      { scale: interpolate(translateY.value, [0, CLOSE_DISTANCE], [1, 0.985], 'clamp') },
+      { scale: interpolate(translateY.value, [0, closeDistance], [1, 0.985], 'clamp') },
     ],
   }));
 
   const backdropAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(translateY.value, [0, CLOSE_DISTANCE * 0.72], [1, 0], 'clamp'),
+    opacity: interpolate(translateY.value, [0, closeDistance * 0.72], [1, 0], 'clamp'),
   }));
 
   const handleAnimatedStyle = useAnimatedStyle(() => ({

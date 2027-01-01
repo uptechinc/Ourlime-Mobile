@@ -3,6 +3,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { SkeletonBox, SkeletonCircle } from '@/components/ui/Skeleton';
 import { SkeletonPostCard, SkeletonTextLine } from '@/components/home/SkeletonLoaders';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
 /** Mirrors the Home tab AppHeader (logo + wordmark, 34 avatar, bell and menu buttons). */
@@ -244,7 +245,7 @@ export function HomeStartupSkeleton() {
   const { colors } = useAppTheme();
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <FeedPageSkeleton />
+      <ReadableColumn><FeedPageSkeleton /></ReadableColumn>
       <SkeletonHomeTabBar />
     </View>
   );

@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  Dimensions,
   Image,
   Text,
   TouchableOpacity,
@@ -18,23 +17,23 @@ import { limeThumbnailService } from '@/lib/services/LimeThumbnailService';
 
 import { LimeGridSkeleton } from '@/components/limes/LimeCardSkeleton';
 import { formatCompactCount } from '@/lib/services/ViewTracker';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import { getGridTileWidth, getLimeGridColumns } from '@/lib/helpers/responsiveLayout';
 
 type LimesTabProps = {
   userId: string;
   refreshKey?: number;
 };
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const COLUMN_GAP = 8;
 const HORIZONTAL_PADDING = 12;
-const NUM_COLUMNS = 2;
-const CARD_WIDTH = (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - COLUMN_GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
-const CARD_HEIGHT = CARD_WIDTH * (16 / 9);
 
 const authService = AuthService.getInstance();
 
 export default function LimesTab({ userId, refreshKey }: LimesTabProps) {
   const { colors } = useAppTheme();
+  const contentWidth = useContentWidth();
+  const cardWidth = getGridTileWidth(contentWidth, getLimeGridColumns(contentWidth), HORIZONTAL_PADDING, COLUMN_GAP);
   const router = useRouter();
   const currentUserId = authService.getCurrentUser()?.uid ?? authService.getVerifiedCurrentUser()?.uid ?? userId;
   const isOwnProfile = currentUserId === userId;
@@ -206,8 +205,8 @@ export default function LimesTab({ userId, refreshKey }: LimesTabProps) {
                 onPress={() => handleLimePress(item)}
                 activeOpacity={0.85}
                 style={{
-                  width: CARD_WIDTH,
-                  height: CARD_HEIGHT,
+                  width: cardWidth,
+                  height: cardWidth * (16 / 9),
                   borderRadius: 14,
                   overflow: 'hidden',
                   backgroundColor: colors.surface,

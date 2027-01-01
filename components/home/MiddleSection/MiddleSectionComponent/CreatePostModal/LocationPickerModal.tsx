@@ -9,6 +9,7 @@ import type { PostLocation } from '@/lib/services/PostService';
 import SwipeDismissHandle from '@/components/ui/SwipeDismissHandle';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type LocationPickerModalProps = {
   visible?: boolean;
@@ -132,7 +133,7 @@ export default function LocationPickerModal({ visible = true, initialLocation, o
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" animationType="none" onRequestClose={swipeDismiss.dismissWithAnimation}>
-      <Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}>
+      <Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}><ReadableColumn>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top', 'left', 'right']}>
         <SwipeDismissHandle gesture={swipeDismiss.gesture} color={colors.border} animatedStyle={swipeDismiss.handleAnimatedStyle} accessibilityLabel="Swipe down to close location picker" />
         
@@ -240,7 +241,7 @@ export default function LocationPickerModal({ visible = true, initialLocation, o
         </View>
 
       </SafeAreaView>
-      </Animated.View>
+      </ReadableColumn></Animated.View>
     </Modal>
   );
 }

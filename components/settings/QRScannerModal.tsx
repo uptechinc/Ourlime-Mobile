@@ -16,6 +16,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import QRLoginConfirmModal from '@/components/settings/QRLoginConfirmModal';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import type { QRLoginSession } from '@/lib/types/qrLogin';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type QRScannerModalProps = {
   visible: boolean;
@@ -74,7 +75,7 @@ export default function QRScannerModal({ visible, onClose, onSuccess }: QRScanne
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}><ReadableColumn>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={[styles.container, { backgroundColor: colors.canvas }]}>
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -192,7 +193,7 @@ export default function QRScannerModal({ visible, onClose, onSuccess }: QRScanne
           }}
         />
       </SafeAreaView>
-    </Modal>
+    </ReadableColumn></Modal>
   );
 }
 

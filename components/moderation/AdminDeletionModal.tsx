@@ -15,6 +15,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { adminContentService } from '@/lib/services/AdminContentService';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
 import type { DeletableContentType, PredefinedDeletionCategory, DeletionCategoryOption } from '@/lib/types/adminContent';
+import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
 export type AdminDeletionModalProps = {
   visible: boolean;
@@ -100,7 +101,7 @@ export default function AdminDeletionModal({
         style={{ paddingTop: isKeyboardOpen ? insets.top : 0 }}
       >
         <View
-          style={{ backgroundColor: colors.surface, maxHeight: isKeyboardOpen ? '100%' : '90%', flexShrink: 1 }}
+          style={{ ...SHEET_COLUMN, backgroundColor: colors.surface, maxHeight: isKeyboardOpen ? '100%' : '90%', flexShrink: 1 }}
           className="rounded-t-3xl border-t border-red-500/30 overflow-hidden"
         >
           <View className="w-full items-center pt-3 pb-1">

@@ -8,7 +8,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +63,7 @@ import { prerequisiteBlockMessage } from '@/lib/services/LearningDepthRules';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { courseLanguageLabel, formatCourseEffort } from '@/lib/types/courseDraft';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 /** "en" or "EN" reads as "English"; full names pass through (the authoring list, shared with the website). */
 const readLanguageName = (language: string | undefined): string => courseLanguageLabel(language);
@@ -104,7 +104,7 @@ export default function CourseDetailScreen() {
   const { colors } = useAppTheme();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const { activeUserId } = useAppData();
   const { workspace, loading, refreshing, error: loadError, refresh } = useCourseWorkspace(id);
   const course = workspace?.course ?? null;

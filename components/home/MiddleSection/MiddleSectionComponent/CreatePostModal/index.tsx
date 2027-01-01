@@ -56,6 +56,7 @@ import {
   POST_VERIFICATION_REQUIRED_MESSAGE,
   postAuthorizationService,
 } from '@/lib/services/PostAuthorizationService';
+import ReadableColumn from '@/components/ui/ReadableColumn';
 
 type DraftPollOption = { id: string; text: string };
 type TextSelection = { start: number; end: number };
@@ -465,7 +466,7 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
 
   return (
     <Modal visible transparent statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" animationType="none" onRequestClose={swipeDismiss.dismissWithAnimation} onShow={() => { if (canUseDrafts && initialShowDrafts) setIsDraftsSheetVisible(true); }}>
-      <Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}>
+      <Animated.View style={[{ flex: 1 }, swipeDismiss.animatedStyle]}><ReadableColumn>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top', 'left', 'right']}>
         <SwipeDismissHandle gesture={swipeDismiss.gesture} color={colors.border} animatedStyle={swipeDismiss.handleAnimatedStyle} accessibilityLabel="Swipe down to close post composer" />
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -774,7 +775,7 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
       />
       <CustomModal visible={Boolean(composerFeedback)} title={composerFeedback?.title ?? 'Create post'} message={composerFeedback?.message ?? ''} type="error" onClose={() => setComposerFeedback(null)} />
       <CreateEventModal visible={isEventFormOpen} onClose={() => setIsEventFormOpen(false)} onCreated={() => { setIsEventFormOpen(false); setTogglePostForm(false); }} />
-      </Animated.View>
+      </ReadableColumn></Animated.View>
     </Modal>
   );
 }

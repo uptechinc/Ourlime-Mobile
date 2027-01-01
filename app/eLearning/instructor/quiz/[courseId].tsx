@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -17,6 +17,7 @@ import { QuizQuestionBankPanel } from '@/components/eLearning/instructor/QuizQue
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import type { BankQuestion } from '@/lib/types/quizQuestionBank';
 import type { QuizQuestionInput, QuizQuestionType } from '@/lib/types/instructor';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const CONTENT_MAX_WIDTH = 760;
 const MAX_OPTIONS = 10;
@@ -74,7 +75,7 @@ function QuizEditor({ id, courseName }: { id: string; courseName?: string }) {
   const questionBank = useQuizQuestionBank(id);
   const [bankSaveKey, setBankSaveKey] = useState('');
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView | null>(null);
   const [title, setTitle] = useState('');
