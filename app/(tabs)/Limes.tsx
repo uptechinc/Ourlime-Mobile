@@ -13,15 +13,17 @@ import {
   ActivityIndicator,
   Linking,
   ScrollView,
-  Modal,
   Platform,
   RefreshControl,
   useWindowDimensions,
   type AppStateStatus,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Modal from '@/components/ui/SafeAreaModal';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { LimesFeedSkeleton } from '@/components/limes/LimesFeedSkeleton';
 import Icon from 'react-native-vector-icons/Feather';
@@ -79,7 +81,7 @@ import { useResourceStore } from '@/lib/store/useResourceStore';
 import { formatCompactCount, viewTracker } from '@/lib/services/ViewTracker';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import UserAvatar from '@/components/ui/UserAvatar';
-import { getVerticalVideoFit } from '@/lib/helpers/responsiveLayout';
+import { getLimeRailLayout, getVerticalVideoFit } from '@/lib/helpers/responsiveLayout';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const authService = AuthService.getInstance();
@@ -282,6 +284,9 @@ export default function LimesScreen() {
 
   const [feedTab, setFeedTab] = useState<'forYou' | 'following'>('forYou');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const { width: screenWidth } = useWindowDimensions();
+  // The tabs need the room on the narrowest phones and while a category is showing.
+  const showCreateLabel = screenWidth >= 360 && !activeCategory;
   const [categorySheetVisible, setCategorySheetVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -570,6 +575,8 @@ export default function LimesScreen() {
 
       {/* Top Header Overlay */}
       <SafeAreaView style={styles.topHeader} edges={['top', 'left', 'right']}>
+        {/* Keeps the tabs readable over bright videos and captions burned into the picture */}
+        <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']} style={styles.topShade} />
         {isSharedViewer ? (
           <>
             <TouchableOpacity
@@ -624,9 +631,9 @@ export default function LimesScreen() {
               <View style={styles.tabDivider} />
               <TouchableOpacity
                 onPress={handleClearCategory}
-                style={[styles.tabBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                style={[styles.tabBtn, { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }]}
               >
-                <Text style={[styles.tabText, styles.activeTabText]}>{activeCategory}</Text>
+                <Text numberOfLines={1} style={[styles.tabText, styles.activeTabText, { flexShrink: 1 }]}>{activeCategory}</Text>
                 <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800', marginTop: -2 }}>×</Text>
               </TouchableOpacity>
             </>
@@ -647,11 +654,13 @@ export default function LimesScreen() {
 
           <TouchableOpacity
             onPress={() => setIsCreateModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Create a Lime"
             style={styles.createButton}
             activeOpacity={0.8}
           >
             <Plus size={16} color="#ffffff" />
-            <Text style={styles.createButtonText}>Create</Text>
+            {showCreateLabel ? <Text style={styles.createButtonText}>Create</Text> : null}
           </TouchableOpacity>
         </View>
           </>
@@ -1449,6 +1458,9 @@ export function ReelItem({
   const [posterFailed, setPosterFailed] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
   const videoFit = getVerticalVideoFit(windowWidth, height);
+  const insets = useSafeAreaInsets();
+  const rail = getLimeRailLayout(height, insets.top);
+  const railStyle: ViewStyle = { gap: rail.gap, height: rail.height, width: rail.width, flexWrap: rail.columns > 1 ? 'wrap' : 'nowrap', right: 12 + insets.right };
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenButtonFrame, setFullscreenButtonFrame] = useState<FullscreenButtonFrame>({
     top: Math.round(SCREEN_HEIGHT * 0.27),
@@ -1728,7 +1740,7 @@ export function ReelItem({
       <PlayfulFloatingHeart ref={heartRef} size={110} />
 
       {/* 5. Right Sidebar — highest z-index, fully interactive */}
-      <View style={styles.rightSidebar} pointerEvents="box-none">
+      <View style={[styles.rightSidebar, railStyle]} pointerEvents="box-none">
         <TouchableOpacity onPress={onToggleMute} style={styles.actionBtn} activeOpacity={0.7}>
           {muted ? <VolumeX size={26} color="#ffffff" /> : <Volume2 size={26} color="#ffffff" />}
         </TouchableOpacity>
@@ -1817,7 +1829,7 @@ export function ReelItem({
       />
 
       {/* 6. Bottom overlay (creator info + caption) */}
-      <View style={styles.bottomOverlay} pointerEvents="box-none">
+      <View style={[styles.bottomOverlay, { left: 16 + insets.left, right: (rail.width ?? 52) + 28 + insets.right }]} pointerEvents="box-none">
         {orderedReposters.length > 0 ? (
           <TouchableOpacity
             onPress={() => setShowReposters(true)}
@@ -1954,6 +1966,10 @@ export const styles = StyleSheet.create({
     gap: 0,
   },
   emptyFeed: {
+    // loadingScreen's flex: 1 collapses inside a list, so the message sat under the top bar.
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
     paddingHorizontal: 24,
   },
   container: {
@@ -1972,6 +1988,13 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 12,
+  },
+  topShade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: -24,
   },
   viewerBackButton: {
     width: 42,
@@ -2003,6 +2026,7 @@ export const styles = StyleSheet.create({
   },
   tabToggleRow: {
     flexDirection: 'row',
+    flexShrink: 1,
     alignItems: 'center',
     gap: 12,
   },
@@ -2018,11 +2042,15 @@ export const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '800',
   },
+  // Out of the row's flow, so the selected tab's label stays level with the other one.
   activeTabIndicator: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -3,
     height: 3,
     backgroundColor: '#10b981',
     borderRadius: 2,
-    marginTop: 4,
   },
   tabDivider: {
     width: 1,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, InteractionManager, Keyboard, Modal, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, InteractionManager, Keyboard, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, CheckSquare, ChevronDown, ImagePlus, RefreshCw, Square, Trash2, X } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -157,7 +158,7 @@ export default function CreateCommunityModal({ visible, onClose, onCreated, cate
     <>
       <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={handleClose}>
         <SwipeDismissSurface visible={visible} onDismiss={handleClose} handleColor={colors.border} disabled={submitting} accessibilityLabel="Swipe down to close community creation" style={{ flex: 1, backgroundColor: colors.canvas }}>
-        <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text style={{ flex: 1, fontSize: 20, fontWeight: '900', color: colors.text }}>Create community</Text><TouchableOpacity onPress={handleClose} accessibilityLabel="Close create community"><X size={24} color={colors.icon} /></TouchableOpacity></View>
           <KeyboardSafeView style={{ flex: 1 }}>
             <ScrollView key={`community-form-${validationScrollGeneration}`} ref={scrollRef} contentOffset={{ x: 0, y: validationScrollTarget }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: 50 }}>

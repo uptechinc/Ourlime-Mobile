@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { AlertTriangle, CalendarClock, Check, Edit3, History, Plus, RotateCcw, Send, StickyNote, Trash2 } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -52,7 +53,7 @@ function ManagementSheet({ visible, title, subtitle, onRequestClose, isBusy, swi
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onRequestClose}>
       <SwipeDismissSurface visible={visible} onDismiss={onRequestClose} handleColor={colors.border} disabled={isBusy} accessibilityLabel={swipeLabel} style={styles.safeArea}>
-        <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.safeArea}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right', 'bottom']} style={styles.safeArea}>
           <JobSheetHeader title={title} subtitle={subtitle} onClose={onRequestClose} closeDisabled={isBusy} />
           {children}
         </SafeAreaView>

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { StyleProp, TextInputProps, ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CircleAlert, Star, Upload } from 'lucide-react-native';
@@ -41,7 +42,7 @@ export function AdsScreen({ title, children, loading = false, skeleton, refreshi
     else router.replace('/ads');
   };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <PageHeader title={title} onBackPress={handleBack} rightComponent={rightComponent} />
       <KeyboardSafeView style={{ flex: 1 }}>
         {loading ? (
@@ -60,7 +61,7 @@ export function AdsScreen({ title, children, loading = false, skeleton, refreshi
           <View style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 }}>{footer}</View>
         ) : null}
       </KeyboardSafeView>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Modal,
   KeyboardAvoidingView,
   Keyboard,
   Platform,
@@ -14,6 +13,7 @@ import {
   Image,
   findNodeHandle,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import Icon from 'react-native-vector-icons/Feather';
 import * as ImagePicker from 'expo-image-picker';
 import { AuthService, type UserProfile } from '@/lib/services/AuthService';
@@ -213,7 +213,7 @@ export default function EditProfileModal({
         accessibilityLabel="Swipe down to close profile editor"
         style={[styles.container, { backgroundColor: colors.canvas }]}
       >
-        <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
             <TouchableOpacity onPress={onClose} disabled={saving} style={styles.closeBtn}>

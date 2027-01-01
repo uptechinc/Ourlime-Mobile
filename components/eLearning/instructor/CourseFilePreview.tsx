@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { ExternalLink, FileText, X } from 'lucide-react-native';

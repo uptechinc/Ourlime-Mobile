@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity, StatusBar, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type BetaAccessState =
   | 'invite_required'
@@ -44,6 +45,7 @@ const messages: Record<BetaAccessState, { title: string; detail: string }> = {
 export default function BetaAccessView({ state }: BetaAccessViewProps) {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isWide = width >= 540;
   const message = messages[state] ?? messages.invite_required;
 
@@ -56,8 +58,8 @@ export default function BetaAccessView({ state }: BetaAccessViewProps) {
         onPress={() => router.replace('/(tabs)')}
         style={{
           position: 'absolute',
-          top: 50,
-          left: 20,
+          top: Math.max(50, insets.top + 8),
+          left: 20 + insets.left,
           zIndex: 10,
           flexDirection: 'row',
           alignItems: 'center',

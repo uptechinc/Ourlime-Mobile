@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { Image } from 'expo-image';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

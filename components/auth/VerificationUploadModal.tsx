@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authService, type UserProfile } from '@/lib/services/AuthService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
@@ -93,6 +94,7 @@ export default function VerificationUploadModal({
   onUploaded,
 }: VerificationUploadModalProps) {
   const { colors, isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
 
   const [selectedType, setSelectedType] = useState<IdType | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -475,7 +477,7 @@ export default function VerificationUploadModal({
           activeOpacity={1}
           onPress={() => setActivePickerSlot(null)}
         >
-          <View style={styles.actionSheet}>
+          <View style={[styles.actionSheet, { paddingBottom: Math.max(20, insets.bottom + 8) }]}>
             <Text style={styles.actionSheetTitle}>Select ID Document</Text>
             <TouchableOpacity onPress={handleLaunchCamera} style={styles.actionSheetOption}>
               <Ionicons name="camera-outline" size={22} color={GREEN} style={{ marginRight: 12 }} />
@@ -500,7 +502,7 @@ export default function VerificationUploadModal({
       {/* ── Lightbox Preview Modal ── */}
       <Modal visible={lightboxUri !== null} transparent animationType="fade">
         <View style={styles.lightboxContainer}>
-          <TouchableOpacity onPress={() => setLightboxUri(null)} style={styles.lightboxCloseButton}>
+          <TouchableOpacity onPress={() => setLightboxUri(null)} style={[styles.lightboxCloseButton, { top: Math.max(50, insets.top + 4) }]}>
             <Ionicons name="close" size={28} color="#ffffff" />
           </TouchableOpacity>
           {lightboxUri ? (
@@ -599,7 +601,7 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 460,
-    maxHeight: '90%',
+    maxHeight: '85%',
     borderRadius: 24,
     borderWidth: 1,
     overflow: 'hidden',

@@ -11,7 +11,6 @@ import {
     StatusBar,
     Image,
     ActivityIndicator,
-    Modal,
     Pressable,
     FlatList,
     ScrollView,
@@ -20,6 +19,7 @@ import {
     type NativeSyntheticEvent,
     type ScrollViewProps,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { toast } from 'sonner-native';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
 import { SafeAreaView } from 'react-native-safe-area-context';

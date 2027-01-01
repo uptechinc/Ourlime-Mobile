@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { ContentWidthContext } from '@/lib/hooks/useContentWidth';
 import { getColumnWidth, READABLE_COLUMN_WIDTH } from '@/lib/helpers/responsiveLayout';
@@ -21,12 +22,15 @@ type ReadableColumnProps = {
 export default function ReadableColumn({ children, maxWidth = READABLE_COLUMN_WIDTH, backgroundColor }: ReadableColumnProps) {
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
-  const columnWidth = getColumnWidth(width, maxWidth);
+  const insets = useSafeAreaInsets();
+  // On a phone held sideways the SafeAreaViews inside keep clear of the notch, so that room is added to the column.
+  const sideInsets = insets.left + insets.right;
+  const columnWidth = getColumnWidth(width, maxWidth + sideInsets);
   const hasSides = columnWidth < width;
   return (
     <View style={[styles.area, { backgroundColor: backgroundColor ?? colors.canvas }]}>
       <View style={[styles.column, { maxWidth: columnWidth, borderColor: colors.border, borderLeftWidth: hasSides ? StyleSheet.hairlineWidth : 0, borderRightWidth: hasSides ? StyleSheet.hairlineWidth : 0 }, hasSides ? styles.clipped : null]}>
-        <ContentWidthContext.Provider value={hasSides ? columnWidth - SIDE_BORDERS : columnWidth}>{children}</ContentWidthContext.Provider>
+        <ContentWidthContext.Provider value={columnWidth - sideInsets - (hasSides ? SIDE_BORDERS : 0)}>{children}</ContentWidthContext.Provider>
       </View>
     </View>
   );

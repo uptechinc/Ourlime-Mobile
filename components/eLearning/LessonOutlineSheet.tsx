@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Circle, Lock, PlayCircle, X } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
@@ -11,6 +10,7 @@ import {
   FlatList,
   type ListRenderItemInfo,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';

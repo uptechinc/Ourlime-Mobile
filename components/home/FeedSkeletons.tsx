@@ -166,9 +166,9 @@ export function FeedPageSkeleton() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <SkeletonHomeAppHeader />
-      <View style={{ flex: 1, overflow: 'hidden' }}>
+      <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={{ flex: 1, overflow: 'hidden' }}>
         <SkeletonFeedList />
-      </View>
+      </SafeAreaView>
     </View>
   );
 }

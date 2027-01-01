@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowRight, BriefcaseBusiness, Check, CheckCircle2, ChevronRight, Clock, MapPin, Package, ShoppingCart, Star, Store, Wrench } from 'lucide-react-native';
 import SaveButton from '@/components/ui/SaveButton';
 import { LinearGradient } from 'expo-linear-gradient';
 import CachedImage from '@/components/ui/CachedImage';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 import { useEHubCommerce } from '@/lib/hooks/useEHubCommerce';
 import { getEHubCurrentPrice, normalizeEHubSalePrice } from '@/lib/services/EHubCommerceService';
 import type { EHubCatalogProduct, EHubProvider } from '@/lib/types/ehubDiscovery';
@@ -56,7 +57,7 @@ export function getEHubDiscountPercent(price: number, salePrice: number | null):
 
 /** Shared phone/tablet measurements on a 4/8 scale: a centred column up to 1080 wide and the product/provider grid sizes. */
 export function useEHubLayout() {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const contentWidth = Math.min(width, 1080);
   const gutter = width >= 768 ? 24 : 16;
   const innerWidth = contentWidth - gutter * 2;

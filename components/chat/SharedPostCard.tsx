@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useDeepLinkNavigation } from '@/lib/hooks/useDeepLinkNavigation';
@@ -17,6 +18,7 @@ type SharedPostCardProps = {
 
 export function SharedPostCard({ preview, path, instanceId, onLongPress }: SharedPostCardProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const { openLink } = useDeepLinkNavigation();
   const post = preview.entity?.post;
   const isUnavailable = preview.entity?.unavailable;
@@ -224,7 +226,7 @@ export function SharedPostCard({ preview, path, instanceId, onLongPress }: Share
           statusBarTranslucent
         >
           <View style={{ flex: 1, backgroundColor: '#000000' }}>
-            <View style={{ position: 'absolute', top: 44, right: 16, zIndex: 50 }}>
+            <View style={{ position: 'absolute', top: Math.max(44, insets.top + 4), right: 16, zIndex: 50 }}>
               <TouchableOpacity
                 onPress={() => setIsFullscreen(false)}
                 accessibilityRole="button"

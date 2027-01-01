@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
 	ActivityIndicator,
 	KeyboardAvoidingView,
-	Modal,
 	Platform,
 	ScrollView,
 	Text,
@@ -12,6 +11,7 @@ import {
 	View,
 	type LayoutChangeEvent,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {

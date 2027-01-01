@@ -1,10 +1,10 @@
 import {
   View,
   Text,
-  Modal,
   StyleSheet,
   ScrollView,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { useRouter } from 'expo-router';
@@ -56,7 +56,7 @@ export default function AppDrawerNav({ isOpen, onClose, userProfile }: AppDrawer
     <Modal visible={isOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <ModalMotionSurface variant="drawer" style={styles.drawerCard}>
-        <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.drawerContent, themeStyles.drawerCard]}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the drawer never reaches the right edge */ edges={['top', 'bottom', 'left']} style={[styles.drawerContent, themeStyles.drawerCard]}>
           {/* Header Profile Section */}
           <View style={[styles.profileHeader, themeStyles.divider]}>
             <UserAvatar userId={userProfile?.uid}

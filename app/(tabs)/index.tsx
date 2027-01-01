@@ -107,11 +107,13 @@ export default function FeedsScreen() {
         profileFirstName={userProfile.firstName}
       />
 
-      <PostUploadProgressBanner userId={userProfile.uid} />
-      <MiddleSection
-        userProfile={userProfile}
-        onCreatePost={handleCreatePost}
-      />
+      <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={{ flex: 1 }}>
+        <PostUploadProgressBanner userId={userProfile.uid} />
+        <MiddleSection
+          userProfile={userProfile}
+          onCreatePost={handleCreatePost}
+        />
+      </SafeAreaView>
 
       {isCreatePostModalOpen && (
         <CreatePostModal

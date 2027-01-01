@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
 import AppUpdateSettingsRow from '@/components/settings/AppUpdateSettingsRow';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 import { useAppUpdate } from '@/lib/hooks/useAppUpdate';
 import { releaseHistoryService } from '@/lib/services/ReleaseHistoryService';
 
@@ -12,7 +14,7 @@ import { releaseHistoryService } from '@/lib/services/ReleaseHistoryService';
 export default function ReleaseNotesScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const { installedVersion } = useAppUpdate();
   const gutter = width >= 768 ? 24 : 16;
   const styles = useMemo(() => createStyles(colors, gutter), [colors, gutter]);
@@ -20,7 +22,7 @@ export default function ReleaseNotesScreen() {
   const runningId = installedVersion ? releaseHistoryService.getLatestFor(installedVersion)?.id ?? null : null;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       <PageHeader title="Release notes" onBackPress={() => router.back()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.body, { width: Math.min(width, 760) }]}>
@@ -47,7 +49,7 @@ export default function ReleaseNotesScreen() {
         </View>
         <CopyrightFooter />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

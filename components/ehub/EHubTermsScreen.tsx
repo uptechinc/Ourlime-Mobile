@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
@@ -75,7 +76,7 @@ export default function EHubTermsScreen() {
   }, [scrollToSection, section]);
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       <PageHeader title="Terms & safety" onBackPress={() => router.back()} />
       <EHubSectionNav currentLabel="Terms & safety" />
       <EHubScrollView scrollRef={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -96,7 +97,7 @@ export default function EHubTermsScreen() {
         </View>
         <CopyrightFooter />
       </EHubScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

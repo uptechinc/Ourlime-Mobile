@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 // NativeWind's own JSX drops the ref of a ScrollView.
 import { jsx as createNativeElement } from 'react/jsx-runtime';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';

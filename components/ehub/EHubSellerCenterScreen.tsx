@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Building2, ChevronRight, Wrench, Eye, FilePenLine, FileText, Inbox, LayoutDashboard, Lock, Package, Settings, Store, Trash2, Truck } from 'lucide-react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
@@ -123,9 +124,9 @@ export default function EHubSellerCenterScreen() {
 
   const header = <><PageHeader title="Seller Center" onBackPress={() => router.back()} /><EHubSectionNav currentLabel="Seller Center" /></>;
   if (!profile) {
-    return <View style={styles.screen}>{header}{profileLoading ? <EHubSellerCenterSkeleton section={section} /> : <View style={[styles.body, { width: layout.contentWidth }]}>
+    return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>{header}{profileLoading ? <EHubSellerCenterSkeleton section={section} /> : <View style={[styles.body, { width: layout.contentWidth }]}>
       <EHubEmptyState icon={<Lock size={38} color={colors.mutedText} />} title="Sign in to grow on E-Hub" body="Set up a storefront, list products and answer enquiries." actionLabel="Sign in" onAction={() => router.push('/(auth)/login')} />
-    </View>}</View>;
+    </View>}</SafeAreaView>;
   }
 
   type NavigationItem = { id: SellerSection; label: string; icon: (color: string) => ReactNode };
@@ -163,7 +164,7 @@ export default function EHubSellerCenterScreen() {
         : { type: 'warning' as const, title: 'Move draft to Recently Deleted?', message: 'You can restore this draft for 30 days before it is eligible for permanent removal.', confirmText: 'Delete draft' };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       {header}
       <KeyboardSafeView style={styles.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={center.isRefreshing} onRefresh={() => void center.refresh()} tintColor={colors.accent} />} contentContainerStyle={styles.scrollContent}>
@@ -285,7 +286,7 @@ export default function EHubSellerCenterScreen() {
       </KeyboardSafeView>
       <CustomModal visible={confirmation !== null} type={confirmCopy.type} title={confirmCopy.title} message={confirmCopy.message} confirmText={confirmCopy.confirmText} cancelText="Cancel"
         isLoading={center.isWorking} onConfirm={() => void handleConfirm()} onCancel={() => setConfirmation(null)} onClose={() => { if (!center.isWorking) setConfirmation(null); }} />
-    </View>
+    </SafeAreaView>
   );
 }
 

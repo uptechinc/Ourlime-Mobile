@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Lock, Store, Users } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
@@ -85,7 +86,7 @@ export default function EHubShowcaseReviewScreen() {
     </View>);
   })();
 
-  return <View style={styles.screen}>
+  return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
     <PageHeader title="Showcase requests" onBackPress={() => router.back()} />
     <EHubSectionNav currentLabel="Showcase requests" />
     <ScrollView refreshControl={<RefreshControl refreshing={isLoading && Boolean(data)} onRefresh={reload} tintColor={colors.accent} />} contentContainerStyle={styles.scroll}>
@@ -102,7 +103,7 @@ export default function EHubShowcaseReviewScreen() {
       message={pending ? `${pending.showcase.storeName} in ${pending.communityName}. ${CONFIRM[pending.action].text}` : ''}
       confirmText={pending ? CONFIRM[pending.action].button : 'OK'} cancelText="Cancel" isLoading={isWorking}
       onConfirm={() => void confirm()} onCancel={() => setPending(null)} onClose={() => { if (!isWorking) setPending(null); }} />
-  </View>;
+  </SafeAreaView>;
 }
 
 const createStyles = (colors: AppThemeColors, gutter: number) => StyleSheet.create({

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageCircle, Send, X } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
@@ -168,7 +168,7 @@ export default function CourseDiscussionsScreen() {
 
   const connecting = Boolean(activeUserId) && (nativeSession.status === 'idle' || nativeSession.status === 'bridging');
   return (
-    <View style={styles.container}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.container}>
       <PageHeader title="Course discussions" onBackPress={() => router.back()} />
       <KeyboardSafeView style={styles.content}>
         {connecting ? <CourseDiscussionsSkeleton /> : null}
@@ -192,7 +192,7 @@ export default function CourseDiscussionsScreen() {
         {nativeSession.status === 'ready' && sendError ? <View style={styles.sendErrorBar}><Text style={styles.sendErrorText}>{sendError}</Text></View> : null}
         {nativeSession.status === 'ready' ? <><View style={{ paddingHorizontal: 12 }}><MentionSuggestionList suggestions={mention.suggestions} isSearching={mention.isSearching} onSelect={mention.handleSelectSuggestion} /></View><View style={[styles.composer, { paddingBottom: Math.max(12, insets.bottom) }]}><TextInput value={body} onChangeText={setBody} onFocus={mention.handleFocus} onBlur={mention.handleBlur} onSelectionChange={mention.handleSelectionChange} selection={mention.selection} editable={!sending} multiline maxLength={expandedDiscussion ? 2000 : 4000} placeholder={expandedDiscussion ? 'Write a reply' : 'Ask a question or start a discussion'} placeholderTextColor={colors.mutedText} style={styles.input} /><TouchableOpacity accessibilityRole="button" accessibilityLabel={expandedDiscussion ? 'Send reply' : 'Send discussion'} onPress={() => void handleSend()} disabled={!body.trim() || sending} style={[styles.sendButton, (!body.trim() || sending) && styles.disabled]}>{sending ? <ActivityIndicator color="#ffffff" /> : <Send size={20} color="#ffffff" />}</TouchableOpacity></View></> : null}
       </KeyboardSafeView>
-    </View>
+    </SafeAreaView>
   );
 }
 

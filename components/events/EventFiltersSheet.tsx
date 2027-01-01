@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { LocateFixed, RotateCcw, SlidersHorizontal, X } from 'lucide-react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import {
@@ -29,6 +30,7 @@ type EventFiltersSheetProps = {
 /** The website's phone "Filters" sheet for events: sort, view, category, tags, when, format, price, accessibility and distance. */
 export default function EventFiltersSheet({ visible, filters, sort, view, categories, tags, simple, hasLocation, isLocating, onUseLocation, onClearLocation, onApply, onClose }: EventFiltersSheetProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [draft, setDraft] = useState<EventFilters>(filters);
   const [draftSort, setDraftSort] = useState<EventSort>(sort);
@@ -54,7 +56,7 @@ export default function EventFiltersSheet({ visible, filters, sort, view, catego
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
       <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close event filters" style={styles.surface}>
-        <SafeAreaView edges={['top', 'left', 'right']} style={styles.surface}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={styles.surface}>
           <View style={styles.header}>
             <SlidersHorizontal size={21} color={colors.accent} />
             <View style={styles.headerCopy}>
@@ -115,7 +117,7 @@ export default function EventFiltersSheet({ visible, filters, sort, view, catego
               </>
             ) : null}
           </ScrollView>
-          <View style={styles.footer}>
+          <View style={[styles.footer, { paddingBottom: Math.max(20, insets.bottom) }]}>
             <TouchableOpacity onPress={() => { setDraft({ ...DEFAULT_EVENT_FILTERS, search: draft.search }); setDraftSort('soonest'); }} style={styles.reset}>
               <RotateCcw size={17} color={colors.icon} /><Text style={styles.resetText}>Reset</Text>
             </TouchableOpacity>

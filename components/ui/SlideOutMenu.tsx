@@ -5,8 +5,8 @@ import {
     Text,
     Image,
     ScrollView,
-    Modal,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';

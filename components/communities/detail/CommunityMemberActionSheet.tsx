@@ -1,4 +1,5 @@
-import { ActivityIndicator, Modal, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { Ban, Shield, UserMinus, X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
@@ -56,7 +57,7 @@ export default function CommunityMemberActionSheet({ visible, member, onClose, o
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
           <TouchableWithoutFeedback>
             <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} disabled={Boolean(busyAction)} accessibilityLabel="Swipe down to close member actions" style={{ borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.elevated }}>
-            <SafeAreaView edges={['top', 'left', 'right']} style={{ padding: 18, paddingBottom: 28, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.elevated }}>
+            <SafeAreaView /* discipline-exempt safe-area-edges: bottom bar or sheet, must not pad its top */ edges={['bottom', 'left', 'right']} style={{ padding: 18, paddingBottom: 14, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.elevated }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontSize: 20, fontWeight: '900' }}>Manage member</Text>

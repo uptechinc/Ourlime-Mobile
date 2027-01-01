@@ -1,4 +1,4 @@
-import { Modal } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import TaskScreen, { type TaskScreenProps } from '@/components/projectManagement/work/task/TaskScreen';

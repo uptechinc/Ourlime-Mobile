@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
 	ActivityIndicator,
 	KeyboardAvoidingView,
-	Modal,
 	Platform,
 	ScrollView,
 	Text,
@@ -10,6 +9,7 @@ import {
 	TouchableOpacity,
 	View,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { PostService, type PostEditPayload, type PostItem, type PostLocation, type PostVisibility } from '@/lib/services/PostService';

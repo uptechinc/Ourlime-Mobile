@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Heart, Lock, Store } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
@@ -56,7 +57,7 @@ export default function EHubFollowingScreen() {
     </View>)}</View>;
   })();
 
-  return <View style={styles.screen}>
+  return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
     <PageHeader title="Following" onBackPress={() => router.back()} />
     <EHubSectionNav currentLabel="Following" />
     <ScrollView refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.accent} />} contentContainerStyle={styles.scroll}>
@@ -69,7 +70,7 @@ export default function EHubFollowingScreen() {
       </View>
       <CopyrightFooter />
     </ScrollView>
-  </View>;
+  </SafeAreaView>;
 }
 
 const createStyles = (colors: AppThemeColors, gutter: number) => StyleSheet.create({

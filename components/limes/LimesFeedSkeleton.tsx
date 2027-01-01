@@ -178,11 +178,15 @@ const styles = StyleSheet.create({
     height: 20,
     justifyContent: 'center',
   },
+  // Out of the row's flow, so the selected tab's label stays level with the other one.
   activeTabIndicator: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -3,
     height: 3,
     backgroundColor: '#10b981',
     borderRadius: 2,
-    marginTop: 4,
   },
   tabDivider: {
     width: 1,

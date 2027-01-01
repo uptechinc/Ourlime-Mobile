@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeDismiss } from '@/lib/hooks/useSwipeDismiss';
 import { getSheetSideInset, SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 import ReadableColumn from './ReadableColumn';
@@ -29,8 +30,9 @@ export default function SwipeDismissSurface({
   isFullBleed = false,
 }: SwipeDismissSurfaceProps) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const swipeDismiss = useSwipeDismiss({ visible, onDismiss, disabled });
-  const { flex, position } = StyleSheet.flatten(style) ?? {};
+  const { flex, position, paddingTop } = StyleSheet.flatten(style) ?? {};
   const content = (
     <>
       <SwipeDismissHandle
@@ -43,9 +45,10 @@ export default function SwipeDismissSurface({
     </>
   );
   // A surface that fills the screen keeps its colour edge to edge and centres its content; a sheet is centred itself.
+  // It also clears the notch here, above the drag handle, so the SafeAreaView inside leaves out the top edge.
   if (flex === 1) {
     return (
-      <Animated.View style={[style, swipeDismiss.animatedStyle]}>
+      <Animated.View style={[style, { paddingTop: paddingTop ?? insets.top }, swipeDismiss.animatedStyle]}>
         {isFullBleed ? content : <ReadableColumn backgroundColor="transparent">{content}</ReadableColumn>}
       </Animated.View>
     );

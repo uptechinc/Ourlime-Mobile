@@ -5,11 +5,11 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Modal,
   ActivityIndicator,
   StyleSheet,
   Image,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import CustomModal from '@/components/ui/CustomModal';
 import Animated from 'react-native-reanimated';
 import { X, Upload, Globe, Users, Lock, Film, Sparkles, Laugh, Lightbulb, Video as VideoIcon, Music2, Compass, Image as ImageIcon, Scissors } from 'lucide-react-native';

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { AlertCircle, Bookmark, EyeOff, Search } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
@@ -112,7 +113,7 @@ export default function SavedScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.container}>
       <PageHeader title="Saved" onBackPress={() => router.back()} />
       <View style={styles.controls}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
@@ -142,7 +143,7 @@ export default function SavedScreen() {
         ListFooterComponent={isLoadingMore ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : <CopyrightFooter />}
         keyboardShouldPersistTaps="handled"
       />
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Clipboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
 import CustomModal from '@/components/ui/CustomModal';
@@ -300,7 +301,7 @@ export default function EHubQuotesInboxScreen(props: EHubQuotesInboxScreenProps)
   const { profile, loading } = usePageAccess();
   const layout = useEHubLayout();
   const styles = useMemo(() => createQuoteStyles(colors), [colors]);
-  return <View style={styles.screen}>
+  return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
     <PageHeader title="My quotes" onBackPress={() => router.back()} />
     <EHubSectionNav currentLabel="My enquiries" />
     <KeyboardSafeView style={styles.screen}>
@@ -318,5 +319,5 @@ export default function EHubQuotesInboxScreen(props: EHubQuotesInboxScreenProps)
         <CopyrightFooter />
       </ScrollView>
     </KeyboardSafeView>
-  </View>;
+  </SafeAreaView>;
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -160,7 +161,7 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
       <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} disabled={busy} accessibilityLabel="Swipe down to close poll creation" style={{ flex: 1, backgroundColor: colors.canvas }}>
-        <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
             <Text style={{ flex: 1, color: colors.text, fontSize: 20, fontWeight: '900' }}>Create poll</Text>
             <TouchableOpacity onPress={onClose} accessibilityLabel="Close"><X size={23} color={colors.icon} /></TouchableOpacity>

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Set by ReadableColumn; null outside a column. */
 export const ContentWidthContext = createContext<number | null>(null);
@@ -8,5 +9,6 @@ export const ContentWidthContext = createContext<number | null>(null);
 export function useContentWidth(): number {
   const columnWidth = useContext(ContentWidthContext);
   const { width } = useWindowDimensions();
-  return columnWidth ?? width;
+  const insets = useSafeAreaInsets();
+  return columnWidth ?? width - insets.left - insets.right;
 }

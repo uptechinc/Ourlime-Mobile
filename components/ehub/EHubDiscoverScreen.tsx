@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Building2, Search } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
@@ -103,7 +104,7 @@ export default function EHubDiscoverScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       <PageHeader title="Discover" onBackPress={() => router.back()} />
       <EHubSectionNav currentLabel="Discover" />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={providers.isRefreshing} onRefresh={() => void providers.refresh()} tintColor={colors.accent} />} contentContainerStyle={styles.scrollContent}>
@@ -179,7 +180,7 @@ export default function EHubDiscoverScreen() {
       {usesProjections && servicePickerOpen ? <FilterSheet visible title="Service type"
         groups={[{ key: 'service', label: 'Service type', options: SERVICE_TYPE_OPTIONS, value: serviceCategory, defaultValue: '' }]}
         onApply={(values) => setServiceCategory(readSingleFilter(values, 'service') ?? '')} onClose={() => setServicePickerOpen(false)} /> : null}
-    </View>
+    </SafeAreaView>
   );
 }
 

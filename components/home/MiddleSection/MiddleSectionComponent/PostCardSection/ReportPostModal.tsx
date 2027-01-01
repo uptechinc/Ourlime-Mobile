@@ -2,15 +2,15 @@ import { useState } from 'react';
 import {
 	ActivityIndicator,
 	Image,
-	Modal,
 	ScrollView,
 	Text,
 	TextInput,
 	TouchableOpacity,
 	View,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import Animated from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import Icon from 'react-native-vector-icons/Feather';
 import {
@@ -81,6 +81,7 @@ export default function ReportPostModal({
 	const subject = toReportSubject(post, target);
 	const router = useRouter();
 	const { colors } = useAppTheme();
+	const insets = useSafeAreaInsets();
 	const [category, setCategory] = useState<ReportReasonCategory | null>(null);
 	const [reason, setReason] = useState('');
 	const [description, setDescription] = useState('');
@@ -553,6 +554,7 @@ export default function ReportPostModal({
 							<View
 								style={{
 									padding: 15,
+									paddingBottom: Math.max(15, insets.bottom),
 									borderTopWidth: 1,
 									borderTopColor: colors.border,
 									backgroundColor: colors.surface,

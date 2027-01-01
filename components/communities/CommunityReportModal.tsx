@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import {
 	ActivityIndicator,
-	Modal,
 	ScrollView,
 	Text,
 	TextInput,
 	TouchableOpacity,
 	View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Modal from '@/components/ui/SafeAreaModal';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertCircle, ChevronLeft, ChevronRight, X } from 'lucide-react-native';
 import {
 	CHILD_SAFETY_REASON_CATEGORY,
@@ -50,6 +50,7 @@ export default function CommunityReportModal({
 }: CommunityReportModalProps) {
 	const router = useRouter();
 	const { colors } = useAppTheme();
+	const insets = useSafeAreaInsets();
 	const [category, setCategory] = useState<ReportReasonCategory | null>(null);
 	const [reason, setReason] = useState('');
 	const [details, setDetails] = useState('');
@@ -120,8 +121,8 @@ export default function CommunityReportModal({
 				accessibilityLabel={`Swipe down to close: ${title}`}
 				style={{ flex: 1, backgroundColor: colors.canvas }}
 			>
-				<SafeAreaView
-					edges={['top', 'left', 'right']}
+				<SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */
+					edges={['left', 'right']}
 					style={{ flex: 1, backgroundColor: colors.canvas }}
 				>
 					<View
@@ -353,6 +354,7 @@ export default function CommunityReportModal({
 						<View
 							style={{
 								padding: 15,
+								paddingBottom: Math.max(15, insets.bottom),
 								borderTopWidth: 1,
 								borderTopColor: colors.border,
 								backgroundColor: colors.surface,

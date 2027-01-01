@@ -1,12 +1,12 @@
 import { memo, useState } from 'react';
 import {
   Image,
-  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Play, Maximize2, X } from 'lucide-react-native';

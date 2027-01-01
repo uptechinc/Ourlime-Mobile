@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { BadgeCheck, ChevronRight, Flag, Info, Package, RotateCcw, ShieldCheck, Star, Store, Truck } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -128,14 +128,14 @@ export default function EHubProductDetailScreen() {
 
   if (!detail) {
     const plainHeader = <ProductTopBar title="Product" isSolid isFloating={false} onBack={() => router.back()} onOpenCart={() => setIsCartOpen(true)} />;
-    return <View style={styles.screen}>
+    return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       {statusBar}{plainHeader}
       {resource.isLoading ? <EHubProductDetailSkeleton /> : <View style={styles.stateBody}>
         {resource.error ? <EHubNotice tone="error" text={resource.error} actionLabel="Try again" onAction={() => void resource.refresh()} />
           : <EHubEmptyState icon={<Package size={46} color={colors.mutedText} />} title="Product unavailable" body="This product is unavailable, unpublished, or no longer offered by an active E-Hub store." actionLabel="Browse E-Hub products" onAction={() => router.replace('/ehub' as Href)} />}
       </View>}
       {cartSheet}
-    </View>;
+    </SafeAreaView>;
   }
 
   const { product, store } = detail;
@@ -231,7 +231,7 @@ export default function EHubProductDetailScreen() {
   </ProductDetailSection>;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       {statusBar}
       {isWide ? <ProductTopBar title={product.title} isSolid isFloating={false} saveTarget={{ type: 'ehub_product', itemId: product.id, snapshot: { title: product.title, thumbnail: product.imageUrl ?? null } }} onBack={() => router.back()} onShare={handleShare} onOpenCart={() => setIsCartOpen(true)} /> : null}
       <ScrollView ref={scrollRef} style={styles.flex} showsVerticalScrollIndicator={false} onScroll={handleScroll} scrollEventThrottle={32}
@@ -295,7 +295,7 @@ export default function EHubProductDetailScreen() {
       <ProductBottomBar price={currentPrice} originalPrice={originalPrice} isAvailable={isAvailable} isAdded={added.isFlashing} onAddToCart={handleAddToCart} onMessage={handleEnquire} />
       {cartSheet}
       {reportModal}
-    </View>
+    </SafeAreaView>
   );
 }
 

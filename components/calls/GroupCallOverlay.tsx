@@ -70,7 +70,7 @@ function CallScreen({ call, snapshot }: CallViewProps) {
     <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
       <StatusBar barStyle="light-content" backgroundColor="#0b141a" />
       <SwipeDismissSurface visible isFullBleed disabled={hasFailed} onDismiss={minimize} handleColor="rgba(255,255,255,0.35)" accessibilityLabel="Swipe down to make the call small" style={styles.surface}>
-        <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.screen}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right', 'bottom']} style={styles.screen}>
           <View style={styles.header}>
             {hasFailed ? <View style={styles.headerSide} /> : <RoundButton icon="contract" accessibilityLabel="Make the call small" size={44} onPress={minimize} />}
             <View style={styles.title}>

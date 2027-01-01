@@ -669,8 +669,12 @@ export default function CommunitiesScreen() {
 						<ChevronLeft size={26} color={colors.text} />
 					</TouchableOpacity>
 					<Text
+						numberOfLines={1}
+						adjustsFontSizeToFit
+						minimumFontScale={0.7}
 						style={{
 							flex: 1,
+							minWidth: 0,
 							fontSize: 24,
 							fontWeight: '900',
 							color: colors.text,

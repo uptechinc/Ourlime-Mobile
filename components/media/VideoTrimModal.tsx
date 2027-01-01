@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Image,
-  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -13,6 +12,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { useVideoPlayer, VideoView } from 'expo-video';

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RegistrationVerificationType } from '@/lib/services/AuthService';
 import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 
@@ -54,6 +55,7 @@ export default function VerificationSection({
   onSubmitVerification,
   onBackToInterests,
 }: VerificationSectionProps) {
+  const insets = useSafeAreaInsets();
   // Substep: 0 = Benefits, 1 = Choose Method, 2 = Upload Docs, 3 = Review & Submit
   const [subStep, setSubStep] = useState<0 | 1 | 2 | 3>(0);
   const [verificationType, setVerificationType] = useState<RegistrationVerificationType>('');
@@ -651,7 +653,7 @@ export default function VerificationSection({
           activeOpacity={1}
           onPress={() => setActivePickerSlot(null)}
         >
-          <View style={styles.actionSheet}>
+          <View style={[styles.actionSheet, { paddingBottom: Math.max(20, insets.bottom + 8) }]}>
             <Text style={styles.actionSheetTitle}>Select ID Document</Text>
             <TouchableOpacity onPress={handleLaunchCamera} style={styles.actionSheetOption}>
               <Ionicons name="camera-outline" size={22} color={GREEN} style={{ marginRight: 12 }} />
@@ -676,7 +678,7 @@ export default function VerificationSection({
       {/* ── Fullscreen Lightbox Modal ── */}
       <Modal visible={lightboxUri !== null} transparent animationType="fade">
         <View style={styles.lightboxContainer}>
-          <TouchableOpacity onPress={() => setLightboxUri(null)} style={styles.lightboxCloseButton}>
+          <TouchableOpacity onPress={() => setLightboxUri(null)} style={[styles.lightboxCloseButton, { top: Math.max(50, insets.top + 4) }]}>
             <Ionicons name="close" size={28} color="#ffffff" />
           </TouchableOpacity>
           {lightboxUri ? (

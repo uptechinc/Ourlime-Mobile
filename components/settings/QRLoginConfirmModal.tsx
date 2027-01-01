@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { qrLoginService } from '@/lib/services/QRLoginService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import type { QRLoginSession } from '@/lib/types/qrLogin';
@@ -26,6 +27,7 @@ export default function QRLoginConfirmModal({
   onSuccess,
 }: QRLoginConfirmModalProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +75,7 @@ export default function QRLoginConfirmModal({
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
           padding: 24,
+          paddingBottom: Math.max(24, insets.bottom + 8),
         }}
       >
         <View style={{ alignItems: 'center', marginBottom: 16 }}>

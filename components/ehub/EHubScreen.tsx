@@ -182,7 +182,7 @@ export default function EHubScreen() {
   </View>;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.header}>
         <View style={styles.headerRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={8} style={styles.headerButton}><ArrowLeft size={24} color={colors.icon} /></Pressable>
@@ -347,7 +347,7 @@ export default function EHubScreen() {
       <EHubCompareBar products={comparedProducts} bottomInset={insets.bottom} onOpen={() => setIsCompareOpen(true)} onRemove={handleRemoveCompare} onClear={handleClearCompare} />
       <EHubCompareSheet visible={isCompareOpen} onClose={() => setIsCompareOpen(false)} onClear={handleClearCompare} products={comparedProducts} getStoreRating={getStoreRating} onOpenProduct={handleOpenProduct} onOpenCart={handleOpenCart} />
       <EHubCartSheet visible={isCartOpen} onClose={() => setIsCartOpen(false)} onOpenProduct={handleOpenProduct} />
-    </View>
+    </SafeAreaView>
   );
 }
 

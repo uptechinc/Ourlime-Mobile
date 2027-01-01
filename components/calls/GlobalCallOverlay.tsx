@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import UserAvatar from '@/components/ui/UserAvatar';
@@ -175,7 +176,7 @@ export default function GlobalCallOverlay() {
         {/* Dim my own camera behind the incoming-call screen so the caller's details stay readable. */}
         {isIncoming && primary !== null ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} /> : null}
 
-        <SafeAreaView pointerEvents="box-none" edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
+        <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ pointerEvents="box-none" edges={['left', 'right', 'bottom']} style={{ flex: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
           {/* Top: minimize, name + status/timer, flip camera */}
           {showChrome ? (
             <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>

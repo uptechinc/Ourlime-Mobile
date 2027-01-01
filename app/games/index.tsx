@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Play, TrendingUp } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 import CachedImage from '@/components/ui/CachedImage';
 import { Skeleton } from '@/components/ui/Skeleton';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
@@ -19,7 +20,7 @@ const formatPlays = (game: GameListItem): string => {
 export default function GamesScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [games, setGames] = useState<GameListItem[]>(() => gamesService.getBuiltInGames());
   const [isLoading, setIsLoading] = useState(true);

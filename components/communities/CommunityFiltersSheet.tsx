@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { CommunityCategory, CommunityDirectorySort, CommunityDirectoryVisibility } from '@/lib/types/community';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
@@ -31,6 +32,7 @@ const SORT_OPTIONS: { value: CommunityDirectorySort; label: string; description:
 
 export default function CommunityFiltersSheet({ visible, categories, visibility, sort, categoryId, onApply, onClose }: CommunityFiltersSheetProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const [draftVisibility, setDraftVisibility] = useState<CommunityDirectoryVisibility>(visibility);
   const [draftSort, setDraftSort] = useState<CommunityDirectorySort>(sort);
   const [draftCategoryId, setDraftCategoryId] = useState<string | null>(categoryId);
@@ -87,7 +89,7 @@ export default function CommunityFiltersSheet({ visible, categories, visibility,
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
       <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} accessibilityLabel="Swipe down to close community filters" style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingHorizontal: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <SlidersHorizontal size={21} color={colors.accent} />
           <View style={{ flex: 1, marginLeft: 9 }}>
@@ -118,7 +120,7 @@ export default function CommunityFiltersSheet({ visible, categories, visibility,
           </View>
         </ScrollView>
 
-        <View style={{ flexDirection: 'row', padding: 16, paddingBottom: 20, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface }}>
+        <View style={{ flexDirection: 'row', padding: 16, paddingBottom: Math.max(20, insets.bottom), borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface }}>
           <TouchableOpacity onPress={handleReset} style={{ flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.control }}>
             <RotateCcw size={17} color={colors.icon} /><Text style={{ marginLeft: 7, color: colors.secondaryText, fontWeight: '900' }}>Reset</Text>
           </TouchableOpacity>

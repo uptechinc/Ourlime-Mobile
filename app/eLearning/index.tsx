@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { BookOpen, BookText, Calendar, ChevronRight, ClipboardCheck, GraduationCap, Library, Megaphone, PlayCircle, Presentation, Search, Users } from 'lucide-react-native';
 import PageHeader from '@/components/ui/PageHeader';
@@ -95,7 +96,7 @@ export default function ELearningScreen() {
   const handleCategory = (next: string) => { setCategory(next); setSubcategory(''); };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       <PageHeader title="E-Learning" onBackPress={() => router.back()} />
       <KeyboardSafeView style={styles.screen}>
         <ScrollView
@@ -228,7 +229,7 @@ export default function ELearningScreen() {
           <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
-    </View>
+    </SafeAreaView>
   );
 }
 

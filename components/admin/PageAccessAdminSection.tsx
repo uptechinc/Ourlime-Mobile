@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, Switch, Text, TextInput, View, type TextStyle } from 'react-native';
+import { ScrollView, Switch, Text, TextInput, View, type TextStyle } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -486,7 +487,7 @@ export default function PageAccessAdminSection() {
 					accessibilityLabel="Swipe down to close page access editor"
 					style={{ flex: 1, backgroundColor: colors.canvas }}
 				>
-					<SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+					<SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
 						<View
 							style={{
 								minHeight: 56,

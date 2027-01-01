@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, RefreshControl, Share, StyleSheet, Text, TextInput, View, type ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { BadgeCheck, Building2, Check, ChevronRight, Clock, Flag, Globe, MapPin, MessageCircle, Package, Send, Share2, Star, UserRound } from 'lucide-react-native';
 import { useEHubReport } from '@/components/ehub/useEHubReport';
 import SaveButton from '@/components/ui/SaveButton';
@@ -178,13 +179,13 @@ export default function EHubProviderProfileScreen() {
     <EHubSectionNav currentLabel={provider?.name ?? 'Provider'} parentLabel="Discover" onParentPress={() => router.dismissTo('/ehub/discover' as Href)} />
   </>;
   if (resource.isLoading && !provider) {
-    return <View style={styles.screen}>{header}<EHubProviderProfileSkeleton /></View>;
+    return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>{header}<EHubProviderProfileSkeleton /></SafeAreaView>;
   }
   if (!provider) {
-    return <View style={styles.screen}>{header}<View style={[styles.body, { width: layout.contentWidth }]}>
+    return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>{header}<View style={[styles.body, { width: layout.contentWidth }]}>
       {resource.error ? <EHubNotice tone="error" text={resource.error} actionLabel="Try again" onAction={() => void resource.refresh()} />
         : <EHubEmptyState icon={<Building2 size={44} color={colors.mutedText} />} title="Provider not found" body="This provider is not active on E-Hub." actionLabel="Back to discovery" onAction={() => router.replace('/ehub/discover' as Href)} />}
-    </View></View>;
+    </View></SafeAreaView>;
   }
 
   // Minimum-count and paused-category policy (EHUB_RATING_CATEGORY_CONTROLS); off, any average shows with the small-sample note.
@@ -248,7 +249,7 @@ export default function EHubProviderProfileScreen() {
   </View>;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       {header}
       <KeyboardSafeView style={styles.flex}>
         <EHubScrollView scrollRef={scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={resource.isRefreshing} onRefresh={() => void resource.refresh()} tintColor={colors.accent} />} contentContainerStyle={styles.scrollContent}>
@@ -303,7 +304,7 @@ export default function EHubProviderProfileScreen() {
         </EHubScrollView>
       </KeyboardSafeView>
       {reportModal}
-    </View>
+    </SafeAreaView>
   );
 }
 

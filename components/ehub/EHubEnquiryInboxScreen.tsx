@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Inbox, Lock, MessageSquareReply, Store, Trash2, Truck, XCircle } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
@@ -103,14 +104,14 @@ export default function EHubEnquiryInboxScreen() {
 
   const header = <><PageHeader title="My enquiries" onBackPress={() => router.back()} /><EHubSectionNav currentLabel="My enquiries" /></>;
   if (!profile) {
-    return <View style={styles.screen}>{header}<View style={[styles.body, { width: layout.contentWidth }]}>
+    return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>{header}<View style={[styles.body, { width: layout.contentWidth }]}>
       {profileLoading ? <EHubEnquiryInboxSkeleton mode={mode} /> : <EHubEmptyState icon={<Lock size={38} color={colors.mutedText} />} title="Sign in to manage enquiries" actionLabel="Sign in" onAction={() => router.push('/(auth)/login')} />}
-    </View></View>;
+    </View></SafeAreaView>;
   }
 
   const list = enquiries.data ?? [];
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       {header}
       <KeyboardSafeView style={styles.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={enquiries.isRefreshing} onRefresh={() => void enquiries.refresh()} tintColor={colors.accent} />} contentContainerStyle={styles.scrollContent}>
@@ -170,7 +171,7 @@ export default function EHubEnquiryInboxScreen() {
       </KeyboardSafeView>
       <CustomModal visible={deleteTarget !== null} type="danger" title="Delete this enquiry?" message="You can delete a sent enquiry only while it is still unread. This cannot be undone." confirmText="Delete enquiry" cancelText="Cancel"
         isLoading={isDeleting} onConfirm={() => void handleDelete()} onCancel={() => setDeleteTarget(null)} onClose={() => { if (!isDeleting) setDeleteTarget(null); }} />
-    </View>
+    </SafeAreaView>
   );
 }
 

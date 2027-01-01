@@ -3,15 +3,18 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  ScrollView,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth } from '@/lib/firebaseConfig';
 import { qrLoginService } from '@/lib/services/QRLoginService';
 import { interactionFeedbackService } from '@/lib/services/InteractionFeedbackService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import type { QRLoginSession } from '@/lib/types/qrLogin';
@@ -23,6 +26,8 @@ type MobileQRLoginModalProps = {
 
 export default function MobileQRLoginModal({ visible, onClose }: MobileQRLoginModalProps) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const router = useRouter();
   const [session, setSession] = useState<{
     sessionId: string;
@@ -109,15 +114,18 @@ export default function MobileQRLoginModal({ visible, onClose }: MobileQRLoginMo
         handleColor={colors.border}
         style={{
           marginTop: 'auto',
+          maxHeight: height - insets.top,
           backgroundColor: colors.surface,
           borderColor: colors.border,
           borderWidth: 1,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
           padding: 24,
-          alignItems: 'center',
+          paddingBottom: Math.max(24, insets.bottom + 8),
         }}
       >
+        {/* Scrolls on phones held sideways, where the code is taller than the room left */}
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ alignItems: 'center' }} showsVerticalScrollIndicator={false}>
         <Text style={{ color: colors.text, fontSize: 18, fontWeight: '900', marginBottom: 4 }}>
           📱 Log In with QR Code
         </Text>
@@ -258,6 +266,7 @@ export default function MobileQRLoginModal({ visible, onClose }: MobileQRLoginMo
         >
           <Text style={{ color: colors.secondaryText, fontWeight: '700', fontSize: 12 }}>Cancel</Text>
         </TouchableOpacity>
+        </ScrollView>
       </SwipeDismissSurface>
     </Modal>
   );

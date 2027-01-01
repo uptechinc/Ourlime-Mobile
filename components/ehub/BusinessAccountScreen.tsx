@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Building2, Lock, Save, Star, Store } from 'lucide-react-native';
 import { useRouter, type Href } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
@@ -79,15 +80,15 @@ export default function BusinessAccountScreen() {
 
   const header = <PageHeader title="Business account" onBackPress={() => router.back()} />;
   if (!profile) {
-    return <View style={styles.screen}>{header}<View style={[styles.body, { width: layout.contentWidth }]}>
+    return <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>{header}<View style={[styles.body, { width: layout.contentWidth }]}>
       {profileLoading ? <BusinessAccountSkeleton /> : <EHubEmptyState icon={<Lock size={38} color={colors.mutedText} />} title="Sign in to manage your business" actionLabel="Sign in" onAction={() => router.push('/(auth)/login')} />}
-    </View></View>;
+    </View></SafeAreaView>;
   }
 
   const account = business.account;
   const twoColumns = layout.isTablet ? styles.row : null;
   return (
-    <View style={styles.screen}>
+    <SafeAreaView /* discipline-exempt safe-area-edges: the page header applies the top inset */ edges={['left', 'right']} style={styles.screen}>
       {header}
       <KeyboardSafeView style={styles.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={business.isRefreshing} onRefresh={() => void business.refresh()} tintColor={colors.accent} />} contentContainerStyle={styles.scrollContent}>
@@ -145,7 +146,7 @@ export default function BusinessAccountScreen() {
           <CopyrightFooter />
         </ScrollView>
       </KeyboardSafeView>
-    </View>
+    </SafeAreaView>
   );
 }
 

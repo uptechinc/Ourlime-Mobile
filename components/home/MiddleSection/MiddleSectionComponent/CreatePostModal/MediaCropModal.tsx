@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { Image } from 'expo-image';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -53,7 +54,7 @@ export default function MediaCropModal({ pending, queueLength, onCancel, onCompl
   return (
     <Modal visible transparent statusBarTranslucent navigationBarTranslucent presentationStyle="overFullScreen" animationType="none" onRequestClose={onCancel}>
       <SwipeDismissSurface visible isFullBleed onDismiss={onCancel} handleColor="#475569" disabled={saving} accessibilityLabel="Swipe down to close media crop" style={{ flex: 1, backgroundColor: '#111827' }}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#111827' }} edges={['top', 'left', 'right']}>
+      <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ style={{ flex: 1, backgroundColor: '#111827' }} edges={['left', 'right']}>
         <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16 }}>
           <TouchableOpacity onPress={onCancel} disabled={saving} style={{ padding: 8 }}>
             <Icon name="x" size={24} color="#ffffff" />

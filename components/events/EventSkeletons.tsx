@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import PageHeader from '@/components/ui/PageHeader';
 import { Skeleton, SkeletonCircle } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type TextLinesProps = {
   lines?: number;
@@ -167,7 +168,7 @@ export function EventDiscussionSkeleton(): ReactNode {
  */
 export function EventDetailSkeleton(): ReactNode {
   const { colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const contentWidth = Math.min(width, 760);
   const surfaceCard = { backgroundColor: colors.surface, borderColor: colors.border };
   return (

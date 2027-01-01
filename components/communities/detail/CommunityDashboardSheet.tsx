@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
 	ActivityIndicator,
-	Modal,
 	ScrollView,
 	Text,
 	TextInput,
 	TouchableOpacity,
 	View,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import {
 	Activity,
 	AlertCircle,
@@ -412,8 +412,8 @@ export default function CommunityDashboardSheet({
 				accessibilityLabel="Swipe down to close community dashboard"
 				style={{ flex: 1, backgroundColor: colors.canvas }}
 			>
-				<SafeAreaView
-					edges={['top', 'left', 'right']}
+				<SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */
+					edges={['left', 'right']}
 					style={{ flex: 1, backgroundColor: colors.canvas }}
 				>
 					<View

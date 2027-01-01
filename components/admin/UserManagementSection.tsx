@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getIdentityReviewLabel, getIdentityReviewStatus, IDENTITY_REVIEW_OPTIONS, type IdentityReviewFilter } from '@/lib/admin/identityReviewStatus';
-import { AccessibilityInfo, ActivityIndicator, Image, Modal, Platform, RefreshControl, ScrollView, Share, Text, TextInput, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Image, Platform, RefreshControl, ScrollView, Share, Text, TextInput, View, type TextStyle } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -887,7 +888,7 @@ export default function UserManagementSection() {
 					accessibilityLabel="Swipe down to close user management"
 					style={{ flex: 1, backgroundColor: colors.canvas }}
 				>
-					<SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
+					<SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
 						{selectedUser ? (
 							<View
 								style={{

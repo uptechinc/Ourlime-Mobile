@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { Modal, View, Text, TouchableOpacity, ScrollView, TextInput, type RefreshControlProps } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, TextInput, type RefreshControlProps } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import type { KeyboardTypeOptions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
 	ActivityIndicator,
-	Modal,
 	ScrollView,
 	Switch,
 	Text,
@@ -9,6 +8,7 @@ import {
 	TouchableOpacity,
 	View,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ImagePlus, Plus, Trash2, X } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -191,8 +191,8 @@ export default function EditCommunityModal({
 					accessibilityLabel="Swipe down to close community editor"
 					style={{ flex: 1, backgroundColor: colors.canvas }}
 				>
-				<SafeAreaView
-					edges={['top', 'left', 'right']}
+				<SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */
+					edges={['left', 'right']}
 					style={{ flex: 1, backgroundColor: colors.canvas }}
 				>
 					<View

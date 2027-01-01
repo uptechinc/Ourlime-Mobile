@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import {
-  Modal,
   View,
   Text,
   TextInput,
@@ -10,6 +9,7 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
+import Modal from '@/components/ui/SafeAreaModal';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ReadableColumn from '@/components/ui/ReadableColumn';

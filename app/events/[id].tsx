@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { useEventActions } from '@/components/events/useEventActions';
 import { STATUS_BADGES, accessibilityLabel, daysRemaining, describeEventRecurrence, formatEventLong } from '@/components/events/eventPresentation';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { useContentWidth } from '@/lib/hooks/useContentWidth';
 import { useAppData } from '@/lib/contexts/AppDataContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { eventService, type EventOrganizer } from '@/lib/services/EventService';
@@ -42,7 +43,7 @@ export default function EventDetailScreen() {
   const { activeUserId } = useAppData();
   const { authorization } = usePageAccess();
   const isStaff = authorization.isAdmin || authorization.isModerator;
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const contentWidth = Math.min(width, CONTENT_MAX_WIDTH);
 
   const [event, setEvent] = useState<Event | null>(null);
