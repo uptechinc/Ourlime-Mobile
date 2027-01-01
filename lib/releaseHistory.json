@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "1.3.5-ota-2026-12-31-4",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "ota",
+      "date": "2026-12-31",
+      "notes": [
+        "Limes: the side buttons are now evenly spaced and the same size, so they look tidy on every iPhone and iPad.",
+        "Limes: Save is now a simple bookmark that matches the other buttons, and turns green when you save a Lime.",
+        "Fixes: uneven gaps between the Limes side buttons."
+      ]
+    },
+    {
       "id": "1.3.5-ota-2026-12-31-3",
       "version": "1.3.5",
       "versionCode": 14,

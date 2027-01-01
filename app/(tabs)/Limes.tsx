@@ -1741,18 +1741,19 @@ export function ReelItem({
 
       {/* 5. Right Sidebar — highest z-index, fully interactive */}
       <View style={[styles.rightSidebar, railStyle]} pointerEvents="box-none">
-        <TouchableOpacity onPress={onToggleMute} style={styles.actionBtn} activeOpacity={0.7}>
-          {muted ? <VolumeX size={26} color="#ffffff" /> : <Volume2 size={26} color="#ffffff" />}
+        <TouchableOpacity onPress={onToggleMute} hitSlop={4} accessibilityRole="button" accessibilityLabel={muted ? 'Unmute Lime' : 'Mute Lime'} style={styles.actionBtn} activeOpacity={0.7}>
+          {muted ? <VolumeX size={28} color="#ffffff" /> : <Volume2 size={28} color="#ffffff" />}
         </TouchableOpacity>
 
         <TouchableOpacity
           ref={fullscreenButtonRef}
           onPress={handleEnterFullscreen}
+          hitSlop={4}
           style={styles.actionBtn}
           accessibilityLabel="Watch Lime fullscreen"
           activeOpacity={0.7}
         >
-          <Maximize2 size={24} color="#ffffff" />
+          <Maximize2 size={26} color="#ffffff" />
         </TouchableOpacity>
 
         <AnimatedActionButton feedback="like" accessibilityLabel={isLiked ? 'Unlike Lime' : 'Like Lime'} onPress={toggleLikeButton} style={styles.actionBtn}>
@@ -1776,33 +1777,36 @@ export function ReelItem({
           style={[styles.actionBtn, isOwnReel && { opacity: 0.45 }]}
         >
           <Repeat2
-            size={27}
+            size={28}
             color={isReposted ? '#10b981' : '#ffffff'}
           />
           <Text style={[styles.actionCount, isReposted && { color: '#10b981' }]}>{repostCount}</Text>
         </AnimatedActionButton>
 
         <AnimatedActionButton feedback="share" accessibilityLabel="Share Lime" onPress={() => void handleOpenShare()} style={styles.actionBtn}>
-          <Send size={26} color="#ffffff" />
+          <Send size={28} color="#ffffff" />
           <Text style={styles.actionCount}>{shareCount}</Text>
         </AnimatedActionButton>
 
         {/* Views (public on Limes, as on Instagram) */}
         <View style={styles.actionBtn} accessible accessibilityLabel={`${reel.views ?? 0} ${reel.views === 1 ? 'view' : 'views'}`}>
-          <Eye size={26} color="#ffffff" />
+          <Eye size={28} color="#ffffff" />
           <Text style={styles.actionCount}>{formatCompactCount(reel.views)}</Text>
         </View>
 
         <View style={styles.actionBtn}>
-          <SaveButton target={{ type: 'lime', itemId: reel.id, snapshot: { title: reel.caption || 'Lime', thumbnail: reel.thumbnailUrl || reel.media.thumbnailUrl || null, authorId: reel.userId || null } }} variant="overlay" iconSize={20} />
+          <SaveButton target={{ type: 'lime', itemId: reel.id, snapshot: { title: reel.caption || 'Lime', thumbnail: reel.thumbnailUrl || reel.media.thumbnailUrl || null, authorId: reel.userId || null } }} variant="video" iconSize={26} />
         </View>
 
         <TouchableOpacity
           onPress={() => setShowOptionsMenu((prev) => !prev)}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityLabel="More options"
           style={styles.actionBtn}
           activeOpacity={0.7}
         >
-          <MoreVertical size={24} color="#ffffff" />
+          <MoreVertical size={28} color="#ffffff" />
         </TouchableOpacity>
       </View>
 
@@ -2142,9 +2146,10 @@ export const styles = StyleSheet.create({
     gap: 14,
     zIndex: 99,
   },
+  // Only as tall as the icon and count, so the space between every pair of buttons looks the same; hitSlop keeps the tap area.
   actionBtn: {
     minWidth: 44,
-    minHeight: 44,
+    minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -2157,6 +2162,7 @@ export const styles = StyleSheet.create({
   actionCount: {
     color: '#ffffff',
     fontSize: 12,
+    lineHeight: 14,
     fontWeight: '800',
     marginTop: 4,
     textShadowColor: 'rgba(0, 0, 0, 0.95)',

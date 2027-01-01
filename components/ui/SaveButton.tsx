@@ -10,10 +10,10 @@ import { screenToastService } from '@/lib/services/ScreenToastService';
 export type SaveButtonProps = {
   target: SaveTarget;
   /**
-   * 'plain': borderless 44dp icon (cards); 'overlay': round white chip over images; 'outlined': 48dp bordered
+   * 'plain': borderless 44dp icon (cards); 'overlay': round white chip over images; 'video': bare white icon beside a full-screen video; 'outlined': 48dp bordered
    * square (detail bars); 'pill': icon and label.
    */
-  variant?: 'plain' | 'overlay' | 'outlined' | 'pill';
+  variant?: 'plain' | 'overlay' | 'video' | 'outlined' | 'pill';
   iconSize?: number;
   style?: StyleProp<ViewStyle>;
   onChange?: (isSaved: boolean) => void;
@@ -36,10 +36,11 @@ export default function SaveButton({ target, variant = 'plain', iconSize = 20, s
     onChange?.(nowSaved);
   };
 
-  const iconColor = isSaved ? (variant === 'outlined' || variant === 'pill' ? colors.onAccent : colors.accent) : variant === 'overlay' ? '#0f172a' : colors.icon;
+  const iconColor = isSaved ? (variant === 'outlined' || variant === 'pill' ? colors.onAccent : colors.accent) : variant === 'overlay' ? '#0f172a' : variant === 'video' ? '#ffffff' : colors.icon;
   const containerStyle = [
     variant === 'plain' ? styles.plain : null,
     variant === 'overlay' ? styles.overlay : null,
+    variant === 'video' ? styles.video : null,
     variant === 'outlined' ? styles.outlined : null,
     variant === 'pill' ? styles.pill : null,
     isSaved && (variant === 'outlined' || variant === 'pill') ? styles.activeFill : null,
@@ -69,6 +70,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
     width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.92)', shadowColor: '#0f172a', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
+  video: { width: 44, height: 28, alignItems: 'center', justifyContent: 'center' },
   outlined: { width: 48, height: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 40, flexDirection: 'row', gap: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   activeFill: { backgroundColor: colors.accent, borderColor: colors.accent },

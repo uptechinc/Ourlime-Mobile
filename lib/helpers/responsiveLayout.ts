@@ -76,9 +76,10 @@ export function getVerticalVideoFit(width: number, height: number): 'contain' | 
   return height > 0 && width >= 600 && width / height > WIDE_VIEWPORT_RATIO ? 'contain' : 'cover';
 }
 
-/** The Limes button column: nine buttons of about 51, 14 apart on most phones, 40 above the bottom and below the top bar. */
+/** The Limes button column: five buttons with a count (54) and four without (36), 14 apart on most phones, 40 above the bottom and below the top bar. */
 const LIME_RAIL_BUTTONS = 9;
-const LIME_RAIL_BUTTON_HEIGHT = 51;
+const LIME_RAIL_BUTTON_HEIGHT = 54;
+const LIME_RAIL_CONTENT_HEIGHT = 5 * LIME_RAIL_BUTTON_HEIGHT + 4 * 36;
 const LIME_RAIL_COLUMN_WIDTH = 52;
 const LIME_RAIL_GAP = 14;
 const LIME_RAIL_MIN_GAP = 2;
@@ -90,7 +91,7 @@ type LimeRailLayout = { gap: number; columns: number; height?: number; width?: n
 /** Short screens close the gaps first (iPhone SE), then use more columns (phones held sideways), so no button hides under the top bar. */
 export function getLimeRailLayout(viewportHeight: number, topInset: number): LimeRailLayout {
   const available = viewportHeight - topInset - LIME_TOP_BAR_HEIGHT - LIME_RAIL_BOTTOM;
-  const spareGap = Math.floor((available - LIME_RAIL_BUTTONS * LIME_RAIL_BUTTON_HEIGHT) / (LIME_RAIL_BUTTONS - 1));
+  const spareGap = Math.floor((available - LIME_RAIL_CONTENT_HEIGHT) / (LIME_RAIL_BUTTONS - 1));
   if (spareGap >= LIME_RAIL_MIN_GAP) return { gap: Math.min(LIME_RAIL_GAP, spareGap), columns: 1 };
   const rows = Math.max(2, Math.floor((available + LIME_RAIL_MIN_GAP) / (LIME_RAIL_BUTTON_HEIGHT + LIME_RAIL_MIN_GAP)));
   const columns = Math.ceil(LIME_RAIL_BUTTONS / rows);
