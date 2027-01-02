@@ -112,14 +112,14 @@ git worktree add ..\.ios-build-wt HEAD
 ```
 
 Then, in the new folder:
-1. Nothing needs copying. `.env`, `GoogleService-Info.plist` and `google-services.json` are committed, so the copy already has them. EAS installs `node_modules` itself. The git-ignored `credentials/` folder holds only the Android keystore, which iOS doesn't use.
+1. Copy `.env` into the project folder from a PC that has it: git ignores it, so a fresh clone does not include it. `GoogleService-Info.plist` and `google-services.json` are committed, so the copy already has them. EAS installs `node_modules` itself. The git-ignored `credentials/` folder holds only the Android keystore, which iOS doesn't use.
 2. Run the build command from section 2.
 3. Remove the copy when the upload has finished:
    ```powershell
    git worktree remove --force ..\.ios-build-wt
    ```
 
-> **Note:** EAS leaves out whatever `.gitignore` ignores (there's no `.easignore`). Don't add `.env` or the Firebase files to `.gitignore`. If you do, the iOS build fails at prebuild with a missing Firebase config, or the app starts without its `EXPO_PUBLIC_*` settings.
+> **Note:** EAS leaves out whatever `.easignore` lists, and reads it instead of `.gitignore`. Keep the two the same, except that `.env` must stay out of `.easignore`. Don't add the Firebase files to either. If you do, the iOS build fails at prebuild with a missing Firebase config, or the app starts without its `EXPO_PUBLIC_*` settings.
 
 ## 7. Native iOS code in this project
 
