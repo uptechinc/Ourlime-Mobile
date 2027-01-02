@@ -64,15 +64,16 @@ To fake states without publishing, edit `siteConfig/mobileApp` in the Firebase c
 
 1. Install a build of this branch. Make a JavaScript-only change, for example a text tweak, and publish it with `npx eas-cli@latest update --channel production --environment production --message test`.
 2. Reopen or foreground the app (or Settings → App → Check for updates). **Expect:**
-   - the update downloads in the background
-   - the sheet says "Update downloaded. Restart Ourlime to apply it."
-3. **Restart now.** **Expect:** the app reloads with the change.
-4. Publish another change. Tap **Later**, then kill the app and cold-start it. **Expect:** the change is live, and "What's new" shows once.
-5. Dev client (`npx expo start`) and Expo Go: **expect** no OTA prompts and no errors.
+   - the sheet says "An update is ready", with **Update now** and **Later**
+   - nothing is downloaded yet
+3. **Update now.** **Expect:** it downloads, the app reloads with the change, and "What's new" shows once.
+4. Publish another change and tap **Later**. **Expect:** the app carries on, and a cold start within 24 hours doesn't ask again. Settings → App → **Check for updates** still offers it.
+5. Tap **Update now**, then **Hide** during the download. **Expect:** no restart; the change is live after the next cold start.
+6. Dev client (`npx expo start`) and Expo Go: **expect** no OTA prompts and no errors.
 
 ## 6. `minimumVersion`
 
-1. Set `minimumVersion` above the installed version, with B published.
+1. On a test project, set `minimumVersion` to B's version, with B published. A minimum above the published version blocks nobody.
 2. **Expect:** the full-screen "Update Ourlime" screen, with the in-app download panel inside it. The download, verification and install work from there, and there is no Later.
 3. Build with `extra.distribution: "play"`, or use a build without the native updater. **Expect:** the blocking screen's **Update now** opens the APK link (sideload) or Play (`market://`).
 

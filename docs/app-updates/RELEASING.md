@@ -4,7 +4,7 @@ Two kinds of release, one experience for users. Pick by what changed:
 
 | Changed | Release type | Users get |
 |---|---|---|
-| JavaScript/TypeScript, images, copy only | **OTA** (EAS Update, `OTA.md`) | Background download, then "Restart to apply" |
+| JavaScript/TypeScript, images, copy only | **OTA** (EAS Update, `OTA.md`) | "An update is ready" with Later; **Update now** downloads it and restarts |
 | Anything native: new/updated native packages, `plugins/` Kotlin or config plugins, permissions, `app.json` native keys, Expo SDK bump | **APK** (this file) | "Update available", an in-app download, then Android's installer |
 
 If unsure, ship an APK. An APK always works; an OTA that needs missing native code can crash, and expo-updates then rolls it back.
@@ -56,17 +56,16 @@ Kept only for reference (`publish-android-release.cjs --sideload --apk …`). On
 
 ## When to raise `minimumVersion`
 
-`minimumVersion` blocks every older build with a full-screen "Update Ourlime" screen. On sideload builds with the in-app updater, that screen downloads and installs the APK itself; otherwise it opens the APK link or the store. Raise it only when old builds would break, for example:
+Almost never. It blocks every older version with a full-screen "Update Ourlime" screen, and updates are optional. The `app-updates` skill (`.agents/skills/app-updates/SKILL.md`) says what counts as critical.
 
-- server rules or Cloud Functions changed so old clients fail
-- a security fix
-- a data-format change
+For a critical release, publish it first. Once Play **and** the App Store have it, and the owner has agreed:
 
-Steps:
+```bash
+node scripts/set-critical-update.cjs --minimum-version 1.4.0 --reason "Why people must update" --dry-run
+node scripts/set-critical-update.cjs --minimum-version 1.4.0 --reason "Why people must update"
+```
 
-1. Publish the APK first, and make sure it installs (steps above).
-2. Then raise it: `node scripts/publish-android-release.cjs --minimum-version 1.2.0 …` on the release itself, or edit `siteConfig/mobileApp.minimumVersion` in the console.
-3. Never set it higher than the newest published version, or every device is blocked with nothing to update to.
+The script refuses a version either store doesn't have, and the reason is what people read. Don't edit `minimumVersion` in the console.
 
 ## Kill switch
 

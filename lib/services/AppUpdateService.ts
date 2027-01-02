@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Linking, Platform, type AppStateStatus, type EmitterSubscription } from 'react-native';
 import { ANDROID_STORE_URL, IOS_STORE_APP_URL, IOS_STORE_URL, appVersionService, type AppRelease, type AppVersionCheck, type InstalledBuild, type MobileAppConfig } from './AppVersionService';
 import { appUpdateStateMachine, type AppUpdateEvent } from './AppUpdateStateMachine';
+import { appUpdatePolicy, type CriticalOta } from './AppUpdatePolicy';
 import { otaUpdateService } from './OtaUpdateService';
 import { nativeAppUpdateService, type ApkInstallEvent, type PlayUpdateInfo } from './NativeAppUpdateService';
 import { DiagnosticLogService } from './DiagnosticLogService';
@@ -12,6 +13,8 @@ import { usePostSubmissionStore } from '@/lib/store/usePostSubmissionStore';
 import { releaseHistoryService } from './ReleaseHistoryService';
 
 const RECHECK_INTERVAL_MS = 10 * 60 * 1000;
+/** Lets one sheet finish closing before the next one opens. */
+const SHEET_SWAP_MS = 350;
 const SNOOZE_MS = 24 * 60 * 60 * 1000;
 /** If siteConfig/mobileApp doesn't answer in time, "What's new" still runs (without release notes). */
 const WHATS_NEW_CONFIG_WAIT_MS = 8000;
@@ -41,7 +44,8 @@ const formatMegabytes = (bytes: number): string => `${Math.max(1, Math.round(byt
 /**
  * The one place the update flow lives (UI talks to it through useAppUpdate). Signals: a live listener on
  * siteConfig/mobileApp, a throttled foreground re-check (Firestore + EAS Update + Google Play on Play builds), app_update
- * pushes, and the Settings row. A build Play serves is offered even before siteConfig/mobileApp names it. Releases are offered in a sheet; the APK path downloads, verifies and hands over to Android's installer, the
+ * pushes, and the Settings row. Updates are optional ("Later" is remembered for 24 h); only critical ones block
+ * (AppUpdatePolicy, .agents/skills/app-updates/SKILL.md). A build Play serves is offered even before siteConfig/mobileApp names it. Releases are offered in a sheet; the APK path downloads, verifies and hands over to Android's installer, the
  * OTA path downloads only after "Update now" is tapped, then restarts into it. Nothing restarts, reloads or opens the installer on its own during a call
  * or an upload. Every failure falls back to "no update" so a broken update system never gets in the way.
  */
@@ -62,6 +66,9 @@ export class AppUpdateService {
   private releaseSubscriptions: Array<() => void> = [];
   /** Google Play's last answer (Play builds); null when it has nothing newer or can't be asked. */
   private playUpdate: PlayUpdateInfo | null = null;
+  private criticalOta: CriticalOta | null = null;
+  /** The critical update that already triggered a check, so the live settings ask EAS once for each. */
+  private checkedCriticalAtMs: number | null = null;
 
   private constructor() {}
 
@@ -131,17 +138,23 @@ export class AppUpdateService {
   }
 
   /**
-   * Updates are mandatory: once this phone can actually install one, the sheet stays up until it's done. A release
-   * Play doesn't serve to this phone yet (siteConfig ahead of the rollout) isn't installable, so it stays dismissible
-   * rather than locking the person out with nothing to install.
+   * People keep using the app whatever update is out. Only a critical quick update keeps the sheet up; a critical store
+   * release has its own screen (AppUpdateRequiredModal).
    */
   private syncMandatory(): void {
     const state = useAppUpdateStore.getState();
-    const isInFlow = ['downloading', 'verifying', 'ready_to_restart', 'ready_to_install', 'installing'].includes(state.status);
-    const isInstallableOffer = (state.status === 'available' || state.status === 'error')
-      && (state.source === 'ota' || this.playUpdate !== null || (state.release !== null && this.canDownloadApk(state.release)));
-    const isMandatory = isInFlow || isInstallableOffer;
-    if (state.isMandatory !== isMandatory) useAppUpdateStore.setState({ isMandatory });
+    const isMandatory = appUpdatePolicy.isBlocking({
+      status: state.status,
+      source: state.source,
+      criticalOta: this.criticalOta,
+      runningCreatedAtMs: otaUpdateService.getRunningCreatedAtMs(),
+    });
+    const criticalReason = isMandatory ? this.criticalOta?.reason ?? '' : '';
+    if (state.isMandatory !== isMandatory || state.criticalReason !== criticalReason) useAppUpdateStore.setState({ isMandatory, criticalReason });
+  }
+
+  private needsCriticalOta(): boolean {
+    return appUpdatePolicy.needsCriticalOta(this.criticalOta, otaUpdateService.getRunningCreatedAtMs());
   }
 
   private setPrompt(prompt: AppUpdatePrompt): void {
@@ -159,11 +172,18 @@ export class AppUpdateService {
   // ── Signals ──────────────────────────────────────────────────────────────────
 
   private applyConfig(config: MobileAppConfig | null): void {
-    const versionCheck = this.withPlayUpdate(appVersionService.evaluate(this.installed.version, config, Platform.OS, this.installed.versionCode));
-    this.dispatch({ type: 'check_finished', versionCheck, otaReady: otaUpdateService.hasPendingUpdate() });
+    const versionCheck = this.withPlayUpdate(appVersionService.evaluate(this.installed.version, config, Platform.OS, this.installed.versionCode, appVersionService.getAppStoreVersion()));
+    this.criticalOta = appVersionService.readCriticalOta(config, this.installed.version);
+    this.dispatch({ type: 'check_finished', versionCheck, otaReady: otaUpdateService.hasPendingUpdate(), isOtaCritical: this.needsCriticalOta() });
     useAppUpdateStore.setState({ otaNotes: appVersionService.readOtaNotes(config, this.installed.version) });
+    this.syncMandatory();
     if (!this.hasHandledWhatsNew) void this.handleWhatsNew(config ? appVersionService.readRelease(config) : null);
     void this.maybePromptAutomatically();
+    // Marked critical while the app is open: look for it now, not at the next foreground check.
+    if (this.criticalOta && this.needsCriticalOta() && this.checkedCriticalAtMs !== this.criticalOta.createdAtMs) {
+      this.checkedCriticalAtMs = this.criticalOta.createdAtMs;
+      void this.refresh(false);
+    }
   }
 
   private handleAppStateChange(state: AppStateStatus): void {
@@ -179,11 +199,12 @@ export class AppUpdateService {
     try {
       const [configCheck, otaResult] = await Promise.all([appVersionService.check(), otaUpdateService.check(), this.refreshPlayUpdate()]);
       const versionCheck = this.withPlayUpdate(configCheck);
-      this.dispatch({ type: 'check_finished', versionCheck, otaReady: otaUpdateService.hasPendingUpdate() });
+      const isOtaCritical = this.needsCriticalOta();
+      this.dispatch({ type: 'check_finished', versionCheck, otaReady: otaUpdateService.hasPendingUpdate(), isOtaCritical, isOtaGone: otaResult === 'none' });
       const state = useAppUpdateStore.getState();
-      // A JavaScript-only update is offered when there's no new APK to install for this device. It is only downloaded
+      // A JavaScript-only update is offered when there's no new APK to install for this device, or when it is critical. It is only downloaded
       // after the person taps "Update now": a downloaded update would otherwise be applied on the next cold start.
-      if (otaResult === 'available' && state.status === 'up_to_date') this.dispatch({ type: 'ota_found' });
+      if (otaResult === 'available' && (state.status === 'up_to_date' || isOtaCritical)) this.dispatch({ type: 'ota_found', isCritical: isOtaCritical });
       // A quick-update check that got no answer must not read as "You're up to date" when someone asked to check.
       else if (otaResult === 'failed' && isManual && state.status === 'up_to_date') {
         const reason = otaUpdateService.lastCheckError ? ` (${otaUpdateService.lastCheckError.slice(0, 160)})` : '';
@@ -252,31 +273,37 @@ export class AppUpdateService {
     if (status === 'idle' || status === 'up_to_date' || status === 'error') void this.refresh(true);
   }
 
-  /** "Later" (or closing the sheet): the release is snoozed for 24 h; a newer release prompts again right away. */
+  /** "Later" (or closing the sheet): this update is snoozed for 24 h; a newer one prompts again right away. */
   public dismissSheet(): void {
     const state = useAppUpdateStore.getState();
-    // A mandatory update can't be put off; "What's new" can always be closed.
+    // A critical update can't be put off; "What's new" can always be closed.
     if (state.sheetMode === 'update' && state.isMandatory) {
       useAppUpdateStore.setState({ prompt: 'none' });
       return;
     }
     useAppUpdateStore.setState({ isSheetVisible: false, prompt: 'none' });
-    if (state.sheetMode === 'update' && state.status === 'available' && state.release) {
-      void writeStorage(this.snoozeKey(state.release), String(Date.now() + SNOOZE_MS));
-    }
+    const offerKey = state.sheetMode === 'update' ? this.offerKey() : null;
+    if (offerKey) void writeStorage(`${SNOOZE_KEY_PREFIX}${offerKey}`, String(Date.now() + SNOOZE_MS));
     // "What's new" that waited behind an update offer shows once that sheet closes.
     if (state.sheetMode === 'update' && this.hasPendingWhatsNew) {
       this.hasPendingWhatsNew = false;
-      setTimeout(() => useAppUpdateStore.setState({ isSheetVisible: true, sheetMode: 'whats_new' }), 350);
+      setTimeout(() => this.showWhatsNew(), SHEET_SWAP_MS);
+    } else if (state.sheetMode === 'whats_new') {
+      // An update found while "What's new" was open could not show over it.
+      setTimeout(() => void this.maybePromptAutomatically(), SHEET_SWAP_MS);
     }
   }
 
-  private snoozeKey(release: AppRelease): string {
-    return `${SNOOZE_KEY_PREFIX}${release.versionCode ?? release.version}`;
+  /** Names the update on offer, so "Later" and "already shown" count for that update only; null when nothing is offered. */
+  private offerKey(): string | null {
+    const { status, source, release } = useAppUpdateStore.getState();
+    if (!['available', 'downloading', 'verifying', 'ready_to_restart', 'ready_to_install'].includes(status)) return null;
+    if (source === 'ota') return `ota_${otaUpdateService.availableUpdateId ?? 'latest'}`;
+    return release ? String(release.versionCode ?? release.version) : null;
   }
 
-  private async isSnoozed(release: AppRelease): Promise<boolean> {
-    const until = Number(await readStorage(this.snoozeKey(release)));
+  private async isSnoozed(offerKey: string): Promise<boolean> {
+    const until = Number(await readStorage(`${SNOOZE_KEY_PREFIX}${offerKey}`));
     return Number.isFinite(until) && until > Date.now();
   }
 
@@ -287,17 +314,21 @@ export class AppUpdateService {
     const isOtaOffer = state.status === 'available' && state.source === 'ota';
     const isRestartOffer = state.status === 'ready_to_restart';
     if (!isReleaseOffer && !isOtaOffer && !isRestartOffer) return;
-    const promptKey = isOtaOffer || isRestartOffer ? 'ota' : `release:${state.release?.versionCode ?? state.release?.version}`;
-    // Mandatory updates show every time; only a release this phone can't install yet is shown once and snoozable.
+    const offerKey = this.offerKey();
+    if (!offerKey) return;
+    // A critical update shows every time; any other is shown once, and not for 24 h after "Later".
     if (!state.isMandatory) {
-      if (this.promptedKeys.has(promptKey)) return;
-      if (isReleaseOffer && state.release && await this.isSnoozed(state.release)) return;
+      if (this.promptedKeys.has(offerKey) || await this.isSnoozed(offerKey)) return;
+      // The offer may have changed, or been shown by another signal, while the phone's storage was read.
+      if (this.offerKey() !== offerKey || this.promptedKeys.has(offerKey)) return;
+      const current = useAppUpdateStore.getState();
+      if (current.isSheetVisible || current.versionCheck.status === 'update_required') return;
     }
     if (this.isAppBusy()) {
       this.hasDeferredPrompt = true;
       return;
     }
-    this.promptedKeys.add(promptKey);
+    this.promptedKeys.add(offerKey);
     useAppUpdateStore.setState({ isSheetVisible: true, sheetMode: 'update' });
   }
 
@@ -406,10 +437,13 @@ export class AppUpdateService {
       const isReady = await otaUpdateService.download();
       if (isReady) {
         this.dispatch({ type: 'ota_ready' });
-        // The person tapped "Update now", so restart straight into it (restart() waits out a call or upload).
-        await this.restart();
+        // Still watching the download: restart straight into it (restart() waits out a call or upload). If they hid the
+        // sheet to keep using Ourlime, nothing restarts under them; the update is applied the next time the app opens.
+        const { isSheetVisible, sheetMode } = useAppUpdateStore.getState();
+        if (isSheetVisible && sheetMode === 'update') await this.restart();
       } else {
-        this.dispatch({ type: 'download_cancelled' });
+        // Withdrawn since it was offered. An error can always be closed, so a critical update never traps anyone here.
+        this.dispatch({ type: 'failed', message: 'This update is not available right now. Try again later.' });
       }
     } catch (error: unknown) {
       console.warn('[AppUpdateService.downloadOta] Error:', error instanceof Error ? error.message : error);

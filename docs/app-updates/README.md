@@ -39,7 +39,7 @@ Data in `siteConfig/mobileApp` decides each release, not client guesses (`RELEAS
    - copy `functions/AppUpdatePushService.ts` to `Ourlime-Web/functions/src/` and add `functions/index.snippet.ts` to `functions/src/index.ts`
    - then run `firebase deploy --only functions:reliability:notifyAppUpdate`
    - it type-checks against the functions workspace's strict tsconfig
-4. **First updater build:** bump `version` and `versionCode`, build, and install it on testers' phones manually. Builds made before this branch don't have the updater, so they can only be told about updates with `minimumVersion` and its link.
+4. **First updater build:** bump `version` and `versionCode`, build, and install it on testers' phones manually. Builds made before this branch don't have the updater, so they don't hear about updates in the app.
 5. **Releases after that:** see `RELEASING.md`. OTA publishing is in `OTA.md`.
 
 ## Signing (verified 2026-10-16)

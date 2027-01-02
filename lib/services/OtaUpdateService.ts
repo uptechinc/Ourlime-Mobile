@@ -66,6 +66,14 @@ export class OtaUpdateService {
     return Updates.updateId ?? null;
   }
 
+  /** When the running bundle was made (an update's publish time, or the build time of the built-in one). */
+  public getRunningCreatedAtMs(): number | null {
+    return this.getModule()?.createdAt?.getTime() ?? null;
+  }
+
+  /** The id of the update the last check found, so "Later" is remembered for that update only. */
+  public availableUpdateId: string | null = null;
+
   /** Logs how this launch went: an emergency launch means a downloaded update failed and the embedded one ran. */
   public logLaunchState(): void {
     const Updates = this.getModule();
@@ -95,6 +103,7 @@ export class OtaUpdateService {
     this.lastCheckError = null;
     try {
       const result = await Updates.checkForUpdateAsync();
+      this.availableUpdateId = result.isAvailable ? result.manifest?.id ?? null : null;
       // A roll-back to the embedded build is applied like an update (it's what the server asks for).
       return result.isAvailable || result.isRollBackToEmbedded ? 'available' : 'none';
     } catch (error: unknown) {

@@ -12,8 +12,9 @@
  *   --sideload --apk <path>   Legacy: upload a sideload APK (com.ourlime.app) instead. Not used for releases.
  *   --notes "a|b|c"           Release notes, one line per "|" (or --notes-file <path>, one note per line).
  *                             Default: this build's app release in lib/releaseHistory.json (also shown in "What's new").
- *   --minimum-version <x.y.z> Also raise siteConfig/mobileApp.minimumVersion (blocks older builds). Use with care.
  *   --ota-available           Set the otaAvailable hint.
+ *
+ * Updates are optional. To block older builds for a critical one: scripts/set-critical-update.cjs.
  *
  * Needs GOOGLE_APPLICATION_CREDENTIALS pointing at a service-account key with Storage + Firestore access (never commit
  * it). firebase-admin is loaded from ../functions/node_modules. This script never reads .env.
@@ -41,7 +42,7 @@ function fail(message) {
 }
 
 function readArguments(argv) {
-  const options = { dryRun: false, sideload: false, apk: null, notes: [], minimumVersion: null, otaAvailable: false };
+  const options = { dryRun: false, sideload: false, apk: null, notes: [], otaAvailable: false };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     const next = () => {
@@ -54,13 +55,12 @@ function readArguments(argv) {
     else if (argument === '--apk') options.apk = path.resolve(next());
     else if (argument === '--notes') options.notes = next().split('|');
     else if (argument === '--notes-file') options.notes = fs.readFileSync(path.resolve(next()), 'utf8').split(/\r?\n/);
-    else if (argument === '--minimum-version') options.minimumVersion = next();
+    else if (argument === '--minimum-version') fail('Updates are optional. Publish first; only if older builds must stop, run scripts/set-critical-update.cjs --minimum-version <x.y.z> --reason "…".');
     else if (argument === '--ota-available') options.otaAvailable = true;
     else fail(`Unknown option ${argument}`);
   }
   if (options.apk && !options.sideload) fail('--apk is only for --sideload. Production releases ship through Play.');
   options.notes = options.notes.map((note) => note.trim()).filter(Boolean).slice(0, 12);
-  if (options.minimumVersion && !/^\d+(\.\d+){0,3}$/.test(options.minimumVersion)) fail('--minimum-version must look like 1.2.0');
   return options;
 }
 
@@ -178,7 +178,6 @@ async function publishPlayRelease(options, appConfig, firebaseProject) {
     androidStoreUrl: PLAY_STORE_URL,
     sideloadUpdates: false,
     ...(options.otaAvailable ? { otaAvailable: true } : {}),
-    ...(options.minimumVersion ? { minimumVersion: options.minimumVersion } : {}),
   };
   console.log('Production release (Play)');
   console.log(`  version          ${appConfig.version} (versionCode ${appConfig.versionCode})`);
@@ -254,7 +253,6 @@ async function main() {
     releaseNotes: options.notes,
     sideloadUpdates: true,
     ...(options.otaAvailable ? { otaAvailable: true } : {}),
-    ...(options.minimumVersion ? { minimumVersion: options.minimumVersion } : {}),
   };
 
   console.log('\nRelease');

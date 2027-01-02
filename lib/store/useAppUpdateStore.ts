@@ -14,12 +14,14 @@ type AppUpdateStoreState = AppUpdateState & {
   whatsNewNotes: string[];
   /** Notes of the announced quick update (siteConfig/mobileApp.latestOta), shown on "An update is ready". */
   otaNotes: string[];
+  /** Why the critical quick update can't wait; empty when there is none. */
+  criticalReason: string;
   prompt: AppUpdatePrompt;
   installedVersion: string;
   installedVersionCode: number | null;
   /** True on sideload builds with the native installer present (otherwise "Update now" opens the store). */
   canInstallInApp: boolean;
-  /** An update this phone can install right now (quick update, Play has it, or a downloadable APK): the sheet can't be closed. */
+  /** A critical quick update this phone can install now (AppUpdatePolicy): the sheet can't be closed. Every other update is optional. */
   isMandatory: boolean;
 };
 
@@ -31,6 +33,7 @@ export const useAppUpdateStore = create<AppUpdateStoreState>(() => ({
   whatsNewVersion: '',
   whatsNewNotes: [],
   otaNotes: [],
+  criticalReason: '',
   prompt: 'none',
   installedVersion: '',
   installedVersionCode: null,

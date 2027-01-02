@@ -9,6 +9,8 @@ Every app update tells people what changed. In "What's new" after updating, in "
 
 **The rule, for every model and every release (Play or OTA):** add one new entry at the top of `lib/releaseHistory.json`, run `npm run release:check`, and commit it before the build or `eas update`. Never edit or delete past entries: they are the app's release history. A release without its entry is not ready. How to write the notes, where members see them and how to check they showed up: the `release-notes` skill (`.agents/skills/release-notes/SKILL.md`).
 
+**Updates are optional.** People can pick Later and keep using Ourlime. Block older versions only for a critical update, the way the `app-updates` skill says (`.agents/skills/app-updates/SKILL.md`).
+
 ## 1. Know what is in the release before you push
 
 - The notes cover **everything since the last published release**, not just the last commit. Several commits before a release become one list.
@@ -70,11 +72,11 @@ When unsure, ship a Play release.
 2. Delete old APK/AAB files, then `npm run build:local`. Check that the printed SHA-1 is the upload key.
 3. Test the same production build on the emulator with `npm run build:local:apk` and `adb install`. It installs as `com.ourlime.mobile`, next to the dev client.
 4. Open Play Console (account Uptech Incorporated, app `com.ourlime.mobile`), create a Production release, upload the .aab and add the notes. Show the user the version, versionCode, package and SHA-1. **The user clicks "Save and publish".**
-5. After Play shows it live, the user notifies users with one command. This uploads nothing:
+5. A release uploaded with `scripts/upload-play-release.cjs` is announced automatically once Play lists it (checked every 30 minutes). For any other upload, announce it once Play shows it live. This uploads nothing:
    ```bash
    bun notify
    ```
-   **A Play release is not announced until `bun notify` runs.** Play's own update check lags by hours, so without it nobody gets the pop-up or the push. `bun notify` = `node scripts/publish-android-release.cjs` (`bun notify --dry-run` to preview). It finds the admin key itself; `bun set` (once) saves `GOOGLE_APPLICATION_CREDENTIALS` for the Windows user. It refuses a versionCode already announced, so a second run is harmless.
+   Play's own update check lags by hours, so without an announcement nobody gets the pop-up or the push. `bun notify` = `node scripts/publish-android-release.cjs` (`bun notify --dry-run` to preview). It finds the admin key itself; `bun set` (once) saves `GOOGLE_APPLICATION_CREDENTIALS` for the Windows user. It refuses a versionCode already announced, so a second run is harmless.
    It sets `latestVersion` / `latestVersionCode`, the notes, `androidStoreUrl` (the Play listing) and `sideloadUpdates: false`. What users see:
    - Open apps show "Update available" within seconds, and "Update now" opens Play.
    - Everyone else sees it on the next launch or foreground.
@@ -83,11 +85,11 @@ When unsure, ship a Play release.
 
 ### OTA (same native build, JS only)
 1. Add an `"ota"` entry at the top of `lib/releaseHistory.json` with only this OTA's changes, run `npm run release:check`, then commit and push.
-2. The user runs it with the publish script (publishes, then announces: push to Android phones plus the mandatory update sheet). No `set` step: it finds the admin key itself.
+2. The user runs it with the publish script (publishes, then announces: push to Android phones plus the update sheet, which has Later). No `set` step: it finds the admin key itself.
    ```bash
    bun run ota:publish -- --message "<short summary>"
    ```
-3. It reaches production installs whose `expo.version` matches (runtime `appVersion`). Apps check on launch, on foreground (at most every 10 minutes) and when the push is tapped, then show a mandatory "An update is ready" sheet (no Later); it downloads on **Update now** and restarts into it.
+3. It reaches production installs whose `expo.version` matches (runtime `appVersion`). Apps check on launch, on foreground (at most every 10 minutes) and when the push is tapped, then show "An update is ready" with **Later**; it downloads on **Update now** and restarts into it. Only `--critical "reason"` removes Later (see `app-updates`).
 
 ## 5. Hand-off message
 

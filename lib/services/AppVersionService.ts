@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
+import type { CriticalOta } from './AppUpdatePolicy';
 
 /**
  * siteConfig/mobileApp (public read, admin write in firestore.rules). Every field is optional; a missing doc or
@@ -23,6 +24,8 @@ export type MobileAppConfig = {
   sideloadUpdates?: unknown;
   /** The announced quick update (scripts/publish-ota.cjs): { runtimeVersion, notes, … }. */
   latestOta?: unknown;
+  /** The last quick update that can't wait: { runtimeVersion, createdAtMs, reason } (scripts/publish-ota.cjs --critical). */
+  criticalOta?: unknown;
 };
 
 /** The newest published build, validated. Fields that failed validation are null (never trusted half-way). */
@@ -69,6 +72,10 @@ export const ANDROID_STORE_URL = 'https://play.google.com/store/apps/details?id=
 export const IOS_STORE_URL = 'https://apps.apple.com/app/id6842477470';
 /** Opens the App Store app itself; the https link can end up in a browser. */
 export const IOS_STORE_APP_URL = 'itms-apps://apps.apple.com/app/id6842477470';
+/** Apple's public listing. It names a version only once that version is approved and released. */
+const APP_STORE_LOOKUP_URL = 'https://itunes.apple.com/lookup?id=6842477470';
+const APP_STORE_LOOKUP_TIMEOUT_MS = 10000;
+const DEFAULT_CRITICAL_REASON = 'This update fixes something important, so Ourlime needs it before you carry on.';
 const STORE_URL_PATTERN = /^(https:\/\/|market:\/\/|itms-apps:\/\/)/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const DEFAULT_MESSAGE = 'This version of Ourlime is no longer supported. Update to the latest version to keep using the app.';
@@ -102,13 +109,16 @@ const readTimestampMs = (value: unknown): number | null => {
 };
 
 /**
- * Minimum supported app version and the newest published release. Builds older than
- * siteConfig/mobileApp.minimumVersion are blocked with an update screen, because the server rules change underneath
- * them (registration and feed reads are denied to old builds). Newer releases are offered, never forced.
+ * Minimum supported app version and the newest published release. Newer releases are offered, never forced. Only builds
+ * older than siteConfig/mobileApp.minimumVersion are blocked with an update screen; raise it for critical updates only
+ * (.agents/skills/app-updates/SKILL.md). A minimum the store doesn't have yet never blocks, and iPhones are offered
+ * only what the App Store really has (Apple's review lags behind Play).
  * Fails open: if the config can't be read in time or is malformed, the app runs and nothing is offered.
  */
 export class AppVersionService {
   private static instance: AppVersionService;
+  /** The version on the App Store now (iOS only); null until Apple's listing has answered. */
+  private appStoreVersion: string | null = null;
 
   private constructor() {}
 
@@ -138,13 +148,41 @@ export class AppVersionService {
 
   public async check(): Promise<AppVersionCheck> {
     try {
-      const config = await this.loadConfig();
+      const [config] = await Promise.all([this.loadConfig(), this.refreshAppStoreVersion()]);
       const installed = this.getInstalledBuild();
-      return this.evaluate(installed.version, config, Platform.OS, installed.versionCode);
+      return this.evaluate(installed.version, config, Platform.OS, installed.versionCode, this.appStoreVersion);
     } catch (error) {
       console.warn('[AppVersionService.check] Error:', error instanceof Error ? error.message : 'Unknown error');
       return { status: 'supported' };
     }
+  }
+
+  public getAppStoreVersion(): string | null {
+    return this.appStoreVersion;
+  }
+
+  /** Asks Apple which version is on the App Store. A failed lookup keeps the last answer. */
+  private async refreshAppStoreVersion(): Promise<void> {
+    if (Platform.OS !== 'ios') return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), APP_STORE_LOOKUP_TIMEOUT_MS);
+    try {
+      // The time part changes every 10 minutes, so a cached answer doesn't hide a new version for long.
+      const response = await fetch(`${APP_STORE_LOOKUP_URL}&t=${Math.floor(Date.now() / 600000)}`, { signal: controller.signal });
+      const version = this.readAppStoreVersion(await response.json());
+      if (version) this.appStoreVersion = version;
+    } catch (error) {
+      console.warn('[AppVersionService.refreshAppStoreVersion] Error:', error instanceof Error ? error.message : 'Unknown error');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  public readAppStoreVersion(listing: unknown): string | null {
+    const results = (listing as { results?: unknown } | null)?.results;
+    if (!Array.isArray(results)) return null;
+    const version = readString((results[0] as { version?: unknown } | undefined)?.version);
+    return this.parseVersion(version) ? version : null;
   }
 
   /**
@@ -170,13 +208,18 @@ export class AppVersionService {
     config: MobileAppConfig | null,
     platform: string,
     installedVersionCode: number | null = null,
+    appStoreVersion: string | null = null,
   ): AppVersionCheck {
     if (!config) return { status: 'supported' };
     const installed = this.parseVersion(installedVersion);
-    const release = this.readRelease(config);
+    const release = platform === 'ios' ? this.readAppStoreRelease(config, appStoreVersion) : this.readRelease(config);
     const minimumVersion = readString(config.minimumVersion);
     const minimum = this.parseVersion(minimumVersion);
-    if (installed && minimum && this.compare(installed, minimum) < 0) {
+    // Nobody is blocked for a version the store doesn't have: they would be locked out with nothing to install.
+    const newest = this.parseVersion(release?.version ?? '');
+    // On iPhone an unanswered App Store listing counts as "not there"; the next check asks again.
+    const isMinimumPublished = Boolean(minimum && (newest ? this.compare(minimum, newest) <= 0 : platform !== 'ios'));
+    if (installed && minimum && isMinimumPublished && this.compare(installed, minimum) < 0) {
       return {
         status: 'update_required',
         installedVersion,
@@ -202,6 +245,34 @@ export class AppVersionService {
       .map((note) => readString(note).slice(0, MAX_RELEASE_NOTE_LENGTH))
       .filter((note) => note.length > 0)
       .slice(0, MAX_RELEASE_NOTES);
+  }
+
+  /** The critical quick update when it targets this app version (its runtime); null otherwise. */
+  public readCriticalOta(config: MobileAppConfig | null, installedVersion: string): CriticalOta | null {
+    const criticalOta = config?.criticalOta;
+    if (!criticalOta || typeof criticalOta !== 'object') return null;
+    const ota = criticalOta as { runtimeVersion?: unknown; createdAtMs?: unknown; reason?: unknown };
+    const createdAtMs = readPositiveInteger(ota.createdAtMs);
+    if (readString(ota.runtimeVersion) !== installedVersion || createdAtMs === null) return null;
+    return { createdAtMs, reason: readString(ota.reason).slice(0, MAX_RELEASE_NOTE_LENGTH) || DEFAULT_CRITICAL_REASON };
+  }
+
+  /** What an iPhone can get now: the App Store's version, with the config's notes when they are about that version. */
+  private readAppStoreRelease(config: MobileAppConfig, appStoreVersion: string | null): AppRelease | null {
+    if (!appStoreVersion) return null;
+    const configured = this.readRelease(config);
+    const isSameVersion = configured?.version === appStoreVersion;
+    return {
+      version: appStoreVersion,
+      versionCode: null,
+      apkUrl: null,
+      apkSha256: null,
+      apkSizeBytes: null,
+      releaseNotes: isSameVersion && configured ? configured.releaseNotes : [],
+      releasedAtMs: isSameVersion && configured ? configured.releasedAtMs : null,
+      otaAvailable: false,
+      sideloadUpdates: false,
+    };
   }
 
   /** Validates the release fields; null when the doc names no usable newer build (no version and no versionCode). */

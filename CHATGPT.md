@@ -51,6 +51,7 @@ All skills in `.agents/skills/` are fully compatible with OpenAI and ChatGPT:
 | **type-safety** | [`.agents/skills/type-safety/`](.agents/skills/type-safety/SKILL.md) | Strict TypeScript discipline, direct React imports, discriminated return overloads, string literal unions, and zero-any policy. |
 | **naming-conventions** | [`.agents/skills/naming-conventions/`](.agents/skills/naming-conventions/SKILL.md) | File naming, `[ComponentName]Props` typing, `handle*` internal vs `on*` prop handler prefixes, and section ordering. |
 | **react-native-navigation-fix** | [`.agents/skills/react-native-navigation-fix/`](.agents/skills/react-native-navigation-fix/SKILL.md) | Safe area header containers, Android status bar insets, software keyboard separation, and back button slide transitions. |
+| **app-updates** | [`.agents/skills/app-updates/`](.agents/skills/app-updates/SKILL.md) | Updates are optional; only a critical update may block, with a reason and only once both stores have it. |
 | **native-build-stability** | [`.agents/skills/native-build-stability/`](.agents/skills/native-build-stability/SKILL.md) | Standalone Android APK/iOS build stability, Google Services config integrity, TurboModule isolation, and logcat debugging. |
 
 ---

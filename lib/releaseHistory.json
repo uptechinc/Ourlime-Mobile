@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "1.3.5-ota-2027-01-02",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "ota",
+      "date": "2027-01-02",
+      "notes": [
+        "Updates are now optional: tap Later and keep using Ourlime. We ask again after a day, and you can update any time in Settings.",
+        "Updates: hide a download and carry on. Ourlime no longer restarts by itself, and the update is ready the next time you open it.",
+        "Only an update that fixes something critical can ask you to update first, and it tells you why.",
+        "iPhone: you only hear about a new version once it is on the App Store."
+      ]
+    },
+    {
       "id": "1.3.5-ota-2027-01-01",
       "version": "1.3.5",
       "versionCode": 14,

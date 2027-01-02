@@ -31,8 +31,9 @@ export type AppUpdateState = {
 
 export type AppUpdateEvent =
   | { type: 'check_started' }
-  | { type: 'check_finished'; versionCheck: AppVersionCheck; otaReady: boolean }
-  | { type: 'ota_found' }
+  | { type: 'check_finished'; versionCheck: AppVersionCheck; otaReady: boolean; isOtaCritical?: boolean; isOtaGone?: boolean }
+  /** A critical quick update goes before a store release, which can wait. */
+  | { type: 'ota_found'; isCritical?: boolean }
   | { type: 'download_started'; source: AppUpdateSource; totalBytes: number }
   | { type: 'download_progress'; bytesReceived: number; totalBytes: number }
   | { type: 'verify_started' }
@@ -94,6 +95,9 @@ export class AppUpdateStateMachine {
         if (event.otaReady) {
           return { ...state, versionCheck, status: 'ready_to_restart', source: 'ota', progress: 1, errorMessage: null };
         }
+        // An update withdrawn from the server is no offer any more, or a critical one would hold people with nothing to install.
+        const hasOtaOffer = state.status === 'available' && state.source === 'ota' && !event.isOtaGone;
+        if (event.isOtaCritical && hasOtaOffer && versionCheck.status !== 'update_required') return { ...state, versionCheck };
         if (versionCheck.status === 'update_available') {
           return { ...state, versionCheck, status: 'available', source: null, release: versionCheck.release, errorMessage: null };
         }
@@ -101,13 +105,15 @@ export class AppUpdateStateMachine {
           return { ...state, versionCheck, status: 'available', source: null, release: versionCheck.release, errorMessage: null };
         }
         // Keep an OTA offer that was found on its own (no Firestore release needed for JS-only updates).
-        if (state.status === 'available' && state.source === 'ota') return { ...state, versionCheck };
+        if (hasOtaOffer) return { ...state, versionCheck };
         return { ...state, versionCheck, status: 'up_to_date', source: null, release: null, errorMessage: null };
       }
 
       case 'ota_found':
-        if (this.isBusy(state) || READY_STATUSES.has(state.status) || state.status === 'available') return state;
-        return { ...state, status: 'available', source: 'ota', errorMessage: null };
+        if (this.isBusy(state) || READY_STATUSES.has(state.status) || (state.status === 'available' && !event.isCritical)) return state;
+        // A required store release has its own screen and brings everything the quick update does.
+        if (state.versionCheck.status === 'update_required') return state;
+        return { ...state, status: 'available', source: 'ota', release: null, errorMessage: null };
 
       case 'download_started':
         if (state.status !== 'available' && state.status !== 'error') return state;

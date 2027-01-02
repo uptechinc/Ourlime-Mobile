@@ -25,8 +25,8 @@ export default function AppUpdateSheet() {
 
   // The blocking screen shows the same flow; never stack both.
   const isVisible = isSheetVisible && versionCheck.status !== 'update_required';
-  // Updates are mandatory: an update this phone can install keeps the sheet up (no Later, back or tap-outside) until
-  // it's installed. "What's new" can always be closed.
+  // Updates are optional. Only a critical one keeps the sheet up (no Later, back or tap-outside) until it's installed.
+  // "What's new" can always be closed.
   const isBlocking = sheetMode === 'update' && isMandatory;
   const canDismiss = !isBlocking && status !== 'installing' && status !== 'verifying';
   const isWhatsNew = sheetMode === 'whats_new' && !isBlocking;

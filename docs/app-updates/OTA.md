@@ -21,8 +21,8 @@ OTA updates replace only the JavaScript bundle and assets. Anything native needs
 ## What the app does
 
 1. On launch, and when it returns to the foreground (at most every 10 minutes), it calls `Updates.checkForUpdateAsync()`. It does the same when someone taps **Settings → App → Check for updates**.
-2. If an update exists, the sheet offers it ("An update is ready") with **Update now**. Updates are mandatory: the sheet has no Later, and back or tapping outside does not close it. Nothing is downloaded until **Update now** is tapped; then it downloads (`fetchUpdateAsync`) and restarts into it (`reloadAsync`).
-3. The same applies to a Play release that Play already serves to this phone (or a downloadable APK). A release in siteConfig that Play does not offer this phone yet cannot be installed, so that sheet stays dismissible instead of locking the person out.
+2. If an update exists, the sheet offers it ("An update is ready") with **Update now**. Updates are optional: **Later** closes the sheet for 24 hours. Nothing is downloaded until **Update now** is tapped; then it downloads (`fetchUpdateAsync`) and restarts into it (`reloadAsync`). If the sheet is hidden during the download, nothing restarts and the update is applied the next time the app opens.
+3. Only an update published with `--critical "reason"` (`siteConfig/mobileApp.criticalOta`) keeps the sheet up, on phones whose bundle is older than it. When to use it: `.agents/skills/app-updates/SKILL.md`.
 4. Nothing restarts during a call or an upload. A tap on **Restart now** then explains why, and the prompt waits until you're done.
 5. If a downloaded update crashes on launch, expo-updates rolls back to the embedded bundle (an emergency launch). The app logs this through `DiagnosticLogService` (`OtaUpdateService launch:emergency`).
 6. Dev builds, Expo Go, and binaries built before `expo-updates` was added do nothing (`__DEV__` / `Updates.isEnabled`).

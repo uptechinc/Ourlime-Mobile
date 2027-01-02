@@ -1,0 +1,4 @@
+interface:
+  display_name: "App Updates: Optional Unless Critical"
+  short_description: "People can always pick Later and keep using Ourlime; only a critical update, with a reason and available in both stores, may block"
+  default_prompt: "Use $app-updates: publish updates as optional. Only if the old version would lose or expose data, leave a security hole or break the whole app, ask the owner, then mark it critical with a plain reason."

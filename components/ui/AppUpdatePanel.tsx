@@ -159,7 +159,9 @@ export default function AppUpdatePanel({ isBlocking = false }: AppUpdatePanelPro
               ? 'Making sure the file is genuine and complete.'
               : hasSize
                 ? `${Math.round(update.progress * 100)}% · ${formatMegabytes(update.bytesReceived)} of ${formatMegabytes(update.totalBytes)}`
-                : 'Downloading in the background. You can keep using Ourlime; it restarts when the update is ready.'}
+                : isBlocking
+                  ? 'Ourlime restarts when the update is ready.'
+                  : 'Ourlime restarts when it\'s done. Hide this to keep using Ourlime, and the update is applied the next time you open it.'}
           </Text>
           {update.source === 'apk' && !isVerifying ? <PanelButton label="Cancel" variant="secondary" onPress={() => void update.cancelDownload()} /> : null}
           {!isBlocking && update.source === 'ota' ? <PanelButton label="Hide" variant="secondary" onPress={update.dismissSheet} /> : null}
@@ -217,7 +219,8 @@ export default function AppUpdatePanel({ isBlocking = false }: AppUpdatePanelPro
       const details = [release?.version ? `Version ${release.version}` : '', update.sizeLabel].filter(Boolean).join(' · ');
       return (
         <View>
-          {renderTitle(isOta ? 'An update is ready' : 'Update available', isOta ? 'A quick download, no reinstall. Ourlime restarts to apply it.' : details)}
+          {renderTitle(isBlocking ? 'Important update' : isOta ? 'An update is ready' : 'Update available', isOta ? 'A quick download, no reinstall. Ourlime restarts to apply it.' : details)}
+          {isBlocking && update.criticalReason ? <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21, marginBottom: 12 }}>{update.criticalReason}</Text> : null}
           {isOta ? renderNotes(update.otaNotes) : release ? renderNotes(release.releaseNotes) : null}
           <PanelButton label="Update now" onPress={() => void update.startUpdate()} />
           {closeLabel ? <PanelButton label={closeLabel} variant="secondary" onPress={update.dismissSheet} /> : null}

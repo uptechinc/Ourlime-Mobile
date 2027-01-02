@@ -35,6 +35,7 @@ export function useAppUpdate() {
     installedVersionCode: store.installedVersionCode,
     canInstallInApp: store.canInstallInApp,
     isMandatory: store.isMandatory,
+    criticalReason: store.criticalReason,
   })));
   return { ...state, ...actions, sizeLabel: appUpdateService.describeSize(state.release) };
 }

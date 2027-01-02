@@ -99,7 +99,9 @@ bun run ota:publish -- --message "…"    # Publish and announce a quick update 
 bun set                                 # Once per PC: save GOOGLE_APPLICATION_CREDENTIALS (optional)
 ```
 
-A Play release reaches people only after `bun notify`: Play's own update check lags by hours. See the `app-release` skill.
+Updates are optional: people can pick Later and keep using Ourlime. Only a critical update may block, with a reason and only once both stores have it. See the `app-updates` skill.
+
+A Play release uploaded with `scripts/upload-play-release.cjs` is announced automatically once Play lists it (checked every 30 minutes); `bun notify` announces it by hand. See the `app-release` skill.
 
 ---
 
@@ -129,6 +131,7 @@ All skills in `.agents/skills/` are configured with standard `agents/openai.yaml
 - **`roles-and-permissions`**: [`.agents/skills/roles-and-permissions/SKILL.md`](file:///c:/Users/aaron/Github/Ourlime-Web/Ourlime-Mobile/.agents/skills/roles-and-permissions/SKILL.md) — User roles, page access statuses, staff preview, and why gated pages are intentional.
 - **`git-workflow`**: [`.agents/skills/git-workflow/SKILL.md`](file:///c:/Users/aaron/Github/Ourlime-Web/Ourlime-Mobile/.agents/skills/git-workflow/SKILL.md) — Work directly on `main`: no feature branches, worktrees or PRs; pull, check, commit, push to main.
 - **`app-release`**: [`.agents/skills/app-release/SKILL.md`](file:///c:/Users/aaron/Github/Ourlime-Web/Ourlime-Mobile/.agents/skills/app-release/SKILL.md) — Every Play release and OTA adds a new top entry to `lib/releaseHistory.json` (never edit past entries; check with `npm run release:check`) with detailed bulleted notes covering all changes since the last release, shown in What's new and Settings → Release notes; production (Play `com.ourlime.mobile`) builds only, built locally, never EAS or tester builds.
+- **`app-updates`**: [`.agents/skills/app-updates/SKILL.md`](file:///c:/Users/aaron/Github/Ourlime-Web/Ourlime-Mobile/.agents/skills/app-updates/SKILL.md) — Updates are optional (Later, keep using the app); what counts as critical, and the only commands allowed to block older versions.
 - **`release-notes`**: [`.agents/skills/release-notes/SKILL.md`](file:///c:/Users/aaron/Github/Ourlime-Web/Ourlime-Mobile/.agents/skills/release-notes/SKILL.md) — Writing `lib/releaseHistory.json` notes members actually see (update sheet, What's new, "You're up to date", Settings), recapping anything they missed, and keeping those screens working.
 
 AI Assistant files available across the repository:
