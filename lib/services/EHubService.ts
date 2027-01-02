@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { appServerService, AppServerError } from './AppServerService';
+import { appServerService, AppServerError, type AppServerErrorCode } from './AppServerService';
+import { LocalCacheService } from './LocalCacheService';
 import type {
   EHubCatalogPage, EHubCatalogProduct, EHubEnquiry, EHubEnquiryDraft, EHubEnquiryInput, EHubEnquiryMode, EHubManageableEnquiryStatus,
   EHubOrderRequestInput, EHubOrderRequestOptions, EHubProductDetail, EHubProvider, EHubProviderDetail, EHubProviderFilters, EHubProviderPage, EHubPublicSellerCategory,
@@ -22,6 +23,17 @@ export class EHubError extends Error {
 }
 
 const CACHE_TTL_MS = 60_000;
+/** Reads are safe to repeat, so a read gives up sooner and is asked once more; a change waits for its one answer. */
+const READ_TIMEOUT_MS = 20_000;
+const CHANGE_TIMEOUT_MS = 45_000;
+const READ_RETRY_DELAY_MS = 700;
+const TRANSPORT_FAILURES: AppServerErrorCode[] = ['internal', 'unavailable', 'deadline-exceeded', 'resource-exhausted', 'unknown'];
+/** Public E-Hub pages kept on the device, shown at once while the current ones load. */
+const SAVED_PAGES_OWNER = 'public';
+const SAVED_PAGES_NAMESPACE = 'ehub-public';
+const SAVED_PAGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Every opened provider keeps its page, so the least recent ones are dropped. */
+const SAVED_PAGES_LIMIT = 60;
 const ENQUIRY_DRAFTS_STORAGE_KEY = 'ehub-enquiry-drafts';
 /** Unsent enquiry forms older than this are dropped when the drafts are read back. */
 const ENQUIRY_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -83,8 +95,16 @@ export class EHubService {
     else if (!filterQuery) query.set('includeCategories', '1');
     const result = await this.request<EHubCatalogPage | EHubCatalogProduct[]>('GET', '/api/ehub/catalog', { query: query.toString() });
     const page = Array.isArray(result) ? { products: result, nextCursor: null, limited: false } : result;
-    if (!cursor && !filterQuery) this.catalogCache = { value: page, cachedAt: Date.now() };
+    if (!cursor && !filterQuery) {
+      this.catalogCache = { value: page, cachedAt: Date.now() };
+      this.savePage('catalog', page);
+    }
     return page;
+  }
+
+  /** The unfiltered Shop page this device last loaded. */
+  public getSavedCatalog(): Promise<EHubCatalogPage | null> {
+    return this.readSavedPage<EHubCatalogPage>('catalog');
   }
 
   /** null when the product is unpublished or its store or business is no longer active. */
@@ -96,8 +116,16 @@ export class EHubService {
     const queryString = this.providerQuery(filters).toString();
     if (!queryString && !force && this.isFresh(this.providersCache)) return this.providersCache.value;
     const providers = await this.request<EHubProvider[]>('GET', '/api/ehub/providers', { query: queryString });
-    if (!queryString) this.providersCache = { value: providers, cachedAt: Date.now() };
+    if (!queryString) {
+      this.providersCache = { value: providers, cachedAt: Date.now() };
+      this.savePage('providers', providers);
+    }
     return providers;
+  }
+
+  /** The unfiltered provider list this device last loaded. */
+  public getSavedProviders(): Promise<EHubProvider[] | null> {
+    return this.readSavedPage<EHubProvider[]>('providers');
   }
 
   public async getProviderPage(filters: EHubProviderFilters, cursor?: string): Promise<EHubProviderPage> {
@@ -105,7 +133,23 @@ export class EHubService {
     query.set('paged', '1');
     if (cursor) query.set('cursor', cursor);
     const result = await this.request<EHubProviderPage | EHubProvider[]>('GET', '/api/ehub/providers', { query: query.toString() });
-    return Array.isArray(result) ? { providers: result, nextCursor: null, limited: false } : result;
+    const page = Array.isArray(result) ? { providers: result, nextCursor: null, limited: false } : result;
+    const savedKey = cursor ? null : this.savedDirectoryKey(filters);
+    if (savedKey) this.savePage(savedKey, page);
+    return page;
+  }
+
+  /** The directory's first page as this device last loaded it, for the unfiltered directory and its Type choices. */
+  public async getSavedProviderPage(filters: EHubProviderFilters): Promise<EHubProviderPage | null> {
+    const savedKey = this.savedDirectoryKey(filters);
+    const saved = savedKey ? await this.readSavedPage<EHubProviderPage>(savedKey) : null;
+    // Sponsored places run for a set time, so they only ever come from the server.
+    return saved ? { ...saved, sponsored: undefined } : null;
+  }
+
+  private savedDirectoryKey(filters: EHubProviderFilters): string | null {
+    const names = [...this.providerQuery(filters).keys()];
+    return names.every((name) => name === 'kind') ? `directory:${filters.kind ?? 'all'}` : null;
   }
 
   private providerQuery(filters: EHubProviderFilters): URLSearchParams {
@@ -140,7 +184,15 @@ export class EHubService {
 
   /** null when the provider or its store is not active. */
   public async getProvider(providerId: string): Promise<EHubProviderDetail | null> {
-    return this.orNullWhenMissing(this.request<EHubProviderDetail>('GET', `/api/ehub/providers/${encodeURIComponent(providerId)}`));
+    const provider = await this.orNullWhenMissing(this.request<EHubProviderDetail>('GET', `/api/ehub/providers/${encodeURIComponent(providerId)}`));
+    if (provider) this.savePage(`provider:${providerId}`, provider);
+    else void LocalCacheService.getInstance().remove(SAVED_PAGES_OWNER, SAVED_PAGES_NAMESPACE, `provider:${providerId}`);
+    return provider;
+  }
+
+  /** This provider's page as this device last loaded it. */
+  public getSavedProvider(providerId: string): Promise<EHubProviderDetail | null> {
+    return this.readSavedPage<EHubProviderDetail>(`provider:${providerId}`);
   }
 
   public async createEnquiry(input: EHubEnquiryInput): Promise<EHubEnquiry> {
@@ -237,6 +289,17 @@ export class EHubService {
     this.providersCache = null;
   }
 
+  private savePage<TData>(key: string, data: TData): void {
+    const cache = LocalCacheService.getInstance();
+    void cache.write(SAVED_PAGES_OWNER, SAVED_PAGES_NAMESPACE, key, data, { expiresAt: Date.now() + SAVED_PAGE_MAX_AGE_MS });
+    void cache.prune({ userId: SAVED_PAGES_OWNER, namespace: SAVED_PAGES_NAMESPACE, maximumRecords: SAVED_PAGES_LIMIT });
+  }
+
+  private async readSavedPage<TData>(key: string): Promise<TData | null> {
+    const saved = await LocalCacheService.getInstance().read<TData>(SAVED_PAGES_OWNER, SAVED_PAGES_NAMESPACE, key);
+    return saved && !saved.isExpired ? saved.data : null;
+  }
+
   private isFresh<TValue>(entry: CacheEntry<TValue> | null): entry is CacheEntry<TValue> {
     return entry !== null && Date.now() - entry.cachedAt < CACHE_TTL_MS;
   }
@@ -252,25 +315,31 @@ export class EHubService {
 
   /** One /api/ehub route through ehubApi. allowEmpty accepts a success with no data (the delete routes). */
   public async request<TData>(method: EHubMethod, path: string, options: EHubRequestOptions = {}): Promise<TData> {
-    let response: GatewayResponse;
-    try {
-      response = await appServerService.call<GatewayResponse>('ehubApi', {
-        method,
-        path,
-        ...(options.query ? { query: options.query } : {}),
-        ...(options.body ? { body: options.body } : {}),
-      }, 45_000);
-    } catch (error: unknown) {
-      if (error instanceof AppServerError && (error.code === 'deadline-exceeded' || error.code === 'unavailable')) {
-        throw new EHubError('E-Hub did not respond in time. Please try again.', 504);
-      }
-      throw error;
-    }
+    const response = await this.callGateway(method, {
+      method,
+      path,
+      ...(options.query ? { query: options.query } : {}),
+      ...(options.body ? { body: options.body } : {}),
+    });
     const body = (response.body && typeof response.body === 'object' ? response.body : {}) as RouteBody<TData>;
     if (response.status >= 400 || body.status !== 'success' || (body.data === undefined && !options.allowEmpty)) {
       throw new EHubError(this.messageFor(response.status, body.message), response.status);
     }
     return body.data as TData;
+  }
+
+  /** A read that got no answer is asked once more: the first try often only woke the server up. */
+  private async callGateway(method: EHubMethod, payload: object): Promise<GatewayResponse> {
+    const attempts = method === 'GET' ? 2 : 1;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await appServerService.call<GatewayResponse>('ehubApi', payload, method === 'GET' ? READ_TIMEOUT_MS : CHANGE_TIMEOUT_MS);
+      } catch (error: unknown) {
+        if (!(error instanceof AppServerError) || !TRANSPORT_FAILURES.includes(error.code)) throw error;
+        if (attempt >= attempts) throw new EHubError('E-Hub did not respond. Check your connection and try again.', 504);
+        await new Promise((resolve) => setTimeout(resolve, READ_RETRY_DELAY_MS));
+      }
+    }
   }
 
   /** The enquiry route returns its error codes lower-cased with spaces (e.g. "message too short"). */

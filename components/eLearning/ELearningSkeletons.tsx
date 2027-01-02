@@ -5,6 +5,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Skeleton, SkeletonCircle, SkeletonText } from '@/components/ui/Skeleton';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
+import { getCourseColumns, getGridTileWidth } from '@/lib/helpers/responsiveLayout';
 import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 /**
@@ -245,10 +246,12 @@ export function ELearningPageSkeleton(): ReactElement {
 /** The course card list under the results bar. */
 export function CourseCatalogResultsSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
+  const width = useContentWidth();
+  const cardWidth = getGridTileWidth(width, getCourseColumns(width), 16, 12);
   return (
     <View style={styles.catalogGrid}>
       {[0, 1, 2].map((cardIndex) => (
-        <View key={cardIndex} style={styles.catalogCard}>
+        <View key={cardIndex} style={[styles.catalogCard, { width: cardWidth }]}>
           <Skeleton width="100%" height={180} borderRadius={0} />
           <View style={styles.catalogContent}>
             <View style={styles.rowBetween}>
@@ -880,7 +883,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   homeCourseFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
 
   // Course catalog
-  catalogGrid: { gap: 16, marginTop: 6 },
+  catalogGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   catalogCard: { borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   catalogContent: { padding: 16, gap: 8 },
   catalogMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 4 },
@@ -987,6 +990,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   // Hub (app/eLearning/index.tsx)
   hubCard: { padding: 16, gap: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   hubRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  hubCourses: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   hubGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   hubTile: { flexGrow: 1, flexBasis: '45%', height: 64, borderRadius: 12 },
 });
@@ -995,7 +999,8 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
 export function ELearningHubSkeleton(): ReactElement {
   const styles = useSkeletonStyles();
   const width = useContentWidth();
-  const cardWidth = width - 32;
+  const columns = getCourseColumns(width);
+  const cardWidth = getGridTileWidth(width, columns, 16, 12);
   return (
     <>
       <View style={styles.hubCard}>
@@ -1013,13 +1018,15 @@ export function ELearningHubSkeleton(): ReactElement {
       <View style={styles.hubGrid}>
         {[0, 1, 2, 3].map((tileIndex) => <Skeleton key={tileIndex} width="48%" height={64} borderRadius={12} style={styles.hubTile} />)}
       </View>
-      {[0, 1].map((cardIndex) => (
-        <View key={cardIndex} style={styles.hubCard}>
+      <View style={styles.hubCourses}>
+      {Array.from({ length: Math.max(2, columns) }, (_, cardIndex) => (
+        <View key={cardIndex} style={[styles.hubCard, { width: cardWidth }]}>
           <Skeleton width={cardWidth - 32} height={Math.round((cardWidth - 32) * 9 / 16)} borderRadius={12} />
           <SkeletonLine width="80%" fontSize={16} />
           <SkeletonLine width="40%" fontSize={13} />
         </View>
       ))}
+      </View>
     </>
   );
 }

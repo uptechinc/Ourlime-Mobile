@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { View, Text, Pressable, Modal, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';

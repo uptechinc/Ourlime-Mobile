@@ -19,14 +19,17 @@ function readError(error: unknown, fallback: string): string {
 
 /**
  * Loads one eHub resource, ignores answers that arrive after the inputs changed, and keeps the last data while
- * refreshing. load receives force=true on pull-to-refresh so cached lists are fetched again.
+ * refreshing. load receives force=true on pull-to-refresh so cached lists are fetched again. readSaved gives the copy
+ * this device last loaded, shown until the current one arrives.
  */
-function useEHubResource<TData>(load: ((force: boolean) => Promise<TData>) | null, fallbackError: string, delayMs = 0): EHubResource<TData> {
+function useEHubResource<TData>(load: ((force: boolean) => Promise<TData>) | null, fallbackError: string, delayMs = 0, readSaved: (() => Promise<TData | null>) | null = null): EHubResource<TData> {
   const [data, setData] = useState<TData | null>(null);
   const [isLoading, setIsLoading] = useState(load !== null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
+  /** Whether the server has answered for the current inputs. */
+  const hasAnswerRef = useRef(false);
 
   const run = useCallback(async (force: boolean): Promise<void> => {
     if (!load) { setIsLoading(false); return; }
@@ -35,6 +38,7 @@ function useEHubResource<TData>(load: ((force: boolean) => Promise<TData>) | nul
     try {
       const nextData = await load(force);
       if (requestId !== requestRef.current) return;
+      hasAnswerRef.current = true;
       setData(nextData);
       setError(null);
     } catch (loadError: unknown) {
@@ -47,16 +51,26 @@ function useEHubResource<TData>(load: ((force: boolean) => Promise<TData>) | nul
   }, [fallbackError, load]);
 
   useEffect(() => {
+    hasAnswerRef.current = false;
     setError(null);
     setIsRefreshing(false);
     setIsLoading(load !== null);
     const timer = delayMs > 0 ? setTimeout(() => void run(false), delayMs) : undefined;
     if (timer === undefined) void run(false);
+    let isWaiting = true;
+    const startedRequest = requestRef.current;
+    if (load && readSaved) void readSaved().then((saved) => {
+      // Only while the first answer is still on its way (or failed); a newer answer is never replaced.
+      if (!saved || !isWaiting || requestRef.current !== startedRequest) return;
+      setData((current) => (hasAnswerRef.current ? current : saved));
+      setIsLoading(false);
+    });
     return () => {
+      isWaiting = false;
       clearTimeout(timer);
       requestRef.current += 1;
     };
-  }, [delayMs, load, run]);
+  }, [delayMs, load, readSaved, run]);
 
   const refresh = useCallback(() => run(true), [run]);
   return { data, isLoading, isRefreshing, error, refresh };
@@ -67,7 +81,11 @@ export function useEHubCatalog(filterQuery: string | null = '') {
     filterQuery,
     page: await eHubService.getCatalog(force, null, filterQuery ?? ''),
   }), [filterQuery]);
-  const first = useEHubResource(filterQuery === null ? null : load, 'E-Hub catalog products are temporarily unavailable.', filterQuery ? 250 : 0);
+  const readSaved = useCallback(async () => {
+    const saved = await eHubService.getSavedCatalog();
+    return saved ? { filterQuery: '', page: saved } : null;
+  }, []);
+  const first = useEHubResource(filterQuery === null ? null : load, 'E-Hub catalog products are temporarily unavailable.', filterQuery ? 250 : 0, filterQuery === '' ? readSaved : null);
   const firstPage = filterQuery !== null && first.data?.filterQuery === filterQuery ? first.data.page : null;
   const [continuation, setContinuation] = useState<{ firstPage: EHubCatalogPage; page: EHubCatalogPage } | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -116,15 +134,22 @@ export function useEHubProviders(filters: EHubProviderFilters = {}): EHubResourc
   const { search, category, location, kind, minimumRating, weekday, appointmentDate, appointmentTime } = filters;
   const load = useCallback((force: boolean) => eHubService.getProviders({ search, category, location, kind, minimumRating, weekday, appointmentDate, appointmentTime }, force),
     [appointmentDate, appointmentTime, category, kind, location, minimumRating, search, weekday]);
-  return useEHubResource(load, 'Storefronts and professionals are temporarily unavailable.', search ? 250 : 0);
+  const isFiltered = Boolean(search || category || location || kind || minimumRating !== undefined || weekday !== undefined || appointmentDate || appointmentTime);
+  return useEHubResource(load, 'Storefronts and professionals are temporarily unavailable.', search ? 250 : 0, isFiltered ? null : readSavedProviders);
 }
+
+const readSavedProviders = () => eHubService.getSavedProviders();
 
 export function useEHubProviderDirectory(filters: EHubProviderFilters) {
   const { search, category, location, serviceCategory, area, kind, minimumRating, weekday, appointmentDate, appointmentTime } = filters;
   const activeFilters = useMemo(() => ({ search, category, location, serviceCategory, area, kind, minimumRating, weekday, appointmentDate, appointmentTime }),
     [search, category, location, serviceCategory, area, kind, minimumRating, weekday, appointmentDate, appointmentTime]);
   const load = useCallback(async () => ({ filters: activeFilters, page: await eHubService.getProviderPage(activeFilters) }), [activeFilters]);
-  const first = useEHubResource(load, 'Storefronts and professionals are temporarily unavailable.', search ? 250 : 0);
+  const readSaved = useCallback(async () => {
+    const saved = await eHubService.getSavedProviderPage(activeFilters);
+    return saved ? { filters: activeFilters, page: saved } : null;
+  }, [activeFilters]);
+  const first = useEHubResource(load, 'Storefronts and professionals are temporarily unavailable.', search ? 250 : 0, search ? null : readSaved);
   const firstPage = first.data?.filters === activeFilters ? first.data.page : null;
   const [continuation, setContinuation] = useState<{ firstPage: EHubProviderPage; page: EHubProviderPage } | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -177,7 +202,8 @@ export function useEHubProduct(productId: string | undefined): EHubResource<EHub
 
 export function useEHubProvider(providerId: string | undefined): EHubResource<EHubProviderDetail | null> {
   const load = useCallback(() => eHubService.getProvider(providerId ?? ''), [providerId]);
-  return useEHubResource(providerId ? load : null, 'E-Hub could not load this provider right now. Please try again.');
+  const readSaved = useCallback(() => eHubService.getSavedProvider(providerId ?? ''), [providerId]);
+  return useEHubResource(providerId ? load : null, 'E-Hub could not load this provider right now. Please try again.', 0, providerId ? readSaved : null);
 }
 
 /** The storefront's couriers for the order request form; nothing loads until a storefront is chosen. */

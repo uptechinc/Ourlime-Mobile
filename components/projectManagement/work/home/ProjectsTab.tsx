@@ -42,12 +42,17 @@ const CARD_WIDTHS = ['62%', '48%', '56%'] as const;
 export default function ProjectsTab({ projects, invitations, currentUserId, focusedId, isLoading, error, blockedReason, openingProjectId, isDisabled, bottomInset, actions, onOpen }: ProjectsTabProps) {
   const { colors } = useAppTheme();
   const [filters, setFilters] = useState<ProjectDirectoryFilters>(DEFAULT_PROJECT_FILTERS);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   // Raised on pull to refresh so review invitations are read again too.
   const [refreshKey, setRefreshKey] = useState(0);
-  const { pulses, reload } = useProjectPulses(projects, currentUserId);
-  const visible = useMemo(() => projectDirectoryRules.list(projects, filters, focusedId), [filters, focusedId, projects]);
+  const { pulses, isLoaded: isPulseLoaded, reload } = useProjectPulses(projects, currentUserId);
+  const overdue = useMemo(() => projectDirectoryRules.overdue(projects, pulses), [projects, pulses]);
+  const canFilterOverdue = isPulseLoaded && overdue.count > 0;
+  const isOverdueOnly = onlyOverdue && canFilterOverdue;
+  const visible = useMemo(() => projectDirectoryRules.list(projects, filters, focusedId).filter((project) => !isOverdueOnly || (pulses.get(project.id)?.overdueTasks ?? 0) > 0), [filters, focusedId, isOverdueOnly, projects, pulses]);
+  const overdueLabel = `${overdue.count}${overdue.isPartial ? '+' : ''} overdue ${overdue.count === 1 && !overdue.isPartial ? 'task' : 'tasks'}`;
   const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
   const portfolio = useMemo(() => summarizeProjectPortfolio(projects), [projects]);
   const isEmpty = projects.length === 0;
@@ -81,7 +86,7 @@ export default function ProjectsTab({ projects, invitations, currentUserId, focu
       {isLoading ? null : <ProjectReviewAccessSection refreshKey={refreshKey} canRespond={!blockedReason} />}
       {isEmpty ? null : <>
         <ProjectSearch value={filters.search} projectIds={projectIds} onChange={(search) => change({ search })} onSort={() => setIsFilterOpen(true)} sortLabel={filterLabel} />
-        {hasStatuses || filterLabel ? (
+        {hasStatuses || filterLabel || canFilterOverdue ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.bleed} contentContainerStyle={styles.chips}>
             {filterLabel ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`${filterLabel}. Back to every role, newest activity first`} onPress={() => change({ role: DEFAULT_PROJECT_FILTERS.role, sort: DEFAULT_PROJECT_FILTERS.sort })} hitSlop={4} android_ripple={PROJECT_RIPPLE} style={[styles.filter, { backgroundColor: colors.control }]}>
@@ -89,9 +94,11 @@ export default function ProjectsTab({ projects, invitations, currentUserId, focu
                 <X size={14} color={colors.icon} />
               </Pressable>
             ) : null}
+            {canFilterOverdue ? <ProjectChip label={overdueLabel} accessibilityLabel={`${overdueLabel}. Show only these projects`} isSelected={isOverdueOnly} onPress={() => setOnlyOverdue(!onlyOverdue)} /> : null}
             {hasStatuses ? statuses.map((filter) => <ProjectChip key={filter.value} label={filter.label} count={filter.count} isSelected={filters.status === filter.value} onPress={() => change({ status: filter.value })} />) : null}
           </ScrollView>
         ) : null}
+        {isOverdueOnly && overdue.isPartial ? <Text style={[styles.noticeText, { color: colors.mutedText }]}>Not every task could be checked, so there may be more.</Text> : null}
       </>}
     </View>
   );
@@ -100,8 +107,8 @@ export default function ProjectsTab({ projects, invitations, currentUserId, focu
     if (isLoading) return <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading projects" style={styles.skeletons}>{CARD_WIDTHS.map((width) => <ProjectCardSkeleton key={width} titleWidth={width} />)}</View>;
     if (isEmpty && error) return <ProjectEmptyState icon={<CloudOff size={32} color={colors.mutedText} />} title="Projects could not be loaded" hint={error} secondaryLabel="Try again" onSecondary={() => void actions.refresh()} />;
     if (isEmpty) return <ProjectEmptyState icon={<FolderKanban size={32} color={colors.mutedText} />} title="No projects yet" hint="Start from a template, such as a class project or an event, or from a blank one. Only people you invite can see it." actionLabel={blockedReason ? undefined : 'Start a project'} onAction={() => actions.openSheet({ kind: 'create' })} />;
-    const isFiltered = projectDirectoryRules.isFiltered(filters);
-    return <ProjectEmptyState icon={<Search size={32} color={colors.mutedText} />} title={filters.search.trim() ? 'No projects match' : 'No projects here'} hint={isFiltered ? undefined : 'Past projects are under the other filters.'} secondaryLabel="Show all projects" onSecondary={() => change({ search: '', status: 'all', role: 'all' })} />;
+    const isFiltered = projectDirectoryRules.isFiltered(filters) || isOverdueOnly;
+    return <ProjectEmptyState icon={<Search size={32} color={colors.mutedText} />} title={filters.search.trim() ? 'No projects match' : 'No projects here'} hint={isFiltered ? undefined : 'Past projects are under the other filters.'} secondaryLabel="Show all projects" onSecondary={() => { setOnlyOverdue(false); change({ search: '', status: 'all', role: 'all' }); }} />;
   };
 
   return (

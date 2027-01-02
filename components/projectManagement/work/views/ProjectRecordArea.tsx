@@ -92,7 +92,7 @@ export default function ProjectRecordArea(props: ProjectRecordAreaProps) {
           <ProjectActivityPanel projectId={projectId} teamMembers={teamMembers} currentUserId={currentUserId} refreshKey={[project.status, project.statusChangedAt?.getTime() ?? 0, project.communityLink?.status ?? '', ...teamMembers.map((member) => `${member.id}:${member.role}:${member.membershipStatus ?? ''}`)].join('|')} />
         </ProjectOverviewView>
       );
-      case 'milestones': return <ProjectMilestonesPanel project={project} milestones={milestones} tasks={allTasks} canEdit={canWrite} currentUserId={currentUserId} isCreateOpen={props.isAddingMilestone} onOpenCreate={props.onAddMilestone} onCloseCreate={props.onCloseAddMilestone} onOpenTask={onOpenTask} onAddTask={props.onCreateTaskIn} onOpenFiltered={props.onOpenFiltered} />;
+      case 'milestones': return <ProjectMilestonesPanel project={project} milestones={milestones} tasks={allTasks} members={members} canEdit={canWrite} currentUserId={currentUserId} isCreateOpen={props.isAddingMilestone} onOpenCreate={props.onAddMilestone} onCloseCreate={props.onCloseAddMilestone} onOpenTask={onOpenTask} onAddTask={props.onCreateTaskIn} onOpenFiltered={props.onOpenFiltered} />;
       case 'people': return (
         <ProjectTeamPanel project={project} teamMembers={teamMembers} currentUserId={currentUserId} canInvite={canInvite} onInvite={props.onInvite} emailInvitations={records.emailInvitations} autoAssignEnabled={projectEntitlementService.isAutomationRuleEnabled(project, '1')} onToggleAutoAssign={management.toggleAutoAssign} onLeave={props.onLeave}
           onChangeRole={async (member, role) => { await projectService.changeMemberRole(projectId, member.id, role); await onReload(); }}

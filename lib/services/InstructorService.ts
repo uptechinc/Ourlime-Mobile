@@ -4,6 +4,7 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { app, auth, db, storage } from '@/lib/firebaseConfig';
 import { settleAll } from '@/lib/utils/settleAll';
 import { nativeSessionService } from './NativeSessionService';
+import { readPrerequisiteLinks } from './LearningDepthRules';
 import { decodeAppliedPenalty, decodeLatePenalty, decodeResubmission, decodeRubric, decodeRubricScores } from './AssignmentPolicy';
 import { canOfferCourseTextPreview, type CourseTextPreviewInput, type CourseTextPreviewState } from '@/lib/types/courseTextPreview';
 import type { QuizQuestionBank, QuizQuestionBankInput } from '@/lib/types/quizQuestionBank';
@@ -212,6 +213,7 @@ export class InstructorService {
       learningObjectives: this.texts(data.learningObjectives),
       durationHours: this.number(data.duration),
       cohortRequired: data.cohortRequired === true,
+      prerequisiteCourses: readPrerequisiteLinks(data.prerequisiteCourses),
     };
   }
 

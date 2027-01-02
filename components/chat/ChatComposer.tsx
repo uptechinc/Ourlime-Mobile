@@ -4,11 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { toast } from 'sonner-native';
 import ChatAttachSheet, { type ChatAttachOption } from '@/components/chat/ChatAttachSheet';
-import { ChatContextBanner, ChatDisabledBanner, ChatProgressBanner } from '@/components/chat/ChatComposerBanners';
+import { ChatContextBanner, ChatDisabledBanner, ChatProgressBanner, type ChatDisabledAction } from '@/components/chat/ChatComposerBanners';
 import { ChatDraftInput, DraftLinkBanner, type TextSelection } from '@/components/chat/ChatDraftInput';
 import ChatPendingAttachment from '@/components/chat/ChatPendingAttachment';
 import { EmojiStickerKeyboard } from '@/components/chat/EmojiStickerKeyboard';
 import VoiceNoteRecorder from '@/components/chat/VoiceNoteRecorder';
+import GifPickerModal from '@/components/comments/GifPickerModal';
 import VideoTrimModal from '@/components/media/VideoTrimModal';
 import { PROJECT_ACTION_GREEN } from '@/components/projectManagement/ProjectUiParts';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
@@ -19,6 +20,7 @@ import { useKeyboardHeight } from '@/lib/hooks/useKeyboardHeight';
 import { MAX_CHAT_FILE_BYTES, maxVideoSecondsForLimit } from '@/lib/messaging/ChatAttachmentPolicy';
 import { describeChatBusy, notifyBusy } from '@/lib/messaging/chatBusy';
 import { useChatDraftValue, type ChatDraft } from '@/lib/messaging/ChatDraft';
+import { gifAsSticker } from '@/lib/messaging/gifSticker';
 import type { Sticker } from '@/lib/types/sticker';
 import { deleteLastCharacter } from '@/lib/utils/deleteLastCharacter';
 
@@ -29,6 +31,7 @@ export type ChatComposerProps = {
     /** Why this person can't write here (blocked, "Only admins can send messages"); null when they can. */
     disabledReason: string | null;
     disabledTone?: 'danger' | 'neutral';
+    disabledAction?: ChatDisabledAction;
     /** From useChatAttachment. */
     attachment: ChatAttachmentPicker;
     /** From useChatSender. */
@@ -63,7 +66,7 @@ const readDraftHasText = (text: string): boolean => text.trim().length > 0;
 
 /** The message box with everything around it: reply and edit banners, files, stickers, emoji and voice notes. */
 export default function ChatComposer({
-    draft, placeholder, disabledReason, disabledTone = 'danger', attachment, uploadProgress, voiceNoteUpload, onCancelUpload, isSending,
+    draft, placeholder, disabledReason, disabledTone = 'danger', disabledAction, attachment, uploadProgress, voiceNoteUpload, onCancelUpload, isSending,
     replyTo, onCancelReply, editingText, onCancelEdit, onChangeText, onSelectionChange, onSend, onSendVoiceNote, onStickerSelect, attachOptions = [], hasOwnMediaOptions = false, accessory,
 }: ChatComposerProps) {
     const { colors } = useAppTheme();
@@ -71,6 +74,7 @@ export default function ChatComposer({
     const hasDraftText = useChatDraftValue(draft, readDraftHasText);
     const isTyping = useKeyboardHeight() > 0;
     const [isPickerOpen, setIsPickerOpen] = useState(false);
+    const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
     const [isAttachSheetOpen, setIsAttachSheetOpen] = useState(false);
     const [isRecordingVoice, setIsRecordingVoice] = useState(false);
     const { pending, trimCandidate, addPastedImage } = attachment;
@@ -111,7 +115,7 @@ export default function ChatComposer({
     return (
         <>
             {disabledReason !== null ? (
-                <ChatDisabledBanner reason={disabledReason} tone={disabledTone} bottomInset={insets.bottom} />
+                <ChatDisabledBanner reason={disabledReason} tone={disabledTone} bottomInset={insets.bottom} action={disabledAction} />
             ) : (
                 <>
                     {pending ? (
@@ -231,9 +235,16 @@ export default function ChatComposer({
                 onClose={handleClosePicker}
                 onEmojiSelect={(emoji) => draft.set((text) => text + emoji)}
                 onStickerSelect={onStickerSelect}
+                onOpenGifs={() => whenFree(() => setIsGifPickerOpen(true))}
                 // The panel's draft row follows the text itself, so an emoji tap doesn't redraw the composer.
                 draft={{ textSource: draft, placeholder, onSend: handleSend, canSend: (hasDraftText || pending !== null) && !isSending && disabledReason === null }}
                 onBackspace={() => draft.set(deleteLastCharacter)}
+            />
+
+            <GifPickerModal
+                visible={isGifPickerOpen}
+                onClose={() => setIsGifPickerOpen(false)}
+                onSelect={(gif) => { setIsGifPickerOpen(false); onStickerSelect(gifAsSticker(gif)); }}
             />
 
             {trimCandidate ? (

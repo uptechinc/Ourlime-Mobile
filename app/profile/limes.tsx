@@ -18,11 +18,14 @@ import { ChevronLeft, Volume2, VolumeX } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams, useIsFocused } from 'expo-router';
 import type { Reel } from '@/types/userTypes';
 import { limeService } from '@/lib/services/LimeService';
+import { limeResourceService } from '@/lib/services/LimeResourceService';
 import { AuthService } from '@/lib/services/AuthService';
+import { useCreatorFollows } from '@/lib/hooks/useCreatorFollows';
 import { ReelItem, reelToPostItem } from '@/app/(tabs)/Limes';
 import { LimesFeedSkeleton } from '@/components/limes/LimesFeedSkeleton';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
 import ReportLimeModal from '@/components/limes/ReportLimeModal';
+import EditLimeModal from '@/components/limes/EditLimeModal';
 import CustomModal from '@/components/ui/CustomModal';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -36,12 +39,15 @@ type ReportTarget = {
 
 export default function ProfileLimesScreen() {
   const router = useRouter();
-  const { userId, limeId } = useLocalSearchParams<{ userId?: string; limeId?: string }>();
+  // source=reposts: swipe through the Limes this member reposted instead of their own.
+  const { userId, limeId, source } = useLocalSearchParams<{ userId?: string; limeId?: string; source?: string }>();
+  const showsReposts = source === 'reposts';
   const isScreenFocused = useIsFocused();
   const insets = useSafeAreaInsets();
 
   const currentUserId = authService.getCurrentUser()?.uid || authService.getVerifiedCurrentUser()?.uid || '';
   const targetUserId = userId || currentUserId;
+  const { isFollowing, toggleFollow } = useCreatorFollows(currentUserId);
 
   const [limes, setLimes] = useState<Reel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,6 +60,7 @@ export default function ProfileLimesScreen() {
   const [muted, setMuted] = useState(false);
   const [commentReelId, setCommentReelId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [editingReel, setEditingReel] = useState<Reel | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Reel | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -70,30 +77,36 @@ export default function ProfileLimesScreen() {
     if (settledIndexRef.current > 0) limesListRef.current?.scrollToOffset({ offset: settledIndexRef.current * viewportHeight, animated: false });
   }, [viewportHeight]);
 
+  const loadLimes = useCallback(
+    () => showsReposts ? limeService.fetchUserRepostedLimes(targetUserId) : limeService.fetchUserReels(targetUserId),
+    [showsReposts, targetUserId],
+  );
+
   const handleRefresh = useCallback(async () => {
     if (!targetUserId) return;
     setRefreshing(true);
     try {
-      const data = await limeService.fetchUserReels(targetUserId);
+      const data = await loadLimes();
       setLimes(data);
     } catch (err) {
       console.error('[ProfileLimesScreen] Refresh error:', err);
     } finally {
       setRefreshing(false);
     }
-  }, [targetUserId]);
+  }, [loadLimes, targetUserId]);
 
   const playbackAllowed = isScreenFocused
     && appState === 'active'
     && !commentReelId
-    && !reportTarget;
+    && !reportTarget
+    && !editingReel;
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', setAppState);
     return () => subscription.remove();
   }, []);
 
-  // Fetch only this user's profile limes
+  // Fetch only this user's own (or reposted) limes
   useEffect(() => {
     let cancelled = false;
     const fetchProfileLimes = async () => {
@@ -103,7 +116,7 @@ export default function ProfileLimesScreen() {
       }
       try {
         setLoading(true);
-        const data = await limeService.fetchUserReels(targetUserId);
+        const data = await loadLimes();
         if (cancelled) return;
         setLimes(data);
         setLoadError(null);
@@ -127,7 +140,7 @@ export default function ProfileLimesScreen() {
     return () => {
       cancelled = true;
     };
-  }, [targetUserId, limeId, reloadKey]);
+  }, [loadLimes, targetUserId, limeId, reloadKey]);
 
   // Scroll to initial index once data is loaded
   useEffect(() => {
@@ -186,6 +199,8 @@ export default function ProfileLimesScreen() {
         return {
           ...r,
           repostedByViewer: reposted,
+          // Otherwise the viewer's picture returns to the reposters when this Lime is drawn again.
+          repostedBy: reposted ? r.repostedBy : r.repostedBy?.filter((reposter) => reposter.userId !== currentUserId),
           stats: {
             likes: r.stats?.likes ?? 0,
             comments: r.stats?.comments ?? 0,
@@ -197,7 +212,7 @@ export default function ProfileLimesScreen() {
         };
       })
     );
-  }, []);
+  }, [currentUserId]);
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget || deleting) return;
@@ -236,7 +251,7 @@ export default function ProfileLimesScreen() {
             <ChevronLeft size={24} color="#ffffff" />
           </TouchableOpacity>
         </SafeAreaView>
-        <Text style={screenStyles.emptyText}>{loadError ?? 'No Limes found'}</Text>
+        <Text style={screenStyles.emptyText}>{loadError ?? (showsReposts ? 'No reposted Limes found' : 'No Limes found')}</Text>
         {loadError ? (
           <TouchableOpacity
             onPress={() => setReloadKey((key) => key + 1)}
@@ -306,20 +321,21 @@ export default function ProfileLimesScreen() {
               item.repostedByViewer === true ||
               (Boolean(item.isRepost) && item.userId === currentUserId)
             }
-            isFollowing={false}
+            isFollowing={item.authorUserId !== currentUserId && isFollowing(item.authorUserId)}
             isOwnReel={item.userId === currentUserId}
             isOwnAuthor={item.authorUserId === currentUserId}
             onToggleMute={() => setMuted((prev) => !prev)}
             onCommentPress={() => setCommentReelId(item.id)}
             onLikeUpdate={handleLikeUpdate}
             onToggleRepost={handleToggleRepost}
-            onFollowToggle={() => {}}
+            onFollowToggle={(creatorId, currentlyFollowing) => void toggleFollow(creatorId, currentlyFollowing)}
             onProfilePress={(userName) => {
               router.push({ pathname: '/profile/[username]', params: { username: userName } });
             }}
             onReport={(reelId, reportedUserId, reportType) =>
               setReportTarget({ reelId, reportedUserId, reportType })
             }
+            onEditRequest={setEditingReel}
             onDeleteRequest={(reel) => {
               setDeleteError(null);
               setDeleteTarget(reel);
@@ -389,6 +405,21 @@ export default function ProfileLimesScreen() {
           reportedUserId={reportTarget.reportedUserId}
           reportType={reportTarget.reportType}
           onClose={() => setReportTarget(null)}
+        />
+      ) : null}
+
+      {/* Edit Lime Modal */}
+      {editingReel ? (
+        <EditLimeModal
+          visible
+          reel={editingReel}
+          onClose={() => setEditingReel(null)}
+          onSaved={(updatedReel) => {
+            const { id, caption, category, visibility } = updatedReel;
+            setLimes((prev) => prev.map((r) => (r.id === id ? { ...r, caption, category, visibility } : r)));
+            // The Limes tab and the profile grid behind this screen show the same Lime.
+            void limeResourceService.applyEdit(currentUserId, updatedReel);
+          }}
         />
       ) : null}
 

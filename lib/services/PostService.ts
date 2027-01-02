@@ -1493,7 +1493,7 @@ export class PostService {
     // The countRepostRemoved trigger takes the share off the original post's counter when the marker is deleted.
   }
 
-  public async updateVisibility(postId: string, visibility: 'public' | 'private'): Promise<void> {
+  public async updateVisibility(postId: string, visibility: 'public' | 'friends' | 'private'): Promise<void> {
     await updateDoc(doc(db, 'feedPosts', postId), { visibility, updatedAt: serverTimestamp() });
   }
 

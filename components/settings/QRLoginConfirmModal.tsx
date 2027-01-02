@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { Ionicons } from '@expo/vector-icons';
 import { qrLoginService } from '@/lib/services/QRLoginService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

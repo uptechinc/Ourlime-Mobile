@@ -102,6 +102,12 @@ export class PushNotificationService {
             const customSoundPlayed = await notificationSoundPreferenceService.playMessageSound().catch(() => false);
             return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: !customSoundPlayed, shouldSetBadge: true };
           }
+          // A chat with a buyer or a seller: nothing to announce while it is on screen.
+          if (destination.type === 'business_message') {
+            if (await this.isBusinessChatOpen(destination.sourceUserId ?? '')) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+            const customSoundPlayed = await notificationSoundPreferenceService.playMessageSound().catch(() => false);
+            return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: !customSoundPlayed, shouldSetBadge: true };
+          }
           const senderId = typeof data?.senderId === 'string' ? data.senderId : undefined;
           if (senderId) {
             try {
@@ -169,6 +175,15 @@ export class PushNotificationService {
       // Loaded here because the chat service reaches back to the services this one starts with.
       const { groupChatResourceService } = await import('./GroupChatResourceService');
       return groupChatResourceService.isOpen(chatId);
+    } catch {
+      return false;
+    }
+  }
+
+  private async isBusinessChatOpen(peerId: string): Promise<boolean> {
+    try {
+      const { businessChatService } = await import('./BusinessChatService');
+      return businessChatService.isOpen(peerId);
     } catch {
       return false;
     }

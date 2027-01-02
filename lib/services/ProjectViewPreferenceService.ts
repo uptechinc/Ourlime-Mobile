@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TASK_GROUPINGS, type TaskGroup, type TaskGroupBy } from './ProjectTaskGroupRules';
+import { TASK_SORTS, type TaskSortBy } from './ProjectTaskOrderRules';
 import { EMPTY_TASK_FILTER, projectTaskFilterRules, type ProjectTaskFilter } from './ProjectTaskFilterRules';
 
 export type ProjectViewId =
@@ -15,12 +16,14 @@ const VIEW_ALIASES: { [name: string]: ProjectViewId } = { tasks: 'list', kanban:
 export type ProjectViewPreferences = {
   view: ProjectViewId;
   groupBy: TaskGroupBy;
+  /** How the list orders the tasks of a group. */
+  sortBy: TaskSortBy;
   /** The search text is never kept. */
   filter: ProjectTaskFilter;
   /** Groups folded or opened by hand, by `foldKey`. */
   folded: { [foldKey: string]: boolean };
 };
-export const DEFAULT_VIEW_PREFERENCES: ProjectViewPreferences = { view: 'list', groupBy: 'status', filter: EMPTY_TASK_FILTER, folded: {} };
+export const DEFAULT_VIEW_PREFERENCES: ProjectViewPreferences = { view: 'list', groupBy: 'status', sortBy: 'default', filter: EMPTY_TASK_FILTER, folded: {} };
 
 const PREFIX = 'project-view:';
 const MAXIMUM_FOLDED = 100;
@@ -76,6 +79,7 @@ export class ProjectViewPreferenceService {
     return {
       view: this.workView(stored.view) ?? 'list',
       groupBy: TASK_GROUPINGS.find((grouping) => grouping.value === stored.groupBy)?.value ?? 'status',
+      sortBy: TASK_SORTS.find((sort) => sort.value === stored.sortBy)?.value ?? 'default',
       filter: projectTaskFilterRules.read(stored.filter),
       folded: Object.fromEntries(folded),
     };

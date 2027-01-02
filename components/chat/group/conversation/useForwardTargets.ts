@@ -30,6 +30,8 @@ export function useForwardTargets(userId: string, fromChatId: string, messages: 
   const [states, setStates] = useState<{ [key: string]: ForwardState }>({});
   // The same id when a send is tried again, so it can't arrive twice.
   const messageIdsRef = useRef(new Map<string, string>());
+  /** One new album id per album and chat, so its photos stay one album there. */
+  const albumIdsRef = useRef(new Map<string, string>());
   /** What each chat already has, so trying again after a failure goes on where it stopped. */
   const sentRef = useRef(new Set<string>());
   const needsPeople = savedPeople === null;
@@ -70,12 +72,14 @@ export function useForwardTargets(userId: string, fromChatId: string, messages: 
       for (const message of messages) {
         const sendKey = `${target.key}:${message.id}`;
         if (sentRef.current.has(sendKey)) continue;
-        const draft = toForwardDraft(message);
+        const albumKey = `${target.key}:${message.albumId ?? ''}`;
+        if (message.albumId && !albumIdsRef.current.has(albumKey)) albumIdsRef.current.set(albumKey, groupChatService.newId());
+        const draft = toForwardDraft(message, albumIdsRef.current.get(albumKey));
         if (target.group) {
           const messageId = messageIdsRef.current.get(sendKey) ?? groupChatService.newId();
           messageIdsRef.current.set(sendKey, messageId);
           await groupChatService.send(target.id, messageId, draft);
-        } else await messagingService.sendMessage(target.id, directForwardText(message), userId, undefined, draft.attachment, draft.sticker ? { type: 'sticker', ...draft.sticker } : undefined, draft.voiceNote ? { type: 'voiceNote', ...draft.voiceNote } : undefined, true);
+        } else await messagingService.sendMessage(target.id, directForwardText(message), userId, undefined, draft.attachment, draft.sticker ? { type: 'sticker', ...draft.sticker } : undefined, draft.voiceNote ? { type: 'voiceNote', ...draft.voiceNote } : undefined, true, { albumId: draft.albumId, location: message.location, contact: message.contact });
         sentRef.current.add(sendKey);
       }
       setStates((current) => ({ ...current, [target.key]: 'sent' }));

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import Modal from '@/components/ui/SafeAreaModal';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckCircle2, ChevronRight, Milestone as MilestoneIcon, MoreHorizontal, Plus, RotateCcw, Trash2, X } from 'lucide-react-native';
+import { CheckCircle2, ChevronRight, Milestone as MilestoneIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import DateTimeField from '@/components/ui/DateTimeField';
@@ -14,6 +14,8 @@ import ProjectColorPicker from '@/components/projectManagement/ProjectColorPicke
 import { DEFAULT_PROJECT_COLOR, projectColorHex } from '@/components/projectManagement/projectColors';
 import ProjectActionSheet from '@/components/projectManagement/ProjectActionSheet';
 import { toCalendarString } from '@/components/projectManagement/projectFormat';
+import PeopleSheet from '@/components/projectManagement/work/pickers/PeopleSheet';
+import { peopleOfTeam } from '@/components/projectManagement/work/pickers/pickerPeople';
 import {
   PROJECT_GUTTER, PROJECT_RIPPLE, ProjectButton, ProjectEmptyState, ProjectIconButton, ProjectPill, ProjectProgressBar, ProjectScreenHeader, ProjectSheetRow, type ProjectTone,
 } from '@/components/projectManagement/ProjectUiParts';
@@ -21,14 +23,18 @@ import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectService } from '@/lib/services/ProjectService';
 import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectTaskFilter } from '@/lib/services/ProjectTaskFilterRules';
+import { parseDateKey } from '@/lib/services/ProjectDateRules';
 import { statusOfTask } from '@/lib/types/projectWork';
-import type { Milestone, ProjectRecord, Task } from '@/lib/types/project';
+import type { Milestone, MilestoneFieldUpdate, ProjectRecord, Task, TeamMember } from '@/lib/types/project';
 import ReadableColumn from '@/components/ui/ReadableColumn';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type ProjectMilestonesPanelProps = {
   project: ProjectRecord;
   milestones: Milestone[];
   tasks: Task[];
+  /** People who joined; a milestone's owner is one of them. */
+  members: TeamMember[];
   /** Members who can change project content (not viewers, not read-only projects). */
   canEdit: boolean;
   currentUserId: string;
@@ -43,16 +49,21 @@ type ProjectMilestonesPanelProps = {
 };
 
 const MAX_LINKED_SHOWN = 4;
+const DESCRIPTION_LIMIT = 1000;
 
-/** Milestones in date order with the progress of their linked tasks, plus the add form. */
-export default function ProjectMilestonesPanel({ project, milestones, tasks, canEdit, currentUserId, isCreateOpen, onOpenCreate, onCloseCreate, onOpenTask, onAddTask, onOpenFiltered }: ProjectMilestonesPanelProps) {
+/** Milestones in date order with the progress of their linked tasks, plus the form that adds or changes one. */
+export default function ProjectMilestonesPanel({ project, milestones, tasks, members, canEdit, currentUserId, isCreateOpen, onOpenCreate, onCloseCreate, onOpenTask, onAddTask, onOpenFiltered }: ProjectMilestonesPanelProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [dueDate, setDueDate] = useState<Date | null>(null);
   const [color, setColor] = useState<string>(DEFAULT_PROJECT_COLOR);
-  const [creating, setCreating] = useState(false);
+  const [description, setDescription] = useState('');
+  const [ownerId, setOwnerId] = useState('');
+  const [isChoosingOwner, setIsChoosingOwner] = useState(false);
+  const [editing, setEditing] = useState<Milestone | null>(null);
+  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Milestone | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [menuTarget, setMenuTarget] = useState<Milestone | null>(null);
@@ -61,21 +72,57 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
   const sorted = useMemo(() => projectInsightRules.sortMilestones(milestones), [milestones]);
   const canManage = projectPermissions.can(project.role, 'milestone.manage');
 
-  const resetForm = (): void => { setName(''); setDueDate(null); setColor(DEFAULT_PROJECT_COLOR); };
+  const people = useMemo(() => peopleOfTeam(members), [members]);
+  const ownerNameOf = (userId: string): string => (userId === currentUserId ? 'Me' : members.find((member) => member.id === userId)?.name ?? 'Former member');
+  const isFormOpen = isCreateOpen || editing !== null;
 
-  const handleCreate = async (): Promise<void> => {
-    if (creating) return;
+  const resetForm = (): void => { setName(''); setDueDate(null); setColor(DEFAULT_PROJECT_COLOR); setDescription(''); setOwnerId(''); };
+  const closeForm = (): void => {
+    if (saving) return;
+    setIsChoosingOwner(false);
+    // What was typed for a new milestone is kept until it is added; an edit always starts from the saved values.
+    if (editing) { setEditing(null); resetForm(); } else onCloseCreate();
+  };
+  const handleStartEdit = (milestone: Milestone): void => {
+    setName(milestone.name);
+    setDescription(milestone.description ?? '');
+    setDueDate(parseDateKey((milestone.dueDate || '').slice(0, 10)));
+    setColor(milestone.color || DEFAULT_PROJECT_COLOR);
+    setOwnerId(milestone.ownerId ?? '');
+    setEditing(milestone);
+  };
+
+  const handleSave = async (): Promise<void> => {
+    if (saving) return;
     if (!name.trim()) { toast.error('Give the milestone a name.'); return; }
-    setCreating(true);
+    const values = { name: name.trim(), description: description.trim(), dueDate: dueDate ? toCalendarString(dueDate) : '', color, ownerId };
+    setSaving(true);
     try {
-      await projectService.createMilestone(project.id, { name: name.trim(), dueDate: dueDate ? toCalendarString(dueDate) : '', color });
-      toast.success('Milestone added');
+      if (editing) {
+        // Only what changed: an owner who has left the project must not block a new name.
+        const changes: MilestoneFieldUpdate = {
+          ...(values.name !== editing.name ? { name: values.name } : {}),
+          ...(values.description !== (editing.description ?? '') ? { description: values.description } : {}),
+          ...(values.dueDate !== (editing.dueDate || '').slice(0, 10) ? { dueDate: values.dueDate } : {}),
+          ...(values.color !== (editing.color || DEFAULT_PROJECT_COLOR) ? { color: values.color } : {}),
+          ...(values.ownerId !== (editing.ownerId ?? '') ? { ownerId: values.ownerId } : {}),
+        };
+        if (Object.keys(changes).length > 0) {
+          await projectService.updateMilestone(project.id, editing.id, changes);
+          toast.success('Milestone saved');
+        }
+        setEditing(null);
+      } else {
+        await projectService.createMilestone(project.id, values);
+        toast.success('Milestone added');
+        onCloseCreate();
+      }
       resetForm();
-      onCloseCreate();
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : 'The milestone could not be added.');
+      console.error('[ProjectMilestonesPanel.handleSave] Error:', error);
+      toast.error(error instanceof Error ? error.message : 'The milestone could not be saved.');
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   };
 
@@ -127,7 +174,7 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
         const day = milestone.dueDate ? projectInsightRules.shortDate(milestone.dueDate, today) : '';
         const progress = projectInsightRules.milestoneProgress(milestone.id, tasks);
         const status = statusOf(milestone);
-        // Completing, reopening and deleting: the person who added the milestone or a manager (the server enforces it).
+        // Changing, completing, reopening and deleting: the person who added the milestone or a manager (the server enforces it).
         const canChange = canEdit && (canManage || (Boolean(currentUserId) && milestone.createdBy === currentUserId));
         return (
           <View key={milestone.id} style={[styles.card, milestone.completed && { opacity: 0.85 }]}>
@@ -147,6 +194,7 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
               ) : null}
             </View>
             {milestone.description ? <Text style={styles.muted}>{milestone.description}</Text> : null}
+            {milestone.ownerId ? <Text style={styles.muted}>Owner: {ownerNameOf(milestone.ownerId)}</Text> : null}
 
             <View style={{ gap: 8 }}>
               <Text style={styles.muted}>{progress.total > 0 ? `${progress.done} of ${progress.total} linked ${progress.total === 1 ? 'task' : 'tasks'} done` : 'No tasks linked yet'}</Text>
@@ -163,7 +211,7 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
                   </Pressable>
                 ))}
                 {linked.length > MAX_LINKED_SHOWN ? (
-                  <Pressable onPress={() => onOpenFiltered({ milestoneId: milestone.id })} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={`See all ${linked.length} tasks of ${milestone.name}`} style={styles.linkedRow}>
+                  <Pressable onPress={() => onOpenFiltered({ milestoneIds: [milestone.id] })} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={`See all ${linked.length} tasks of ${milestone.name}`} style={styles.linkedRow}>
                     <Text style={{ color: colors.accentText, fontSize: 14, fontWeight: '700' }}>See all {linked.length}</Text>
                   </Pressable>
                 ) : null}
@@ -175,40 +223,53 @@ export default function ProjectMilestonesPanel({ project, milestones, tasks, can
         );
       })}
 
-      <Modal visible={isCreateOpen} animationType="slide" onRequestClose={() => { if (!creating) onCloseCreate(); }}><ReadableColumn>
+      <Modal visible={isFormOpen} animationType="slide" onRequestClose={closeForm}><ReadableColumn>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.canvas }}>
           <ProjectScreenHeader
-            title="Add milestone"
-            onBack={() => { if (!creating) onCloseCreate(); }}
-            right={<ProjectIconButton accessibilityLabel="Close" onPress={() => { if (!creating) onCloseCreate(); }}><X size={22} color={colors.icon} /></ProjectIconButton>}
+            title={editing ? 'Edit milestone' : 'Add milestone'}
+            onBack={closeForm}
+            right={<ProjectIconButton accessibilityLabel="Close" onPress={closeForm}><X size={22} color={colors.icon} /></ProjectIconButton>}
           />
           <KeyboardSafeView style={{ flex: 1 }}>
             <SafeAreaView /* discipline-exempt safe-area-edges: the header above applies the top inset */ edges={['left', 'right']} style={{ flex: 1 }}>
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: PROJECT_GUTTER, gap: 16 }}>
                 <View style={{ gap: 8 }}>
                   <Text style={styles.label}>Milestone name *</Text>
-                  <TextInput value={name} onChangeText={setName} maxLength={120} editable={!creating} placeholder="e.g. Venue booked" placeholderTextColor={colors.mutedText} accessibilityLabel="Milestone name" style={styles.input} />
+                  <TextInput value={name} onChangeText={setName} maxLength={120} editable={!saving} placeholder="e.g. Venue booked" placeholderTextColor={colors.mutedText} accessibilityLabel="Milestone name" style={styles.input} />
+                </View>
+                <View style={{ gap: 8 }}>
+                  <Text style={styles.label}>What does done look like? (optional)</Text>
+                  <TextInput value={description} onChangeText={setDescription} maxLength={DESCRIPTION_LIMIT} multiline editable={!saving} placeholder="e.g. The contract is signed and the deposit is paid" placeholderTextColor={colors.mutedText} accessibilityLabel="What does done look like? Optional" style={[styles.input, styles.tall]} />
                 </View>
                 <DateTimeField label="Target date" mode="date" placeholder="No date" value={dueDate} onChange={setDueDate} onClear={() => setDueDate(null)} />
                 <View style={{ gap: 8 }}>
+                  <Text style={styles.label}>Owner (optional)</Text>
+                  <Pressable disabled={saving} onPress={() => setIsChoosingOwner(true)} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={`Owner: ${ownerId ? ownerNameOf(ownerId) : 'nobody'}. Change`} style={[styles.input, styles.pickField]}>
+                    <Text numberOfLines={1} style={{ flex: 1, color: ownerId ? colors.text : colors.mutedText, fontSize: 15 }}>{ownerId ? ownerNameOf(ownerId) : 'No owner'}</Text>
+                    <ChevronRight size={18} color={colors.mutedText} />
+                  </Pressable>
+                </View>
+                <View style={{ gap: 8 }}>
                   <Text style={styles.label}>Colour</Text>
-                  <ProjectColorPicker value={color} onChange={setColor} disabled={creating} />
+                  <ProjectColorPicker value={color} onChange={setColor} disabled={saving} />
                 </View>
                 <Text style={styles.muted}>Link tasks to it from a task&apos;s details, or with “Add task” on the milestone.</Text>
               </ScrollView>
             </SafeAreaView>
             <View style={[styles.bar, { paddingBottom: Math.max(12, insets.bottom) }]}>
-              <ProjectButton label="Add milestone" busyLabel="Adding…" isBusy={creating} onPress={() => void handleCreate()} />
+              <ProjectButton label={editing ? 'Save' : 'Add milestone'} busyLabel={editing ? 'Saving…' : 'Adding…'} isBusy={saving} onPress={() => void handleSave()} />
             </View>
           </KeyboardSafeView>
+          <PeopleSheet visible={isChoosingOwner} title="Milestone owner" people={people} currentUserId={currentUserId} selectedIds={ownerId ? [ownerId] : []} isMultiple={false} onChange={(ids) => setOwnerId(ids[0] ?? '')} onClose={() => setIsChoosingOwner(false)} />
           <AppToastHost isInSheet />
         </GestureHandlerRootView>
       </ReadableColumn></Modal>
 
       <ProjectActionSheet visible={menuTarget !== null} title={menuTarget?.name ?? ''} onClose={() => setMenuTarget(null)}>
         {menuTarget ? <>
+          <ProjectSheetRow label="Edit" icon={<Pencil size={18} color={colors.icon} />} onPress={() => { setMenuTarget(null); afterModalClose(() => handleStartEdit(menuTarget)); }} />
           <ProjectSheetRow label={menuTarget.completed ? 'Reopen' : 'Mark complete'} icon={menuTarget.completed ? <RotateCcw size={18} color={colors.icon} /> : <CheckCircle2 size={18} color={colors.icon} />} onPress={() => { setMenuTarget(null); void handleToggle(menuTarget); }} />
-          <ProjectSheetRow label="Delete" tone="danger" icon={<Trash2 size={18} color={colors.destructiveText} />} onPress={() => { setMenuTarget(null); setDeleteTarget(menuTarget); }} />
+          <ProjectSheetRow label="Delete" tone="danger" icon={<Trash2 size={18} color={colors.destructiveText} />} onPress={() => { setMenuTarget(null); afterModalClose(() => setDeleteTarget(menuTarget)); }} />
         </> : null}
       </ProjectActionSheet>
 
@@ -241,5 +302,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   linkedTitle: { flex: 1, color: colors.text, fontSize: 14 },
   label: { color: colors.secondaryText, fontSize: 13, fontWeight: '700' },
   input: { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text, fontSize: 15 },
+  tall: { minHeight: 88, paddingVertical: 12, textAlignVertical: 'top' },
+  pickField: { flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden' },
   bar: { paddingHorizontal: PROJECT_GUTTER, paddingTop: 12, backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

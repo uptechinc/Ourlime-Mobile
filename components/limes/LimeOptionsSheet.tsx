@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +13,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { formatCompactCount } from '@/lib/services/ViewTracker';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type ActionFeedback = {
   title: string;
@@ -140,10 +142,13 @@ export default function LimeOptionsSheet({
     );
   };
 
+  // One dialog at a time: an iPhone shows no dialog opened beside an open one.
+  const isSheetVisible = visible && !adminDeleteVisible && !blockConfirmationVisible && feedback === null;
+
   return (
     <>
       <Modal
-        visible={visible && !adminDeleteVisible}
+        visible={isSheetVisible}
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -153,7 +158,7 @@ export default function LimeOptionsSheet({
       >
         <Pressable style={[styles.backdrop, { backgroundColor: colors.modalScrim }]} onPress={onClose} />
         <SwipeDismissSurface
-          visible={visible && !adminDeleteVisible}
+          visible={isSheetVisible}
           onDismiss={onClose}
           handleColor={colors.mutedText}
           accessibilityLabel="Swipe down to close Lime options"
@@ -252,7 +257,7 @@ export default function LimeOptionsSheet({
                 <TouchableOpacity
                   onPress={() => {
                     onClose();
-                    onReport(reel.id, reel.userId, 'lime');
+                    afterModalClose(() => onReport(reel.id, reel.userId, 'lime'));
                   }}
                   style={[styles.optionItem, { backgroundColor: colors.control }]}
                   activeOpacity={0.7}
@@ -272,7 +277,7 @@ export default function LimeOptionsSheet({
                 <TouchableOpacity
                   onPress={() => {
                     onClose();
-                    onReport(reel.id, relationshipTargetUserId, 'user');
+                    afterModalClose(() => onReport(reel.id, relationshipTargetUserId, 'user'));
                   }}
                   style={[styles.optionItem, { backgroundColor: colors.control }]}
                   activeOpacity={0.7}
@@ -333,7 +338,7 @@ export default function LimeOptionsSheet({
                 <TouchableOpacity
                   onPress={() => {
                     onClose();
-                    onEditRequest?.();
+                    afterModalClose(() => onEditRequest?.());
                   }}
                   style={[styles.optionItem, { backgroundColor: colors.control }]}
                   activeOpacity={0.7}
@@ -351,7 +356,7 @@ export default function LimeOptionsSheet({
                   disabled={Boolean(busyAction)}
                   onPress={() => {
                     onClose();
-                    onDeleteRequest(reel);
+                    afterModalClose(() => onDeleteRequest(reel));
                   }}
                   style={[styles.optionItem, { backgroundColor: 'rgba(239, 68, 68, 0.08)' }]}
                   activeOpacity={0.7}

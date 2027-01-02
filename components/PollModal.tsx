@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
-  Modal,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import Modal from "@/components/ui/AppModal";
 import CustomModal from "@/components/ui/CustomModal";
 
 type PollModalProps = {

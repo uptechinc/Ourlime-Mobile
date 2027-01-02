@@ -59,7 +59,31 @@ export type AdminUserRecord = {
   emailVerifiedAtMs: number;
   identityVerifiedAtMs: number;
   verificationSubmittedAtMs: number;
+  /** What the member sent for the identity check, e.g. 'national_id'; '' when not recorded. */
+  verificationType: string;
+  guardianEmail: string;
+  lastLoginAtMs: number;
+  country: string;
+  gender: string;
+  birthday: string;
+  userTier: number;
+  bio: string;
+  /** End of a suspension; 0 when there is none. */
+  suspendedUntilMs: number;
 };
+/** One signed-in device, as /api/admin/users/{id}/sessions returns it. */
+export type AdminUserSession = {
+  id: string;
+  platform: string;
+  deviceType: string;
+  deviceName: string;
+  browser: string;
+  location: string;
+  ip: string;
+  loginMethod: string;
+  lastActiveAtMs: number;
+};
+export type AdminUserInterests = { interests: string[]; skills: string[] };
 export type AdminAccountStatus = 'active' | 'pending' | 'suspended' | 'banned';
 export type AuthenticationDocumentType = 'faceID' | 'frontID' | 'backID';
 export type AuthenticationDocumentRecord = { id: string; type: AuthenticationDocumentType; imageUrl: string; fileName: string };
@@ -71,6 +95,8 @@ type AdminUserSource = {
   accountStatus?: unknown; deletedAt?: unknown; banned?: unknown; isBanned?: unknown; accountType?: unknown;
   onlineStatus?: unknown; statusReason?: unknown; verificationStatus?: unknown; isAuthenticated?: unknown; createdAt?: unknown; verificationSubmittedAt?: unknown;
   emailVerifiedAt?: unknown; identityVerifiedAt?: unknown; verificationReviewedAt?: unknown; manuallyVerified?: unknown; verifiedAt?: unknown;
+  verificationType?: unknown; guardianEmail?: unknown; last_loggedIn?: unknown; country?: unknown; gender?: unknown;
+  birthday?: unknown; userTier?: unknown; bio?: unknown; suspendedUntil?: unknown;
 };
 type UnknownRecord = { [key: string]: unknown };
 type ProfileImageSelection = {
@@ -100,6 +126,12 @@ const readDateMs = (value: unknown): number => {
   if (typeof value === 'string' || typeof value === 'number') return new Date(value).getTime() || 0;
   if (typeof value === 'object' && value !== null && 'seconds' in value && typeof value.seconds === 'number') return value.seconds * 1000;
   return 0;
+};
+/** Birthdays are stored as text or as a date; both read as YYYY-MM-DD or the stored text. */
+const readBirthday = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  const time = readDateMs(value);
+  return time ? new Date(time).toISOString().slice(0, 10) : '';
 };
 
 export class AdminUserService {
@@ -267,6 +299,21 @@ export class AdminUserService {
     if (!response.success) throw new Error(response.error || 'Identity review could not be completed.');
   }
 
+  /** Emails the result of an identity check to the member and, when there is one, the guardian. Call it after the decision is saved. */
+  public async sendIdentityResultEmail(user: AdminUserRecord, status: 'verified' | 'rejected', reason: string): Promise<void> {
+    await this.apiService.request<{ success: boolean }>('/api/notify-verification', {
+      method: 'POST',
+      body: {
+        userEmail: user.email,
+        userName: user.firstName || user.userName,
+        action: status === 'verified' ? 'approved' : 'rejected',
+        ...(status === 'rejected' ? { reason: reason.trim() } : {}),
+        guardianEmail: user.guardianEmail || null,
+      },
+      timeoutMs: 30_000,
+    });
+  }
+
   public async getAuthenticationDocuments(userId: string): Promise<AuthenticationDocumentRecord[]> {
     await adminAccessService.requireAdmin();
     const snapshot = await getDocs(collection(db, 'users', userId, 'authenticationDocuments'));
@@ -278,11 +325,49 @@ export class AdminUserService {
     });
   }
 
-  public createCsv(users: readonly AdminUserRecord[]): string {
-    const escapeCell = (value: string): string => `"${value.replace(/"/g, '""')}"`;
-    const header = ['ID', 'First Name', 'Last Name', 'Username', 'Email', 'Role', 'Status', 'Account Type', 'Email Verified', 'Identity Verified'];
-    const rows = users.map((user) => [user.id, user.firstName, user.lastName, user.userName, user.email, user.role, user.archived ? 'archived' : user.accountStatus, user.accountType, String(user.emailVerified), String(user.isAuthenticated)]);
-    return [header, ...rows].map((row) => row.map(escapeCell).join(',')).join('\n');
+  /** Devices the member is signed in on, most recently active first. */
+  public async getSessions(userId: string): Promise<AdminUserSession[]> {
+    const response = await this.apiService.request<{ success: boolean; sessions?: unknown[]; error?: string }>(`/api/admin/users/${encodeURIComponent(userId)}/sessions`, { timeoutMs: 18_000 });
+    if (!response.success) throw new Error(response.error || 'Devices could not be loaded.');
+    return (response.sessions ?? []).flatMap((value): AdminUserSession[] => {
+      if (!isRecord(value) || !readString(value.id)) return [];
+      return [{
+        id: readString(value.id),
+        platform: readString(value.platform),
+        deviceType: readString(value.deviceType),
+        deviceName: readString(value.deviceName),
+        browser: readString(value.browser),
+        location: readString(value.location),
+        ip: readString(value.ip),
+        loginMethod: readString(value.loginMethod),
+        lastActiveAtMs: readDateMs(value.lastActiveAt),
+      }];
+    });
+  }
+
+  public async revokeSession(userId: string, sessionId: string): Promise<void> {
+    const response = await this.apiService.request<{ success: boolean; error?: string }>(`/api/admin/users/${encodeURIComponent(userId)}/sessions`, { method: 'DELETE', body: { sessionId } });
+    if (!response.success) throw new Error(response.error || 'The device could not be signed out.');
+  }
+
+  public async revokeAllSessions(userId: string): Promise<number> {
+    const response = await this.apiService.request<{ success: boolean; revokedCount?: number; error?: string }>(`/api/admin/users/${encodeURIComponent(userId)}/sessions`, { method: 'DELETE', body: { allSessions: true } });
+    if (!response.success) throw new Error(response.error || 'The devices could not be signed out.');
+    return response.revokedCount ?? 0;
+  }
+
+  /** Interests and skills from the member's About records (not part of the directory response). */
+  public async getInterests(userId: string): Promise<AdminUserInterests> {
+    const snapshot = await getDocs(collection(db, 'users', userId, 'about'));
+    const result: AdminUserInterests = { interests: [], skills: [] };
+    snapshot.docs.forEach((document) => {
+      const data = document.data();
+      const value = readString(data.value);
+      if (!value) return;
+      if (data.type === 'interests') result.interests.push(value);
+      else if (data.type === 'skills') result.skills.push(value);
+    });
+    return result;
   }
 
   private async fetchUsersFromFirestore(cursor?: string | null): Promise<PageResult<AdminUserRecord>> {
@@ -334,6 +419,15 @@ export class AdminUserService {
           isAuthenticated: value.isAuthenticated === true,
           createdAtMs: readDateMs(value.createdAt),
           verificationSubmittedAtMs: readDateMs(value.verificationSubmittedAt),
+          verificationType: readString(value.verificationType),
+          guardianEmail: readString(value.guardianEmail),
+          lastLoginAtMs: readDateMs(value.last_loggedIn),
+          country: readString(value.country),
+          gender: readString(value.gender),
+          birthday: readBirthday(value.birthday),
+          userTier: typeof value.userTier === 'number' ? value.userTier : 1,
+          bio: readString(value.bio),
+          suspendedUntilMs: readDateMs(value.suspendedUntil),
           // The website API sends emailVerifiedAt / identityVerifiedAt; the direct Firestore fallback has the raw fields.
           emailVerifiedAtMs: value.emailVerified === true
             ? readDateMs(value.emailVerifiedAt) || (value.manuallyVerified === true ? readDateMs(value.verifiedAt) : 0)

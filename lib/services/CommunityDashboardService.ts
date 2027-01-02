@@ -4,6 +4,7 @@ import { ResourceErrorService } from './ResourceErrorService';
 import { CommunityService } from './CommunityService';
 import { useResourceStore } from '@/lib/store/useResourceStore';
 import type { CommunityDashboardData, CommunityReportStatus } from '@/lib/types/community';
+import { addOlderActivity } from '@/lib/helpers/communityActivity';
 import type { ResourceState } from '@/lib/types/resourceState';
 
 export type CommunityReportAction = 'assign' | 'dismiss' | 'resolve' | 'hide';
@@ -19,6 +20,8 @@ export type CommunityReportActionInput = {
 const NAMESPACE = 'community-dashboards';
 const RETENTION_MS = 48 * 60 * 60 * 1000;
 const STALE_MS = 5 * 60 * 1000;
+/** moderateReports takes this many reports at a time. */
+const REPORTS_PER_REQUEST = 50;
 
 export class CommunityDashboardService {
   private static instance: CommunityDashboardService;
@@ -69,8 +72,22 @@ export class CommunityDashboardService {
     return request;
   }
 
+  /** Adds the next older posts to the dashboard's activity. */
+  public async loadOlderPosts(communityId: string): Promise<void> {
+    const before = useResourceStore.getState().communityDashboards[communityId]?.data;
+    const last = before?.activities.filter((activity) => activity.type === 'post').at(-1);
+    if (!before?.hasMorePosts || !last) return;
+    const older = await this.data.getOlderDashboardPosts(communityId, last.id);
+    const current = useResourceStore.getState().communityDashboards[communityId];
+    // Refreshed meanwhile: that list starts again at the newest posts.
+    if (!current?.data || current.data.activities !== before.activities) return;
+    useResourceStore.getState().setCommunityDashboard(communityId, { ...current, data: { ...current.data, activities: addOlderActivity(current.data.activities, older.activities), hasMorePosts: older.hasMore } });
+  }
+
   public async moderate(userId: string, input: CommunityReportActionInput): Promise<void> {
-    await this.data.moderateReports(input);
+    for (let index = 0; index < input.reportIds.length; index += REPORTS_PER_REQUEST) {
+      await this.data.moderateReports({ ...input, reportIds: input.reportIds.slice(index, index + REPORTS_PER_REQUEST) });
+    }
     await this.refresh(userId, input.communityId, true);
   }
 

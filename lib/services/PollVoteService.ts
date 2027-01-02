@@ -88,14 +88,7 @@ class PollVoteService {
    * Multiple-choice answers list every option the voter picked; legacy voter maps on older posts are included.
    */
   public async loadFeedResponses(postId: string, legacyVotes: Record<string, string> = {}): Promise<FeedPollResponse[]> {
-    const snapshot = await getDocs(query(collection(db, 'feedPosts', postId, 'pollResponses'), limit(500)));
-    const choices = new Map<string, string[]>(Object.entries(legacyVotes).map(([voterId, optionId]) => [voterId, [optionId]]));
-    for (const response of snapshot.docs) {
-      const data = response.data();
-      const ids = Array.isArray(data.optionIds) ? data.optionIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
-        : typeof data.optionId === 'string' && data.optionId ? [data.optionId] : [];
-      if (ids.length) choices.set(response.id, ids);
-    }
+    const choices = await this.loadFeedChoices(postId, legacyVotes);
     const voterIds = [...choices.keys()].slice(0, 200);
     const names = await Promise.all(voterIds.map(async (voterId) => {
       try {
@@ -107,6 +100,19 @@ class PollVoteService {
       }
     }));
     return voterIds.map((voterId, index) => ({ userId: voterId, userName: names[index], optionIds: choices.get(voterId) ?? [] }));
+  }
+
+  /** Each voter's chosen option ids, without their names. Same access as loadFeedResponses. */
+  public async loadFeedChoices(postId: string, legacyVotes: Record<string, string> = {}): Promise<Map<string, string[]>> {
+    const snapshot = await getDocs(query(collection(db, 'feedPosts', postId, 'pollResponses'), limit(500)));
+    const choices = new Map<string, string[]>(Object.entries(legacyVotes).map(([voterId, optionId]) => [voterId, [optionId]]));
+    for (const response of snapshot.docs) {
+      const data = response.data();
+      const ids = Array.isArray(data.optionIds) ? data.optionIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : typeof data.optionId === 'string' && data.optionId ? [data.optionId] : [];
+      if (ids.length) choices.set(response.id, ids);
+    }
+    return choices;
   }
 
   /** The viewer's own answer on a single-choice feed poll (null: not voted). */

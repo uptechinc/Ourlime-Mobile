@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Animated from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { Search, X } from 'lucide-react-native';

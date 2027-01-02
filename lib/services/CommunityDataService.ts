@@ -22,6 +22,7 @@ import {
   writeBatch,
   type DocumentData,
   type DocumentReference,
+  type DocumentSnapshot,
   type QueryDocumentSnapshot,
   type QuerySnapshot,
 } from 'firebase/firestore';
@@ -32,6 +33,7 @@ import { notificationHelpers } from '@/lib/helpers/notificationHelpers';
 import { AppServerError, appServerService } from './AppServerService';
 import { firestoreBatchReadService } from './FirestoreBatchReadService';
 import type {
+  CommunityActivityItem,
   CommunityCardModel,
   CommunityDashboardData,
   CommunityDirectoryPage,
@@ -89,6 +91,14 @@ const MAX_SOURCE_PAGES = 20;
 // Discover and the Communities page ask for the directory at the same time; one build is shared for a short while.
 const DIRECTORY_CACHE_MS = 20_000;
 const WRITE_BATCH_LIMIT = 450;
+/** The dashboard shows the newest posts first and loads older ones in pages of this size. */
+const DASHBOARD_POSTS_PER_PAGE = 50;
+const DASHBOARD_READ_PAGE_SIZE = 250;
+/** Events, polls and reports have no index that orders them by time, so all are read and then sorted. */
+const MAX_DASHBOARD_ITEMS = 500;
+const MAX_DASHBOARD_REPORTS = 2000;
+/** Reported content outside the loaded activity is read one by one for its title. */
+const MAX_DASHBOARD_REPORT_TITLES = 60;
 
 const readString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const readNonNegativeNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null);
@@ -123,6 +133,11 @@ const personName = (user: DocumentData | undefined, fallback: string): string =>
 /** Content a moderator hid, under any of the flags the web and app have written. */
 const isModerationHidden = (data: DocumentData): boolean =>
   data.hidden === true || data.isHidden === true || data.moderationVisibility === 'hidden';
+/** A cancelled, archived or removed event keeps its record but leaves the Community's list (the same rule as EventService). */
+const isEventWithdrawn = (data: DocumentData): boolean =>
+  data.isArchived === true || data.deletedAt != null || data.cancelled === true || data.isCancelled === true ||
+  data.removed === true || data.isRemoved === true || data.isDeleted === true ||
+  ['cancelled', 'removed', 'deleted', 'archived', 'inactive'].includes(readString(data.status).toLowerCase());
 
 /**
  * Communities for the app, reading and writing Firestore directly. Each method ports the logic of
@@ -875,55 +890,106 @@ export class CommunityDataService {
     const target = await getDoc(doc(db, collectionName, input.targetId));
     const targetCommunityId = readString(target.data()?.communityId) || readString(target.data()?.communityVariantId);
     if (!target.exists() || targetCommunityId !== access.communityId) throw new Error('Reported community content was not found.');
-    const reportId = `${access.communityId}_${input.targetType}_${input.targetId}_${viewerId}`;
-    const reportRef = doc(db, 'communityReports', reportId);
-    const existing = await getDoc(reportRef);
-    if (existing.exists() && existing.data().status !== 'resolved' && existing.data().status !== 'dismissed') return { reportId, alreadyReported: true };
+    // Looked up by field, as on the website: the rules refuse to read a report that does not exist yet, and older
+    // reports have other ids.
+    const earlier = await getDocs(query(collection(db, 'communityReports'), where('reportedBy', '==', viewerId), where(`${input.targetType}Id`, '==', input.targetId)));
+    const open = earlier.docs.find((report) => report.data().status !== 'resolved' && report.data().status !== 'dismissed');
+    if (open) return { reportId: open.id, alreadyReported: true };
+    // Only staff may change a report that was already answered, so reporting again adds a new one.
+    const fixedId = `${access.communityId}_${input.targetType}_${input.targetId}_${viewerId}`;
+    const reportRef = earlier.docs.some((report) => report.id === fixedId) ? doc(collection(db, 'communityReports')) : doc(db, 'communityReports', fixedId);
     await setDoc(reportRef, {
       communityId: access.communityId, [`${input.targetType}Id`]: input.targetId, reportedBy: viewerId, reason,
       details: (input.details ?? '').trim().slice(0, 2000), status: 'pending', reportedAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
-    return { reportId, alreadyReported: false };
+    return { reportId: reportRef.id, alreadyReported: false };
   }
 
   // ── Dashboard (web /api/communities/dashboard) ──
+
+  /** Every document of a collection that belongs to the Community, in pages, up to `maximum`. */
+  private async readAllOfCommunity(collectionName: string, field: string, communityId: string, maximum: number): Promise<{ documents: QueryDocumentSnapshot<DocumentData>[]; isTruncated: boolean }> {
+    const documents: QueryDocumentSnapshot<DocumentData>[] = [];
+    for (;;) {
+      const cursor = documents.at(-1);
+      const page = await getDocs(query(collection(db, collectionName), where(field, '==', communityId), ...(cursor ? [startAfter(cursor)] : []), limit(DASHBOARD_READ_PAGE_SIZE)));
+      documents.push(...page.docs);
+      if (page.size < DASHBOARD_READ_PAGE_SIZE) return { documents, isTruncated: false };
+      if (documents.length >= maximum) return { documents, isTruncated: true };
+    }
+  }
+
+  private async readDashboardPosts(communityId: string, after?: DocumentSnapshot<DocumentData>): Promise<{ documents: QueryDocumentSnapshot<DocumentData>[]; hasMore: boolean }> {
+    const page = await getDocs(query(collection(db, 'communityVariantDetails'), where('communityVariantId', '==', communityId), orderBy('createdAt', 'desc'), ...(after ? [startAfter(after)] : []), limit(DASHBOARD_POSTS_PER_PAGE + 1)));
+    return { documents: page.docs.slice(0, DASHBOARD_POSTS_PER_PAGE), hasMore: page.size > DASHBOARD_POSTS_PER_PAGE };
+  }
+
+  private toDashboardActivity(type: CommunityActivityItem['type'], id: string, source: DocumentData): Omit<CommunityActivityItem, 'creatorName'> {
+    return {
+      id, type, title: String(source.title ?? source.question ?? source.caption ?? source.content ?? 'Untitled'),
+      creatorId: readString(source.userId) || readString(source.createdById) || readString(source.createdBy),
+      createdAt: toIsoString(source.createdAt ?? source.timestamp) ?? new Date(0).toISOString(),
+    };
+  }
+
+  private dashboardName(users: Map<string, DocumentData>, userId: string, fallback: string): string {
+    const user = users.get(userId);
+    return readString(user?.userName) || personName(user, '') || fallback;
+  }
+
+  /** The next older posts for the dashboard's activity, after the last one it shows. */
+  public async getOlderDashboardPosts(communityId: string, afterPostId: string): Promise<{ activities: CommunityActivityItem[]; hasMore: boolean }> {
+    const access = await this.requireAccess(communityId);
+    if (!access.viewerId || !access.canModerate) throw new Error('Community moderation access required.');
+    const after = await getDoc(doc(db, 'communityVariantDetails', afterPostId));
+    if (!after.exists()) throw new Error('The list has changed. Refresh it and try again.');
+    const { documents, hasMore } = await this.readDashboardPosts(access.communityId, after);
+    const items = documents.map((document) => this.toDashboardActivity('post', document.id, document.data()));
+    const users = await this.loadUsers([...new Set(items.map((item) => item.creatorId).filter(Boolean))]);
+    return { activities: items.map((item) => ({ ...item, creatorName: this.dashboardName(users, item.creatorId, 'Unknown member') })), hasMore };
+  }
 
   public async getDashboard(communityId: string): Promise<CommunityDashboardData> {
     const access = await this.requireAccess(communityId);
     if (!access.viewerId || !access.canModerate) throw new Error('Community moderation access required.');
     const id = access.communityId;
-    const [members, requests, posts, events, polls, reports] = await Promise.all([
+    const [members, requests, posts, postCount, events, polls, reports] = await Promise.all([
       getDocs(query(collection(db, 'communityVariantMembership'), where('communityVariantId', '==', id), where('isMember', '==', true))),
       getDocs(query(collection(db, 'communityRequests'), where('communityVariantId', '==', id), where('status', '==', 'pending'))),
-      getDocs(query(collection(db, 'communityVariantDetails'), where('communityVariantId', '==', id), limit(100))),
-      getDocs(query(collection(db, 'events'), where('communityVariantId', '==', id), limit(100))),
-      getDocs(query(collection(db, 'polls'), where('communityId', '==', id), limit(100))),
-      getDocs(query(collection(db, 'communityReports'), where('communityId', '==', id), limit(100))),
+      this.readDashboardPosts(id),
+      getCountFromServer(query(collection(db, 'communityVariantDetails'), where('communityVariantId', '==', id))).then((count) => count.data().count, () => null),
+      this.readAllOfCommunity('events', 'communityVariantId', id, MAX_DASHBOARD_ITEMS),
+      this.readAllOfCommunity('polls', 'communityId', id, MAX_DASHBOARD_ITEMS),
+      this.readAllOfCommunity('communityReports', 'communityId', id, MAX_DASHBOARD_REPORTS),
     ]);
-    const userIds = new Set<string>();
     const rawActivities = [
-      ...posts.docs.map((document) => ({ id: document.id, type: 'post' as const, source: document.data() })),
-      ...events.docs.map((document) => ({ id: document.id, type: 'event' as const, source: document.data() })),
-      ...polls.docs.map((document) => ({ id: document.id, type: 'poll' as const, source: document.data() })),
-    ].map((item) => {
-      const creatorId = readString(item.source.userId) || readString(item.source.createdById) || readString(item.source.createdBy);
-      if (creatorId) userIds.add(creatorId);
-      return { id: item.id, type: item.type, title: String(item.source.title ?? item.source.question ?? item.source.caption ?? item.source.content ?? 'Untitled'), creatorId, createdAt: toIsoString(item.source.createdAt ?? item.source.timestamp) ?? new Date(0).toISOString() };
-    });
-    reports.docs.forEach((document) => { const reportedBy = readString(document.data().reportedBy); if (reportedBy) userIds.add(reportedBy); });
-    const users = await this.loadUsers([...userIds]);
-    const nameOf = (userId: string, fallback: string) => {
-      const user = users.get(userId);
-      return readString(user?.userName) || personName(user, '') || fallback;
-    };
+      ...posts.documents.map((document) => this.toDashboardActivity('post', document.id, document.data())),
+      ...events.documents.map((document) => this.toDashboardActivity('event', document.id, document.data())),
+      ...polls.documents.map((document) => this.toDashboardActivity('poll', document.id, document.data())),
+    ];
+    // Reports can be about posts older than the ones loaded above: read those titles, open reports first.
+    const titles = new Map(rawActivities.map((activity) => [activity.id, activity.title]));
+    const isClosed = (data: DocumentData): number => (data.status === 'resolved' || data.status === 'dismissed' ? 1 : 0);
+    const untitled = [...new Map(reports.documents.map((document) => document.data()).sort((first, second) => isClosed(first) - isClosed(second)).flatMap((data): [string, string][] => {
+      const targetId = readString(data.postId) || readString(data.eventId) || readString(data.pollId);
+      return targetId && !titles.has(targetId) ? [[targetId, data.postId ? 'communityVariantDetails' : data.eventId ? 'events' : 'polls']] : [];
+    }))].slice(0, MAX_DASHBOARD_REPORT_TITLES);
+    const [users] = await Promise.all([
+      this.loadUsers([...new Set([...rawActivities.map((activity) => activity.creatorId), ...reports.documents.map((document) => readString(document.data().reportedBy))].filter(Boolean))]),
+      ...untitled.map(async ([targetId, collectionName]) => {
+        const data = (await getDoc(doc(db, collectionName, targetId)).catch(() => null))?.data();
+        if (data) titles.set(targetId, this.toDashboardActivity('post', targetId, data).title);
+      }),
+    ]);
+    const nameOf = (userId: string, fallback: string) => this.dashboardName(users, userId, fallback);
     const activities = rawActivities.map((activity) => ({ ...activity, creatorName: nameOf(activity.creatorId, 'Unknown member') })).sort((first, second) => second.createdAt.localeCompare(first.createdAt));
-    const reportItems: CommunityReportItem[] = reports.docs.map((document) => {
+    const reportItems: CommunityReportItem[] = reports.documents.map((document) => {
       const source = document.data();
       const targetType: CommunityReportTarget = source.postId ? 'post' : source.eventId ? 'event' : 'poll';
       const targetId = String(source.postId ?? source.eventId ?? source.pollId ?? '');
       const status: CommunityReportStatus = source.status === 'in_review' || source.status === 'resolved' || source.status === 'dismissed' ? source.status : 'pending';
       return {
-        id: document.id, targetId, targetType, title: activities.find((activity) => activity.id === targetId)?.title ?? 'Reported content',
+        id: document.id, targetId, targetType, title: titles.get(targetId) ?? 'Reported content',
         reportedBy: readString(source.reportedBy), reporterName: nameOf(readString(source.reportedBy), 'Community member'),
         reason: readString(source.reason), details: readString(source.details), status,
         reportedAt: toIsoString(source.reportedAt ?? source.timestamp) ?? new Date(0).toISOString(), assignedTo: readString(source.assignedTo) || null,
@@ -933,8 +999,9 @@ export class CommunityDataService {
     const ownerId = readString(access.communityData.userId);
     if (ownerId) activeMemberIds.add(ownerId);
     return {
-      memberCount: activeMemberIds.size, postCount: posts.size, eventCount: events.size, pollCount: polls.size, pendingRequestCount: requests.size,
+      memberCount: activeMemberIds.size, postCount: postCount ?? posts.documents.length, eventCount: events.documents.length, pollCount: polls.documents.length, pendingRequestCount: requests.size,
       openReportCount: reportItems.filter((report) => report.status === 'pending' || report.status === 'in_review').length, activities, reports: reportItems,
+      hasMorePosts: posts.hasMore, areReportsTruncated: reports.isTruncated,
     };
   }
 
@@ -961,6 +1028,8 @@ export class CommunityDataService {
       batch.set(targetRef, { hidden: true, isHidden: true, moderationVisibility: 'hidden', hiddenBy: access.viewerId, hiddenAt: serverTimestamp() }, { merge: true });
     }
     await batch.commit();
+    // As on the website, the people who reported it hear that it was resolved or dismissed (not that it was assigned).
+    if (input.action !== 'assign') void notificationHelpers.sendSocialNotification({ kind: 'community_report_reviewed', communityId: access.communityId, reportIds });
   }
 
   // ── Polls (web /api/communities/polls) ──
@@ -1101,7 +1170,7 @@ export class CommunityDataService {
       if (access.viewerId && attendee.data().userId === access.viewerId) viewerEventIds.add(eventId);
     });
     const epoch = new Date(0).toISOString();
-    return snapshot.docs.filter((document) => !isModerationHidden(document.data()) && !document.data().accountLifecycleHiddenAt).map((document): CommunityEventRecord => {
+    return snapshot.docs.filter((document) => !isModerationHidden(document.data()) && !isEventWithdrawn(document.data()) && !document.data().accountLifecycleHiddenAt).map((document): CommunityEventRecord => {
       const event = document.data();
       const userId = readString(event.userId) || readString(event.creatorId);
       const canManage = Boolean(access.viewerId && (userId === access.viewerId || access.canModerate));

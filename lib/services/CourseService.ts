@@ -777,6 +777,13 @@ export class CourseService {
     return this.getAnnouncementsFor([...(await this.getEnrollmentIndex(userId)).values()]);
   }
 
+  /** One course's announcements, newest first (readable by enrolled learners and the course's instructor). */
+  public async getCourseAnnouncements(courseId: string): Promise<CourseAnnouncement[]> {
+    this.requireUserId();
+    const snapshot = await getDocs(query(collection(this.database, 'courseAnnouncements'), where('courseId', '==', courseId), orderBy('createdAt', 'desc'), limit(50)));
+    return snapshot.docs.map((item) => this.announcement(item.id, item.data())).filter((item): item is CourseAnnouncement => item !== null);
+  }
+
   /** Announcements of the learner's active courses (at most 10 courses, 5 each), from enrollments already read. */
   private async getAnnouncementsFor(enrollments: Enrollment[]): Promise<CourseAnnouncement[]> {
     const courseIds = [...new Set(enrollments.filter((item) => isActiveEnrollment(item)).map((item) => item.courseId))].slice(0, 10);

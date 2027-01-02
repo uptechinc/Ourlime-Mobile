@@ -9,7 +9,7 @@ export const lessonHref = (courseId: string, lessonId?: string): Href =>
     ? `/eLearning/courses/${encodeURIComponent(courseId)}/lesson?lessonId=${encodeURIComponent(lessonId)}`
     : `/eLearning/courses/${encodeURIComponent(courseId)}/lesson`) as Href;
 
-export const courseHref = (courseId: string, section?: 'modules' | 'quizzes' | 'assignments' | 'grades' | 'discussions'): Href =>
+export const courseHref = (courseId: string, section?: 'modules' | 'quizzes' | 'assignments' | 'grades' | 'discussions' | 'announcements'): Href =>
   (section ? `/eLearning/courses/${encodeURIComponent(courseId)}/${section}` : `/eLearning/courses/${encodeURIComponent(courseId)}`) as Href;
 
 export const pluralize = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;

@@ -47,7 +47,9 @@ import { useCountdownTicker } from '@/lib/hooks/useCountdownTicker';
 import { formatOpensAt, lessonOpensAt, opensInText } from '@/lib/services/LearningDepthRules';
 import type { Course, CourseModule, CourseLesson, Enrollment, QuizAttemptRecord, QuizAttemptResult } from '@/lib/types/course';
 import { useContentWidth } from '@/lib/hooks/useContentWidth';
+import LessonTextSheet from '@/components/eLearning/course/LessonTextSheet';
 
+const LESSON_MAX_WIDTH = 820;
 
 export default function LessonScreen() {
   const router = useRouter();
@@ -487,10 +489,11 @@ export default function LessonScreen() {
                   {currentLesson.contentHtml ? (
                     <RichBlogContent content={currentLesson.contentHtml} />
                   ) : (
-                    <Text style={styles.contentText}>
+                    <Text selectable style={styles.contentText}>
                       {currentLesson.content || currentLesson.description || (currentLesson.mediaUrl ? 'Open the lesson material below.' : 'No text content was provided for this lesson.')}
                     </Text>
                   )}
+                  <LessonTextSheet html={currentLesson.contentHtml} text={currentLesson.content || currentLesson.description} />
                 </View>
               )}
 
@@ -635,7 +638,8 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   playerBox: { width: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a' },
   videoPlaceholder: { alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 24 },
   videoPlaceholderText: { color: '#e2e8f0', fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  lessonBody: { padding: ELEARNING_GUTTER, gap: 16 },
+  // Centred on tablets, so a line of lesson text stays readable.
+  lessonBody: { width: '100%', maxWidth: LESSON_MAX_WIDTH, alignSelf: 'center', padding: ELEARNING_GUTTER, gap: 16 },
   titleBlock: { gap: 6 },
   lessonTitle: { color: colors.text, fontSize: 22, fontWeight: '800', lineHeight: 28 },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },

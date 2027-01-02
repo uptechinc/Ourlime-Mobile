@@ -244,7 +244,7 @@ export default function ProfileScreen() {
           {activeTab === 'reposts' && <ProfileRepostsTab userId={profile.uid} refreshKey={tabRefreshKey} />}
           {activeTab === 'friends' && <FriendsTab key={`friends-${friendsOpenCount}`} userId={profile.uid} initialSection={friendsSection} />}
           {activeTab === 'about' && <AboutTab key={`about-${tabRefreshKey}`} profile={profile} isOwnProfile onEditBasicInfo={() => setEditModalOpen(true)} />}
-          {activeTab === 'gallery' && <GalleryTab userId={profile.uid} />}
+          {activeTab === 'gallery' && <GalleryTab userId={profile.uid} refreshKey={tabRefreshKey} />}
           {activeTab === 'admin' && <AdminTab profile={profile} />}
           </View>
           <CopyrightFooter />

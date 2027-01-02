@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-	Modal,
 	View,
 	Text,
 	TouchableOpacity,
@@ -9,6 +8,7 @@ import {
 	ScrollView,
 	TextInput,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {

@@ -65,7 +65,7 @@ export default function ProjectDashboardView({ tasks, milestones, members, peopl
             <CountRow key={userId || 'nobody'} name={name} largest={mostWork} detail={overdue.count > 0 ? `${overdue.count} overdue` : undefined}
               icon={member ? <UserAvatar userId={member.id} profileImage={member.avatar} firstName={member.name} size={24} /> : <UserRound size={18} color={colors.mutedText} />}
               parts={[{ count: onTime.count, fill: ON_TIME_FILL }, { count: overdue.count, fill: OVERDUE_FILL }]}
-              accessibilityLabel={`${name}: ${taskWord(total)} open, ${overdue.count} overdue`} onPress={() => onOpenFiltered({ person: userId || 'unassigned', state: 'open' })} />
+              accessibilityLabel={`${name}: ${taskWord(total)} open, ${overdue.count} overdue`} onPress={() => onOpenFiltered({ people: [userId || 'unassigned'], state: 'open' })} />
           );
         })}
         {data.people.length > ROWS_SHOWN ? <ProjectButton variant="secondary" isCompact label={isShowingEveryone ? 'Show fewer' : `Show all ${data.people.length}`} onPress={() => setIsShowingEveryone(!isShowingEveryone)} /> : null}

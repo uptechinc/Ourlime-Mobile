@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import AdminButton from '@/components/admin/AdminButton';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';

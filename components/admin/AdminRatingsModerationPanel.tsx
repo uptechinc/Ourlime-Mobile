@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { toast } from 'sonner-native';
 import AdminDialog from './AdminDialog';
 import AdminListRow from './AdminListRow';
 import AdminReviewCard, { AdminReasonField } from './AdminReviewCard';
 import AdminButton from './AdminButton';
 import AdminState from './AdminState';
+import RatingReplyModeration from './ratings/RatingReplyModeration';
 import { readSingleFilter, type AnyFilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { adminRatingModerationService, type ModerationReview, type ModerationReviewKind } from '@/lib/services/AdminRatingModerationService';
 import { RATING_LIMITS, SERVICE_REVIEW_CRITERIA, SERVICE_REVIEW_CRITERIA_LABELS, type ReviewStatus } from '@/lib/types/ratings';
@@ -245,6 +246,10 @@ export default function AdminRatingsModerationPanel({ controller }: { controller
 	return (
 		<View style={{ gap: space.md }}>
 			<Text style={[type.meta, { color: colors.mutedText }]}>The newest E-Hub service ratings and product reviews, including hidden ones. Hiding or publishing again recalculates the averages.</Text>
+			<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+				<AdminButton label="Appeals" icon="rotate-ccw" onPress={() => router.push({ pathname: '/admin/moderation', params: { view: 'rating-appeals' } } as Href)} />
+				<AdminButton label="Rating policy" icon="sliders" onPress={() => router.push({ pathname: '/admin/moderation', params: { view: 'rating-policy' } } as Href)} />
+			</View>
 			{error ? <AdminState kind="inlineError" message={error} onRetry={() => void reload('refresh')} retrying={refreshing} /> : null}
 
 			{filteredReviews.length ? (
@@ -277,6 +282,7 @@ export default function AdminRatingsModerationPanel({ controller }: { controller
 											setHideTarget(review);
 										}}
 										onPublish={() => void moderate(review, 'published')}
+										onReplyChange={(reply, replyHidden) => replaceReview(key, (item) => ({ ...item, reply, replyHidden }))}
 									/>
 								) : null}
 							</View>
@@ -328,10 +334,11 @@ type ReviewDetailProps = {
 	onOpenTarget: () => void;
 	onHide: () => void;
 	onPublish: () => void;
+	onReplyChange: (reply: ModerationReview['reply'], replyHidden: boolean) => void;
 };
 
 /** The expanded part of a rating row: full text, criteria, service used, the public page and the decision. */
-function ReviewDetail({ review, targetName, busy, disabled, error, onOpenTarget, onHide, onPublish }: ReviewDetailProps) {
+function ReviewDetail({ review, targetName, busy, disabled, error, onOpenTarget, onHide, onPublish, onReplyChange }: ReviewDetailProps) {
 	const { colors } = useAppTheme();
 	const criteria = review.criteria
 		? SERVICE_REVIEW_CRITERIA.flatMap((key) => {
@@ -379,6 +386,7 @@ function ReviewDetail({ review, targetName, busy, disabled, error, onOpenTarget,
 			) : review.kind === 'service' ? (
 				<Text style={[type.meta, { color: colors.mutedText }]}>No criteria were rated.</Text>
 			) : null}
+			<RatingReplyModeration review={review} onChange={onReplyChange} />
 			<AdminButton label={review.kind === 'service' ? 'Open provider page' : 'Open product page'} icon="external-link" emphasis="ghost" onPress={onOpenTarget} />
 		</AdminReviewCard>
 	);

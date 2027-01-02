@@ -6,6 +6,7 @@ import { PRIORITY_OPTIONS } from '@/components/projectManagement/projectFormat';
 import StatusMark from '@/components/projectManagement/work/pickers/StatusMark';
 import { peopleLabel } from '@/components/projectManagement/work/pickers/pickerPeople';
 import { repeatLabel } from '@/components/projectManagement/work/pickers/RepeatSheet';
+import ProjectLinksPanel from '@/components/projectManagement/ProjectLinksPanel';
 import MilestoneSheet from '@/components/projectManagement/work/task/MilestoneSheet';
 import DependenciesSheet from '@/components/projectManagement/work/task/DependenciesSheet';
 import EstimateSheet from '@/components/projectManagement/work/task/EstimateSheet';
@@ -22,13 +23,16 @@ import PrioritySheet from '@/components/projectManagement/work/pickers/PriorityS
 import RepeatSheet from '@/components/projectManagement/work/pickers/RepeatSheet';
 import StatusSheet from '@/components/projectManagement/work/pickers/StatusSheet';
 import PriorityFlag from '@/components/projectManagement/work/pickers/PriorityFlag';
+import { showUndoToast } from '@/components/ui/UndoToast';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useProjectInvite } from '@/lib/hooks/useProjectInvite';
 import type { ProjectTaskActions } from '@/lib/hooks/useProjectTaskActions';
 import { useSaveOnLeave } from '@/lib/hooks/useSaveOnLeave';
+import { projectBulkUndoRules } from '@/lib/services/ProjectBulkUndoRules';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import { projectScheduleRules } from '@/lib/services/ProjectScheduleRules';
+import { PRIORITY_NAMES } from '@/lib/services/ProjectTaskFilterRules';
 import { statusOfTask } from '@/lib/types/projectWork';
 import type { ActiveTaskTimer, Milestone, ProjectRecord, Task, TaskFieldUpdate, TeamMember } from '@/lib/types/project';
 
@@ -45,13 +49,15 @@ type TaskDetailsProps = {
   activeTimer: ActiveTaskTimer | null;
   actions: ProjectTaskActions;
   onOpenTask: (task: Task) => void;
+  /** Closes the task, before another screen opens. */
+  onClose: () => void;
 };
 type Picker =
   | { kind: 'status' | 'people' | 'priority' | 'dueDate' | 'startDate' | 'milestone' | 'repeat' | 'estimate' | 'tags' | 'dependencies' | 'time' }
   | { kind: 'stepPerson' | 'stepDate'; subTaskId: string };
 
 /** The Details tab: title, one row per value, description, checklist and files. */
-export default function TaskDetails({ task, project, members, memberById, milestones, tasks, currentUserId, canWrite, writeBlockedReason, activeTimer, actions, onOpenTask }: TaskDetailsProps) {
+export default function TaskDetails({ task, project, members, memberById, milestones, tasks, currentUserId, canWrite, writeBlockedReason, activeTimer, actions, onOpenTask, onClose }: TaskDetailsProps) {
   const { colors } = useAppTheme();
   const [picker, setPicker] = useState<Picker | null>(null);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
@@ -76,6 +82,11 @@ export default function TaskDetails({ task, project, members, memberById, milest
   const planNote = plan.earliestStart ? `The last one is due ${projectInsightRules.shortDate(plan.earliestStart)}${plan.conflict ? ', after this task starts. Move its dates or theirs.' : '.'}` : '';
 
   const save = (updates: TaskFieldUpdate, expectedVersion?: number): Promise<boolean> => actions.update(task, updates, expectedVersion);
+  /** A choice from one of the sheets, which can be taken back like in the lists. */
+  const choose = async (updates: TaskFieldUpdate, message: string): Promise<void> => {
+    const previous = projectBulkUndoRules.before(task, updates);
+    if (await save(updates)) showUndoToast(message, () => void save(previous));
+  };
   const handleSaveTitle = async (): Promise<void> => {
     const title = titleDraft?.replace(/\s+/g, ' ').trim() ?? '';
     setTitleDraft(null);
@@ -121,17 +132,18 @@ export default function TaskDetails({ task, project, members, memberById, milest
           onPickDate={(subTask) => setPicker({ kind: 'stepDate', subTaskId: subTask.id })}
         />
         <TaskFiles projectId={project.id} task={task} memberById={memberById} canWrite={canWrite} />
+        <ProjectLinksPanel projectId={project.id} task={task} canManage={canWrite && projectPermissions.can(project.role, 'link.manage')} onBeforeOpen={onClose} />
       </ScrollView>
 
-      <StatusSheet visible={picker?.kind === 'status'} workflow={workflow} selectedId={status.id} onSelect={(next) => void save(projectInsightRules.statusChange(workflow, next))} onClose={closePicker} />
-      <PeopleSheet visible={picker?.kind === 'people'} people={people} currentUserId={currentUserId} selectedIds={assignees} onlyMe={isOnlyMe} isEveryone={task.assignedToAll === true} onSelectEveryone={() => void save({ assignee: '', assignees: [], assignedToAll: true })} onChange={(ids) => void save({ assignee: ids[0] ?? '', assignees: ids, assignedToAll: false })} onInvite={canInvite ? invite : undefined} onClose={closePicker} />
-      <DateSheet visible={picker?.kind === 'dueDate'} value={task.dueDate} minimum={task.startDate} onSelect={(dueDate) => void save({ dueDate })} onClose={closePicker} />
-      <DateSheet visible={picker?.kind === 'startDate'} title="Start date" value={task.startDate} onSelect={(startDate) => void save({ startDate, ...(startDate && task.dueDate && task.dueDate < startDate ? { dueDate: startDate } : {}) })} onClose={closePicker} />
-      <PrioritySheet visible={picker?.kind === 'priority'} value={task.priority} onSelect={(priority) => void save({ priority })} onClose={closePicker} />
-      <MilestoneSheet visible={picker?.kind === 'milestone'} projectId={project.id} milestones={milestones} selectedId={task.milestoneId ?? ''} canAdd={projectPermissions.can(project.role, 'milestone.manage')} onSelect={(milestoneId) => void save({ milestoneId })} onClose={closePicker} />
-      <RepeatSheet visible={picker?.kind === 'repeat'} value={task.recurrence} onSelect={(recurrence) => void save({ recurrence })} onClose={closePicker} />
-      <EstimateSheet visible={picker?.kind === 'estimate'} hours={task.estimatedTime} onChange={(estimatedTime) => void save({ estimatedTime })} onClose={closePicker} />
-      <TagsSheet visible={picker?.kind === 'tags'} tags={task.tags} onChange={(tags) => void save({ tags })} onClose={closePicker} />
+      <StatusSheet visible={picker?.kind === 'status'} workflow={workflow} selectedId={status.id} onSelect={(next) => void choose(projectInsightRules.statusChange(workflow, next), `Moved to ${next.name}`)} onClose={closePicker} />
+      <PeopleSheet visible={picker?.kind === 'people'} people={people} currentUserId={currentUserId} selectedIds={assignees} onlyMe={isOnlyMe} isEveryone={task.assignedToAll === true} onSelectEveryone={() => void choose({ assignee: '', assignees: [], assignedToAll: true }, 'Given to everyone')} onChange={(ids) => void choose({ assignee: ids[0] ?? '', assignees: ids, assignedToAll: false }, ids.length > 0 ? 'People changed' : 'Nobody is on it now')} onInvite={canInvite ? invite : undefined} onClose={closePicker} />
+      <DateSheet visible={picker?.kind === 'dueDate'} value={task.dueDate} minimum={task.startDate} onSelect={(dueDate) => void choose({ dueDate }, dueDate ? `Due ${projectInsightRules.shortDate(dueDate)}` : 'Due date removed')} onClose={closePicker} />
+      <DateSheet visible={picker?.kind === 'startDate'} title="Start date" value={task.startDate} onSelect={(startDate) => void choose({ startDate, ...(startDate && task.dueDate && task.dueDate < startDate ? { dueDate: startDate } : {}) }, startDate ? `Starts ${projectInsightRules.shortDate(startDate)}` : 'Start date removed')} onClose={closePicker} />
+      <PrioritySheet visible={picker?.kind === 'priority'} value={task.priority} onSelect={(priority) => void choose({ priority }, `${PRIORITY_NAMES[priority]} priority`)} onClose={closePicker} />
+      <MilestoneSheet visible={picker?.kind === 'milestone'} projectId={project.id} milestones={milestones} selectedId={task.milestoneId ?? ''} canAdd={projectPermissions.can(project.role, 'milestone.manage')} onSelect={(milestoneId) => void choose({ milestoneId }, 'Milestone changed')} onClose={closePicker} />
+      <RepeatSheet visible={picker?.kind === 'repeat'} value={task.recurrence} onSelect={(recurrence) => void choose({ recurrence }, 'Repeat changed')} onClose={closePicker} />
+      <EstimateSheet visible={picker?.kind === 'estimate'} hours={task.estimatedTime} onChange={(estimatedTime) => void choose({ estimatedTime }, 'Estimate changed')} onClose={closePicker} />
+      <TagsSheet visible={picker?.kind === 'tags'} tags={task.tags} onChange={(tags) => void choose({ tags }, 'Tags changed')} onClose={closePicker} />
       <DependenciesSheet visible={picker?.kind === 'dependencies'} tasks={tasks} taskId={task.id} workflow={workflow} selectedIds={dependencyIds} canEdit={canWrite} note={planNote} onChange={(dependencies) => void save({ dependencies }, task.version ?? 0)} onOpenTask={onOpenTask} onClose={closePicker} />
       <TaskTimeSheet visible={picker?.kind === 'time'} projectId={project.id} task={task} currentUserId={currentUserId} canWrite={canWrite} activeTimer={activeTimer} onClose={closePicker} />
       <PeopleSheet visible={picker?.kind === 'stepPerson' && step !== undefined} title="Give this item to" people={people} currentUserId={currentUserId} selectedIds={step?.assignee ? [step.assignee] : []} isMultiple={false} onlyMe={isOnlyMe} onChange={([assignee]) => { if (step) void actions.updateSubTask(task, step.id, { assignee: assignee ?? '' }); }} onInvite={canInvite ? invite : undefined} onClose={closePicker} />

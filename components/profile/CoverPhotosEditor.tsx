@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { ChevronLeft, ChevronRight, ImagePlus, Trash2 } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Trash2 } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { toast } from 'sonner-native';
 import CachedImage from '@/components/ui/CachedImage';
+import CustomModal from '@/components/ui/CustomModal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { COVER_GRADIENTS, readGradientColors, type CoverGradient } from '@/lib/profile/coverGradients';
 import { MAX_COVER_IMAGES, profileMediaService, type ProfileCover } from '@/lib/services/ProfileMediaService';
 
 type CoverPhotosEditorProps = {
@@ -16,12 +19,15 @@ const TILE_WIDTH = 148;
 const TILE_HEIGHT = 84;
 
 /**
- * The owner's cover set: add a photo to the end (up to 10), remove one, or move one left or right.
+ * The owner's cover set: add a photo to the end (up to 10), remove one, or move one left or right. Or a colour
+ * gradient in place of photos.
  * Each change is saved straight away and shows on the website too.
  */
 export default function CoverPhotosEditor({ userId }: CoverPhotosEditorProps) {
   const { colors } = useAppTheme();
   const [covers, setCovers] = useState<ProfileCover[]>([]);
+  const [gradient, setGradient] = useState<string | null>(null);
+  const [pendingGradient, setPendingGradient] = useState<CoverGradient | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const busyRef = useRef(false);
@@ -30,6 +36,7 @@ export default function CoverPhotosEditor({ userId }: CoverPhotosEditorProps) {
     try {
       const result = await profileMediaService.listCovers(userId);
       setCovers(result.covers);
+      setGradient(result.gradient);
     } catch (error: unknown) {
       console.error('[CoverPhotosEditor.load] Error:', error);
       toast.error('Your cover photos could not be loaded.');
@@ -68,6 +75,14 @@ export default function CoverPhotosEditor({ userId }: CoverPhotosEditorProps) {
     const uri = result.canceled ? undefined : result.assets[0]?.uri;
     if (!uri) return;
     await run('add', async () => { await profileMediaService.uploadAndAssign(userId, uri, 'cover'); }, 'The cover photo could not be added.');
+  };
+
+  const saveGradient = (option: CoverGradient | null): Promise<void> => run(`gradient-${option?.id ?? 'none'}`, () => profileMediaService.saveGradientCover(userId, option?.gradient ?? null), 'The cover colour could not be changed.');
+  // Two options can share the same colours; only the first is marked.
+  const chosenId = COVER_GRADIENTS.find((option) => option.gradient === gradient)?.id;
+  const chooseGradient = (option: CoverGradient): void => {
+    if (covers.length > 0) setPendingGradient(option);
+    else void saveGradient(option.id === chosenId ? null : option);
   };
 
   const atLimit = covers.length >= MAX_COVER_IMAGES;
@@ -140,6 +155,41 @@ export default function CoverPhotosEditor({ userId }: CoverPhotosEditorProps) {
       <Text style={{ color: colors.mutedText, fontSize: 12 }}>
         {atLimit ? `You have ${MAX_COVER_IMAGES} covers. Remove one to add another.` : 'Visitors swipe through your covers in this order.'}
       </Text>
+
+      <Text style={{ color: colors.secondaryText, fontSize: 13, fontWeight: '700', marginTop: 6 }}>Or use a colour</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
+        {COVER_GRADIENTS.map((option) => {
+          const isChosen = option.id === chosenId;
+          return (
+            <TouchableOpacity
+              key={option.id}
+              onPress={() => chooseGradient(option)}
+              disabled={loading || busyId !== null}
+              accessibilityRole="button"
+              accessibilityLabel={`${option.name} cover colour`}
+              accessibilityHint={isChosen ? 'Removes it from your cover' : undefined}
+              accessibilityState={{ selected: isChosen, disabled: loading || busyId !== null }}
+              style={{ width: 84, gap: 4 }}
+            >
+              <LinearGradient colors={readGradientColors(option.gradient)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 48, borderRadius: 12, borderWidth: isChosen ? 2 : 1, borderColor: isChosen ? colors.accent : colors.border, alignItems: 'center', justifyContent: 'center' }}>
+                {busyId === `gradient-${option.id}` ? <ActivityIndicator color="#ffffff" /> : isChosen ? <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' }}><Check size={15} color="#ffffff" /></View> : null}
+              </LinearGradient>
+              <Text numberOfLines={1} style={{ color: colors.mutedText, fontSize: 11, textAlign: 'center' }}>{option.name}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      {chosenId ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>Tap the chosen colour again to remove it.</Text> : null}
+      <CustomModal
+        visible={pendingGradient !== null}
+        type="warning"
+        title="Replace your cover photos?"
+        message={`${pendingGradient?.name ?? 'This colour'} will be your cover instead of your ${covers.length === 1 ? 'cover photo' : `${covers.length} cover photos`}. The photos stay in your gallery.`}
+        confirmText="Use colour"
+        cancelText="Cancel"
+        onConfirm={() => { const option = pendingGradient; setPendingGradient(null); if (option) void saveGradient(option); }}
+        onClose={() => setPendingGradient(null)}
+      />
     </View>
   );
 }

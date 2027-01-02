@@ -83,6 +83,8 @@ export type JobRecord = {
         paymentPeriod?: string;
         paymentType?: string;
         paymentTiming?: string;
+        /** Quick tasks posted on the website keep the payment timing only here. */
+        paymentProcessing?: { timing?: string };
         contactPreference?: string;
         applicationDeadline?: string;
         deliverables?: JobDeliverable[];

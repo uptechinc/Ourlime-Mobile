@@ -71,6 +71,10 @@ type AdminDocumentData = {
   isOnSale?: unknown;
   currency?: unknown;
   condition?: unknown;
+  location?: unknown;
+  stock?: unknown;
+  rejectionReason?: unknown;
+  rejection_reason?: unknown;
   packId?: unknown;
   isActive?: unknown;
   isPublished?: unknown;
@@ -88,6 +92,7 @@ type AdminDocumentData = {
   displayName?: unknown;
   invitedBy?: unknown;
   adminNotes?: unknown;
+  notes?: unknown;
   betaAdminNotes?: unknown;
   reviewedByName?: unknown;
   betaTester?: unknown;
@@ -125,6 +130,11 @@ export type AdminWorkspaceItem = {
   sellerName: string;
   condition: string;
   currency: string;
+  location: string;
+  /** Products: how many are in stock; null for other kinds. Older listings without the field count as 1, as on the website. */
+  stock: number | null;
+  /** Products: why it was rejected, as shown to the seller. */
+  rejectionReason: string;
 };
 /** Pack: name, description, icon, folder. Sticker: name, keywords, category, packId, imageUrl. */
 export type AdminStickerFields = {
@@ -173,7 +183,11 @@ export type AdminBetaRecord = {
   createdAtMs: number;
   /** The member's account, for the avatar; null for invitations sent to an email. */
   userId: string | null;
+  /** When an invitation ends; 0 without an end and for other kinds. */
+  expiresAtMs: number;
 };
+/** Server totals of the tester programme, by the status filter they open. */
+export type AdminBetaCounts = { applications: number; approved: number; rejected: number; registered: number; suspended: number; removed: number };
 export type AdminBetaOverview = {
   records: AdminBetaRecord[];
   registrationMode: 'open' | 'invite_only' | 'closed';
@@ -350,6 +364,36 @@ export class AdminWorkspaceService {
     await this.writeAudit(administrator.userId, `admin_${kind}_edit`, itemId, 'edited');
   }
 
+  /** Every sticker pack by name, for the pack choice of a new sticker. */
+  public async fetchStickerPackOptions(): Promise<{ id: string; name: string }[]> {
+    await adminAccessService.requireAdmin();
+    const snapshot = await getDocs(query(collection(db, 'stickerPacks'), limit(100)));
+    return snapshot.docs
+      .map((document) => ({ id: document.id, name: readString(document.data().name) || document.id }))
+      .sort((first, second) => first.name.localeCompare(second.name));
+  }
+
+  /** Adds a pack or sticker through the server, at the end of its list. */
+  public async createStickerRecord(kind: 'stickers' | 'sticker_packs', fields: AdminStickerFields): Promise<void> {
+    const administrator = await adminAccessService.requireAdmin();
+    const source = collection(db, getWorkspaceCollection(kind));
+    const packId = fields.packId.trim();
+    const order = (await getCountFromServer(kind === 'stickers' ? query(source, where('packId', '==', packId)) : source)).data().count;
+    const body = kind === 'sticker_packs'
+      ? { name: fields.name.trim(), description: fields.description.trim(), icon: fields.icon.trim(), folder: fields.folder.trim(), order }
+      : {
+          name: fields.name.trim(),
+          keywords: fields.keywords.split(',').map((keyword) => keyword.trim()).filter(Boolean),
+          category: fields.category.trim(),
+          packId,
+          imageUrl: fields.imageUrl.trim(),
+          order,
+        };
+    const response = await adminApiService.request<(AdminApiWriteResponse & { data?: { id?: string } }) | null>(kind === 'sticker_packs' ? '/api/sticker-packs' : '/api/stickers', { method: 'POST', body });
+    this.requireApiSuccess(response, 'It could not be added.');
+    if (response?.data?.id) await this.writeAudit(administrator.userId, `admin_${kind}_create`, response.data.id, 'created');
+  }
+
   public async deleteWorkspaceItem(kind: AdminWorkspaceKind, itemId: string): Promise<void> {
     const administrator = await adminAccessService.requireAdmin();
     if (kind === 'products') {
@@ -455,22 +499,70 @@ export class AdminWorkspaceService {
 
   public async fetchBetaOverview(): Promise<AdminBetaOverview> {
     await adminAccessService.requireAdmin();
-    const [applications, invitations, testers, config] = await Promise.all([
+    const [applications, invitations, activeTesters, restrictedTesters, config] = await Promise.all([
       getDocs(query(collection(db, 'betaApplications'), limit(100))),
       getDocs(query(collection(db, 'betaInvitations'), limit(100))),
       getDocs(query(collection(db, 'users'), where('betaTester', '==', true), limit(100))),
+      getDocs(query(collection(db, 'users'), where('betaTesterStatus', 'in', ['removed', 'suspended']), limit(100))),
       getDocs(query(collection(db, 'siteConfig'), limit(20))).catch(() => null),
     ]);
+    // Removed testers no longer carry betaTester, so they come from the second query, as on the website.
+    const testers = [...new Map([...activeTesters.docs, ...restrictedTesters.docs].map((document) => [document.id, document])).values()];
     const records: AdminBetaRecord[] = [
       ...applications.docs.map((document) => this.normalizeBetaRecord('application', document.id, document.data() as AdminDocumentData)),
       ...invitations.docs.map((document) => this.normalizeBetaRecord('invitation', document.id, document.data() as AdminDocumentData)),
       // Tester emails and notes are in each member's private profile, which administrators can read.
-      ...(await privateProfileService.withPrivateFields(testers.docs.map((document) => ({ id: document.id, data: document.data() as AdminDocumentData }))))
-        .map((tester, index) => this.normalizeBetaRecord('tester', testers.docs[index].id, tester)),
+      ...(await privateProfileService.withPrivateFields(testers.map((document) => ({ id: document.id, data: document.data() as AdminDocumentData }))))
+        .map((tester, index) => this.normalizeBetaRecord('tester', testers[index].id, tester)),
     ];
     const modeValue = config?.docs.find((document) => document.id === 'general')?.data().registrationMode;
     const registrationMode = modeValue === 'open' || modeValue === 'closed' ? modeValue : 'invite_only';
     return { records: records.sort((first, second) => second.createdAtMs - first.createdAtMs), registrationMode };
+  }
+
+  /** Counted on the server, because the lists hold the first 100 of each kind. */
+  public async fetchBetaCounts(): Promise<AdminBetaCounts> {
+    await adminAccessService.requireAdmin();
+    const countOf = async (collectionName: string, ...filters: QueryFieldFilterConstraint[]): Promise<number> =>
+      (await getCountFromServer(query(collection(db, collectionName), ...filters))).data().count;
+    const [applications, approved, rejected, registered, suspended, removed] = await Promise.all([
+      countOf('betaApplications', where('status', '==', 'pending')),
+      countOf('betaApplications', where('status', '==', 'approved')),
+      countOf('betaApplications', where('status', '==', 'rejected')),
+      countOf('users', where('betaTesterStatus', '==', 'active')),
+      countOf('users', where('betaTesterStatus', '==', 'suspended')),
+      countOf('users', where('betaTesterStatus', '==', 'removed')),
+    ]);
+    return { applications, approved, rejected, registered, suspended, removed };
+  }
+
+  /** Saves only the internal note; the status stays as it is. */
+  public async saveBetaNote(record: AdminBetaRecord, notes: string): Promise<void> {
+    await adminAccessService.requireAdmin();
+    const [route, body] = record.kind === 'tester'
+      ? ['testers', { notes }] as const
+      : record.kind === 'application'
+        ? ['applications', { action: 'note', adminNotes: notes }] as const
+        : ['invitations', { action: 'note', notes }] as const;
+    this.requireApiSuccess(await adminApiService.request<AdminApiWriteResponse>(`/api/beta/admin/${route}/${encodeURIComponent(record.id)}`, { method: 'PATCH', body }), 'The note could not be saved.');
+  }
+
+  /** Gives an invitation a new end date; an expired one works again. */
+  public async extendBetaInvitation(invitationId: string, expiresAt: Date): Promise<void> {
+    await adminAccessService.requireAdmin();
+    this.requireApiSuccess(await adminApiService.request<AdminApiWriteResponse>(`/api/beta/admin/invitations/${encodeURIComponent(invitationId)}`, { method: 'PATCH', body: { action: 'extend', expiresAt: expiresAt.toISOString() } }), 'The end date could not be changed.');
+  }
+
+  /**
+   * Deletes a rejected application, an unused invitation (with the others for the same email) or a tester's whole
+   * account. The server refuses anything else, and your own account.
+   */
+  public async deleteBetaRecord(record: AdminBetaRecord): Promise<void> {
+    const administrator = await adminAccessService.requireAdmin();
+    if (record.kind === 'tester' && record.id === administrator.userId) throw new Error('You cannot delete your own account here.');
+    const route = record.kind === 'tester' ? 'testers' : record.kind === 'application' ? 'applications' : 'invitations';
+    // Deleting an account goes through everything the member has, which can take a while.
+    this.requireApiSuccess(await adminApiService.request<AdminApiWriteResponse>(`/api/beta/admin/${route}/${encodeURIComponent(record.id)}`, { method: 'DELETE', ...(record.kind === 'tester' ? { timeoutMs: 300_000 } : {}) }), 'It could not be deleted.');
   }
 
   public async updateBetaRecord(record: AdminBetaRecord, status: string, notes: string): Promise<void> {
@@ -493,9 +585,9 @@ export class AdminWorkspaceService {
     this.requireApiSuccess(await adminApiService.request<AdminApiWriteResponse>('/api/beta/registration-mode', { method: 'PATCH', body: { mode } }), 'The registration mode could not be changed.');
   }
 
-  public async inviteBetaTester(fullName: string, email: string, notes: string): Promise<AdminBetaInvitationResult> {
+  public async inviteBetaTester(fullName: string, email: string, notes: string, expiresAt: Date | null = null): Promise<AdminBetaInvitationResult> {
     await adminAccessService.requireAdmin();
-    const response = await adminApiService.request<(AdminBetaInvitationResult & { error?: string }) | null>('/api/beta/admin/invitations', { method: 'POST', body: { fullName: fullName.trim(), email: email.trim(), notes: notes.trim() } });
+    const response = await adminApiService.request<(AdminBetaInvitationResult & { error?: string }) | null>('/api/beta/admin/invitations', { method: 'POST', body: { fullName: fullName.trim(), email: email.trim(), notes: notes.trim(), ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}) } });
     this.requireApiSuccess(response, 'The invitation could not be created.');
     return { success: true, inviteUrl: response?.inviteUrl, emailDelivery: response?.emailDelivery };
   }
@@ -561,22 +653,29 @@ export class AdminWorkspaceService {
       sellerName: readString(value.sellerName),
       condition: readString(value.condition).replace(/_/g, ' '),
       currency,
+      location: kind === 'products' ? readString(value.location) : '',
+      stock: kind !== 'products' ? null : typeof value.stock === 'number' && Number.isFinite(value.stock) ? value.stock : 1,
+      rejectionReason: kind === 'products' ? readString(value.rejectionReason) || readString(value.rejection_reason) : '',
     };
   }
 
   private normalizeBetaRecord(kind: AdminBetaKind, id: string, value: AdminDocumentData): AdminBetaRecord {
     const fullName = `${readString(value.firstName)} ${readString(value.lastName)}`.trim();
+    const expiresAtMs = kind === 'invitation' ? readDateMs(value.expiresAt) : 0;
+    const savedStatus = kind === 'tester' ? readString(value.betaTesterStatus) || 'active' : readString(value.status) || (kind === 'invitation' ? 'invited' : 'pending');
     return {
       id,
       kind,
       name: readString(value.displayName) || fullName || readString(value.name) || readString(value.userName) || 'Unnamed record',
       email: readString(value.email),
-      status: kind === 'tester' ? readString(value.betaTesterStatus) || 'active' : readString(value.status) || (kind === 'invitation' ? 'invited' : 'pending'),
+      // The stored status stays 'invited' after the end date, so it is worked out here, as on the website.
+      status: savedStatus === 'invited' && expiresAtMs > 0 && expiresAtMs <= Date.now() ? 'expired' : savedStatus,
       source: kind === 'application' ? readString(value.invitedBy) || 'Direct application' : kind === 'invitation' ? readString(value.invitationType) || 'single_use' : 'Beta programme',
-      notes: readString(value.adminNotes) || readString(value.betaAdminNotes),
+      notes: readString(value.adminNotes) || readString(value.betaAdminNotes) || readString(value.notes),
       reviewer: readString(value.reviewedByName) || 'Unassigned',
       createdAtMs: readDateMs(kind === 'tester' ? value.betaTesterSince : value.createdAt),
       userId: kind === 'tester' ? id : kind === 'application' ? readString(value.userId) || null : null,
+      expiresAtMs,
     };
   }
 

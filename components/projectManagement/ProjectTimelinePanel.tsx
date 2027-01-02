@@ -3,8 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle, Milestone as MilestoneIcon, Package } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import ProjectAgendaPanel from '@/components/projectManagement/ProjectAgendaPanel';
-import { PROJECT_CARD, PROJECT_RIPPLE, ProjectButton, ProjectPill, ProjectSegmented } from '@/components/projectManagement/ProjectUiParts';
+import { PROJECT_CARD, PROJECT_RIPPLE, ProjectButton, ProjectChip, ProjectPill, ProjectSegmented } from '@/components/projectManagement/ProjectUiParts';
 import ProjectRangeBar from '@/components/projectManagement/work/views/ProjectRangeBar';
+import TaskDateTable, { type TaskDateKind } from '@/components/projectManagement/work/views/TaskDateTable';
+import UndatedTaskList from '@/components/projectManagement/work/views/UndatedTaskList';
+import { projectTimelineRules, TIMELINE_ZOOMS, type TimelineZoom } from '@/lib/services/ProjectTimelineRules';
 import { formatCalendarDate, parseCalendarString, toCalendarString } from '@/components/projectManagement/projectFormat';
 import { projectScheduleRules, type ScheduleReason, type TaskPlan } from '@/lib/services/ProjectScheduleRules';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
@@ -19,13 +22,18 @@ type ProjectTimelinePanelProps = {
   deliverables?: ProjectDeliverable[];
   workflow?: readonly WorkflowStatus[];
   onSelectTask: (task: Task) => void;
+  canEditTask: (task: Task) => boolean;
+  /** Opens the date picker. */
+  onPickDate: (task: Task, kind: TaskDateKind) => void;
 };
 
-const DAYS_TO_SHOW = 42;
-const DAY_WIDTH = 28;
 const NAME_WIDTH = 120;
 const ROW_HEIGHT = 44;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const MARKER_SIZE = 18;
+const MONTH_NAMES = new Intl.DateTimeFormat(undefined, { month: 'short', year: '2-digit' });
+const tickMonth = (key: string): string => MONTH_NAMES.format(new Date(`${key}T12:00:00`));
 
 const dayStart = (date: Date): Date => { const copy = new Date(date); copy.setHours(0, 0, 0, 0); return copy; };
 
@@ -41,16 +49,24 @@ export function scheduleReasonText(reason: ScheduleReason, titleOf: (taskId: str
   return 'On the critical chain: if this slips, the latest finish moves too.';
 }
 
-export default function ProjectTimelinePanel({ tasks, matchingTasks, milestones, deliverables = [], workflow = DEFAULT_WORKFLOW, onSelectTask }: ProjectTimelinePanelProps) {
-  const [view, setView] = useState<'timeline' | 'agenda'>('timeline');
+export default function ProjectTimelinePanel(props: ProjectTimelinePanelProps) {
+  const { tasks, matchingTasks, milestones, deliverables = [], workflow = DEFAULT_WORKFLOW, onSelectTask, canEditTask, onPickDate } = props;
+  const [view, setView] = useState<'timeline' | 'agenda' | 'table'>('timeline');
+  // By start, then due; tasks without any date last.
+  const listed = useMemo(() => (matchingTasks ?? tasks).filter((task) => task.archived !== true && (matchingTasks !== undefined || projectInsightRules.isOpen(task)))
+    .sort((first, second) => (first.startDate || first.dueDate || '9999').localeCompare(second.startDate || second.dueDate || '9999') || first.title.localeCompare(second.title)), [matchingTasks, tasks]);
+  const openMarkers = useMemo(() => [
+    ...milestones.filter((milestone) => milestone.dueDate && !milestone.completed).map((milestone) => ({ id: `m_${milestone.id}`, label: milestone.name, date: milestone.dueDate, kindName: 'Milestone' })),
+    ...deliverables.filter((deliverable) => deliverable.dueDate && deliverable.status !== 'accepted').map((deliverable) => ({ id: `d_${deliverable.id}`, label: deliverable.title, date: deliverable.dueDate, kindName: 'Deliverable' })),
+  ].sort((first, second) => first.date.localeCompare(second.date)), [deliverables, milestones]);
   return (
     <View style={{ gap: 12 }}>
       <ProjectSegmented accessibilityLabel="Project schedule view" value={view} onChange={setView} options={[
-        { value: 'timeline', label: 'Timeline' }, { value: 'agenda', label: 'Weekly agenda' },
+        { value: 'timeline', label: 'Timeline' }, { value: 'agenda', label: 'Agenda' }, { value: 'table', label: 'Dates' },
       ]} />
-      {view === 'agenda'
-        ? <ProjectAgendaPanel tasks={matchingTasks ?? tasks} milestones={milestones} deliverables={deliverables} onSelectTask={onSelectTask} />
-        : <ProjectTimelineChart tasks={tasks} matchingTasks={matchingTasks} milestones={milestones} deliverables={deliverables} workflow={workflow} onSelectTask={onSelectTask} />}
+      {view === 'agenda' ? <ProjectAgendaPanel tasks={matchingTasks ?? tasks} milestones={milestones} deliverables={deliverables} onSelectTask={onSelectTask} /> : null}
+      {view === 'table' ? <TaskDateTable tasks={listed} markers={openMarkers} workflow={workflow} today={toCalendarString(new Date())} canEditTask={canEditTask} onOpenTask={onSelectTask} onPickDate={onPickDate} /> : null}
+      {view === 'timeline' ? <ProjectTimelineChart {...props} /> : null}
     </View>
   );
 }
@@ -58,12 +74,14 @@ export default function ProjectTimelinePanel({ tasks, matchingTasks, milestones,
 type ProjectTimelineChartProps = ProjectTimelinePanelProps;
 
 /**
- * Tasks, milestones and deliverable due dates over six weeks. The names stay put while the days scroll. Built from the same task data as the
+ * Tasks, milestones and deliverable due dates over six weeks, twelve weeks or a year. The names stay put while the days scroll. Built from the same task data as the
  * list (website ProjectTimelineView). Dates are what people planned, not a forecast: undated tasks are listed apart,
  * and each row says why a task waits, conflicts or sits on the critical chain.
  */
-function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables = [], workflow = DEFAULT_WORKFLOW, onSelectTask }: ProjectTimelineChartProps) {
+function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables = [], workflow = DEFAULT_WORKFLOW, onSelectTask, canEditTask, onPickDate }: ProjectTimelineChartProps) {
   const { colors } = useAppTheme();
+  const [zoom, setZoom] = useState<TimelineZoom>('day');
+  const { days: dayCount, dayWidth, step, stepName } = TIMELINE_ZOOMS[zoom];
   const [offsetDays, setOffsetDays] = useState(0);
   const [isShowingFinished, setIsShowingFinished] = useState(false);
   const today = toCalendarString(new Date());
@@ -78,17 +96,14 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
     return (taskId: string): string => `"${titles.get(taskId) ?? 'a removed task'}"`;
   }, [tasks]);
 
-  const startDate = useMemo(() => {
-    const date = dayStart(new Date());
-    date.setDate(date.getDate() - 7 + offsetDays);
-    return date;
-  }, [offsetDays]);
-  const days = useMemo(() => Array.from({ length: DAYS_TO_SHOW }, (_, index) => { const date = new Date(startDate); date.setDate(startDate.getDate() + index); return date; }), [startDate]);
+  const firstDay = projectTimelineRules.firstDay(zoom, today, offsetDays);
+  const startDate = useMemo(() => dayStart(parseCalendarString(firstDay) ?? new Date()), [firstDay]);
+  const ticks = useMemo(() => projectTimelineRules.ticks(zoom, firstDay), [firstDay, zoom]);
   const dayIndex = (value: string | null): number | null => { const date = value ? parseCalendarString(value) : null; return date ? Math.round((dayStart(date).getTime() - startDate.getTime()) / DAY_MS) : null; };
   const todayIndex = dayIndex(today) ?? -1;
-  const gridWidth = DAYS_TO_SHOW * DAY_WIDTH;
+  const gridWidth = dayCount * dayWidth;
 
-  const isInWeeks = (from: string | null, to: string | null): boolean => { const first = dayIndex(from); const last = dayIndex(to); return first !== null && last !== null && last >= 0 && first < DAYS_TO_SHOW; };
+  const isInWeeks = (from: string | null, to: string | null): boolean => { const first = dayIndex(from); const last = dayIndex(to); return first !== null && last !== null && last >= 0 && first < dayCount; };
   const allMatching = matchingTasks ?? tasks;
   const finishedCount = allMatching.filter((task) => !projectInsightRules.isOpen(task)).length;
   const visibleTasks = isShowingFinished ? allMatching : allMatching.filter((task) => projectInsightRules.isOpen(task));
@@ -119,7 +134,12 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
 
   return (
     <View style={{ gap: 12 }}>
-      <ProjectRangeBar label={`${projectInsightRules.shortDate(toCalendarString(days[0]))} to ${projectInsightRules.shortDate(toCalendarString(days[DAYS_TO_SHOW - 1]))}`} onBack={() => setOffsetDays((value) => value - 7)} onToday={() => setOffsetDays(0)} onNext={() => setOffsetDays((value) => value + 7)} />
+      <View accessibilityLabel="Zoom" style={{ flexDirection: 'row', gap: 8 }}>
+        <ProjectChip label="Days" isSelected={zoom === 'day'} onPress={() => setZoom('day')} />
+        <ProjectChip label="Weeks" isSelected={zoom === 'week'} onPress={() => setZoom('week')} />
+        <ProjectChip label="Months" isSelected={zoom === 'month'} onPress={() => setZoom('month')} />
+      </View>
+      <ProjectRangeBar stepName={stepName} label={`${projectInsightRules.shortDate(firstDay)} to ${projectInsightRules.shortDate(projectInsightRules.addDays(firstDay, dayCount - 1))}`} onBack={() => setOffsetDays((value) => value - step)} onToday={() => setOffsetDays(0)} onNext={() => setOffsetDays((value) => value + step)} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {plan.latestFinish ? <ProjectPill label={`Latest planned finish ${formatCalendarDate(plan.latestFinish)}`} tone="info" /> : null}
@@ -128,7 +148,7 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
       </View>
 
       {placed.length === 0 && markers.length === 0 ? (
-        <Text style={{ color: colors.mutedText, fontSize: 14, lineHeight: 20 }}>{outside > 0 ? 'Nothing is planned in these weeks.' : matchingTasks ? 'No matching task has dates.' : 'No open task has dates yet. Add a start or due date to a task to place it here.'}</Text>
+        <Text style={{ color: colors.mutedText, fontSize: 14, lineHeight: 20 }}>{outside > 0 ? 'Nothing is planned in the time shown.' : matchingTasks ? 'No matching task has dates.' : 'No open task has dates yet. Add a start or due date to a task to place it here.'}</Text>
       ) : (
         <View style={{ flexDirection: 'row', borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>
           <View style={{ width: NAME_WIDTH, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.border }}>
@@ -148,19 +168,23 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
           <ScrollView horizontal showsHorizontalScrollIndicator importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             <View style={{ width: gridWidth }}>
               <View style={{ height: ROW_HEIGHT, flexDirection: 'row' }}>
-                {days.map((day, index) => (
-                  <View key={day.getTime()} style={{ width: DAY_WIDTH, alignItems: 'center', justifyContent: 'center', backgroundColor: index === todayIndex ? colors.successSurface : undefined }}>
+                {zoom !== 'day' ? ticks.map((tick) => (
+                  <View key={tick.key} style={{ width: tick.days * dayWidth, justifyContent: 'center', paddingLeft: 4, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border, overflow: 'hidden' }}>
+                    <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: colors.text }}>{zoom === 'month' ? tickMonth(tick.key) : projectInsightRules.shortDate(tick.key)}</Text>
+                  </View>
+                )) : ticks.map(({ key, index }) => ({ day: parseCalendarString(key) ?? startDate, index })).map(({ day, index }) => (
+                  <View key={index} style={{ width: dayWidth, alignItems: 'center', justifyContent: 'center', backgroundColor: index === todayIndex ? colors.successSurface : undefined }}>
                     <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>{day.getDate() === 1 || index === 0 ? day.toLocaleDateString(undefined, { month: 'short' }) : day.toLocaleDateString(undefined, { weekday: 'narrow' })}</Text>
                     <Text maxFontSizeMultiplier={1.1} style={{ fontSize: 13, fontWeight: index === todayIndex ? '800' : '600', color: index === todayIndex ? colors.successText : colors.text }}>{day.getDate()}</Text>
                   </View>
                 ))}
               </View>
-              {todayIndex >= 0 && todayIndex < DAYS_TO_SHOW ? <View style={{ position: 'absolute', top: ROW_HEIGHT, bottom: 0, left: todayIndex * DAY_WIDTH, width: DAY_WIDTH, backgroundColor: colors.successSurface, opacity: 0.5 }} /> : null}
+              {todayIndex >= 0 && todayIndex < dayCount ? <View style={{ position: 'absolute', top: ROW_HEIGHT, bottom: 0, left: todayIndex * dayWidth, width: dayWidth, backgroundColor: colors.successSurface, opacity: 0.5 }} /> : null}
               {markers.map((marker) => {
                 const Icon = marker.kind === 'milestone' ? MilestoneIcon : Package;
                 return (
                   <View key={marker.id} style={[{ height: ROW_HEIGHT, justifyContent: 'center' }, line]}>
-                    <View style={{ marginLeft: (dayIndex(marker.date) ?? 0) * DAY_WIDTH, width: DAY_WIDTH, alignItems: 'center', opacity: marker.done ? 0.5 : 1 }}><Icon size={18} color={colors.accentText} /></View>
+                    <View style={{ marginLeft: Math.min(gridWidth - MARKER_SIZE, Math.max(0, ((dayIndex(marker.date) ?? 0) + 0.5) * dayWidth - MARKER_SIZE / 2)), width: MARKER_SIZE, alignItems: 'center', opacity: marker.done ? 0.5 : 1 }}><Icon size={MARKER_SIZE} color={colors.accentText} /></View>
                   </View>
                 );
               })}
@@ -169,11 +193,11 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
                 const start = dayIndex(entry.start) ?? 0;
                 const end = dayIndex(entry.end) ?? start;
                 const visibleStart = Math.max(0, start);
-                const visibleEnd = Math.min(DAYS_TO_SHOW - 1, end);
+                const visibleEnd = Math.min(dayCount - 1, end);
                 return (
                   <Pressable key={task.id} accessible={false} onPress={() => onSelectTask(task)} android_ripple={PROJECT_RIPPLE} style={[{ height: ROW_HEIGHT, justifyContent: 'center' }, line]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: visibleStart * DAY_WIDTH }}>
-                      <View style={{ width: (visibleEnd - visibleStart + 1) * DAY_WIDTH, height: 20, borderRadius: 6, backgroundColor: statusOfTask(workflow, task).color, borderWidth: entry.critical ? 2 : 0, borderColor: colors.warningText, opacity: projectInsightRules.isOpen(task) ? 1 : 0.5 }} />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: visibleStart * dayWidth }}>
+                      <View style={{ width: Math.max(6, (visibleEnd - visibleStart + 1) * dayWidth), height: 20, borderRadius: 6, backgroundColor: statusOfTask(workflow, task).color, borderWidth: entry.critical ? 2 : 0, borderColor: colors.warningText, opacity: projectInsightRules.isOpen(task) ? 1 : 0.5 }} />
                       {entry.conflict ? <AlertTriangle size={14} color={colors.destructiveText} /> : null}
                     </View>
                   </Pressable>
@@ -183,7 +207,7 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
           </ScrollView>
         </View>
       )}
-      {outside > 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>{outside} more {outside === 1 ? 'is' : 'are'} before or after these weeks.</Text> : null}
+      {outside > 0 ? <Text style={{ color: colors.mutedText, fontSize: 13 }}>{outside} more {outside === 1 ? 'is' : 'are'} before or after the time shown.</Text> : null}
       {finishedCount > 0 ? <ProjectButton variant="secondary" isCompact label={isShowingFinished ? 'Hide finished tasks' : `Show ${finishedCount} finished ${finishedCount === 1 ? 'task' : 'tasks'}`} onPress={() => setIsShowingFinished(!isShowingFinished)} /> : null}
 
       {noted.length > 0 ? (
@@ -207,20 +231,8 @@ function ProjectTimelineChart({ tasks, matchingTasks, milestones, deliverables =
         </View>
       ) : null}
 
-      {undated.length > 0 ? (
-        <View style={listCard}>
-          <Text accessibilityRole="header" style={listTitle}>Not placed: no dates ({undated.length})</Text>
-          {undated.map((task, index) => {
-            const waiting = plan.tasks[task.id].reasons.find((reason) => reason.kind === 'waiting');
-            return (
-              <Pressable key={task.id} onPress={() => onSelectTask(task)} android_ripple={PROJECT_RIPPLE} accessibilityRole="button" accessibilityLabel={`${task.title}. No dates. ${waiting ? scheduleReasonText(waiting, titleOf) : ''} Opens the task.`} style={{ minHeight: 48, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center', borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border, overflow: 'hidden' }}>
-                <Text numberOfLines={1} style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>{task.title}</Text>
-                {waiting ? <Text style={{ color: colors.mutedText, fontSize: 12 }}>{scheduleReasonText(waiting, titleOf)}</Text> : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      <UndatedTaskList tasks={undated} canEditTask={canEditTask} onOpenTask={onSelectTask} onSetDate={(task) => onPickDate(task, 'dueDate')}
+        noteOf={(task) => { const waiting = plan.tasks[task.id].reasons.find((reason) => reason.kind === 'waiting'); return waiting ? scheduleReasonText(waiting, titleOf) : ''; }} />
     </View>
   );
 }

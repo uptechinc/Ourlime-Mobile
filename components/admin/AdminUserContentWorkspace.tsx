@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native';
+import { ScrollView, Text, TextInput, View, type TextStyle } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import AdminPressable from '@/components/admin/AdminPressable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

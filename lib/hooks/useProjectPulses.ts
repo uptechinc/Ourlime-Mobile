@@ -8,11 +8,12 @@ export function useProjectPulses(projects: readonly ProjectRecord[], viewerId: s
   const [pulses, setPulses] = useState<{ viewerId: string; values: Map<string, ProjectDirectoryPulse> } | null>(null);
   const generation = useRef(0);
   const projectsRef = useRef(projects);
-  projectsRef.current = projects;
+  // Before the effect below, which reads it.
+  useEffect(() => { projectsRef.current = projects; }, [projects]);
   // Only the projects that get a pulse, and their last change, decide when to read again.
   const today = projectInsightRules.today();
   const targets = useMemo(() => projectPulseService.eligible(projects), [projects]);
-  const listKey = JSON.stringify([today, targets.map(({ id, updatedAt }) => [id, updatedAt])]);
+  const listKey = useMemo(() => JSON.stringify([today, targets.map(({ id, updatedAt }) => [id, updatedAt])]), [targets, today]);
 
   const load = useCallback(async (force: boolean): Promise<void> => {
     if (!viewerId) return;
@@ -37,5 +38,5 @@ export function useProjectPulses(projects: readonly ProjectRecord[], viewerId: s
     }
     return visible;
   }, [pulses, targets, viewerId]);
-  return { pulses: visiblePulses, reload: useCallback(() => load(true), [load]) };
+  return { pulses: visiblePulses, isLoaded: pulses?.viewerId === viewerId, reload: useCallback(() => load(true), [load]) };
 }

@@ -101,6 +101,13 @@ export class ProjectTaskOverlay {
     return { revert: () => { project.removed.delete(taskId); this.notify(project); } };
   }
 
+  /** Shows tasks again that were archived here, once they are restored. */
+  public unhide(projectId: string, taskIds: readonly string[]): void {
+    const project = this.project(projectId);
+    taskIds.forEach((taskId) => project.removed.delete(taskId));
+    this.notify(project);
+  }
+
   /** The live tasks with the unsaved changes on top. Changes the list has caught up with are forgotten. */
   public apply(projectId: string, tasks: readonly Task[]): Task[] {
     const project = this.projects.get(projectId);

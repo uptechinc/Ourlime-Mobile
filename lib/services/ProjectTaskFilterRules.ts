@@ -6,27 +6,28 @@ import { projectInsightRules } from './ProjectInsightRules';
 export type TaskDueChoice = '' | 'overdue' | 'on_time' | 'today' | 'this_week' | 'no_date';
 export type TaskStateChoice = '' | 'open' | 'finished';
 
-/** What the project's task views show. An empty value means "any". */
+/** What the project's task views show. Nothing picked means "any"; several values in one list mean "one of these". */
 export type ProjectTaskFilter = {
   search: string;
-  /** A user ID, or 'unassigned'. */
-  person: string;
-  /** ID in the project's workflow. */
-  statusId: string;
-  priority: Priority | '';
+  /** User IDs, or 'unassigned'. */
+  people: string[];
+  /** IDs in the project's workflow. */
+  statusIds: string[];
+  priorities: Priority[];
+  tags: string[];
   due: TaskDueChoice;
-  /** A milestone ID, or 'none'. */
-  milestoneId: string;
+  /** Milestone IDs, or 'none'. */
+  milestoneIds: string[];
   state: TaskStateChoice;
   /** Finished in the week that starts on this Monday ('YYYY-MM-DD'). */
   finishedWeek: string;
   /** Only open tasks that wait on another open task. */
   isWaiting: boolean;
 };
-export const EMPTY_TASK_FILTER: ProjectTaskFilter = { search: '', person: '', statusId: '', priority: '', due: '', milestoneId: '', state: '', finishedWeek: '', isWaiting: false };
+export const EMPTY_TASK_FILTER: ProjectTaskFilter = { search: '', people: [], statusIds: [], priorities: [], tags: [], due: '', milestoneIds: [], state: '', finishedWeek: '', isWaiting: false };
 
 export type TaskFilterKey = Exclude<keyof ProjectTaskFilter, 'search'>;
-export type TaskFilterChip = { key: TaskFilterKey; label: string };
+export type TaskFilterChip = { id: string; key: TaskFilterKey; /** The one value of a list; '' for a filter that has a single value. */ value: string; label: string };
 export type TaskFilterContext = { workflow: readonly WorkflowStatus[]; today: string };
 export type TaskFilterNames = { workflow: readonly WorkflowStatus[]; personName: (userId: string) => string; milestoneName: (milestoneId: string) => string };
 
@@ -38,6 +39,9 @@ export const PRIORITY_NAMES: { [priority in Priority]: string } = { urgent: 'Urg
 const WEEK = 7;
 
 const isText = (value: unknown): value is string => typeof value === 'string';
+const isPriority = (value: string): value is Priority => value in PRIORITY_NAMES;
+/** A stored list, or the single value an older version of the app kept. */
+const readList = (list: unknown, single: unknown): string[] => [...new Set((Array.isArray(list) ? list : [single]).filter((value): value is string => isText(value) && value !== ''))];
 
 /** The filter shared by the list, board, calendar and timeline; dashboard numbers are counted with it too. Pure. */
 export class ProjectTaskFilterRules {
@@ -48,10 +52,11 @@ export class ProjectTaskFilterRules {
     return tasks.filter((task) => {
       if (task.archived === true) return false;
       if (term && !`${task.title} ${task.description} ${task.tags.join(' ')}`.toLowerCase().includes(term)) return false;
-      if (filter.priority && task.priority !== filter.priority) return false;
-      if (filter.statusId && statusOfTask(workflow, task).id !== filter.statusId) return false;
-      if (filter.milestoneId && (task.milestoneId || 'none') !== filter.milestoneId) return false;
-      if (filter.person && !(filter.person === 'unassigned' ? projectInsightRules.isUnassigned(task) : projectInsightRules.isAssignedTo(task, filter.person))) return false;
+      if (filter.priorities.length > 0 && !filter.priorities.includes(task.priority)) return false;
+      if (filter.statusIds.length > 0 && !filter.statusIds.includes(statusOfTask(workflow, task).id)) return false;
+      if (filter.milestoneIds.length > 0 && !filter.milestoneIds.includes(task.milestoneId || 'none')) return false;
+      if (filter.tags.length > 0 && !filter.tags.some((tag) => task.tags.includes(tag))) return false;
+      if (filter.people.length > 0 && !filter.people.some((person) => (person === 'unassigned' ? projectInsightRules.isUnassigned(task) : projectInsightRules.isAssignedTo(task, person)))) return false;
       const isOpen = projectInsightRules.isOpen(task);
       if (filter.state === 'open' && !isOpen) return false;
       if (filter.state === 'finished' && task.status !== 'done') return false;
@@ -65,18 +70,28 @@ export class ProjectTaskFilterRules {
     return Boolean(filter.search.trim()) || this.pickedCount(filter) > 0;
   }
 
-  /** How many filters are on, the search box not counted. */
+  /** How many values are picked, the search box not counted. */
   public pickedCount(filter: ProjectTaskFilter): number {
-    return this.keys().filter((key) => Boolean(filter[key])).length;
+    return this.keys().reduce((count, key) => { const value = filter[key]; return count + (Array.isArray(value) ? value.length : Number(Boolean(value))); }, 0);
   }
 
-  /** One short label per filter that is on, so each can be taken off by itself. */
+  /** One short label per picked value, so each can be taken off by itself. */
   public chips(filter: ProjectTaskFilter, names: TaskFilterNames): TaskFilterChip[] {
-    return this.keys().filter((key) => Boolean(filter[key])).map((key) => ({ key, label: this.labelOf(key, filter, names) }));
+    return this.keys().flatMap((key): TaskFilterChip[] => {
+      const picked = filter[key];
+      if (Array.isArray(picked)) return picked.map((value) => ({ id: `${key}:${value}`, key, value, label: this.labelOf(key, value, filter, names) }));
+      return picked ? [{ id: key, key, value: '', label: this.labelOf(key, '', filter, names) }] : [];
+    });
   }
 
-  public without(filter: ProjectTaskFilter, key: TaskFilterKey): ProjectTaskFilter {
-    return { ...filter, [key]: EMPTY_TASK_FILTER[key] };
+  public without(filter: ProjectTaskFilter, { key, value }: Pick<TaskFilterChip, 'key' | 'value'>): ProjectTaskFilter {
+    const picked = filter[key];
+    return { ...filter, [key]: Array.isArray(picked) ? picked.filter((entry) => entry !== value) : EMPTY_TASK_FILTER[key] };
+  }
+
+  /** Every tag in use, and the ones picked that no task has any more, so they can still be taken off. */
+  public tagChoices(tasks: readonly Task[], filter: ProjectTaskFilter): string[] {
+    return [...new Set([...tasks.flatMap((task) => task.tags), ...filter.tags])].filter(Boolean).sort((first, second) => first.localeCompare(second));
   }
 
   /** The Monday of the week a day is in. */
@@ -98,11 +113,12 @@ export class ProjectTaskFilterRules {
     const due = DUE_CHOICES.find((choice) => choice.value === stored.due)?.value ?? '';
     return {
       search: '',
-      person: isText(stored.person) ? stored.person : '',
-      statusId: isText(stored.statusId) ? stored.statusId : '',
-      priority: isText(stored.priority) && stored.priority in PRIORITY_NAMES ? stored.priority as Priority : '',
+      people: readList(stored.people, stored.person),
+      statusIds: readList(stored.statusIds, stored.statusId),
+      priorities: readList(stored.priorities, stored.priority).filter(isPriority),
+      tags: readList(stored.tags, ''),
       due,
-      milestoneId: isText(stored.milestoneId) ? stored.milestoneId : '',
+      milestoneIds: readList(stored.milestoneIds, stored.milestoneId),
       state: stored.state === 'open' || stored.state === 'finished' ? stored.state : '',
       finishedWeek: isText(stored.finishedWeek) && parseDateKey(stored.finishedWeek) ? stored.finishedWeek : '',
       isWaiting: stored.isWaiting === true,
@@ -110,17 +126,18 @@ export class ProjectTaskFilterRules {
   }
 
   private keys(): TaskFilterKey[] {
-    return ['state', 'person', 'statusId', 'priority', 'due', 'finishedWeek', 'milestoneId', 'isWaiting'];
+    return ['state', 'people', 'statusIds', 'priorities', 'due', 'finishedWeek', 'milestoneIds', 'tags', 'isWaiting'];
   }
 
-  private labelOf(key: TaskFilterKey, filter: ProjectTaskFilter, names: TaskFilterNames): string {
+  private labelOf(key: TaskFilterKey, value: string, filter: ProjectTaskFilter, names: TaskFilterNames): string {
     if (key === 'state') return filter.state === 'open' ? 'Open' : 'Finished';
-    if (key === 'person') return filter.person === 'unassigned' ? 'Unassigned' : names.personName(filter.person);
-    if (key === 'statusId') return names.workflow.find((status) => status.id === filter.statusId)?.name ?? 'Removed status';
-    if (key === 'priority') return filter.priority ? `${PRIORITY_NAMES[filter.priority]} priority` : '';
+    if (key === 'people') return value === 'unassigned' ? 'Unassigned' : names.personName(value);
+    if (key === 'statusIds') return names.workflow.find((status) => status.id === value)?.name ?? 'Removed status';
+    if (key === 'priorities') return isPriority(value) ? `${PRIORITY_NAMES[value]} priority` : '';
+    if (key === 'tags') return `Tag: ${value}`;
     if (key === 'due') return DUE_CHOICES.find((choice) => choice.value === filter.due)?.label ?? '';
     if (key === 'finishedWeek') return `Finished in the week of ${projectInsightRules.shortDate(filter.finishedWeek)}`;
-    if (key === 'milestoneId') return filter.milestoneId === 'none' ? 'No milestone' : names.milestoneName(filter.milestoneId);
+    if (key === 'milestoneIds') return value === 'none' ? 'No milestone' : names.milestoneName(value) || 'Deleted milestone';
     return 'Waiting on other tasks';
   }
 

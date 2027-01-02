@@ -21,6 +21,9 @@ export type SocialLinkKey = 'x' | 'facebook' | 'instagram' | 'tiktok' | 'linkedI
 export type SocialLinks = Partial<Record<SocialLinkKey, string>>;
 export type SocialPlatform = { key: SocialLinkKey; name: string; profileBaseUrl: string };
 export type SocialLinkItem = SocialPlatform & { value: string; url: string };
+/** Same limit as the website's social links API. */
+export const MAX_SOCIAL_LINK_LENGTH = 250;
+type SocialLinksListener = (userId: string, socialLinks: SocialLinks) => void;
 
 export const SOCIAL_PLATFORMS: SocialPlatform[] = [
   { key: 'x', name: 'X', profileBaseUrl: 'https://x.com/' },
@@ -99,6 +102,7 @@ const readMillis = (value: unknown): number | null => {
  */
 export class ProfileAboutService {
   private static instance: ProfileAboutService;
+  private readonly socialLinksListeners = new Set<SocialLinksListener>();
 
   private constructor() {}
 
@@ -124,6 +128,26 @@ export class ProfileAboutService {
       if (typeof linkValue === 'string' && linkValue.trim()) links[platform.key] = linkValue.trim();
       return links;
     }, {});
+  }
+
+  /** Tells open screens (the profile header) when the member's links change. Returns the unsubscribe function. */
+  public onSocialLinksChange(listener: SocialLinksListener): () => void {
+    this.socialLinksListeners.add(listener);
+    return () => { this.socialLinksListeners.delete(listener); };
+  }
+
+  /** Replaces the member's own links; an empty one is removed. Returns what was saved. */
+  public async saveSocialLinks(userId: string, socialLinks: SocialLinks): Promise<SocialLinks> {
+    const links = this.readSocialLinks(socialLinks);
+    // "instagram.com/name" is a link, not a handle; without https:// it would open a page that does not exist.
+    for (const { key } of SOCIAL_PLATFORMS) {
+      const value = links[key];
+      if (value && /^[\w-]+(\.[\w-]+)+\//.test(value)) links[key] = `https://${value}`;
+    }
+    if (Object.values(links).some((value) => value.length > MAX_SOCIAL_LINK_LENGTH)) throw new Error(`Social links must be ${MAX_SOCIAL_LINK_LENGTH} characters or fewer.`);
+    await updateDoc(doc(db, 'users', userId), { socialLinks: links, updatedAt: serverTimestamp() });
+    this.socialLinksListeners.forEach((listener) => listener(userId, links));
+    return links;
   }
 
   /** Header extras the shared UserProfile type does not carry: social links, country and join date. */

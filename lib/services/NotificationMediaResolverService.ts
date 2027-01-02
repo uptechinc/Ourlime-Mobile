@@ -169,6 +169,10 @@ export class NotificationMediaResolverService {
         return { icon: 'check-square', bg: '#10b981', color: '#ffffff' };
       case 'job_interview':
         return { icon: 'calendar', bg: '#8b5cf6', color: '#ffffff' };
+      case 'group_event':
+        return { icon: 'calendar', bg: '#10b981', color: '#ffffff' };
+      case 'group_announcement_reply':
+        return { icon: 'message-circle', bg: '#10b981', color: '#ffffff' };
       case 'event_cancelled':
         return { icon: 'calendar', bg: '#f43f5e', color: '#ffffff' };
       case 'event':

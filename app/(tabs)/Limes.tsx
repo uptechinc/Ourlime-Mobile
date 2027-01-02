@@ -45,6 +45,7 @@ import {
 } from 'lucide-react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEventListener } from 'expo';
+import { toast } from 'sonner-native';
 import { useRouter, useLocalSearchParams, useIsFocused, type Href } from 'expo-router';
 import { usePlaybackInteraction } from '@/lib/hooks/usePlaybackInteraction';
 import { PlaybackSeekBar } from '@/components/media/PlaybackSeekBar';
@@ -62,6 +63,7 @@ import type { PostItem } from '@/lib/services/PostService';
 import { limeService } from '@/lib/services/LimeService';
 import { limeMediaLinkService } from '@/lib/services/LimeMediaLinkService';
 import { useLikeSync } from '@/lib/hooks/useLikeSync';
+import { LatestChoiceSaver } from '@/lib/helpers/latestChoice';
 import { AuthService } from '@/lib/services/AuthService';
 import type { UserProfile } from '@/lib/services/AuthService';
 import { deepLinkService } from '@/lib/services/DeepLinkService';
@@ -401,19 +403,20 @@ export default function LimesScreen() {
     resetPager();
   }, [resetPager]);
 
+  // One follow request at a time per creator, so a quick second tap cannot overtake the first.
+  const followSaver = useMemo(() => new LatestChoiceSaver((creatorId, shouldFollow) => shouldFollow
+    ? limeService.followUser(currentUserId, creatorId)
+    : limeService.unfollowUser(currentUserId, creatorId)), [currentUserId]);
+
   const handleFollowToggle = useCallback(async (targetUserId: string, currentlyFollowing: boolean) => {
     if (!currentUserId) return;
     void limeResourceService.patchFollowing(query, targetUserId, !currentlyFollowing);
-    try {
-      if (currentlyFollowing) {
-        await limeService.unfollowUser(currentUserId, targetUserId);
-      } else {
-        await limeService.followUser(currentUserId, targetUserId);
-      }
-    } catch {
-      void limeResourceService.patchFollowing(query, targetUserId, currentlyFollowing);
-    }
-  }, [currentUserId, query]);
+    const result = await followSaver.choose(targetUserId, !currentlyFollowing, currentlyFollowing);
+    if (!result?.error) return;
+    console.error('[handleFollowToggle] Error:', result.error);
+    void limeResourceService.patchFollowing(query, targetUserId, result.stored);
+    toast.error('Could not update follow status. Please try again.');
+  }, [currentUserId, followSaver, query]);
 
   const handleDeleteLime = useCallback(async () => {
     if (!deleteTarget || deleting) return;
@@ -841,7 +844,7 @@ export default function LimesScreen() {
             setEditingReel(null);
           }}
           onSaved={(updatedReel) => {
-            void limeResourceService.patchReel(query, updatedReel.id, () => updatedReel);
+            void limeResourceService.applyEdit(currentUserId, updatedReel);
             setEditLimeVisible(false);
             setEditingReel(null);
           }}

@@ -1,4 +1,4 @@
-import type { AppliedLatePenalty, AssignmentFile, AssignmentRubric, GradeAppealStatus, LatePenaltyPolicy, ResubmissionPolicy, RubricScore } from '@/lib/types/course';
+import type { AppliedLatePenalty, AssignmentFile, AssignmentRubric, GradeAppealStatus, LatePenaltyPolicy, PrerequisiteLink, ResubmissionPolicy, RubricScore } from '@/lib/types/course';
 
 /** The rubric editor's working copy: points stay text until the instructor saves. */
 export type RubricLevelDraft = { id: string; title: string; description: string; points: string };
@@ -74,6 +74,8 @@ export type InstructorCourseDetail = InstructorCourse & {
   durationHours: number;
   /** Learners must join a class (cohort) to enroll. */
   cohortRequired: boolean;
+  /** Published courses to take first (required ones block enrollment). */
+  prerequisiteCourses: PrerequisiteLink[];
 };
 
 export type InstructorLessonType = 'video' | 'text' | 'quiz' | 'assignment' | 'resource' | 'pdf' | 'document' | 'image' | 'audio';

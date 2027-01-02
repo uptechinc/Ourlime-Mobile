@@ -10,7 +10,7 @@ import UserAvatar from '@/components/ui/UserAvatar';
 import ClassSchedule from '@/components/eLearning/schedule/ClassSchedule';
 import { ELearningHubSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseCard, ELearningEmptyState, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, ProgressBar, formatWhen, roundProgress } from '@/components/eLearning/ELearningParts';
-import { lessonHref, pluralize } from '@/components/eLearning/course/workspaceHelpers';
+import { courseHref, lessonHref, pluralize } from '@/components/eLearning/course/workspaceHelpers';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { useLearningOverview } from '@/lib/hooks/useLearningOverview';
@@ -20,6 +20,7 @@ import { teachingWorkflowService } from '@/lib/services/TeachingWorkflowService'
 import { COURSE_MAIN_CATEGORIES, getSubcategories } from '@/lib/constants/courseCategories';
 import type { CourseAnnouncement, Enrollment, InstructorProfile } from '@/lib/types/course';
 import type { LucideIcon } from 'lucide-react-native';
+import { getCourseColumns, getGridTileWidth } from '@/lib/helpers/responsiveLayout';
 import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 type HubSection = 'courses' | 'schedule';
@@ -28,6 +29,8 @@ type Shortcut = { key: string; label: string; hint: string; icon: LucideIcon; ro
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
 const COURSE_PREVIEW_COUNT = 6;
+const COURSE_CARD_GAP = 12;
+const ANNOUNCEMENT_MAX_WIDTH = 380;
 const TUTOR_PREVIEW_COUNT = 5;
 const CONTINUE_THUMB_WIDTH = 96;
 const CONTINUE_THUMB_HEIGHT = 54;
@@ -90,6 +93,8 @@ export default function ELearningScreen() {
       ? { key: 'teach', label: 'Instructor', hint: 'Courses and grading', icon: Presentation, route: '/eLearning/instructor' }
       : { key: 'teach', label: 'Teach', hint: 'Become an instructor', icon: GraduationCap, route: '/eLearning/instructor' },
   ];
+
+  const courseCardWidth = getGridTileWidth(width, getCourseColumns(width), ELEARNING_GUTTER, COURSE_CARD_GAP);
 
   const handleSearch = () => router.push(catalogHref({ q: search.trim() }));
   const handleOpenCourse = (courseId: string) => router.push(`/eLearning/courses/${encodeURIComponent(courseId)}` as Href);
@@ -172,7 +177,7 @@ export default function ELearningScreen() {
                 </Pressable>
               ) : null}
 
-              {data.announcements.length > 0 ? <Announcements announcements={data.announcements} width={width} onOpen={handleOpenCourse} styles={styles} colors={colors} /> : null}
+              {data.announcements.length > 0 ? <Announcements announcements={data.announcements} width={width} onOpen={(courseId) => router.push(courseHref(courseId, 'announcements'))} styles={styles} colors={colors} /> : null}
 
               <View accessibilityRole="tablist" style={styles.segment}>
                 {([['courses', 'Courses', BookOpen], ['schedule', 'My schedule', Calendar]] as const).map(([id, label, Icon]) => {
@@ -210,9 +215,11 @@ export default function ELearningScreen() {
                       ))}
                     </ScrollView>
                   ) : null}
-                  {filtered.slice(0, COURSE_PREVIEW_COUNT).map((course) => (
-                    <CourseCard key={course.id} course={course} width={width - ELEARNING_GUTTER * 2} enrollment={enrollments.get(course.id) ?? null} onOpen={handleOpenCourse} />
-                  ))}
+                  <View style={styles.courseGrid}>
+                    {filtered.slice(0, COURSE_PREVIEW_COUNT).map((course) => (
+                      <CourseCard key={course.id} course={course} width={courseCardWidth} enrollment={enrollments.get(course.id) ?? null} onOpen={handleOpenCourse} />
+                    ))}
+                  </View>
                   {filtered.length > COURSE_PREVIEW_COUNT || category !== 'All' ? (
                     <Pressable accessibilityRole="link" onPress={() => router.push(catalogHref({ category: category === 'All' ? undefined : category, subcategory }))} android_ripple={RIPPLE} style={styles.outlineButton}>
                       <Text style={styles.outlineButtonText}>{filtered.length > COURSE_PREVIEW_COUNT ? `See all ${filtered.length} courses` : 'Filter and sort in the catalog'}</Text>
@@ -247,7 +254,7 @@ type AnnouncementsProps = { announcements: CourseAnnouncement[]; width: number; 
 
 /** Announcements instructors posted in the learner's courses (only shown when there are some). */
 function Announcements({ announcements, width, onOpen, styles, colors }: AnnouncementsProps) {
-  const cardWidth = Math.round((width - ELEARNING_GUTTER * 2) * 0.86);
+  const cardWidth = Math.min(ANNOUNCEMENT_MAX_WIDTH, Math.round((width - ELEARNING_GUTTER * 2) * 0.86));
   return (
     <View style={styles.sectionBlock}>
       <View style={styles.sectionHeaderRow}>
@@ -346,6 +353,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   segmentTextActive: { color: '#ffffff' },
 
   coursesBlock: { gap: 12 },
+  courseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: COURSE_CARD_GAP },
   chipRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   chipSecondary: { backgroundColor: colors.control, borderColor: colors.control },

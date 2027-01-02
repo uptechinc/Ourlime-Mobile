@@ -70,6 +70,8 @@ export type UserProfile = {
   blogPublishingSuspended?: boolean;
   visibility?: 'public' | 'friends' | 'private';
   followersCount?: number;
+  /** How many people this member follows; set on public profiles only. */
+  followingCount?: number;
   friendsCount?: number;
   postsCount?: number;
   gender?: string;

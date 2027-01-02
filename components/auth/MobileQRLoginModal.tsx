@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Modal,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useRouter } from 'expo-router';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth } from '@/lib/firebaseConfig';

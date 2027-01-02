@@ -186,6 +186,17 @@ export default function VideoThumbnailPicker({
     }
   };
 
+  // Drawn inside the editor while that is open: an iPhone shows no dialog opened beside an open one.
+  const dialog = (
+    <CustomModal
+      visible={dialogState.visible}
+      type={dialogState.type}
+      title={dialogState.title}
+      message={dialogState.message}
+      onClose={() => setDialogState((prev) => ({ ...prev, visible: false }))}
+    />
+  );
+
   return (
     <>
       <View style={[styles.coverCard, { borderColor: colors.border, backgroundColor: colors.control }]}>
@@ -275,15 +286,11 @@ export default function VideoThumbnailPicker({
 
           {extractionState.status === 'loading' ? <View style={styles.busyOverlay} pointerEvents="none"><ActivityIndicator size="large" color="#ffffff" /><Text style={styles.busyText}>{extractionState.message}</Text></View> : null}
         </SafeAreaView>
-      </ReadableColumn></Modal>
+      </ReadableColumn>
+        {editorVisible ? dialog : null}
+      </Modal>
 
-      <CustomModal
-        visible={dialogState.visible}
-        type={dialogState.type}
-        title={dialogState.title}
-        message={dialogState.message}
-        onClose={() => setDialogState((prev) => ({ ...prev, visible: false }))}
-      />
+      {editorVisible ? null : dialog}
     </>
   );
 }

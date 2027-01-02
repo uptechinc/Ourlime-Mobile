@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import type { LucideIcon } from 'lucide-react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import ReactionEmojiGrid from '@/components/chat/ReactionEmojiGrid';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '🔥'];
 
@@ -17,7 +19,8 @@ type MessageActionsModalProps = {
     actions: ChatMessageAction[];
     /** Leave out when this person can't react here. */
     onReact?: (emoji: string) => void;
-    onDelete: () => void;
+    /** Leave out where there is no Delete. */
+    onDelete?: () => void;
     onClose: () => void;
 };
 
@@ -33,6 +36,11 @@ export default function MessageActionsModal({ visible, actions, onReact, onDelet
     const run = (action: () => void): void => {
         close();
         action();
+    };
+    // Most of these open another window.
+    const runAfterClose = (action: () => void): void => {
+        close();
+        afterModalClose(action);
     };
 
     return (
@@ -57,14 +65,14 @@ export default function MessageActionsModal({ visible, actions, onReact, onDelet
                     )}
 
                     {actions.map(({ icon: ActionIcon, label, onPress }) => (
-                        <AnimatedActionButton key={label} onPress={() => run(onPress)} accessibilityLabel={label} pressScale={0.97} playful={false} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 }}>
+                        <AnimatedActionButton key={label} onPress={() => runAfterClose(onPress)} accessibilityLabel={label} pressScale={0.97} playful={false} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 }}>
                             {typeof ActionIcon === 'string' ? <Icon name={ActionIcon} size={17} color={colors.icon} /> : <ActionIcon size={17} color={colors.icon} />}
                             <Text style={{ marginLeft: 14, fontSize: 15, color: colors.text, fontWeight: '500' }}>{label}</Text>
                         </AnimatedActionButton>
                     ))}
 
-                    <AnimatedActionButton
-                        onPress={() => run(onDelete)}
+                    {onDelete ? <AnimatedActionButton
+                        onPress={() => runAfterClose(onDelete)}
                         accessibilityLabel="Delete"
                         pressScale={0.97}
                         playful={false}
@@ -73,7 +81,7 @@ export default function MessageActionsModal({ visible, actions, onReact, onDelet
                     >
                         <Icon name="trash-2" size={17} color="#ef4444" />
                         <Text style={{ marginLeft: 14, fontSize: 15, color: '#ef4444', fontWeight: '500' }}>Delete</Text>
-                    </AnimatedActionButton>
+                    </AnimatedActionButton> : null}
                     </ScrollView>
                     )}
                 </Pressable>

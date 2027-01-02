@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';

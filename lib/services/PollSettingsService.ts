@@ -1,4 +1,4 @@
-import type { FeedPollSettings, PollLifecycle, PollSettingsDraft, PollTemplate, ResultsVisibility } from '@/lib/types/polls';
+import type { FeedPollSettings, PollDurationUnit, PollLifecycle, PollSettingsDraft, PollTemplate, ResultsVisibility } from '@/lib/types/polls';
 
 /**
  * Poll settings, lifecycle and templates for the app's poll creators and cards. The server (castPollVote, managePoll)
@@ -10,6 +10,9 @@ export class PollSettingsService {
   public static readonly DEFAULTS: PollSettingsDraft = { opensAt: null, durationHours: 24, resultsVisibility: 'always', anonymous: false, allowMultiple: false };
   public static readonly DURATIONS: { hours: number; label: string }[] = [
     { hours: 1, label: '1 hour' }, { hours: 24, label: '1 day' }, { hours: 72, label: '3 days' }, { hours: 168, label: '1 week' }, { hours: 336, label: '2 weeks' },
+  ];
+  public static readonly DURATION_UNITS: { value: PollDurationUnit; label: string; hours: number }[] = [
+    { value: 'minutes', label: 'Minutes', hours: 1 / 60 }, { value: 'hours', label: 'Hours', hours: 1 }, { value: 'days', label: 'Days', hours: 24 },
   ];
   public static readonly RESULT_POLICIES: { value: ResultsVisibility; label: string; description: string }[] = [
     { value: 'always', label: 'Always', description: 'Everyone sees results as votes come in.' },
@@ -55,6 +58,41 @@ export class PollSettingsService {
 
   public templatesFor(kind: 'feed' | 'community'): PollTemplate[] {
     return PollSettingsService.TEMPLATES.filter((template) => kind === 'community' || !template.communityOnly);
+  }
+
+  /** The running time a person typed, in hours; 0 while it is not a number, which validate refuses. */
+  public durationFrom(amount: string, unit: PollDurationUnit): number {
+    const parsed = Number(amount.trim().replace(',', '.'));
+    const hours = PollSettingsService.DURATION_UNITS.find((entry) => entry.value === unit)?.hours ?? 1;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed * hours : 0;
+  }
+
+  /** A running time as a number and the largest unit that fits it evenly, for a saved draft. */
+  public splitDuration(durationHours: number): { amount: string; unit: PollDurationUnit } {
+    if (!Number.isFinite(durationHours) || durationHours <= 0) return { amount: '', unit: 'hours' };
+    const minutes = Math.round(durationHours * 60);
+    if (minutes % (24 * 60) === 0) return { amount: String(minutes / (24 * 60)), unit: 'days' };
+    return minutes % 60 === 0 ? { amount: String(minutes / 60), unit: 'hours' } : { amount: String(minutes), unit: 'minutes' };
+  }
+
+  public isPresetDuration(durationHours: number): boolean {
+    return PollSettingsService.DURATIONS.some((choice) => Math.abs(choice.hours - durationHours) < 1e-6);
+  }
+
+  /** A readable problem with a single-question poll's answer options, or null when they can be published. */
+  public validateOptions(options: string[]): string | null {
+    const labels = options.map((option) => option.trim()).filter(Boolean);
+    if (labels.length < 2) return 'Add at least two options.';
+    return new Set(labels.map((label) => label.toLowerCase())).size === labels.length ? null : 'Each option must be different.';
+  }
+
+  /**
+   * The question after a feed template is picked. A template without a question keeps what the person wrote, and only
+   * clears a question that came from another template.
+   */
+  public questionAfterTemplate(template: PollTemplate, current: string): string {
+    if (template.question) return template.question;
+    return PollSettingsService.TEMPLATES.some((item) => item.question !== '' && item.question === current.trim()) ? '' : current;
   }
 
   /** A readable problem with the settings, or null when they can be published. */

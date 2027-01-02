@@ -13,6 +13,7 @@ import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS } from '@/components/jobs/JobCardPa
 import { FooterButton, JobSheetHeader } from '@/components/jobs/createJobsModal/JobFormShell';
 import { AddRowButton, AgreementCheckbox, ChoicePills, DisclaimerBox, FieldError, FormField, FormSection, RemovableRow, type ChoiceOption } from '@/components/jobs/createJobsModal/JobFormParts';
 import DateTimeField from '@/components/ui/DateTimeField';
+import { jobEditChangeRules, type JobEditChange } from '@/lib/job/JobEditChangeRules';
 import { endOfLocalDay, getModerationNotice } from '@/lib/job/JobRules';
 import {
   ANSWER_TYPES, COMPANY_SIZES, COMPLEXITY_OPTIONS, CONTACT_OPTIONS, CURRENCIES, EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, JOB_POSTER_AGREEMENT, JOB_POSTER_DISCLAIMER,
@@ -527,11 +528,14 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
   const [error, setError] = useState('');
   const [hasAttempted, setHasAttempted] = useState(false);
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
+  /** The list of changes shown before saving, or null while editing. */
+  const [review, setReview] = useState<JobEditChange[] | null>(null);
   /** The job whose values fill the fields, and those values as saved, to tell whether anything was edited. */
   const [loadedJobId, setLoadedJobId] = useState('');
   const [baseline, setBaseline] = useState<string | null>(null);
 
   useEffect(() => {
+    setReview(null);
     if (!job) {
       setLoadedJobId('');
       setBaseline(null);
@@ -643,9 +647,9 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
   const disclaimerError = hasAttempted && majorChanges.length > 0 && !disclaimerAccepted ? 'Confirm the disclaimer to save major changes.' : null;
   const questionChoicesError = (question: EditableQuestion): string | null => (hasAttempted && question.question.trim() && question.answerType !== 'input' && question.options.filter((option) => option.trim()).length < 2 ? 'Add at least two choices.' : null);
 
-  const handleSave = async () => {
+  const handleReview = (): void => {
     const input = buildInput();
-    if (!job || !input) return;
+    if (!job || !input || baseline === null) return;
     setHasAttempted(true);
     // Website job editor: the disclaimer is confirmed again only for material (major) changes.
     if (majorChanges.length > 0 && !disclaimerAccepted) {
@@ -665,6 +669,14 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
       setError('Give every choice question at least two options.');
       return;
     }
+    setError('');
+    // The baseline is this screen's own buildInput() from when the listing was opened.
+    setReview(jobEditChangeRules.list(JSON.parse(baseline) as UpdateManagedJobInput, input, job.type === 'quickTask'));
+  };
+
+  const handleSave = async () => {
+    const input = buildInput();
+    if (!job || !input) return;
     setSaving(true);
     setError('');
     try {
@@ -682,6 +694,7 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
 
   const handleRequestClose = (): void => {
     if (saving) return;
+    if (review) { setReview(null); setError(''); return; }
     if (isDirty) { setIsDiscardConfirmOpen(true); return; }
     onClose();
   };
@@ -689,10 +702,34 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
   const isQuickTask = job?.type === 'quickTask';
   const moderationNotice = job ? getModerationNotice(job.status, job.rejectionReason) : '';
 
+  const reviewStep = review ? (
+    <ScrollView style={styles.flex} contentContainerStyle={styles.formContent}>
+      {review.length === 0 ? <Text style={styles.emptyQuestions}>Only spaces or empty rows changed.</Text> : review.map((change) => (
+        <FormSection key={change.label} title={change.label}>
+          <View accessible accessibilityLabel={`Before: ${change.before || 'Empty'}`}>
+            <Text style={styles.questionLabel}>Before</Text>
+            <Text style={styles.beforeText}>{change.before || 'Empty'}</Text>
+          </View>
+          <View accessible accessibilityLabel={`Now: ${change.after || 'Empty'}`}>
+            <Text style={styles.questionLabel}>Now</Text>
+            <Text style={styles.afterText}>{change.after || 'Empty'}</Text>
+          </View>
+        </FormSection>
+      ))}
+      {majorChanges.length > 0 && activeApplicantCount > 0 ? (
+        <View style={styles.notice}>
+          <AlertTriangle size={16} color={colors.warningText} />
+          <Text style={styles.noticeText}>{activeApplicantCount} {activeApplicantCount === 1 ? 'applicant' : 'applicants'} will be emailed about these changes when you save.</Text>
+        </View>
+      ) : null}
+    </ScrollView>
+  ) : null;
+
   return (
-    <ManagementSheet visible={Boolean(job)} title="Edit listing" subtitle={job ? `${isQuickTask ? 'Quick task' : 'Professional job'} · ${job.title}` : ''} onRequestClose={handleRequestClose} isBusy={saving} swipeLabel="Swipe down to close job editor">
+    <ManagementSheet visible={Boolean(job)} title={review ? 'Check your changes' : 'Edit listing'} subtitle={job ? `${isQuickTask ? 'Quick task' : 'Professional job'} · ${job.title}` : ''} onRequestClose={handleRequestClose} isBusy={saving} swipeLabel="Swipe down to close job editor">
       <KeyboardSafeView style={styles.keyboardArea}>
-        <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.formContent}>
+        {reviewStep}
+        <ScrollView style={[styles.flex, review !== null && styles.hidden]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.formContent}>
           {moderationNotice ? (
             <View style={styles.notice}>
               <AlertTriangle size={16} color={colors.warningText} />
@@ -823,8 +860,10 @@ export function JobManagementEditSheet({ job, onClose, onSaved }: JobManagementE
         <View style={styles.footer}>
           {error ? <FieldError message={error} /> : null}
           <View style={styles.footerRow}>
-            <FooterButton label="Cancel" variant="secondary" disabled={saving} onPress={handleRequestClose} />
-            <FooterButton flex={2} label={saving ? 'Saving…' : 'Save changes'} isLoading={saving} disabled={!isDirty && baseline !== null} onPress={() => void handleSave()} icon={<Check size={18} color="#ffffff" />} />
+            <FooterButton label={review ? 'Back' : 'Cancel'} variant="secondary" disabled={saving} onPress={handleRequestClose} />
+            {review
+              ? <FooterButton flex={2} label={saving ? 'Saving…' : 'Save changes'} isLoading={saving} disabled={!isDirty} onPress={() => void handleSave()} icon={<Check size={18} color="#ffffff" />} />
+              : <FooterButton flex={2} label="Review changes" disabled={!isDirty} onPress={handleReview} />}
           </View>
         </View>
       </KeyboardSafeView>
@@ -890,6 +929,9 @@ const createStyles = (colors: ThemeColors) =>
     twoColumn: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
     notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.warningText, backgroundColor: colors.warningSurface },
     noticeText: { flex: 1, color: colors.warningText, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+    hidden: { display: 'none' },
+    beforeText: { color: colors.mutedText, fontSize: 14, lineHeight: 20 },
+    afterText: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '700' },
     emptyQuestions: { color: colors.mutedText, fontSize: 13, lineHeight: 19, textAlign: 'center', paddingVertical: 16, paddingHorizontal: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12 },
     questionCard: { gap: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.canvas, padding: 12 },
     questionLabel: { color: colors.secondaryText, fontSize: 12, fontWeight: '900' },

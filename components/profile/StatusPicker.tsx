@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { presenceService, ACTIVITY_STATUS_COLORS, type StatusPreference } from '@/lib/services/PresenceService';

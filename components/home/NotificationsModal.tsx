@@ -77,6 +77,8 @@ const FILTER_OPTIONS: { id: FilterCategory; label: string }[] = [
   { id: 'community_report', label: 'Community Reports' },
   { id: 'report_action', label: 'Report Updates' },
   { id: 'event_cancelled', label: 'Cancelled Events' },
+  { id: 'group_event', label: 'Group Events' },
+  { id: 'group_announcement_reply', label: 'Announcement Replies' },
   { id: 'project_invite', label: 'E-Project Invites' },
   { id: 'community_project_link', label: 'Project Link Requests' },
   { id: 'job_application_update', label: 'Job Applications' },

@@ -16,6 +16,9 @@ import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 
 const WITHDRAWABLE_STATUSES = new Set<JobApplicationStatus>(['pending', 'reviewing']);
 const ACTIVE_STATUSES = new Set<JobApplicationStatus>(['pending', 'reviewing', 'interviewing', 'offer']);
+type ApplicationListFilter = 'all' | 'active' | 'closed';
+/** The website's three groups of My applications. */
+const LIST_FILTERS: { value: ApplicationListFilter; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In progress' }, { value: 'closed', label: 'Closed' }];
 const TIMELINE_STEPS = ['Submitted', 'In review', 'Decision'];
 
 /** Where an application sits on Submitted → In review → Decision, or null once it was withdrawn. */
@@ -44,6 +47,7 @@ export default function MyJobApplicationsScreen() {
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [withdrawTarget, setWithdrawTarget] = useState<MyJobApplication | null>(null);
   const [error, setError] = useState('');
+  const [listFilter, setListFilter] = useState<ApplicationListFilter>('all');
 
   const loadApplications = useCallback(async (showRefresh = false) => {
     if (showRefresh) setRefreshing(true);
@@ -90,8 +94,8 @@ export default function MyJobApplicationsScreen() {
     await Linking.openURL(resumeUrl);
   };
 
-  const activeCount = applications.filter((application) => ACTIVE_STATUSES.has(application.status)).length;
-  const acceptedCount = applications.filter((application) => application.status === 'accepted').length;
+  const inGroup = (group: ApplicationListFilter): MyJobApplication[] => applications.filter((application) => group === 'all' || ACTIVE_STATUSES.has(application.status) === (group === 'active'));
+  const shownApplications = inGroup(listFilter);
 
   return (
     <SafeAreaView /* discipline-exempt safe-area-edges: the header above applies the top inset */ edges={['left', 'right']} style={styles.safeArea}>
@@ -102,14 +106,17 @@ export default function MyJobApplicationsScreen() {
       >
         {!loading && applications.length > 0 ? (
           <View style={styles.summary}>
-            {[{ label: 'Total', value: applications.length }, { label: 'In progress', value: activeCount }, { label: 'Accepted', value: acceptedCount }].map((stat) => (
-              <View key={stat.label} accessible accessibilityLabel={`${stat.value} ${stat.label}`} style={styles.stat}>
-                <Text style={styles.statValue}>{stat.value}</Text>
-                <Text numberOfLines={1} style={styles.statLabel}>{stat.label}</Text>
-              </View>
-            ))}
+            {LIST_FILTERS.map(({ value, label }) => {
+              const isSelected = listFilter === value;
+              const count = inGroup(value).length;
+              return <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Show ${label.toLowerCase()}, ${count}`} accessibilityState={{ selected: isSelected }} onPress={() => setListFilter(value)} android_ripple={{ color: colors.control }} style={[styles.stat, isSelected && styles.statSelected]}>
+                <Text style={[styles.statValue, isSelected && styles.statTextSelected]}>{count}</Text>
+                <Text numberOfLines={1} style={[styles.statLabel, isSelected && styles.statTextSelected]}>{label}</Text>
+              </Pressable>;
+            })}
           </View>
         ) : null}
+        {!loading && applications.length > 0 && shownApplications.length === 0 ? <Text style={styles.noneInGroup}>{listFilter === 'active' ? 'No applications in progress.' : 'No closed applications.'}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {loading ? <ApplicationsSkeleton /> : null}
         {!loading && !error && applications.length === 0 ? (
@@ -122,7 +129,7 @@ export default function MyJobApplicationsScreen() {
             </Pressable>
           </View>
         ) : null}
-        {!loading ? applications.map((application) => {
+        {!loading ? shownApplications.map((application) => {
           const canWithdraw = WITHDRAWABLE_STATUSES.has(application.status);
           const isWorking = workingId === application.id;
           const timelineIndex = getTimelineIndex(application.status);
@@ -220,7 +227,10 @@ function createStyles(colors: AppThemeColors) {
     safeArea: { flex: 1, backgroundColor: colors.canvas },
     content: { padding: 16, paddingBottom: 48, gap: 12 },
     summary: { flexDirection: 'row', gap: 8 },
-    stat: { flex: 1, minWidth: 0, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
+    stat: { flex: 1, minWidth: 0, overflow: 'hidden', padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
+    statSelected: { borderColor: colors.accent, backgroundColor: colors.successSurface },
+    statTextSelected: { color: colors.successText },
+    noneInGroup: { color: colors.mutedText, fontSize: 14, textAlign: 'center', paddingVertical: 24 },
     statValue: { color: colors.text, fontSize: 20, fontWeight: '900' },
     statLabel: { color: colors.mutedText, fontSize: 12, fontWeight: '700' },
     error: { color: colors.destructiveText, backgroundColor: colors.destructiveSurface, borderRadius: 12, padding: 12 },

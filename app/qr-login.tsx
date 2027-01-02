@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { toast } from 'sonner-native';
 import QRLoginConfirmModal from '@/components/settings/QRLoginConfirmModal';
 import { qrLoginService } from '@/lib/services/QRLoginService';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { QRLoginSession } from '@/lib/types/qrLogin';
 
@@ -65,6 +66,7 @@ export default function QRLoginScreen() {
           </>
         )}
       </View>
+      <CopyrightFooter />
       <QRLoginConfirmModal
         visible={state.kind === 'confirm'}
         session={state.kind === 'confirm' ? state.session : null}

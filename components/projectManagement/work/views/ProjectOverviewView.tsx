@@ -45,7 +45,7 @@ export default function ProjectOverviewView({ project, tasks, milestones, member
     .filter((action) => action.id !== 'review_overdue' && action.id !== 'add_purpose' && action.id !== 'my_tasks' && (!isDraft || action.id !== 'wrap_up'));
   const run: { [id in ProjectNextActionId]: () => void } = {
     add_first_task: onCreateTask, invite_member: onInvite, add_milestone: onAddMilestone, add_purpose: onEditDetails, wrap_up: onChangeStatus,
-    assign_tasks: () => onOpenFiltered({ person: 'unassigned', state: 'open' }), my_tasks: () => onOpenFiltered({ person: currentUserId, state: 'open' }), review_overdue: () => onOpenFiltered({ due: 'overdue' }),
+    assign_tasks: () => onOpenFiltered({ people: ['unassigned'], state: 'open' }), my_tasks: () => onOpenFiltered({ people: [currentUserId], state: 'open' }), review_overdue: () => onOpenFiltered({ due: 'overdue' }),
   };
   const facts = [
     { label: 'Owner', value: ownerName },

@@ -7,11 +7,12 @@ import {
   ActivityIndicator,
   StyleSheet,
   Image,
-  Modal,
   Alert,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RegistrationVerificationType } from '@/lib/services/AuthService';
 import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
@@ -153,6 +154,8 @@ export default function VerificationSection({
     const slot = activePickerSlot;
     setActivePickerSlot(null);
     if (!slot) return;
+    // iOS drops a picker that opens while the chooser is still closing.
+    await new Promise<void>((resolve) => { afterModalClose(resolve); });
 
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -187,6 +190,8 @@ export default function VerificationSection({
     const slot = activePickerSlot;
     setActivePickerSlot(null);
     if (!slot) return;
+    // iOS drops a picker that opens while the chooser is still closing.
+    await new Promise<void>((resolve) => { afterModalClose(resolve); });
 
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();

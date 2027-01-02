@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import ExcelJS from 'exceljs';
+import { spreadsheetText } from '@/lib/utils/spreadsheetText';
 
 export type MobileExportColumn = {
   header: string;
@@ -51,11 +52,11 @@ export class MobileExportService {
     privateShare?: PrivateCsvShare,
   ): Promise<void> {
     if (privateShare && !privateShare.canShare()) return;
-    const headers = columns.map((c) => `"${c.header.replace(/"/g, '""')}"`).join(',');
+    const headers = columns.map((c) => `"${spreadsheetText(c.header).replace(/"/g, '""')}"`).join(',');
     const rows = data.map((row) =>
       columns
         .map((c) => {
-          const val = this.resolveCellValue(row, c);
+          const val = spreadsheetText(this.resolveCellValue(row, c));
           return `"${val.replace(/"/g, '""')}"`;
         })
         .join(',')
@@ -96,7 +97,7 @@ export class MobileExportService {
     const worksheet = workbook.addWorksheet(sheetName.slice(0, 31));
 
     worksheet.columns = columns.map((col) => ({
-      header: col.header,
+      header: spreadsheetText(col.header),
       key: col.key,
       width: Math.max(col.header.length + 4, 15),
     }));
@@ -104,7 +105,7 @@ export class MobileExportService {
     data.forEach((row) => {
       const rowObj: Record<string, string> = {};
       columns.forEach((col) => {
-        rowObj[col.key] = this.resolveCellValue(row, col);
+        rowObj[col.key] = spreadsheetText(this.resolveCellValue(row, col));
       });
       worksheet.addRow(rowObj);
     });

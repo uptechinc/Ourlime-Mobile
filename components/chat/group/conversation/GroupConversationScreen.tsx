@@ -13,6 +13,8 @@ import ConversationTimeline from '@/components/chat/group/conversation/Conversat
 import JoinCallPrompt from '@/components/chat/group/conversation/JoinCallPrompt';
 import MessageSelectionBar, { MessageSelectionHeader } from '@/components/chat/group/conversation/MessageSelectionBar';
 import OngoingCallBar from '@/components/chat/group/conversation/OngoingCallBar';
+import { canHaveJoinRequests } from '@/lib/types/groupChat';
+import JoinRequestsBar from '@/components/chat/group/conversation/JoinRequestsBar';
 import PinnedMessagesBar from '@/components/chat/group/conversation/PinnedMessagesBar';
 import { canForwardMessage, describeGroupMessage } from '@/components/chat/group/conversation/conversationRules';
 import { useConversation, type Conversation } from '@/components/chat/group/conversation/useConversation';
@@ -122,6 +124,7 @@ function ConversationContent({ chatId, userId, openMessageId = '', openCallId = 
           <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
             {/* It stays under the search, so closing search is back at the same place. */}
             <View style={styles.fill} accessibilityElementsHidden={isSearching} importantForAccessibility={isSearching ? 'no-hide-descendants' : 'auto'}>
+              {chat && conversation.isAdmin && canHaveJoinRequests(chat) ? <JoinRequestsBar chatId={chatId} chatName={chat.name} /> : null}
               <PinnedMessagesBar messages={conversation.pinnedMessages} onOpen={(messageId) => void goToMessage(messageId)} />
               <ConversationMessages chatId={chatId} userId={userId} conversation={conversation} />
             </View>

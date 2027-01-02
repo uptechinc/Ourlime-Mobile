@@ -64,6 +64,8 @@ describe('conversation timeline', () => {
 
   test('forwarding keeps the content and leaves out polls, tasks and unsent messages', () => {
     expect(toForwardDraft(message('a', 'ann', 1, { type: 'voiceNote', message: '', audioUrl: 'u', audioDuration: 3 }))).toEqual({ message: '', isForwarded: true, voiceNote: { audioUrl: 'u', audioDuration: 3 } });
+    const attachment = { url: 'u', fileName: 'a.jpg', fileType: 'image/jpeg', fileSize: 1 };
+    expect(toForwardDraft(message('a', 'ann', 1, { message: '', attachment, albumId: 'old' }), 'new')).toEqual({ message: '', isForwarded: true, attachment, albumId: 'new' });
     expect(canForwardMessage(message('a', 'ann', 1))).toBe(true);
     expect(canForwardMessage(message('a', 'ann', 1, { type: 'poll' }))).toBe(false);
     expect(canForwardMessage(message('a', 'me', 1, { localState: 'failed' }))).toBe(false);

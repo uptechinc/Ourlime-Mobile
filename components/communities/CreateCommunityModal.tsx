@@ -210,8 +210,8 @@ export default function CreateCommunityModal({ visible, onClose, onCreated, cate
           </KeyboardSafeView>
         </SafeAreaView>
         </SwipeDismissSurface>
+        <CustomModal visible={Boolean(error)} title="Community not created" message={error ?? ''} type="error" onClose={() => setError(null)} />
       </Modal>
-      <CustomModal visible={Boolean(error)} title="Community not created" message={error ?? ''} type="error" onClose={() => setError(null)} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,7 +36,7 @@ type DetailTab = 'about' | 'discussions' | 'reviews';
 /** Event detail, the app's counterpart of the website's /events/[id]: header, actions, About / Discussions / Reviews and event information. */
 export default function EventDetailScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const eventId = typeof id === 'string' ? id : '';
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -100,6 +100,13 @@ export default function EventDetailScreen() {
   const gallery = (event?.media ?? []).filter((item) => item.type === 'image' && item.url !== event?.image).map((item) => item.url);
   const days = event ? daysRemaining(event.startDate) : 0;
   const canEdit = event ? eventService.canEdit(event, activeUserId, authorization.isAdmin) : false;
+  // "Edit Event" on the event's feed post opens the editor straight away, once.
+  const shouldOpenEditorRef = useRef(edit === '1');
+  useEffect(() => {
+    if (!canEdit || !shouldOpenEditorRef.current) return;
+    shouldOpenEditorRef.current = false;
+    setIsEditing(true);
+  }, [canEdit]);
   const canDelete = event ? eventService.canManage(event, activeUserId, isStaff) : false;
   const canSeeRegistrations = Boolean(event && (event.registrationQuestions?.length ?? 0) > 0 && eventService.hasPermission(event, activeUserId, 'manage_attendance'));
   const handleCommentCount = useCallback((count: number) => setCommentCount(count), []);

@@ -18,6 +18,7 @@ import {
   scheduleService,
 } from '@/lib/services/ScheduleService';
 import type { ClassSchedule as ClassScheduleItem, ClassScheduleForm } from '@/lib/types/schedule';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type ClassScheduleProps = { userId: string | null };
 type Styles = ReturnType<typeof createStyles>;
@@ -259,7 +260,7 @@ export default function ClassSchedule({ userId }: ClassScheduleProps) {
         footer={(
           <>
             {formMode.kind === 'edit' ? (
-              <TouchableOpacity accessibilityRole="button" onPress={() => { const target = formMode.schedule; closeForm(); setDeleteTarget(target); }} style={[styles.footerButton, styles.deleteButton]}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => { const target = formMode.schedule; closeForm(); afterModalClose(() => setDeleteTarget(target)); }} style={[styles.footerButton, styles.deleteButton]}>
                 <Trash2 size={16} color={colors.destructiveText} />
                 <Text style={[styles.secondaryText, { color: colors.destructiveText }]}>Delete</Text>
               </TouchableOpacity>

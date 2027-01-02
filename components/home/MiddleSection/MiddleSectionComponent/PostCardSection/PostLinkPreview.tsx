@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { extractDomain, openGraphService, type LinkPreviewData } from '@/lib/services/OpenGraphService';
 import { useDeepLinkNavigation } from '@/lib/hooks/useDeepLinkNavigation';
@@ -8,6 +8,7 @@ import { linkPresentationService } from '@/lib/services/LinkPresentationService'
 import { extractYouTubeVideoId } from '@/components/ui/RichTextContent';
 import { blogPublishingService } from '@/lib/services/BlogPublishingService';
 import BlogLinkPreview from './BlogLinkPreview';
+import WholeImage from '@/components/ui/WholeImage';
 
 type PostLinkPreviewProps = {
   url: string;
@@ -54,7 +55,7 @@ export default function PostLinkPreview({ url }: PostLinkPreviewProps) {
       onPress={() => void openLink(url)}
       style={{ marginTop: 14, overflow: 'hidden', borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.control }}
     >
-      {preview?.image ? <Image source={{ uri: preview.image }} resizeMode="cover" style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.control }} /> : null}
+      {preview?.image ? <WholeImage uri={preview.image} fallbackAspect={16 / 9} backgroundColor={colors.control} /> : null}
       <View style={{ padding: 11 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Icon name={isYouTube ? 'youtube' : 'link'} size={14} color="#059669" />

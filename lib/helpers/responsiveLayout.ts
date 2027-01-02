@@ -66,9 +66,32 @@ export function getMarketColumns(contentWidth: number): 2 | 3 | 4 {
   return contentWidth >= 600 ? 3 : 2;
 }
 
+/** Course cards in the catalogue and on the E-Learning home: one column on phones, two from 600, three from 900. */
+export function getCourseColumns(contentWidth: number): 1 | 2 | 3 {
+  if (contentWidth >= 900) return 3;
+  return contentWidth >= 600 ? 2 : 1;
+}
+
+const NARROWEST_TABLE_CELL = 170;
+
+/** A table column in a lesson or article: wide enough to read (the table then scrolls sideways), stretched to fill a wider page. */
+export function getTableCellWidth(availableWidth: number, columns: number): number {
+  return Math.max(NARROWEST_TABLE_CELL, Math.floor(availableWidth / Math.max(1, columns)));
+}
+
 /** A post's photo or video: 330 on phones, taller as the post widens, never most of a short (landscape) window. */
 export function getPostMediaHeight(mediaWidth: number, windowHeight: number): number {
   return Math.round(Math.max(PHONE_MEDIA_HEIGHT, Math.min(mediaWidth * 0.72, windowHeight * 0.6, TALLEST_MEDIA_HEIGHT)));
+}
+
+const SHORTEST_WHOLE_IMAGE = 120;
+const TALLEST_WHOLE_IMAGE = 760;
+
+/** A picture shown whole at full width: its own height, up to most of the window (a taller one is fitted, not cropped). */
+export function getWholeImageHeight(width: number, windowHeight: number, aspect: number): number {
+  const limit = Math.max(PHONE_MEDIA_HEIGHT, Math.min(windowHeight * 0.7, TALLEST_WHOLE_IMAGE));
+  const natural = Number.isFinite(aspect) && aspect > 0 ? width / aspect : PHONE_MEDIA_HEIGHT;
+  return Math.round(Math.max(SHORTEST_WHOLE_IMAGE, Math.min(natural, limit)));
 }
 
 /** Vertical videos fill a phone; on a wider area filling would cut off the top and bottom, so they are fitted. */

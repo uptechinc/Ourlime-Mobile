@@ -38,6 +38,8 @@ export type MessageBubbleProps = {
     senderImage?: string | null;
     /** Community chats: the sender's name above the first message of a run. */
     showSenderName?: boolean;
+    /** Shown after the name: what this person does in the group. */
+    senderTag?: string;
     senderColor?: string;
     /** Behind the first letter of someone without a photo. */
     avatarColor?: string;
@@ -76,7 +78,8 @@ export type MessageBubbleProps = {
     onToggleStar?: (msg: FullMessage) => void;
     onEdit?: (msg: FullMessage) => void;
     onReport?: (msg: FullMessage) => void;
-    onDelete: (msg: FullMessage, deleteForEveryone: boolean) => void;
+    /** Left out where single messages can't be deleted (business chats). */
+    onDelete?: (msg: FullMessage, deleteForEveryone: boolean) => void;
     onImagePress: (url: string) => void;
     onPreviewDoc: (attachment: Attachment) => void;
     onOpenVideo: (attachment: Attachment) => void;
@@ -94,7 +97,7 @@ const MessageBubble = memo(MessageBubbleView);
 export default MessageBubble;
 
 function MessageBubbleView({
-    msg, currentUserId, senderName, senderImage, showSenderName = false, senderColor, avatarColor, timeLabel, showAvatar = true, replyAuthorName, replyPreview, onPressReply,
+    msg, currentUserId, senderName, senderImage, showSenderName = false, senderTag, senderColor, avatarColor, timeLabel, showAvatar = true, replyAuthorName, replyPreview, onPressReply,
     isRead, isHighlighted, animateEntry, isStarred, showEdited = false, deletedText = 'This message was deleted', canDeleteForEveryone = false,
     renderContent, renderText, extraActions, onReply, onReact, onShowReactions, onForward, onToggleStar, onEdit, onReport, onDelete, onImagePress, onPreviewDoc, onOpenVideo, onRetry, onDiscard,
 }: MessageBubbleProps) {
@@ -125,7 +128,7 @@ function MessageBubbleView({
     const isCaptionedSharedCard = isSharedMediaCard && hasVisibleText;
     const detectedUrl = sharedContent?.sourceUrl ?? (hasText ? findFirstUrl(msg.message) : null);
     const isFailed = isOwn && msg.localState === 'failed';
-    const hasMenu = isFailed ? onDiscard !== undefined : !isDeleted && !msg.localState;
+    const hasMenu = isFailed ? onDiscard !== undefined : !isDeleted && !msg.localState && (onDelete !== undefined || hasText);
     const handleLongPress = hasMenu ? () => setShowActions(true) : undefined;
     const customContent = isDeleted ? null : renderContent?.(msg, isOwn, handleLongPress) ?? null;
     const canEdit = isOwn && hasText && !isSticker && !isVoiceNote && !msg.attachment && !customContent;
@@ -193,7 +196,7 @@ function MessageBubbleView({
 
             <View style={{ maxWidth: '78%' }}>
                 {showSenderName && !isOwn ? (
-                    <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: senderColor ?? colors.secondaryText, marginLeft: 4, marginBottom: 4 }}>{senderName}</Text>
+                    <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: senderColor ?? colors.secondaryText, marginLeft: 4, marginBottom: 4 }}>{senderName}{senderTag ? <Text style={{ fontWeight: '400', color: colors.mutedText }}>{`  ${senderTag}`}</Text> : null}</Text>
                 ) : null}
                 {msg.replyTo && (
                     <Pressable
@@ -336,14 +339,14 @@ function MessageBubbleView({
                 visible={showActions}
                 actions={showActions ? listActions() : []}
                 onReact={onReact && !isFailed ? (emoji) => onReact(msg, emoji) : undefined}
-                onDelete={() => (isFailed ? onDiscard?.(msg) : setShowDeleteModal(true))}
+                onDelete={isFailed ? () => onDiscard?.(msg) : onDelete ? () => setShowDeleteModal(true) : undefined}
                 onClose={() => setShowActions(false)}
             />
 
             <DeleteMessageModal
                 visible={showDeleteModal}
-                onDeleteForMe={() => onDelete(msg, false)}
-                onDeleteForEveryone={isOwn || canDeleteForEveryone ? () => onDelete(msg, true) : undefined}
+                onDeleteForMe={() => onDelete?.(msg, false)}
+                onDeleteForEveryone={isOwn || canDeleteForEveryone ? () => onDelete?.(msg, true) : undefined}
                 onClose={() => setShowDeleteModal(false)}
             />
         </Pressable>

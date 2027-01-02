@@ -83,6 +83,9 @@ export default function AdminGameContentWorkspace() {
   // True while the word form holds a word opened with "Edit definition", so a later "Add word" starts empty.
   const [wordPrefilled, setWordPrefilled] = useState(false);
 
+  // The location whose pin is being moved; the form then shows only the map.
+  const [pinTarget, setPinTarget] = useState<ManagedGeoLocation | null>(null);
+
   // Location form
   const [name, setName] = useState('');
   const [difficulty, setDifficulty] = useState<GameDifficulty>('easy');
@@ -208,6 +211,43 @@ export default function AdminGameContentWorkspace() {
     }
   };
 
+  const openPinEditor = (location: ManagedGeoLocation): void => {
+    setFormError(null);
+    setPinTarget(location);
+    handleMapPress({ lat: location.coordinates.lat, lng: location.coordinates.lng });
+    setFormOpen(true);
+  };
+
+  /** The form is shared, so the next "Add location" must not start on the moved pin. */
+  const leavePinEditor = (): void => {
+    setFormOpen(false);
+    setPinTarget(null);
+    handleMapPress(INITIAL_COORDINATES);
+  };
+
+  const handlePinSubmit = async (): Promise<void> => {
+    if (saving || !pinTarget) return;
+    const latitude = adminGameContentService.validateCoordinate('latitude', latitudeInput);
+    const longitude = adminGameContentService.validateCoordinate('longitude', longitudeInput);
+    if (latitude === null || longitude === null || !isInsideTrinidadAndTobago(latitude, longitude)) {
+      setFormError(`The pin must be inside Trinidad and Tobago.${longitude !== null && longitude > 0 ? ' The longitude must be negative, for example -61.4.' : ''}`);
+      return;
+    }
+    setSaving(true);
+    setFormError(null);
+    try {
+      await adminGameContentService.updateLocationCoordinates(pinTarget, latitude, longitude);
+      toast.success(`${pinTarget.name} was moved.`);
+      leavePinEditor();
+      await loadContent('reload');
+    } catch (saveError: unknown) {
+      console.error('[AdminGameContentWorkspace.handlePinSubmit] Error:', saveError instanceof Error ? saveError.message : saveError);
+      setFormError(saveError instanceof Error ? saveError.message : 'The pin could not be moved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleWordSubmit = async (): Promise<void> => {
     if (saving) return;
     setSaving(true);
@@ -270,7 +310,8 @@ export default function AdminGameContentWorkspace() {
 
   const closeForm = (): void => {
     if (saving) return;
-    setFormOpen(false);
+    if (pinTarget) leavePinEditor();
+    else setFormOpen(false);
   };
 
   const inputStyle: TextStyle[] = [
@@ -342,7 +383,10 @@ export default function AdminGameContentWorkspace() {
           leading={{ kind: 'thumb', uri: location.imageUrl || undefined }}
           meta={isInsideTrinidadAndTobago(location.coordinates.lat, location.coordinates.lng) ? undefined : 'Pin is outside Trinidad and Tobago'}
           status={{ label: capitalize(location.difficulty), tone: 'neutral' }}
-          overflowActions={[{ key: 'delete', label: 'Delete…', icon: 'trash-2', tone: 'danger', onPress: () => { setDeleteError(null); setDeleteTarget({ type: 'location', item: location }); } }]}
+          overflowActions={[
+            { key: 'pin', label: 'Move pin', icon: 'map-pin', onPress: () => openPinEditor(location) },
+            { key: 'delete', label: 'Delete…', icon: 'trash-2', tone: 'danger', onPress: () => { setDeleteError(null); setDeleteTarget({ type: 'location', item: location }); } },
+          ]}
         />
       ));
     }
@@ -359,6 +403,25 @@ export default function AdminGameContentWorkspace() {
       />
     ));
   };
+
+  const mapSection = (
+    <AdminSection title="Map" description="Tap the exact point on the map, or type the coordinates.">
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          {renderField('Latitude', <TextInput value={latitudeInput} onChangeText={(value) => handleCoordinateInputChange('latitude', value)} keyboardType="numbers-and-punctuation" accessibilityLabel="Latitude" style={inputStyle} />)}
+        </View>
+        <View style={{ flex: 1 }}>
+          {renderField('Longitude', <TextInput value={longitudeInput} onChangeText={(value) => handleCoordinateInputChange('longitude', value)} keyboardType="numbers-and-punctuation" accessibilityLabel="Longitude" style={inputStyle} />)}
+        </View>
+      </View>
+      <View style={{ height: 300, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
+        <GuessMap guess={coordinates} actual={null} locked={false} onGuess={handleMapPress} />
+      </View>
+      <View style={{ padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: positive.border, backgroundColor: positive.soft }}>
+        <Text style={[type.meta, { color: positive.text }]}>Selected: {coordinates.lat.toFixed(6)}, {coordinates.lng.toFixed(6)}</Text>
+      </View>
+    </AdminSection>
+  );
 
   const locationForm = (
     <>
@@ -400,22 +463,7 @@ export default function AdminGameContentWorkspace() {
         {renderField('Or image URL', <TextInput value={imageUrl} onChangeText={setImageUrl} placeholder="https://…" placeholderTextColor={colors.mutedText} autoCapitalize="none" keyboardType="url" accessibilityLabel="Image URL" style={inputStyle} />)}
       </AdminSection>
 
-      <AdminSection title="Map" description="Tap the exact point on the map, or type the coordinates.">
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            {renderField('Latitude', <TextInput value={latitudeInput} onChangeText={(value) => handleCoordinateInputChange('latitude', value)} keyboardType="numbers-and-punctuation" accessibilityLabel="Latitude" style={inputStyle} />)}
-          </View>
-          <View style={{ flex: 1 }}>
-            {renderField('Longitude', <TextInput value={longitudeInput} onChangeText={(value) => handleCoordinateInputChange('longitude', value)} keyboardType="numbers-and-punctuation" accessibilityLabel="Longitude" style={inputStyle} />)}
-          </View>
-        </View>
-        <View style={{ height: 300, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
-          <GuessMap guess={coordinates} actual={null} locked={false} onGuess={handleMapPress} />
-        </View>
-        <View style={{ padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: positive.border, backgroundColor: positive.soft }}>
-          <Text style={[type.meta, { color: positive.text }]}>Selected: {coordinates.lat.toFixed(6)}, {coordinates.lng.toFixed(6)}</Text>
-        </View>
-      </AdminSection>
+      {mapSection}
     </>
   );
 
@@ -473,23 +521,23 @@ export default function AdminGameContentWorkspace() {
         <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
           <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.xs, backgroundColor: colors.navigation, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <AdminIconButton icon="x" label="Close form" iconSize={22} disabled={saving} onPress={closeForm} />
-            <Text accessibilityRole="header" numberOfLines={1} style={[type.title, { flex: 1, color: colors.text }]}>{isLocations ? 'Add a location' : 'Add a Wordle answer'}</Text>
+            <Text accessibilityRole="header" numberOfLines={1} style={[type.title, { flex: 1, color: colors.text }]}>{pinTarget ? `Move ${pinTarget.name}` : isLocations ? 'Add a location' : 'Add a Wordle answer'}</Text>
           </View>
           {/* The header stays outside the keyboard-safe area; the body and the sticky Save stay above the keyboard. */}
           <KeyboardSafeView style={{ flex: 1 }}>
             <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, gap: space.lg, padding: space.lg, paddingBottom: space.xxl }}>
-              {isLocations ? locationForm : wordForm}
+              {pinTarget ? mapSection : isLocations ? locationForm : wordForm}
               {formError ? <AdminState kind="inlineError" message={formError} /> : null}
             </ScrollView>
             <View style={{ flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md + insets.bottom, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.navigation }}>
               <AdminButton label="Cancel" tone="neutral" disabled={saving} onPress={closeForm} style={{ flex: 1 }} />
               <AdminButton
-                label={saving ? (isLocations ? 'Uploading…' : 'Saving…') : isLocations ? 'Add location' : 'Save word'}
+                label={saving ? (isLocations && !pinTarget ? 'Uploading…' : 'Saving…') : pinTarget ? 'Save pin' : isLocations ? 'Add location' : 'Save word'}
                 icon="check"
                 tone="positive"
                 emphasis="primary"
                 busy={saving}
-                onPress={() => void (isLocations ? handleLocationSubmit() : handleWordSubmit())}
+                onPress={() => void (pinTarget ? handlePinSubmit() : isLocations ? handleLocationSubmit() : handleWordSubmit())}
                 style={{ flex: 1 }}
               />
             </View>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
 	ActivityIndicator,
 	ScrollView,
@@ -13,8 +13,7 @@ import {
 	AlertCircle,
 	BarChart3,
 	CheckCircle2,
-	ExternalLink,
-	EyeOff,
+	ChevronRight,
 	Flag,
 	RefreshCw,
 	Search,
@@ -24,20 +23,27 @@ import {
 	X,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Href, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { filterReportGroups, groupCommunityReports } from '@/lib/helpers/communityReports';
 import type {
+	CommunityActivityItem,
 	CommunityCardModel,
 	CommunityDashboardData,
 	CommunityJoinRequest,
 	CommunityMember,
 	CommunityPage,
 	CommunityReportItem,
+	CommunityReportTarget,
 } from '@/lib/types/community';
 import type { CommunityReportAction } from '@/lib/services/CommunityDashboardService';
 import type { ResourceState } from '@/lib/types/resourceState';
 import UserAvatar from '@/components/ui/UserAvatar';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
+import CustomModal from '@/components/ui/CustomModal';
+import CommunityReportGroupCard from './CommunityReportGroupCard';
+import { activityInOrder } from '@/lib/helpers/communityActivity';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type DashboardTab =
 	| 'overview'
@@ -62,15 +68,24 @@ type CommunityDashboardSheetProps = {
 	onLoadMembers: (force?: boolean) => void;
 	onLoadRequests: (force?: boolean) => void;
 	onLoadDashboard: (force?: boolean) => void;
+	/** Adds older posts to the activity list. */
+	onLoadOlderPosts: () => Promise<void>;
 	onReviewRequest: (
 		request: CommunityJoinRequest,
 		action: 'approve' | 'decline'
 	) => Promise<void>;
 	onManageMember: (member: CommunityMember) => void;
-	onModerateReport: (
-		report: CommunityReportItem,
+	/** The member actions, drawn inside this dashboard: an iPhone shows no dialog opened beside an open one. */
+	memberActions?: ReactNode;
+	/** Answers one report, or several about the same content together. */
+	onModerateReports: (
+		reports: CommunityReportItem[],
 		action: CommunityReportAction
 	) => Promise<void>;
+	/** Reports a post to this Community's team; true when the viewer had already reported it. */
+	onReportPost: (postId: string) => Promise<boolean>;
+	/** Polls have no screen of their own: closes the dashboard on the Polls tab. */
+	onOpenPolls: () => void;
 	/** Web "Community Settings": closes the dashboard and opens the edit form (shown to editors only). */
 	onOpenSettings?: () => void;
 };
@@ -82,6 +97,16 @@ const TABS: { value: DashboardTab; label: string }[] = [
 	{ value: 'activity', label: 'Activity' },
 	{ value: 'reports', label: 'Reports' },
 ];
+
+const ACTIVITY_FILTERS: { value: 'all' | CommunityActivityItem['type']; label: string }[] = [
+	{ value: 'all', label: 'All' },
+	{ value: 'post', label: 'Posts' },
+	{ value: 'event', label: 'Events' },
+	{ value: 'poll', label: 'Polls' },
+];
+
+/** Lists draw this many rows at first; "Show more" adds as many again. */
+const ROWS_PER_PAGE = 30;
 
 export default function CommunityDashboardSheet({
 	visible,
@@ -96,9 +121,13 @@ export default function CommunityDashboardSheet({
 	onLoadMembers,
 	onLoadRequests,
 	onLoadDashboard,
+	onLoadOlderPosts,
 	onReviewRequest,
 	onManageMember,
-	onModerateReport,
+	memberActions,
+	onModerateReports,
+	onReportPost,
+	onOpenPolls,
 	onOpenSettings,
 }: CommunityDashboardSheetProps) {
 	const router = useRouter();
@@ -108,8 +137,13 @@ export default function CommunityDashboardSheet({
 	const [statusFilter, setStatusFilter] = useState<
 		'all' | CommunityReportItem['status']
 	>('all');
+	const [activityFilter, setActivityFilter] = useState<'all' | CommunityActivityItem['type']>('all');
+	const [postToReport, setPostToReport] = useState<CommunityActivityItem | null>(null);
 	const [busyId, setBusyId] = useState<string | null>(null);
 	const [sheetFeedback, setSheetFeedback] = useState<SheetFeedback | null>(null);
+	const [activityRows, setActivityRows] = useState(ROWS_PER_PAGE);
+	const [reportRows, setReportRows] = useState(ROWS_PER_PAGE);
+	const [isLoadingOlder, setIsLoadingOlder] = useState(false);
 
 	useEffect(() => {
 		if (feedbackMessage) {
@@ -139,8 +173,12 @@ export default function CommunityDashboardSheet({
 			setTab('overview');
 			setSearch('');
 			setStatusFilter('all');
+			setActivityFilter('all');
+			setPostToReport(null);
 			setBusyId(null);
 			setSheetFeedback(null);
+			setActivityRows(ROWS_PER_PAGE);
+			setReportRows(ROWS_PER_PAGE);
 		}
 	}, [visible]);
 
@@ -154,27 +192,23 @@ export default function CommunityDashboardSheet({
 					.includes(query)
 		);
 	}, [members.data?.items, search]);
+	const hasMorePosts = dashboard.data?.hasMorePosts === true;
+	const areReportsTruncated = dashboard.data?.areReportsTruncated === true;
 	const activities = useMemo(() => {
 		const query = search.trim().toLowerCase();
-		return (dashboard.data?.activities ?? []).filter(
+		return activityInOrder(dashboard.data?.activities ?? [], hasMorePosts).filter(
 			(activity) =>
-				!query ||
-				`${activity.title} ${activity.creatorName} ${activity.type}`
-					.toLowerCase()
-					.includes(query)
-		);
-	}, [dashboard.data?.activities, search]);
-	const reports = useMemo(() => {
-		const query = search.trim().toLowerCase();
-		return (dashboard.data?.reports ?? []).filter(
-			(report) =>
-				(statusFilter === 'all' || report.status === statusFilter) &&
+				(activityFilter === 'all' || activity.type === activityFilter) &&
 				(!query ||
-					`${report.title} ${report.reporterName} ${report.reason}`
+					`${activity.title} ${activity.creatorName} ${activity.type}`
 						.toLowerCase()
 						.includes(query))
 		);
-	}, [dashboard.data?.reports, search, statusFilter]);
+	}, [activityFilter, dashboard.data?.activities, hasMorePosts, search]);
+	const reportGroups = useMemo(
+		() => filterReportGroups(groupCommunityReports(dashboard.data?.reports ?? []), statusFilter, search),
+		[dashboard.data?.reports, search, statusFilter]
+	);
 
 	const runRequest = async (
 		request: CommunityJoinRequest,
@@ -202,21 +236,23 @@ export default function CommunityDashboardSheet({
 			setBusyId(null);
 		}
 	};
-	const runReport = async (
-		report: CommunityReportItem,
-		action: CommunityReportAction
+	const runReports = async (
+		reports: CommunityReportItem[],
+		action: CommunityReportAction,
+		busyKey: string
 	): Promise<void> => {
-		setBusyId(`${report.id}:${action}`);
+		setBusyId(busyKey);
 		try {
-			await onModerateReport(report, action);
+			await onModerateReports(reports, action);
+			const subject = reports.length === 1 ? 'Report' : `${reports.length} reports`;
 			const actionLabel =
 				action === 'hide'
-					? 'Content hidden and report resolved.'
+					? `Content hidden and ${subject.toLowerCase()} resolved.`
 					: action === 'resolve'
-						? 'Report resolved.'
+						? `${subject} resolved.`
 						: action === 'dismiss'
-							? 'Report dismissed.'
-							: 'Report assigned to you.';
+							? `${subject} dismissed.`
+							: `${subject} assigned to you.`;
 			setSheetFeedback({ type: 'success', message: actionLabel });
 		} catch (error) {
 			const message =
@@ -228,6 +264,59 @@ export default function CommunityDashboardSheet({
 			setBusyId(null);
 		}
 	};
+	const showMoreActivity = async (): Promise<void> => {
+		if (activityRows < activities.length) {
+			setActivityRows((rows) => rows + ROWS_PER_PAGE);
+			return;
+		}
+		setIsLoadingOlder(true);
+		try {
+			await onLoadOlderPosts();
+			setActivityRows((rows) => rows + ROWS_PER_PAGE);
+		} catch (error) {
+			console.error('[CommunityDashboardSheet.showMoreActivity] Error:', error instanceof Error ? error.message : error);
+			setSheetFeedback({ type: 'error', message: error instanceof Error ? error.message : 'Older activity could not be loaded.' });
+		} finally {
+			setIsLoadingOlder(false);
+		}
+	};
+	const openContent = (type: CommunityReportTarget, id: string): void => {
+		onClose();
+		if (type === 'event') router.push({ pathname: '/events/[id]', params: { id } });
+		else if (type === 'post') router.push({ pathname: '/post/[id]', params: { id } });
+		else onOpenPolls();
+	};
+	const runReportPost = async (): Promise<void> => {
+		if (!postToReport) return;
+		setBusyId(`report-post:${postToReport.id}`);
+		try {
+			const alreadyReported = await onReportPost(postToReport.id);
+			setSheetFeedback({
+				type: 'success',
+				message: alreadyReported ? 'You have already reported this post.' : 'Post reported for review.',
+			});
+			if (!alreadyReported) onLoadDashboard(true);
+		} catch (error) {
+			setSheetFeedback({
+				type: 'error',
+				message: error instanceof Error ? error.message : 'Failed to report post.',
+			});
+		} finally {
+			setBusyId(null);
+			setPostToReport(null);
+		}
+	};
+	const renderShowMore = (label: string, onPress: () => void, isBusy = false) => (
+		<TouchableOpacity
+			onPress={onPress}
+			disabled={isBusy}
+			accessibilityRole="button"
+			accessibilityState={{ busy: isBusy, disabled: isBusy }}
+			style={{ minHeight: 44, marginTop: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.control }}
+		>
+			{isBusy ? <ActivityIndicator size="small" color={colors.accent} /> : <Text style={{ color: colors.secondaryText, fontWeight: '800' }}>{label}</Text>}
+		</TouchableOpacity>
+	);
 	const SearchField = () => (
 		<View
 			style={{
@@ -276,7 +365,7 @@ export default function CommunityDashboardSheet({
 				value: data?.pendingRequestCount ?? 0,
 				icon: Shield,
 			},
-			{ label: 'Open reports', value: data?.openReportCount ?? 0, icon: Flag },
+			{ label: 'Open reports', value: data?.openReportCount ?? 0, isMinimum: areReportsTruncated, icon: Flag },
 		];
 		return (
 			<View>
@@ -303,7 +392,7 @@ export default function CommunityDashboardSheet({
 									fontWeight: '900',
 								}}
 							>
-								{metric.value.toLocaleString()}
+								{metric.value.toLocaleString()}{'isMinimum' in metric && metric.isMinimum ? '+' : ''}
 							</Text>
 							<Text style={{ color: colors.mutedText, fontSize: 12 }}>
 								{metric.label}
@@ -316,7 +405,7 @@ export default function CommunityDashboardSheet({
 				<TouchableOpacity
 					onPress={() => {
 						onClose();
-						onOpenSettings();
+						afterModalClose(onOpenSettings);
 					}}
 					accessibilityRole="button"
 					style={{
@@ -823,33 +912,78 @@ export default function CommunityDashboardSheet({
 						{tab === 'activity' && !dashboardFailed ? (
 							<>
 								<SearchField />
+								<View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+									{ACTIVITY_FILTERS.map((filter) => {
+										const selected = activityFilter === filter.value;
+										return (
+											<TouchableOpacity
+												key={filter.value}
+												onPress={() => setActivityFilter(filter.value)}
+												accessibilityRole="radio"
+												accessibilityState={{ selected }}
+												style={{
+													minHeight: 36,
+													justifyContent: 'center',
+													paddingHorizontal: 13,
+													borderRadius: 999,
+													backgroundColor: selected ? colors.selectedControl : colors.control,
+												}}
+											>
+												<Text style={{ color: selected ? colors.selectedText : colors.secondaryText, fontSize: 12, fontWeight: '900' }}>
+													{filter.label}
+												</Text>
+											</TouchableOpacity>
+										);
+									})}
+								</View>
 								{activities.length ? (
-									activities.map((item) => (
+									activities.slice(0, activityRows).map((item) => (
 										<View
 											key={`${item.type}-${item.id}`}
 											style={{
+												flexDirection: 'row',
+												alignItems: 'center',
 												marginTop: 9,
-												padding: 13,
 												borderRadius: 14,
 												backgroundColor: colors.surface,
 												borderWidth: 1,
 												borderColor: colors.border,
 											}}
 										>
-											<Text style={{ color: colors.text, fontWeight: '900' }}>
-												{item.title}
-											</Text>
-											<Text
-												style={{
-													marginTop: 4,
-													color: colors.mutedText,
-													fontSize: 11,
-													textTransform: 'capitalize',
-												}}
+											<TouchableOpacity
+												onPress={() => openContent(item.type, item.id)}
+												accessibilityRole="button"
+												accessibilityLabel={`Open ${item.type} ${item.title}`}
+												style={{ flex: 1, flexDirection: 'row', alignItems: 'center', padding: 13 }}
 											>
-												{item.type} · {item.creatorName} ·{' '}
-												{new Date(item.createdAt).toLocaleString()}
-											</Text>
+												<View style={{ flex: 1 }}>
+													<Text numberOfLines={3} style={{ color: colors.text, fontWeight: '900' }}>
+														{item.title}
+													</Text>
+													<Text
+														style={{
+															marginTop: 4,
+															color: colors.mutedText,
+															fontSize: 11,
+															textTransform: 'capitalize',
+														}}
+													>
+														{item.type} · {item.creatorName} ·{' '}
+														{new Date(item.createdAt).toLocaleString()}
+													</Text>
+												</View>
+												<ChevronRight size={18} color={colors.icon} />
+											</TouchableOpacity>
+											{item.type === 'post' ? (
+												<TouchableOpacity
+													onPress={() => setPostToReport(item)}
+													accessibilityRole="button"
+													accessibilityLabel={`Report post ${item.title}`}
+													style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+												>
+													<Flag size={17} color={colors.icon} />
+												</TouchableOpacity>
+											) : null}
 										</View>
 									))
 								) : (
@@ -860,9 +994,10 @@ export default function CommunityDashboardSheet({
 											textAlign: 'center',
 										}}
 									>
-										No activity matches this view.
+										{hasMorePosts ? 'Nothing in the activity loaded so far matches this view.' : 'No activity matches this view.'}
 									</Text>
 								)}
+								{activityRows < activities.length || hasMorePosts ? renderShowMore('Show older activity', () => void showMoreActivity(), isLoadingOlder) : null}
 							</>
 						) : null}
 						{tab === 'reports' && !dashboardFailed ? (
@@ -912,244 +1047,21 @@ export default function CommunityDashboardSheet({
 										</TouchableOpacity>
 									))}
 								</ScrollView>
-								{reports.length ? (
-									reports.map((report) => (
-										<View
-											key={report.id}
-											style={{
-												marginBottom: 10,
-												padding: 14,
-												borderRadius: 15,
-												backgroundColor: colors.surface,
-												borderWidth: 1,
-												borderColor: colors.border,
-											}}
-										>
-											<Text style={{ color: colors.text, fontWeight: '900' }}>
-												{report.title}
-											</Text>
-											<Text
-												style={{ marginTop: 4, color: colors.secondaryText }}
-											>
-												{report.reason}
-											</Text>
-											{report.details ? (
-												<Text
-													style={{
-														marginTop: 4,
-														color: colors.mutedText,
-														fontSize: 12,
-													}}
-												>
-													{report.details}
-												</Text>
-											) : null}
-											<Text
-												style={{
-													marginTop: 6,
-													color: colors.mutedText,
-													fontSize: 10,
-												}}
-											>
-												Reported by {report.reporterName} ·{' '}
-												{report.status.replace('_', ' ')}
-											</Text>
-											<View
-												style={{
-													flexDirection: 'row',
-													flexWrap: 'wrap',
-													gap: 6,
-													marginTop: 11,
-												}}
-											>
-												<TouchableOpacity
-													onPress={() => {
-														onClose();
-														if (report.targetType === 'event') {
-															router.push({ pathname: '/events', params: { targetId: report.targetId } } as Href);
-														} else {
-															router.push(`/post/${report.targetId}` as Href);
-														}
-													}}
-													style={{
-														flexDirection: 'row',
-														alignItems: 'center',
-														paddingHorizontal: 10,
-														paddingVertical: 8,
-														borderRadius: 10,
-														backgroundColor: colors.accent,
-													}}
-												>
-													<ExternalLink size={13} color={colors.onAccent} />
-													<Text
-														style={{
-															marginLeft: 4,
-															color: colors.onAccent,
-															fontWeight: '800',
-															fontSize: 11,
-														}}
-													>
-														View {report.targetType === 'event' ? 'Event' : 'Post'}
-													</Text>
-												</TouchableOpacity>
-												{(() => {
-													const isReportBusy =
-														busyId?.startsWith(report.id) ?? false;
-													const isAssignBusy =
-														busyId === `${report.id}:assign`;
-													const isDismissBusy =
-														busyId === `${report.id}:dismiss`;
-													const isResolveBusy =
-														busyId === `${report.id}:resolve`;
-													const isHideBusy =
-														busyId === `${report.id}:hide`;
-													return (
-														<>
-															{report.status === 'pending' ? (
-																<TouchableOpacity
-																	disabled={isReportBusy}
-																	onPress={() => void runReport(report, 'assign')}
-																	style={{
-																		paddingHorizontal: 10,
-																		paddingVertical: 8,
-																		borderRadius: 10,
-																		backgroundColor: colors.control,
-																		opacity:
-																			isReportBusy && !isAssignBusy ? 0.6 : 1,
-																		minWidth: 80,
-																		alignItems: 'center',
-																		justifyContent: 'center',
-																	}}
-																>
-																	{isAssignBusy ? (
-																		<ActivityIndicator
-																			size="small"
-																			color={colors.secondaryText}
-																		/>
-																	) : (
-																		<Text
-																			style={{
-																				color: colors.secondaryText,
-																				fontWeight: '800',
-																				fontSize: 11,
-																			}}
-																		>
-																			Assign to me
-																		</Text>
-																	)}
-																</TouchableOpacity>
-															) : null}
-															<TouchableOpacity
-																disabled={isReportBusy}
-																onPress={() => void runReport(report, 'dismiss')}
-																style={{
-																	paddingHorizontal: 10,
-																	paddingVertical: 8,
-																	borderRadius: 10,
-																	backgroundColor: colors.control,
-																	opacity:
-																		isReportBusy && !isDismissBusy ? 0.6 : 1,
-																	minWidth: 65,
-																	alignItems: 'center',
-																	justifyContent: 'center',
-																}}
-															>
-																{isDismissBusy ? (
-																	<ActivityIndicator
-																		size="small"
-																		color={colors.secondaryText}
-																	/>
-																) : (
-																	<Text
-																		style={{
-																			color: colors.secondaryText,
-																			fontWeight: '800',
-																			fontSize: 11,
-																		}}
-																	>
-																		Dismiss
-																	</Text>
-																)}
-															</TouchableOpacity>
-															<TouchableOpacity
-																disabled={isReportBusy}
-																onPress={() => void runReport(report, 'resolve')}
-																style={{
-																	flexDirection: 'row',
-																	alignItems: 'center',
-																	justifyContent: 'center',
-																	paddingHorizontal: 10,
-																	paddingVertical: 8,
-																	borderRadius: 10,
-																	backgroundColor: colors.successSurface,
-																	opacity:
-																		isReportBusy && !isResolveBusy ? 0.6 : 1,
-																	minWidth: 70,
-																}}
-															>
-																{isResolveBusy ? (
-																	<ActivityIndicator
-																		size="small"
-																		color={colors.successText}
-																	/>
-																) : (
-																	<>
-																		<CheckCircle2 size={13} color={colors.successText} />
-																		<Text
-																			style={{
-																				marginLeft: 4,
-																				color: colors.successText,
-																				fontWeight: '800',
-																				fontSize: 11,
-																			}}
-																		>
-																			Resolve
-																		</Text>
-																	</>
-																)}
-															</TouchableOpacity>
-															<TouchableOpacity
-																disabled={isReportBusy}
-																onPress={() => void runReport(report, 'hide')}
-																style={{
-																	flexDirection: 'row',
-																	alignItems: 'center',
-																	justifyContent: 'center',
-																	paddingHorizontal: 10,
-																	paddingVertical: 8,
-																	borderRadius: 10,
-																	backgroundColor: colors.destructiveSurface,
-																	opacity:
-																		isReportBusy && !isHideBusy ? 0.6 : 1,
-																	minWidth: 90,
-																}}
-															>
-																{isHideBusy ? (
-																	<ActivityIndicator
-																		size="small"
-																		color={colors.destructiveText}
-																	/>
-																) : (
-																	<>
-																		<EyeOff size={13} color={colors.destructive} />
-																		<Text
-																			style={{
-																				marginLeft: 4,
-																				color: colors.destructiveText,
-																				fontWeight: '800',
-																				fontSize: 11,
-																			}}
-																		>
-																			Hide content
-																		</Text>
-																	</>
-																)}
-															</TouchableOpacity>
-														</>
-													);
-												})()}
-											</View>
-										</View>
+								{areReportsTruncated ? (
+									<Text style={{ marginBottom: 10, color: colors.mutedText, fontSize: 12, lineHeight: 17 }}>
+										This Community has more reports than the app can show. Some may be missing here and in the counts.
+									</Text>
+								) : null}
+								{reportGroups.length ? (
+									reportGroups.slice(0, reportRows).map((group) => (
+										<CommunityReportGroupCard
+											key={group.key}
+											group={group}
+											mayHaveMore={areReportsTruncated}
+											busyId={busyId ?? ''}
+											onView={(reported) => openContent(reported.targetType, reported.targetId)}
+											onAction={(reports, action, busyKey) => void runReports(reports, action, busyKey)}
+										/>
 									))
 								) : (
 									<Text
@@ -1162,11 +1074,25 @@ export default function CommunityDashboardSheet({
 										No reports match this view.
 									</Text>
 								)}
+								{reportRows < reportGroups.length ? renderShowMore('Show more reports', () => setReportRows((rows) => rows + ROWS_PER_PAGE)) : null}
 							</>
 						) : null}
 					</ScrollView>
 				</SafeAreaView>
 			</SwipeDismissSurface>
+			<CustomModal
+				visible={postToReport !== null}
+				type="warning"
+				title="Report this post?"
+				message="It is added to this Community's reports for the team to review."
+				confirmText="Report post"
+				cancelText="Cancel"
+				isLoading={busyId?.startsWith('report-post:') ?? false}
+				onConfirm={() => void runReportPost()}
+				onCancel={() => setPostToReport(null)}
+				onClose={() => setPostToReport(null)}
+			/>
+			{memberActions}
 		</Modal>
 	);
 }

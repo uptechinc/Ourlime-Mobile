@@ -221,8 +221,13 @@ export type CommunityDashboardData = {
   pollCount: number;
   pendingRequestCount: number;
   openReportCount: number;
+  /** Newest first. Every event and poll, and the newest posts (see hasMorePosts). */
   activities: CommunityActivityItem[];
   reports: CommunityReportItem[];
+  /** Older posts can still be loaded. Missing in dashboards saved by earlier versions. */
+  hasMorePosts?: boolean;
+  /** The Community has more reports than the app loads, so the open count is a minimum. */
+  areReportsTruncated?: boolean;
 };
 
 export type CommunityActivityItem = {

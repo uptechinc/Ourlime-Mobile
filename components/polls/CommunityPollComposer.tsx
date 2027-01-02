@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Modal from '@/components/ui/SafeAreaModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X } from 'lucide-react-native';
+import { Eye, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import PollSettingsForm from './PollSettingsForm';
 import PollDraftsBar from './PollDraftsBar';
+import PollTemplateChips from './PollTemplateChips';
+import CommunityPollPreview from './CommunityPollPreview';
 import { pollDraftService } from '@/lib/services/PollDraftService';
 import { PollSettingsService, pollSettingsService } from '@/lib/services/PollSettingsService';
 import type { CommunityPollDraft, PollAudience, PollDraft, PollDraftQuestion, PollSettingsDraft, PollTemplate } from '@/lib/types/polls';
@@ -48,6 +50,7 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
+  const [isPreview, setIsPreview] = useState(false);
 
   const input = { padding: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text };
   const label = { color: colors.secondaryText, fontWeight: '800' as const, marginTop: 17, marginBottom: 7 };
@@ -64,7 +67,7 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
 
   const reset = () => {
     applyTemplate(PollSettingsService.TEMPLATES[0]);
-    setAudience('members'); setAudienceEventId(null); setResearch(false); setConsentText(''); setBreakdownIndex(null); setProblem(null); setDraftId(null);
+    setAudience('members'); setAudienceEventId(null); setResearch(false); setConsentText(''); setBreakdownIndex(null); setProblem(null); setDraftId(null); setIsPreview(false);
   };
 
   const buildDraft = (): Omit<PollDraft, 'id' | 'updatedAt'> => ({
@@ -91,9 +94,8 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
   const validate = (): string | null => {
     if (!question.trim()) return pollType === 'consultation' ? 'Give the consultation a title.' : 'Enter a poll question.';
     if (pollType === 'single') {
-      const labels = filled(options);
-      if (labels.length < 2) return 'Add at least two options.';
-      if (new Set(labels.map((text) => text.toLowerCase())).size !== labels.length) return 'Each option must be different.';
+      const optionsProblem = pollSettingsService.validateOptions(options);
+      if (optionsProblem) return optionsProblem;
     } else {
       for (const [index, entry] of questions.entries()) {
         if (!entry.text.trim()) return `Question ${index + 1} needs text.`;
@@ -104,6 +106,15 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
     if (audience === 'event' && !audienceEventId) return 'Choose the event whose registered people can vote.';
     return pollSettingsService.validate(settings);
   };
+
+  const openPreview = () => {
+    const issue = validate();
+    setProblem(issue);
+    if (!issue) setIsPreview(true);
+  };
+  const audienceText = audience === 'staff' ? 'This Community\'s admins and moderators'
+    : audience === 'event' ? `People registered for ${eventChoices.find((event) => event.id === audienceEventId)?.title ?? 'the chosen event'}`
+      : 'All members of this Community';
 
   const submit = async () => {
     const issue = validate();
@@ -163,16 +174,17 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
       <SwipeDismissSurface visible={visible} onDismiss={onClose} handleColor={colors.border} disabled={busy} accessibilityLabel="Swipe down to close poll creation" style={{ flex: 1, backgroundColor: colors.canvas }}>
         <SafeAreaView /* discipline-exempt safe-area-edges: the swipe surface applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
-            <Text style={{ flex: 1, color: colors.text, fontSize: 20, fontWeight: '900' }}>Create poll</Text>
+            <Text style={{ flex: 1, color: colors.text, fontSize: 20, fontWeight: '900' }}>{isPreview ? 'Preview' : 'Create poll'}</Text>
             <TouchableOpacity onPress={onClose} accessibilityLabel="Close"><X size={23} color={colors.icon} /></TouchableOpacity>
           </View>
           <KeyboardSafeView style={{ flex: 1 }}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: 45 }}>
+              {isPreview ? (
+                <CommunityPollPreview question={question} pollType={pollType} options={filled(options)} questions={questions.map((entry) => ({ ...entry, options: filled(entry.options) }))} settings={settings} audienceText={audienceText} />
+              ) : <>
               <PollDraftsBar uid={uid} kind="community" communityId={communityId} draftId={draftId} onDraftIdChange={setDraftId} buildDraft={buildDraft} onResume={resumeDraft} />
               <Text style={label}>Start from</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {pollSettingsService.templatesFor('community').map((item) => chip(item.id, item.label, template === item.id, () => applyTemplate(item)))}
-              </View>
+              <PollTemplateChips kind="community" selectedId={template} onSelect={applyTemplate} />
               <Text style={label}>Type</Text>
               <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
                 {chip('single', 'Single question', pollType === 'single', () => { setPollType('single'); setResearch(false); })}
@@ -251,6 +263,7 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
                   ) : null}
                 </View>
               ) : null}
+              </>}
               <View style={{ marginTop: 18, padding: 12, borderRadius: 14, backgroundColor: colors.successSurface }}>
                 <Text style={{ color: colors.successText, fontSize: 12 }}>
                   {settings.anonymous ? 'Anonymous: you will see totals only, never who voted.' : 'You will be able to see who chose each answer. Others see totals only.'}
@@ -258,8 +271,13 @@ export default function CommunityPollComposer({ visible, uid, communityId, onClo
                 </Text>
               </View>
               {problem ? <Text style={{ marginTop: 12, color: colors.destructiveText, fontWeight: '700' }}>{problem}</Text> : null}
+              <TouchableOpacity disabled={busy} onPress={() => { if (isPreview) setIsPreview(false); else openPreview(); }} accessibilityRole="button"
+                style={{ marginTop: 18, minHeight: 49, flexDirection: 'row', gap: 7, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+                {isPreview ? <Pencil size={17} color={colors.icon} /> : <Eye size={17} color={colors.icon} />}
+                <Text style={{ color: colors.text, fontWeight: '900' }}>{isPreview ? 'Back to edit' : 'Preview'}</Text>
+              </TouchableOpacity>
               <TouchableOpacity disabled={busy} onPress={() => void submit()} accessibilityRole="button"
-                style={{ marginTop: 18, minHeight: 49, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent }}>
+                style={{ marginTop: 10, minHeight: 49, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent }}>
                 {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={{ color: colors.onAccent, fontWeight: '900' }}>{settings.opensAt ? 'Schedule poll' : 'Publish poll'}</Text>}
               </TouchableOpacity>
             </ScrollView>

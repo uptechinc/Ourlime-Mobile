@@ -25,7 +25,8 @@ import PostVideoViewer, { type PostViewerVideo } from '@/components/media/PostVi
 import { FEED_BUFFER_OPTIONS, useFeedVideoRecovery } from '@/lib/hooks/useFeedVideoRecovery';
 import { useFeedPlaybackHoldStore, useIsFeedPlaybackHeld } from '@/lib/store/useFeedPlaybackHoldStore';
 import { useContentWidth } from '@/lib/hooks/useContentWidth';
-import { getPostMediaHeight } from '@/lib/helpers/responsiveLayout';
+import { useImageAspect } from '@/lib/hooks/useImageAspect';
+import { getPostMediaHeight, getWholeImageHeight } from '@/lib/helpers/responsiveLayout';
 
 type DisplayPostMedia = {
   id?: string;
@@ -51,10 +52,13 @@ function ImagePostItem({
   id,
   onLike,
   onOpen,
+  onAspect,
 }: {
   url: string;
   id?: string;
   onLike?: () => void;
+  /** Called with the photo's width divided by its height once it has loaded. */
+  onAspect?: (aspect: number) => void;
   /** A single tap opens the photo full screen. */
   onOpen?: () => void;
 }) {
@@ -100,6 +104,8 @@ function ImagePostItem({
         uri={url}
         style={{ width: '100%', height: '100%' }}
         recyclingKey={id ?? url}
+        contentFit="contain"
+        onAspect={onAspect}
       />
       <PlayfulFloatingHeart ref={heartRef} size={92} />
     </Pressable>
@@ -408,7 +414,12 @@ export default function ImageAndVideoPostSection({
   const scrollRef = useRef<ScrollView>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerVideo, setViewerVideo] = useState<PostViewerVideo | null>(null);
-  const mediaHeight = getPostMediaHeight(mediaWidth, windowHeight);
+  // A post with one photo takes the photo's own shape. Several share one height, each shown whole inside it.
+  const singlePhotoUrl = media.length === 1 && media[0].type === 'image' ? media[0].typeUrl : undefined;
+  const { aspect: singlePhotoAspect, handleAspect } = useImageAspect(singlePhotoUrl);
+  const mediaHeight = singlePhotoAspect
+    ? getWholeImageHeight(mediaWidth, windowHeight, singlePhotoAspect)
+    : getPostMediaHeight(mediaWidth, windowHeight);
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   // Rotating or resizing changes the slide width, which would leave the carousel between two slides.
@@ -484,6 +495,7 @@ export default function ImageAndVideoPostSection({
                 id={item.id}
                 onLike={onLike}
                 onOpen={() => handleOpenPhoto(index)}
+                onAspect={singlePhotoUrl ? handleAspect : undefined}
               />
             ) : null}
           </View>

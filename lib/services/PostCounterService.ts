@@ -1,3 +1,4 @@
+import { FirebaseError } from 'firebase/app';
 import {
   collection,
   doc,
@@ -39,12 +40,14 @@ const readCount = (value: unknown): number => {
 /**
  * Owns where a post's comment/share counters live.
  * Community posts keep every counter in communityVariantDetailsCounter/{postId} (same as the web);
- * home feed posts use the likesCount collection. A community post's commentCount is written only by the
+ * home feed posts use the likesCount collection, and a Lime keeps its comment total in reels/{id}.stats.comments
+ * (CommentService changes that one together with the comment). A community post's commentCount is written only by the
  * countCommunityComment* Cloud Functions, so the app never adjusts it.
  */
 export class PostCounterService {
   private static instance: PostCounterService;
   private readonly communityPostCache = new Map<string, boolean>();
+  private readonly limeCache = new Map<string, boolean>();
 
   private constructor() {}
 
@@ -60,6 +63,20 @@ export class PostCounterService {
     const isCommunity = snapshot?.exists() === true;
     this.communityPostCache.set(postId, isCommunity);
     return isCommunity;
+  }
+
+  public async isLime(postId: string): Promise<boolean> {
+    const cached = this.limeCache.get(postId);
+    if (cached !== undefined) return cached;
+    try {
+      const isLime = (await getDoc(doc(db, 'reels', postId))).exists();
+      this.limeCache.set(postId, isLime);
+      return isLime;
+    } catch (error: unknown) {
+      // The rules answer a Lime that does not exist with "permission denied"; anything else is asked again next time.
+      if (error instanceof FirebaseError && error.code === 'permission-denied') this.limeCache.set(postId, false);
+      return false;
+    }
   }
 
   /** Adds `delta` to a post's comment or share counter and returns the new value when it can be read. */

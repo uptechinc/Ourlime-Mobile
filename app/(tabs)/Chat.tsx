@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Archive, CircleAlert, List, MessageCircle, Search, UsersRound } from 'lucide-react-native';
+import BusinessChatsEntry from '@/components/chat/businessChat/BusinessChatsEntry';
 import OfflineNote from '@/components/chat/group/community/OfflineNote';
 import AddToListSheet from '@/components/chat/group/list/AddToListSheet';
 import ChatFilterChips from '@/components/chat/group/list/ChatFilterChips';
@@ -14,6 +15,7 @@ import ChatListSkeleton from '@/components/chat/group/list/ChatListSkeleton';
 import ChatRow from '@/components/chat/group/list/ChatRow';
 import ChatSelectionBar from '@/components/chat/group/list/ChatSelectionBar';
 import ChatSelectionSheets, { type SelectionSheet } from '@/components/chat/group/list/ChatSelectionSheets';
+import ChatPeopleResults from '@/components/chat/group/list/ChatPeopleResults';
 import CommunityHeadingRow from '@/components/chat/group/list/CommunityHeadingRow';
 import ManageListsSheet from '@/components/chat/group/list/ManageListsSheet';
 import NewChatSheets, { type NewSheet } from '@/components/chat/group/list/NewChatSheets';
@@ -54,6 +56,7 @@ export default function ChatTabScreen() {
 
   // Push notifications of archived 1:1 chats are held back with this copy on the phone.
   const { people } = list;
+  const knownIds = new Set(people.map((person) => person.uid));
   const archivedIds = people.filter((person) => person.isArchived).map((person) => person.uid).join(',');
   const hasPeople = people.length > 0;
   useEffect(() => {
@@ -78,6 +81,9 @@ export default function ChatTabScreen() {
     }
     router.push({ pathname: '/chat/[id]', params: { id: person.uid } });
   }, [currentUserId, router]);
+
+  /** Somebody there is no chat with yet; the chat screen says so when they can't be messaged. */
+  const openNewPerson = (userId: string): void => router.push({ pathname: '/chat/[id]', params: { id: userId } });
 
   const handlePress = useCallback((item: ChatListItem): void => {
     if (isSelecting) toggle(item);
@@ -110,7 +116,8 @@ export default function ChatTabScreen() {
   const renderEmpty = () => {
     if (list.isLoading) return <ChatListSkeleton isSquare={filter === 'communities'} />;
     if (listError) return <ChatListNotice Icon={CircleAlert} isError title="Chats are unavailable" message={listError} actionLabel="Try again" onAction={list.refresh} />;
-    if (isSearching) return <ChatListNotice Icon={Search} title="No chats found" message={`Nothing matches "${search.trim()}".`} />;
+    // The people below say whether anybody was found.
+    if (isSearching) return isSelecting ? <ChatListNotice Icon={Search} title="No chats found" message={`Nothing matches "${search.trim()}".`} /> : null;
     if (chosenList) return <ChatListNotice Icon={List} title={`No chats in ${chosenList.name}`} message="Hold a chat, then choose List." />;
     if (filter === 'unread') return <ChatListNotice Icon={MessageCircle} title="You're all caught up" message="Chats with new messages appear here." />;
     if (filter === 'archived') return <ChatListNotice Icon={Archive} title="No archived chats" message="Swipe a chat to the left to archive it." />;
@@ -147,9 +154,14 @@ export default function ChatTabScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: 24 }}
-        ListHeaderComponent={listError && list.rows.length > 0 ? <OfflineNote message="Showing saved chats." onRetry={list.refresh} /> : null}
+        ListHeaderComponent={(
+          <>
+            {listError && list.rows.length > 0 ? <OfflineNote message="Showing saved chats." onRetry={list.refresh} /> : null}
+            {filter === 'all' && !chosenList && !isSearching && !isSelecting ? <BusinessChatsEntry userId={currentUserId} /> : null}
+          </>
+        )}
         ListEmptyComponent={renderEmpty()}
-        ListFooterComponent={list.hasMore && !isSearching && (chosenList ? hasUnloadedPeople(list.items, chosenList) : filter !== 'communities' && list.rows.length > 0) ? (
+        ListFooterComponent={isSearching ? (isSelecting || list.isLoading ? null : <ChatPeopleResults search={search} knownIds={knownIds} isOnlyResult={list.rows.length === 0} onOpen={openNewPerson} />) : list.hasMore && (chosenList ? hasUnloadedPeople(list.items, chosenList) : filter !== 'communities' && list.rows.length > 0) ? (
           <Pressable accessibilityRole="button" onPress={() => void list.loadMore()} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: colors.accentText, fontSize: 14, fontWeight: '700' }}>Load older chats</Text>
           </Pressable>
@@ -175,6 +187,7 @@ export default function ChatTabScreen() {
       <NewChatSheets
         sheet={sheet} viewerId={currentUserId} people={people} onOpen={openSheet} onClose={closeSheet}
         onSelectPerson={(person) => { closeSheet(); openPerson(person); }}
+        onOpenPerson={(userId) => { closeSheet(); openNewPerson(userId); }}
       />
     </SafeAreaView>
   );

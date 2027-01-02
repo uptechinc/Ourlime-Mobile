@@ -1,6 +1,7 @@
 export const NOTIFICATION_TYPES = [
   'friend_request', 'friend_accepted', 'friend_declined', 'follow', 'like', 'comment', 'repost', 'mention',
   'community_invite', 'community_join_request', 'project_invite', 'community_project_link', 'role_change', 'community_report', 'report_action',
+  'group_event', 'group_announcement_reply',
   'community_accepted', 'community_rejected', 'community_removed', 'event_cancelled', 'beta_management',
   'child_safety_case', 'support_ticket',
   'task_assigned', 'project_update', 'project_reminder',

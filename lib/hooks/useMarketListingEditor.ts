@@ -107,6 +107,14 @@ export function useMarketListingEditor(productId: string | null) {
     });
   }, []);
 
+  /** A cropped photo takes the place of the picked one. It gets its own key, so an upload of the old one can't claim it. */
+  const replaceGalleryImage = useCallback((key: string, uri: string) => {
+    setForm((current) => ({
+      ...current,
+      gallery: current.gallery.map((entry) => entry.key === key && entry.kind === 'local' ? { ...entry, key: `local-${marketListingFormService.createId()}`, uri, uploadPath: null, mimeType: 'image/jpeg' } : entry),
+    }));
+  }, []);
+
   const removeGalleryImage = useCallback((key: string) => {
     setForm((current) => {
       const image = current.gallery.find((entry) => entry.key === key);
@@ -166,7 +174,7 @@ export function useMarketListingEditor(productId: string | null) {
 
   return {
     isEditing, form, listing, loadState, loadError, reload: load, hasRestoredDraft, step, setStep, categories, baseColors, stepErrors,
-    update, updateVariant, setCurrency, setCover, addGalleryMedia, removeGalleryImage, discardDraft, save, progress, saveError, clearSaveError: () => setSaveError(null),
+    update, updateVariant, setCurrency, setCover, addGalleryMedia, replaceGalleryImage, removeGalleryImage, discardDraft, save, progress, saveError, clearSaveError: () => setSaveError(null),
   };
 }
 

@@ -13,6 +13,8 @@ import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScre
 import AdminSection from '@/components/admin/AdminSection';
 import AdminState from '@/components/admin/AdminState';
 import AdminToolbar from '@/components/admin/AdminToolbar';
+import MobileAdminExportModal from '@/components/admin/MobileAdminExportModal';
+import { PAGE_ACCESS_EXPORT_COLUMNS } from '@/lib/helpers/adminExportColumns';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
 import {
@@ -175,6 +177,7 @@ export default function PageAccessAdminSection() {
 	const [navigationFilter, setNavigationFilter] = useState<PageAccessNavigationFilter>('all');
 	const [dateRange, setDateRange] = useState<AdminDateRange>({ preset: 'all' });
 	const [sort, setSort] = useState<PageAccessSortValue>(DEFAULT_PAGE_ACCESS_SORT);
+	const [exportOpen, setExportOpen] = useState(false);
 	const [auditQuery, setAuditQuery] = useState('');
 	const [auditDateRange, setAuditDateRange] = useState<AdminDateRange>({ preset: 'all' });
 	const [auditSort, setAuditSort] = useState<PageAccessAuditSort>(DEFAULT_PAGE_ACCESS_AUDIT_SORT);
@@ -397,6 +400,7 @@ export default function PageAccessAdminSection() {
 				refreshing={refreshing}
 				footer={selectionFooter}
 				overflowActions={[
+					{ key: 'export', label: 'Export pages', icon: 'download', description: `${filtered.length} pages with the current filters`, onPress: () => setExportOpen(true) },
 					{
 						key: 'initialize',
 						label: 'Initialize defaults',
@@ -477,6 +481,7 @@ export default function PageAccessAdminSection() {
 							))}
 				</View>
 			</AdminScreen>
+			<MobileAdminExportModal visible={exportOpen} onClose={() => setExportOpen(false)} filename="page-access" title="Page access" columns={PAGE_ACCESS_EXPORT_COLUMNS} data={filtered} periodLabel={`${filtered.length} pages with the current filters`} sheetName="Page access" />
 
 			<Modal visible={Boolean(editing && editor)} transparent statusBarTranslucent navigationBarTranslucent animationType="none" presentationStyle="overFullScreen" onRequestClose={closeEditor}>
 				<SwipeDismissSurface

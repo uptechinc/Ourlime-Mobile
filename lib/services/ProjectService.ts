@@ -51,6 +51,7 @@ import type {
   FileAttachment,
   FullTaskInput,
   Milestone,
+  MilestoneFieldUpdate,
   PickedTaskFile,
   ProjectLoadError,
   ProjectPlanTier,
@@ -781,15 +782,20 @@ export class ProjectService {
    * Creates a milestone through the server (validated, recorded in the project activity) and returns its id, so a new
    * project's starter tasks can be linked to it. The id is chosen here, so a retried create is applied once.
    */
-  public async createMilestone(projectId: string, input: { name: string; dueDate?: string; color?: string; description?: string }): Promise<string> {
+  public async createMilestone(projectId: string, input: { name: string; dueDate?: string; color?: string; description?: string; ownerId?: string }): Promise<string> {
     const name = input.name.trim().slice(0, MILESTONE_NAME_LIMIT);
     if (!name) throw new Error('Milestone title is required');
     const milestoneId = await contentDraftService.newId();
     await this.projectAction(['milestone_create', projectId, milestoneId], {
       action: 'milestone_create', projectId, milestoneId,
-      fields: { name, description: (input.description ?? '').trim(), dueDate: input.dueDate || '', color: input.color || 'bg-emerald-500', ownerId: '' },
+      fields: { name, description: (input.description ?? '').trim(), dueDate: input.dueDate || '', color: input.color || 'bg-emerald-500', ownerId: input.ownerId || '' },
     });
     return milestoneId;
+  }
+
+  /** Changes only the fields given. The server allows the person who added the milestone and project managers. */
+  public async updateMilestone(projectId: string, milestoneId: string, fields: MilestoneFieldUpdate): Promise<void> {
+    await this.projectAction(['milestone_update', projectId, milestoneId, fields], { action: 'milestone_update', projectId, milestoneId, fields });
   }
 
   private mapMilestone(id: string, data: DocumentData): Milestone {
@@ -1068,7 +1074,7 @@ export class ProjectService {
       dependencies: Array.isArray(data.dependencies) ? data.dependencies.map((id) => this.readString(id)).filter(Boolean) : [],
       recurrence: this.readRecurrence(data.recurrence),
       version: this.readNumber(data.version),
-      createdAt: this.readString(data.createdAt),
+      createdAt: this.readIsoTime(data.createdAt) ?? '',
       updatedAt: this.readString(data.updatedAt),
       subTasks: this.mapSubTasks(data.subTasks),
       comments: Array.isArray(data.comments) ? (data.comments as Comment[]).map((comment) => ({ ...comment, author: comment.userId || comment.author })) : [],

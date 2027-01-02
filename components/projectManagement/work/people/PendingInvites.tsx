@@ -10,6 +10,7 @@ import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { PROJECT_ROLE_COPY } from '@/lib/services/ProjectPermissionMatrix';
 import type { ProjectEmailInvitation, TeamMember } from '@/lib/types/project';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type PendingInvitesProps = {
   people: TeamMember[];
@@ -77,7 +78,7 @@ export default function PendingInvites({ people, emails, canManage, onOpenMenu, 
       <ProjectActionSheet visible={menu !== null} title={menu?.email ?? ''} subtitle={menu ? `Invited as ${PROJECT_ROLE_COPY[menu.role].label}` : undefined} onClose={() => setMenu(null)}>
         {menu ? <>
           <ProjectSheetRow label="Resend invitation" icon={<Send size={18} color={colors.icon} />} onPress={() => { setMenu(null); void run(menu, onResendEmail, `Sent again to ${menu.email}`); }} />
-          <ProjectSheetRow label="Cancel invitation" tone="danger" icon={<UserX size={18} color={colors.destructive} />} onPress={() => { setMenu(null); setRemoving(menu); }} />
+          <ProjectSheetRow label="Cancel invitation" tone="danger" icon={<UserX size={18} color={colors.destructive} />} onPress={() => { setMenu(null); afterModalClose(() => setRemoving(menu)); }} />
         </> : null}
       </ProjectActionSheet>
       <CustomModal visible={removing !== null} type="danger" title="Cancel invitation?" message={`${removing?.email ?? ''} will no longer be able to join with this invitation.`} confirmText="Cancel invitation" cancelText="Keep"

@@ -2,11 +2,12 @@ import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { CloudOff, FolderKanban, Link2Off, LogIn } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { projectColorHex } from '@/components/projectManagement/projectColors';
 import { ProjectButton, ProjectEmptyState, ProjectScreenHeader } from '@/components/projectManagement/ProjectUiParts';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAppData } from '@/lib/contexts/AppDataContext';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useProjectJoin } from '@/lib/hooks/useProjectJoin';
 import { deepLinkService } from '@/lib/services/DeepLinkService';
@@ -17,6 +18,7 @@ import { projectInvitePath } from '@/lib/types/projectWork';
 export default function JoinProjectScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const { activeUserId } = useAppData();
   const { token = '' } = useLocalSearchParams<{ token: string }>();
   const handleJoined = useCallback((projectId: string): void => { router.replace({ pathname: '/projectManagement/[id]', params: { id: projectId } }); }, [router]);
@@ -56,6 +58,7 @@ export default function JoinProjectScreen() {
     <SafeAreaView /* discipline-exempt safe-area-edges: the screen header applies the top inset */ edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ProjectScreenHeader title="Join project" onBack={handleBack} />
       <View style={styles.content}>{renderContent()}</View>
+      <View style={{ paddingBottom: insets.bottom }}><CopyrightFooter /></View>
     </SafeAreaView>
   );
 }

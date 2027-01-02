@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { CheckCircle2, Trash2, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';

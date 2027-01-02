@@ -5,6 +5,7 @@ import { toast } from 'sonner-native';
 import AdminButton from '@/components/admin/AdminButton';
 import AdminDialog from '@/components/admin/AdminDialog';
 import AdminListRow from '@/components/admin/AdminListRow';
+import AdminMemberPicker, { type AdminPickedMember } from '@/components/admin/AdminMemberPicker';
 import AdminOverflowMenu from '@/components/admin/AdminOverflowMenu';
 import { AdminChoiceList, AdminReasonField } from '@/components/admin/AdminReviewCard';
 import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScreen';
@@ -18,6 +19,7 @@ import {
 	CHILD_SAFETY_CATEGORY_LABELS,
 	type ChildSafetyAction,
 	type ChildSafetyCaseActionInput,
+	type ChildSafetyDangerAnswer,
 	type ChildSafetyPriority,
 	type ChildSafetyReportRecord,
 	type ChildSafetyStatus,
@@ -27,9 +29,10 @@ type ChildSafetyCaseDetailScreenProps = { queueRoute?: Href };
 
 /** One reviewer action waiting for its note (and, for status/priority, its new value) in the action dialog. */
 type PendingCaseAction =
-	| { kind: 'simple'; action: Exclude<ChildSafetyAction, 'set_status' | 'set_priority' | 'authority_referral'>; title: string; description: string; confirmLabel: string; tone: 'positive' | 'pending' | 'danger'; icon: AdminIconName }
+	| { kind: 'simple'; action: Exclude<ChildSafetyAction, 'set_status' | 'set_priority' | 'authority_referral' | 'transfer'>; title: string; description: string; confirmLabel: string; tone: 'positive' | 'pending' | 'danger'; icon: AdminIconName }
 	| { kind: 'status' }
 	| { kind: 'priority' }
+	| { kind: 'transfer' }
 	| { kind: 'referral' };
 
 const STATUS_OPTIONS: readonly ChildSafetyStatus[] = ['submitted', 'under_review', 'escalated', 'action_required', 'resolved', 'reported_to_authority', 'closed'];
@@ -42,6 +45,11 @@ const toLabel = (value: string): string => {
 	return words.charAt(0).toUpperCase() + words.slice(1);
 };
 const priorityTone = (priority: ChildSafetyPriority): AdminToneName => (priority === 'critical' ? 'danger' : priority === 'high' ? 'pending' : 'neutral');
+const DANGER_PILLS: { readonly [answer in ChildSafetyDangerAnswer]: { label: string; tone: AdminToneName } } = {
+	yes: { label: 'Child in immediate danger', tone: 'danger' },
+	unsure: { label: 'Immediate danger: not sure', tone: 'pending' },
+	no: { label: 'No immediate danger', tone: 'neutral' },
+};
 const statusTone = (status: ChildSafetyStatus): AdminToneName => {
 	if (status === 'resolved' || status === 'closed' || status === 'reported_to_authority') return 'positive';
 	if (status === 'escalated' || status === 'action_required') return 'danger';
@@ -67,6 +75,7 @@ export default function ChildSafetyCaseDetailScreen({
 	const [confirmPurge, setConfirmPurge] = useState(false);
 	const [nextStatus, setNextStatus] = useState<ChildSafetyStatus | null>(null);
 	const [nextPriority, setNextPriority] = useState<ChildSafetyPriority | null>(null);
+	const [nextReviewer, setNextReviewer] = useState<AdminPickedMember | null>(null);
 	// Synchronous guard against a second tap before `busy` re-renders the buttons as disabled.
 	const busyRef = useRef(false);
 
@@ -154,6 +163,7 @@ export default function ChildSafetyCaseDetailScreen({
 	const openAction = (next: PendingCaseAction) => {
 		setNoteError(null);
 		if (next.kind === 'status') setNextStatus(report?.status ?? null);
+		if (next.kind === 'transfer') setNextReviewer(null);
 		if (next.kind === 'priority') setNextPriority(report?.priority ?? null);
 		setPending(next);
 	};
@@ -171,6 +181,10 @@ export default function ChildSafetyCaseDetailScreen({
 		}
 		if (pending.kind === 'priority') {
 			if (nextPriority) void handleAction('set_priority', { priority: nextPriority });
+			return;
+		}
+		if (pending.kind === 'transfer') {
+			if (nextReviewer) void handleAction('transfer', { assignedReviewerId: nextReviewer.userId });
 			return;
 		}
 		if (pending.kind === 'referral') {
@@ -209,6 +223,9 @@ export default function ChildSafetyCaseDetailScreen({
 		? [
 			simpleAction('note', 'Add note', 'edit-3', 'Adds your note to the case history.', 'positive'),
 			simpleAction('assign', 'Assign to me', 'user-check', 'You become the reviewer for this case.', 'positive'),
+			...(report.assignedReviewerId ? [simpleAction('release', 'Release case', 'user-minus', 'Nobody is assigned any more and the case goes back to submitted.')] : []),
+			// The server lets administrators only hand a case to somebody else.
+			...(isAdminRoute ? [{ key: 'transfer', label: 'Transfer to a reviewer…', icon: 'repeat' as const, disabled: busy, onPress: () => openAction({ kind: 'transfer' }) }] : []),
 			simpleAction('escalate', 'Escalate', 'trending-up', 'Raises the case for senior review.'),
 			simpleAction('moderation_action', 'Hide & preserve', 'eye-off', 'Hides the reported content and preserves it as evidence.'),
 			report.legalHold
@@ -233,11 +250,14 @@ export default function ChildSafetyCaseDetailScreen({
 			? { title: 'Change status?', description: 'Choose the new status and give the reason.', confirmLabel: 'Apply status', tone: 'pending' as const, icon: 'flag' as const }
 			: pending.kind === 'priority'
 				? { title: 'Change priority?', description: 'Choose the new priority and give the reason.', confirmLabel: 'Apply priority', tone: 'pending' as const, icon: 'alert-circle' as const }
+				: pending.kind === 'transfer'
+					? { title: 'Transfer this case?', description: 'The member you choose must already have reviewer access.', confirmLabel: 'Transfer', tone: 'pending' as const, icon: 'repeat' as const }
 				: pending.kind === 'referral'
 					? { title: 'Record authority referral?', description: `Records a referral to ${authorityName.trim() || 'the authority'}${authorityReference.trim() ? ` (reference ${authorityReference.trim()})` : ''}.`, confirmLabel: 'Record referral', tone: 'pending' as const, icon: 'send' as const }
 					: pending;
 
 	const choiceUnchanged = (pending?.kind === 'status' && (!nextStatus || nextStatus === report?.status))
+		|| (pending?.kind === 'transfer' && !nextReviewer)
 		|| (pending?.kind === 'priority' && (!nextPriority || nextPriority === report?.priority));
 
 	const inputStyle = [
@@ -296,6 +316,7 @@ export default function ChildSafetyCaseDetailScreen({
 				<View style={{ gap: space.lg }}>
 					<AdminSection title="Summary" tone={report.priority === 'critical' ? 'danger' : 'neutral'}>
 						<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+							<AdminStatusPill label={DANGER_PILLS[report.immediateDanger]?.label ?? 'Immediate danger: not recorded'} tone={DANGER_PILLS[report.immediateDanger]?.tone ?? 'pending'} />
 							<AdminStatusPill label={toLabel(report.priority)} tone={priorityTone(report.priority)} />
 							<AdminStatusPill label={toLabel(report.status)} tone={statusTone(report.status)} />
 							{report.legalHold ? <AdminStatusPill label="Legal hold" tone="pending" /> : null}
@@ -304,6 +325,7 @@ export default function ChildSafetyCaseDetailScreen({
 						<Text selectable style={[type.meta, { color: colors.mutedText }]}>
 							Target: {report.target.type} · {report.target.id}
 						</Text>
+						<Text style={[type.meta, { color: colors.mutedText }]}>Reviewer: {report.assignedReviewerName || report.assignedReviewerId || 'nobody yet'}</Text>
 						<Text selectable style={[type.body, { color: colors.secondaryText }]}>{report.description}</Text>
 					</AdminSection>
 
@@ -400,6 +422,9 @@ export default function ChildSafetyCaseDetailScreen({
 							onChange={setNextPriority}
 							options={PRIORITY_OPTIONS.map((option) => ({ value: option, label: toLabel(option) }))}
 						/>
+					) : null}
+					{pending?.kind === 'transfer' ? (
+						<AdminMemberPicker label="New reviewer" value={nextReviewer} onChange={setNextReviewer} disabled={busy} excludeIds={report?.assignedReviewerId ? [report.assignedReviewerId] : []} />
 					) : null}
 					{noteField}
 				</View>

@@ -23,6 +23,7 @@ import LimesTab from '@/components/profile/LimesTab';
 import ProfileRepostsTab from '@/components/profile/ProfileRepostsTab';
 import AboutTab from '@/components/profile/AboutTab';
 import GalleryTab from '@/components/profile/GalleryTab';
+import { ProfileConnectionsList, ProfileFriendsList } from '@/components/profile/ProfilePeople';
 import ProfileSkeleton from '@/components/profile/ProfileSkeleton';
 import { DeletedPostCardsSkeleton } from '@/components/profile/ProfileTabSkeletons';
 import { useProfileResource } from '@/lib/hooks/useProfileResource';
@@ -62,7 +63,10 @@ type ProfileModalState = {
   action?: 'block' | 'unblock' | 'report' | 'cancel_friend_request';
 };
 
-type PublicProfileTab = 'timeline' | 'limes' | 'reposts' | 'friends' | 'communities' | 'about' | 'gallery' | 'deleted_posts';
+type PublicProfileTab = 'timeline' | 'limes' | 'reposts' | 'friends' | 'followers' | 'following' | 'communities' | 'about' | 'gallery' | 'deleted_posts';
+
+/** What a member's profile shows to everyone who may see it. */
+const PROFILE_TABS: PublicProfileTab[] = ['timeline', 'limes', 'reposts', 'friends', 'followers', 'following', 'communities', 'about', 'gallery'];
 
 export default function UserProfileScreen() {
   const router = useRouter();
@@ -73,6 +77,7 @@ export default function UserProfileScreen() {
 
   const [isFollowing, setIsFollowing] = useState(false);
   const [friendshipStatus, setFriendshipStatus] = useState<'none' | 'outgoing' | 'incoming' | 'accepted'>('none');
+  const [isFriendshipChecked, setIsFriendshipChecked] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [isBlockedByMe, setIsBlockedByMe] = useState(false);
   const [isBlockedByOther, setIsBlockedByOther] = useState(false);
@@ -171,6 +176,7 @@ export default function UserProfileScreen() {
           if (checkId !== relationshipCheckRef.current || friendMutationRef.current) return;
           setIsFollowing(isFol);
           setFriendshipStatus(fStatus);
+          setIsFriendshipChecked(true);
           setIsBlockedByMe(publicProfileResource.data?.isBlockedByMe === true || blockStatus.isBlockedByMe);
           setIsBlockedByOther(publicProfileResource.data?.isBlockedByOther === true || blockStatus.isBlockedByOther);
         }
@@ -347,7 +353,11 @@ export default function UserProfileScreen() {
 
   const isOwnProfile = profile && currentUserId && profile.uid === currentUserId;
   const displayName = profile ? `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || profile.userName : username || 'User';
-  const canViewPrivateContent = !profile || profile.visibility !== 'private' || isOwnProfile || friendshipStatus === 'accepted';
+  const isFriend = friendshipStatus === 'accepted'
+    // Until the friendship is checked, the friends loaded with the profile tell.
+    || (!isFriendshipChecked && profileDetails.friends.some((friend) => friend.id === currentUserId));
+  // 'friends' and 'private' both keep everything below the header for the member's friends, like on the website.
+  const canViewContent = !profile || (profile.visibility ?? 'public') === 'public' || Boolean(isOwnProfile) || isFriend;
   const coverImage = profile?.coverPhoto || profile?.coverImage || profile?.coverPicture;
 
   return (
@@ -497,11 +507,15 @@ export default function UserProfileScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{profile.postsCount ?? 0}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>Posts</Text>
               </View>
-              <View style={{ marginRight: 24, alignItems: 'center' }}>
+              <TouchableOpacity onPress={() => setActiveTab('followers')} disabled={!canViewContent} accessibilityRole="button" accessibilityLabel={`${profile.followersCount ?? 0} followers`} hitSlop={8} style={{ marginRight: 24, alignItems: 'center' }}>
                 <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{profile.followersCount ?? 0}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>Followers</Text>
-              </View>
-              <TouchableOpacity onPress={() => { if (canViewPrivateContent) setActiveTab('friends'); }} disabled={!canViewPrivateContent} accessibilityRole="button" accessibilityLabel={`${profile.friendsCount ?? 0} friends`} hitSlop={8} style={{ alignItems: 'center' }}>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setActiveTab('following')} disabled={!canViewContent} accessibilityRole="button" accessibilityLabel={`${profile.followingCount ?? 0} following`} hitSlop={8} style={{ marginRight: 24, alignItems: 'center' }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{profile.followingCount ?? 0}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>Following</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setActiveTab('friends')} disabled={!canViewContent} accessibilityRole="button" accessibilityLabel={`${profile.friendsCount ?? 0} friends`} hitSlop={8} style={{ alignItems: 'center' }}>
                 <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{profile.friendsCount ?? 0}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedText }}>Friends</Text>
               </TouchableOpacity>
@@ -509,22 +523,23 @@ export default function UserProfileScreen() {
           </View>
 
           {/* ── Public Sliding Tab Selection Bar ── */}
-          {canViewPrivateContent ? <ScrollView
+          {!canViewContent ? (
+            <View style={{ padding: 22, alignItems: 'center', backgroundColor: colors.surface }}>
+              <Ionicons name="lock-closed-outline" size={26} color={colors.icon} />
+              <Text style={{ color: colors.text, fontWeight: '700', marginTop: 8 }}>{profile.visibility === 'private' ? 'This account is private.' : 'Only friends can see this profile.'}</Text>
+              <Text style={{ color: colors.secondaryText, marginTop: 4, textAlign: 'center' }}>Become friends with @{profile.userName} to see their posts, Limes, photos and friends.</Text>
+            </View>
+          ) : null}
+          {canViewContent || isAdmin ? <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}
             contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8 }}
           >
             {([
-              'timeline',
-              'limes',
-              'reposts',
-              'friends',
-              'communities',
-              'about',
-              'gallery',
+              ...(canViewContent ? PROFILE_TABS : []),
               ...(isAdmin ? ['deleted_posts' as const] : []),
-            ] as const).map((tab) => {
+            ]).map((tab) => {
               const isActive = activeTab === tab;
               const label =
                 tab === 'timeline'
@@ -564,10 +579,10 @@ export default function UserProfileScreen() {
                 </TouchableOpacity>
               );
             })}
-          </ScrollView> : <View style={{ padding: 22, alignItems: 'center', backgroundColor: colors.surface }}><Ionicons name="lock-closed-outline" size={26} color={colors.icon} /><Text style={{ color: colors.secondaryText, marginTop: 8 }}>This account is private.</Text></View>}
+          </ScrollView> : null}
 
           {/* ── Tab Content Views ── */}
-          {canViewPrivateContent ? <View style={getProfileThemePreset(profile?.profileTheme) ? [themedContentCard(colors.canvas), { paddingTop: 12 }] : { marginTop: 12 }}>
+          {canViewContent || (isAdmin && activeTab === 'deleted_posts') ? <View style={getProfileThemePreset(profile?.profileTheme) ? [themedContentCard(colors.canvas), { paddingTop: 12 }] : { marginTop: 12 }}>
             {activeTab === 'timeline' && (
               <TimelineTab userId={profile ? profile.uid : username} />
             )}
@@ -580,12 +595,11 @@ export default function UserProfileScreen() {
               <ProfileRepostsTab userId={profile ? profile.uid : username} refreshKey={tabRefreshKey} />
             )}
 
-            {activeTab === 'friends' && (
-              <View style={{ padding: 16, backgroundColor: colors.surface, borderRadius: 16, marginHorizontal: 16 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 12 }}>Friends</Text>
-                {profileDetails.friends.length ? profileDetails.friends.map((friend: PublicProfileResult['friends'][number]) => <TouchableOpacity key={friend.id} onPress={() => router.push({ pathname: '/profile/[username]', params: { username: friend.userName } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}><UserAvatar userId={friend.id} profileImage={friend.profileImage} firstName={friend.name} size={42} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={{ fontWeight: '700', color: colors.text }}>{friend.name}</Text><Text numberOfLines={1} style={{ color: colors.mutedText, marginTop: 2 }}>@{friend.userName}</Text></View></TouchableOpacity>) : <Text style={{ fontSize: 13, color: colors.mutedText }}>No visible friends.</Text>}
-              </View>
-            )}
+            {activeTab === 'friends' && <ProfileFriendsList viewerId={currentUserId ?? ''} friends={profileDetails.friends} />}
+
+            {(activeTab === 'followers' || activeTab === 'following') && profile ? (
+              <ProfileConnectionsList key={activeTab} ownerId={profile.uid} viewerId={currentUserId ?? ''} section={activeTab} refreshKey={tabRefreshKey} />
+            ) : null}
 
             {activeTab === 'communities' && (
               <View style={{ padding: 16, backgroundColor: colors.surface, borderRadius: 16, marginHorizontal: 16 }}>
@@ -599,7 +613,7 @@ export default function UserProfileScreen() {
             )}
 
             {activeTab === 'gallery' && (
-              <GalleryTab userId={profile ? profile.uid : username} />
+              <GalleryTab userId={profile ? profile.uid : username} refreshKey={tabRefreshKey} />
             )}
 
             {activeTab === 'deleted_posts' && (

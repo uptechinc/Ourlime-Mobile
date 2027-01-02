@@ -232,7 +232,7 @@ export function LinkPreviewMessage({
         <Image
           source={{ uri: preview.image }}
           style={{ width: '100%', height: 145, backgroundColor: isOwn ? 'rgba(0,0,0,0.1)' : colors.control }}
-          resizeMode="cover"
+          resizeMode="contain"
         />
       ) : null}
 

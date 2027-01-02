@@ -1,4 +1,5 @@
-import { Modal, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { Ionicons } from '@expo/vector-icons';
 import { termsPolicyDocument } from '@/lib/policies/approvedPolicyDocuments';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';

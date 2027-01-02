@@ -126,6 +126,24 @@ export function WorkspaceChoice<TValue extends string>({ label, value, options, 
   );
 }
 
+/** Chips that are each on or off, for choosing which kinds a list shows. */
+export function WorkspaceFilterChips<TValue extends string>({ label, values, options, onToggle }: { label: string; values: readonly TValue[]; options: { value: TValue; label: string }[]; onToggle: (value: TValue) => void }) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityLabel={label}>
+      {options.map((option) => {
+        const checked = values.includes(option.value);
+        return (
+          <Pressable key={option.value} accessibilityRole="checkbox" accessibilityLabel={option.label} accessibilityState={{ checked }} onPress={() => onToggle(option.value)}
+            style={{ minHeight: 40, justifyContent: 'center', borderRadius: 999, paddingHorizontal: 12, backgroundColor: checked ? colors.selectedControl : colors.control }}>
+            <Text style={{ color: checked ? colors.selectedText : colors.secondaryText, fontWeight: '800' }}>{option.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 type WorkspaceSheetProps = {
   visible: boolean;
   title: string;

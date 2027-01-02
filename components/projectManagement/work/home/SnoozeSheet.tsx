@@ -7,6 +7,7 @@ import DateTimePickerSheet from '@/components/ui/DateTimePickerSheet';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { projectQuickDateRules } from '@/lib/services/ProjectQuickDateRules';
 import type { ProjectReminder } from '@/lib/types/projectWork';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type SnoozeSheetProps = {
   reminder: ProjectReminder | null;
@@ -35,9 +36,9 @@ function SnoozeContent({ reminder, onSnooze, onEdit, onStopRepeating, onDelete, 
         {choices.map((choice) => <PickerRow key={choice.id} role="button" label={choice.label} leading={<AlarmClock size={20} color={colors.icon} />} trailing={<Text style={{ color: colors.mutedText, fontSize: 14 }}>{projectQuickDateRules.timeLabel(choice.at)}</Text>} onPress={() => handleSnooze(choice.at)} />)}
         <PickerRow role="button" label="Choose a date and time" leading={<CalendarClock size={20} color={colors.icon} />} onPress={() => setIsChoosing(true)} />
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        {onEdit ? <PickerRow role="button" label="Change reminder" leading={<Pencil size={20} color={colors.icon} />} onPress={() => { onClose(); onEdit(reminder); }} /> : null}
+        {onEdit ? <PickerRow role="button" label="Change reminder" leading={<Pencil size={20} color={colors.icon} />} onPress={() => { onClose(); afterModalClose(() => onEdit(reminder)); }} /> : null}
         {reminder.repeat !== 'none' ? <PickerRow role="button" label="Stop repeating" detail="Ends this reminder" leading={<Repeat size={20} color={colors.icon} />} onPress={() => { onClose(); onStopRepeating(reminder); }} /> : null}
-        <PickerRow role="button" label="Delete reminder" leading={<Trash2 size={20} color={colors.destructive} />} onPress={() => { onClose(); onDelete(reminder); }} />
+        <PickerRow role="button" label="Delete reminder" leading={<Trash2 size={20} color={colors.destructive} />} onPress={() => { onClose(); afterModalClose(() => onDelete(reminder)); }} />
       </ScrollView>
       {isChoosing ? <DateTimePickerSheet visible title="Remind me" mode="datetime" value={null} minimumDate={new Date()} onConfirm={(date) => { setIsChoosing(false); handleSnooze(date.getTime()); }} onClose={() => setIsChoosing(false)} /> : null}
     </PickerSheet>

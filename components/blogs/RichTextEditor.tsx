@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 import {
-  AlignCenter, AlignLeft, AlignRight, Bold, Heading2, Heading3, Italic, Link2, List, ListOrdered, Pilcrow, Quote, Strikethrough, Underline, Undo2, Redo2,
+  AlignCenter, AlignLeft, AlignRight, Bold, Code, Heading2, Heading3, Italic, Link2, List, ListOrdered, Pilcrow, Quote, Strikethrough, Underline, Undo2, Redo2,
 } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
@@ -18,7 +19,7 @@ type RichTextEditorProps = {
 
 type EditorCommand =
   | 'bold' | 'italic' | 'underline' | 'strikeThrough'
-  | 'h2' | 'h3' | 'p' | 'blockquote'
+  | 'h2' | 'h3' | 'p' | 'blockquote' | 'pre'
   | 'insertUnorderedList' | 'insertOrderedList'
   | 'justifyLeft' | 'justifyCenter' | 'justifyRight'
   | 'undo' | 'redo';
@@ -43,6 +44,7 @@ const TOOLBAR: ToolbarButton[] = [
   { command: 'insertUnorderedList', icon: List, label: 'Bullet list' },
   { command: 'insertOrderedList', icon: ListOrdered, label: 'Numbered list' },
   { command: 'blockquote', icon: Quote, label: 'Quote' },
+  { command: 'pre', icon: Code, label: 'Code block' },
   { command: 'justifyLeft', icon: AlignLeft, label: 'Align left' },
   { command: 'justifyCenter', icon: AlignCenter, label: 'Align center' },
   { command: 'justifyRight', icon: AlignRight, label: 'Align right' },
@@ -63,6 +65,7 @@ function buildEditorDocument(initialHtml: string, placeholder: string, textColor
   #editor h2 { font-size: 1.45em; margin: 0.6em 0 0.3em; } #editor h3 { font-size: 1.2em; margin: 0.6em 0 0.3em; }
   #editor p { margin: 0 0 0.7em; } #editor a { color: ${accentColor}; }
   #editor blockquote { margin: 0.6em 0; padding-left: 12px; border-left: 3px solid ${accentColor}; color: ${mutedColor}; font-style: italic; }
+  #editor pre { margin: 0.6em 0; padding: 12px; border-radius: 8px; background: ${mutedColor}22; font: 14px/1.5 Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
   #editor ul, #editor ol { padding-left: 1.4em; margin: 0 0 0.7em; }
 </style></head><body>
 <div id="editor" contenteditable="true" data-placeholder="${placeholder.replace(/"/g, '&quot;')}"></div>
@@ -71,8 +74,51 @@ function buildEditorDocument(initialHtml: string, placeholder: string, textColor
   editor.innerHTML = ${initial};
   document.execCommand('defaultParagraphSeparator', false, 'p');
   function post(message) { window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
+  // Code blocks are saved as the website saves them: <pre><code>, one line break per line.
+  function codeText(block) {
+    var copy = block.cloneNode(true);
+    Array.prototype.forEach.call(copy.querySelectorAll('br'), function (lineBreak) { lineBreak.replaceWith('\\n'); });
+    return copy.textContent || '';
+  }
+  function cleanHtml() {
+    if (!editor.querySelector('pre')) return editor.innerHTML;
+    var copy = editor.cloneNode(true);
+    Array.prototype.forEach.call(copy.querySelectorAll('pre'), function (block) {
+      var code = block.querySelector('code');
+      var clean = code ? code.cloneNode(false) : document.createElement('code');
+      clean.textContent = codeText(block).replace(/\\n+$/, '');
+      block.innerHTML = '';
+      block.appendChild(clean);
+    });
+    return copy.innerHTML;
+  }
+  function currentCodeBlock() {
+    var selection = window.getSelection();
+    var node = selection && selection.rangeCount ? selection.getRangeAt(0).startContainer : null;
+    while (node && node !== editor) { if (node.nodeName === 'PRE') return node; node = node.parentNode; }
+    return null;
+  }
+  function placeCaret(node) {
+    var range = document.createRange();
+    range.selectNodeContents(node); range.collapse(false);
+    var selection = window.getSelection();
+    selection.removeAllRanges(); selection.addRange(range);
+  }
+  function paragraphWith(content) {
+    var paragraph = document.createElement('p');
+    if (content) paragraph.textContent = content; else paragraph.appendChild(document.createElement('br'));
+    return paragraph;
+  }
+  // Turns a code block back into one paragraph per line.
+  function leaveCodeBlock(block) {
+    var last = null;
+    codeText(block).replace(/\\n+$/, '').split('\\n').forEach(function (line) { last = paragraphWith(line); block.parentNode.insertBefore(last, block); });
+    block.parentNode.removeChild(block);
+    placeCaret(last);
+  }
   function emitChange() {
-    var html = editor.innerHTML === '<br>' || editor.innerHTML === '<p><br></p>' ? '' : editor.innerHTML;
+    var content = cleanHtml();
+    var html = content === '<br>' || content === '<p><br></p>' ? '' : content;
     post({ type: 'change', html: html, text: editor.innerText || '' });
   }
   function emitState() {
@@ -81,12 +127,17 @@ function buildEditorDocument(initialHtml: string, placeholder: string, textColor
     ['bold','italic','underline','strikeThrough','insertUnorderedList','insertOrderedList','justifyLeft','justifyCenter','justifyRight'].forEach(function (name) {
       try { state[name] = document.queryCommandState(name); } catch (error) { state[name] = false; }
     });
-    state.h2 = block === 'h2'; state.h3 = block === 'h3'; state.blockquote = block === 'blockquote'; state.p = block === 'p';
+    state.h2 = block === 'h2'; state.h3 = block === 'h3'; state.blockquote = block === 'blockquote'; state.p = block === 'p'; state.pre = currentCodeBlock() !== null;
     post({ type: 'state', state: state });
   }
   window.runCommand = function (command, value) {
     editor.focus();
-    if (command === 'h2' || command === 'h3' || command === 'p' || command === 'blockquote') {
+    var codeBlock = currentCodeBlock();
+    if (codeBlock && (command === 'pre' || command === 'p')) {
+      leaveCodeBlock(codeBlock);
+    } else if (command === 'pre') {
+      document.execCommand('formatBlock', false, 'pre');
+    } else if (command === 'h2' || command === 'h3' || command === 'p' || command === 'blockquote') {
       var current = (document.queryCommandValue('formatBlock') || '').toLowerCase();
       document.execCommand('formatBlock', false, current === command && command !== 'p' ? 'p' : command);
     } else if (command === 'createLink') {
@@ -96,6 +147,28 @@ function buildEditorDocument(initialHtml: string, placeholder: string, textColor
     }
     emitChange(); emitState();
   };
+  // Enter adds a line inside a code block; Enter on two empty lines at its end goes back to normal text.
+  editor.addEventListener('beforeinput', function (event) {
+    var block = event.inputType === 'insertParagraph' ? currentCodeBlock() : null;
+    if (!block) return;
+    event.preventDefault();
+    var selection = window.getSelection();
+    var after = document.createRange();
+    after.selectNodeContents(block); after.setStart(selection.getRangeAt(0).endContainer, selection.getRangeAt(0).endOffset);
+    var rest = document.createElement('div');
+    rest.appendChild(after.cloneContents());
+    var text = codeText(block);
+    if (!codeText(rest).trim() && /\\n{3,}$/.test(text)) {
+      var code = block.querySelector('code') || block;
+      code.textContent = text.replace(/\\n+$/, '');
+      var paragraph = paragraphWith('');
+      block.parentNode.insertBefore(paragraph, block.nextSibling);
+      placeCaret(paragraph);
+      emitChange(); emitState();
+    } else {
+      document.execCommand('insertLineBreak', false, null);
+    }
+  });
   editor.addEventListener('input', function () { emitChange(); emitState(); });
   document.addEventListener('selectionchange', emitState);
 </script></body></html>`;

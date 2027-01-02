@@ -176,6 +176,26 @@ export function canEmployerChangeApplicationStatus(previousStatus: unknown, next
   return EMPLOYER_APPLICATION_TRANSITIONS[previousStatus].includes(nextStatus);
 }
 
+export type JobManageTab = 'active' | 'drafts' | 'closed';
+export const JOB_MANAGE_TABS: readonly { id: JobManageTab; label: string }[] = [{ id: 'active', label: 'Active' }, { id: 'drafts', label: 'Drafts' }, { id: 'closed', label: 'Closed' }];
+
+/** The group of My listings a job belongs to (website getJobManageTab). */
+export function getJobManageTab(status: string): JobManageTab {
+  if (status === 'draft' || status === 'pending_review') return 'drafts';
+  return !status || status === 'published' || status === 'active' ? 'active' : 'closed';
+}
+
+export type ManagedJobSelection = { tab: JobManageTab | null; jobId: string };
+
+/** Keeps the chosen listing and shows the group it is in now; when it is gone, the first one of the open group. */
+export function selectManagedJob(jobs: readonly { id: string; status: string }[], current: ManagedJobSelection): ManagedJobSelection {
+  const kept = jobs.find((job) => job.id === current.jobId);
+  if (kept) return { tab: getJobManageTab(kept.status), jobId: kept.id };
+  const firstIn = (tab: JobManageTab): string => jobs.find((job) => getJobManageTab(job.status) === tab)?.id ?? '';
+  const tab = current.tab ?? JOB_MANAGE_TABS.find((option) => firstIn(option.id))?.id ?? null;
+  return { tab, jobId: tab ? firstIn(tab) : '' };
+}
+
 /** Applicants may withdraw while their application is still pending or being reviewed. */
 export function canApplicantWithdraw(status: unknown): boolean {
   return status === 'pending' || status === 'reviewing';

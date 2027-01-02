@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { communityWorkspaceErrorMessage, communityWorkspaceService } from '@/lib/services/CommunityWorkspaceService';
 import type { CommunitySearchKind, CommunitySearchResult } from '@/lib/types/communityWorkspace';
-import { formatWorkspaceDate, WorkspaceButton, WorkspaceCard, WorkspaceInput, WorkspaceItem, WorkspaceStatus } from './WorkspaceParts';
+import { formatWorkspaceDate, WorkspaceButton, WorkspaceCard, WorkspaceFilterChips, WorkspaceInput, WorkspaceItem, WorkspaceStatus } from './WorkspaceParts';
 
 type Props = {
   communityId: string;
@@ -19,13 +19,18 @@ export default function CommunitySearchWorkspace({ communityId, kinds, kindLabel
   const [results, setResults] = useState<CommunitySearchResult[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The kinds turned off, so a kind that becomes available later starts on.
+  const [excludedKinds, setExcludedKinds] = useState<CommunitySearchKind[]>([]);
+  const chosenKinds = kinds.filter((kind) => !excludedKinds.includes(kind));
+  const canSearch = query.trim().length >= 2 && chosenKinds.length > 0 && !isLoading;
+  const toggleKind = (kind: CommunitySearchKind) => setExcludedKinds((current) => current.includes(kind) ? current.filter((entry) => entry !== kind) : [...current, kind]);
 
   const search = async () => {
-    if (query.trim().length < 2) return;
+    if (!canSearch) return;
     setIsLoading(true);
     setError(null);
     try {
-      const response = await communityWorkspaceService.call({ action: 'search', communityId, query: query.trim(), kinds });
+      const response = await communityWorkspaceService.call({ action: 'search', communityId, query: query.trim(), kinds: chosenKinds });
       setResults(response.results);
     } catch (failure: unknown) {
       setError(communityWorkspaceErrorMessage(failure));
@@ -39,8 +44,10 @@ export default function CommunitySearchWorkspace({ communityId, kinds, kindLabel
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         <View style={{ flex: 1 }}><WorkspaceInput label="Search" value={query} maxLength={80} onChangeText={setQuery} /></View>
         {/* Wrapped so the row's flex-end alignment applies (the button itself aligns to flex-start). */}
-        <View><WorkspaceButton variant="primary" label="Search" disabled={query.trim().length < 2 || isLoading} onPress={() => void search()} /></View>
+        <View><WorkspaceButton variant="primary" label="Search" disabled={!canSearch} onPress={() => void search()} /></View>
       </View>
+      <WorkspaceFilterChips label="Search in" values={chosenKinds} options={kinds.map((kind) => ({ value: kind, label: kindLabels[kind] }))} onToggle={toggleKind} />
+      {!chosenKinds.length ? <Text accessibilityRole="alert" style={{ color: colors.mutedText }}>Choose at least one thing to search.</Text> : null}
       <WorkspaceStatus isLoading={isLoading} error={error} onRetry={() => void search()} empty={results && !results.length ? 'Nothing matched your search.' : null} />
       {!isLoading && results ? kinds.map((kind) => {
         const group = results.filter((result) => result.kind === kind);

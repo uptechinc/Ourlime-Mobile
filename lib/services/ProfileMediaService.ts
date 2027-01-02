@@ -24,7 +24,7 @@ export type ProfileCover = { id: string; imageUrl: string };
 export type ProfileCovers = {
   /** Cover photos in display order. */
   covers: ProfileCover[];
-  /** CSS gradient picked on the website instead of photos, or null. */
+  /** CSS gradient picked instead of photos, or null. */
   gradient: string | null;
 };
 
@@ -162,12 +162,12 @@ export class ProfileMediaService {
 
   /**
    * Writes the ordered cover set (and the user's quick-read cover fields, which older clients show) in one batch,
-   * then tells every mounted cover carousel to reload.
+   * then tells every mounted cover carousel to reload. A gradient is used in place of photos.
    */
-  private async writeCoverIds(userId: string, ids: string[], batch: WriteBatch = writeBatch(db)): Promise<void> {
+  private async writeCoverIds(userId: string, ids: string[], batch: WriteBatch = writeBatch(db), gradient: string | null = null): Promise<void> {
     const orderedIds = ids.filter((id, index) => id && ids.indexOf(id) === index).slice(0, MAX_COVER_IMAGES);
     const { references } = await this.readCoverAssignment(userId);
-    const assignment = { userId, setAs: 'coverProfile', profileImageId: toAssignment(orderedIds), gradient: null, updatedAt: serverTimestamp() };
+    const assignment = { userId, setAs: 'coverProfile', profileImageId: toAssignment(orderedIds), gradient, updatedAt: serverTimestamp() };
     if (references.length) references.forEach((reference) => batch.set(reference, assignment, { merge: true }));
     else batch.set(doc(collection(db, 'profileImageSetAs')), { ...assignment, createdAt: serverTimestamp() });
     const firstImage = orderedIds[0] ? await getDoc(doc(db, 'profileImages', orderedIds[0])) : null;
@@ -187,6 +187,11 @@ export class ProfileMediaService {
       return imageUrl && id ? [{ id, imageUrl }] : [];
     });
     return { covers, gradient: covers.length ? null : gradient };
+  }
+
+  /** Uses a colour gradient as the cover in place of the cover photos (they stay in the user's library); null takes it off. */
+  public async saveGradientCover(userId: string, gradient: string | null): Promise<void> {
+    await this.writeCoverIds(userId, [], writeBatch(db), gradient);
   }
 
   /** Removes one cover from the set (the image stays in the user's library). */

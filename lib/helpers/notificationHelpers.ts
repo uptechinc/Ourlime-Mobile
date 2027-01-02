@@ -13,6 +13,8 @@ type ClearableSocialNotificationType = 'friend_request' | 'follow';
 export type SocialNotificationInput =
   | { kind: 'friend_request' | 'friend_accepted' | 'friend_declined' | 'follow'; targetUserId: string }
   | { kind: 'community_join_request'; communityId: string }
+  /** Reports the signed-in staff member just resolved or dismissed; the server tells the people who sent them. */
+  | { kind: 'community_report_reviewed'; communityId: string; reportIds: string[] }
   | { kind: 'community_accepted' | 'community_rejected' | 'community_removed'; communityId: string; targetUserId: string };
 
 const toTimestampMillis = (value: unknown): number => {

@@ -39,10 +39,13 @@ export function ChatProgressBanner({ text }: { text: string }) {
     );
 }
 
-type ChatDisabledBannerProps = { reason: string; tone: 'danger' | 'neutral'; bottomInset: number };
+/** What this person can do about it, e.g. unblock. */
+export type ChatDisabledAction = { label: string; busyLabel: string; isBusy: boolean; onPress: () => void };
+
+type ChatDisabledBannerProps = { reason: string; tone: 'danger' | 'neutral'; bottomInset: number; action?: ChatDisabledAction };
 
 /** In place of the message box when this person can't write here. */
-export function ChatDisabledBanner({ reason, tone, bottomInset }: ChatDisabledBannerProps) {
+export function ChatDisabledBanner({ reason, tone, bottomInset, action }: ChatDisabledBannerProps) {
     const { colors } = useAppTheme();
     const isDanger = tone === 'danger';
     return (
@@ -56,6 +59,11 @@ export function ChatDisabledBanner({ reason, tone, bottomInset }: ChatDisabledBa
             alignItems: 'center',
         }}>
             <Text style={{ fontSize: 13, fontWeight: '600', color: isDanger ? colors.destructiveText : colors.secondaryText, textAlign: 'center' }}>{reason}</Text>
+            {action ? (
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ busy: action.isBusy }} disabled={action.isBusy} onPress={action.onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: colors.accentText }}>{action.isBusy ? action.busyLabel : action.label}</Text>
+                </TouchableOpacity>
+            ) : null}
         </View>
     );
 }

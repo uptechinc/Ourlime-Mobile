@@ -4,13 +4,15 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Modal,
   Image,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import type { FullMessage, Attachment } from '@/lib/messaging/MessagingService';
 import { DocumentPreviewModal, formatFileSize, getAttachmentPreviewKind } from './DocumentPreviewModal';
 import { ChatVideoThumbnail } from './ChatVideoViewer';
+import SharedLinkCard from './SharedLinkCard';
+import { toChatPhoto, type ChatPhoto } from '@/lib/messaging/chatPhoto';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useDeepLinkNavigation } from '@/lib/hooks/useDeepLinkNavigation';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
@@ -23,7 +25,9 @@ type ChatMediaPanelProps = {
   onClose: () => void;
   messages: FullMessage[];
   friendName: string;
-  onImagePress: (url: string) => void;
+  onImagePress: (photo: ChatPhoto) => void;
+  /** Goes to the message something was sent in. */
+  onJumpToMessage?: (messageId: string) => void;
 };
 
 type MediaTab = 'media' | 'documents' | 'links';
@@ -36,6 +40,7 @@ export function ChatMediaPanel({
   messages,
   friendName,
   onImagePress,
+  onJumpToMessage,
 }: ChatMediaPanelProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -44,9 +49,9 @@ export function ChatMediaPanel({
   const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
 
   const { mediaList, docList, linkList } = useMemo(() => {
-    const media: { id: string; url: string; isVideo?: boolean; isSticker?: boolean; attachment?: Attachment }[] = [];
-    const docs: { id: string; attachment: Attachment }[] = [];
-    const links: { id: string; url: string; label: string }[] = [];
+    const media: { id: string; messageId?: string; url: string; isVideo?: boolean; isSticker?: boolean; attachment?: Attachment }[] = [];
+    const docs: { id: string; messageId?: string; attachment: Attachment }[] = [];
+    const links: { id: string; messageId?: string; url: string; label: string }[] = [];
 
     messages.forEach((msg) => {
       const msgId = msg.id ?? `${msg.timestamp?.seconds ?? Date.now()}`;
@@ -57,16 +62,16 @@ export function ChatMediaPanel({
         const isImage = kind === 'image';
         const isVideo = kind === 'video';
         if (isImage || isVideo) {
-          media.push({ id: `${msgId}-media`, url: msg.attachment.url, isVideo, attachment: msg.attachment });
+          media.push({ id: `${msgId}-media`, messageId: msg.id, url: msg.attachment.url, isVideo, attachment: msg.attachment });
         } else {
-          docs.push({ id: `${msgId}-doc`, attachment: msg.attachment });
+          docs.push({ id: `${msgId}-doc`, messageId: msg.id, attachment: msg.attachment });
         }
       }
 
       // Sticker
       const stickerUrl = msg.stickerUrl ?? msg.stickerData?.stickerUrl;
       if (stickerUrl) {
-        media.push({ id: `${msgId}-sticker`, url: stickerUrl, isSticker: true });
+        media.push({ id: `${msgId}-sticker`, messageId: msg.id, url: stickerUrl, isSticker: true });
       }
 
       // Voice note
@@ -74,6 +79,7 @@ export function ChatMediaPanel({
       if (audioUrl) {
         docs.push({
           id: `${msgId}-vn`,
+          messageId: msg.id,
           attachment: {
             url: audioUrl,
             fileName: /\.webm(\?|$)/i.test(decodeURIComponent(audioUrl)) ? 'Voice note.webm' : 'Voice note.m4a',
@@ -91,6 +97,7 @@ export function ChatMediaPanel({
             const sharedContent = sharedContentMessageService.parse(url);
             links.push({
               id: `${msgId}-link-${index}`,
+              messageId: msg.id,
               url,
               label: sharedContent?.summary ?? url,
             });
@@ -160,10 +167,12 @@ export function ChatMediaPanel({
             ) : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {mediaList.map((item) => (
+                  <View key={item.id} style={{ width: '31.5%', aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: item.isVideo ? '#0f172a' : '#e2e8f0' }}>
                   <TouchableOpacity
-                    key={item.id}
-                    onPress={() => (item.isVideo && item.attachment ? setPreviewAttachment(item.attachment) : onImagePress(item.url))}
-                    style={{ width: '31.5%', aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: item.isVideo ? '#0f172a' : '#e2e8f0' }}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={item.isVideo ? 'Open video' : item.isSticker ? 'Open sticker' : 'Open photo'}
+                    onPress={() => (item.isVideo && item.attachment ? setPreviewAttachment(item.attachment) : onImagePress(toChatPhoto(item.url, item.attachment)))}
+                    style={{ flex: 1 }}
                   >
                     {item.isVideo ? (
                       <ChatVideoThumbnail url={item.url} width={140} height={140} />
@@ -179,6 +188,8 @@ export function ChatMediaPanel({
                       </View>
                     )}
                   </TouchableOpacity>
+                  <JumpButton isOverPicture messageId={item.messageId} onJump={onJumpToMessage} />
+                  </View>
                 ))}
               </View>
             )
@@ -188,7 +199,7 @@ export function ChatMediaPanel({
             docList.length === 0 ? (
               <EmptyState icon="file-text" title="No shared documents" subtitle="Files and voice notes sent in chat will appear here." />
             ) : (
-              docList.map(({ id, attachment }) => (
+              docList.map(({ id, messageId, attachment }) => (
                 <TouchableOpacity
                   key={id}
                   onPress={() => setPreviewAttachment(attachment)}
@@ -220,6 +231,7 @@ export function ChatMediaPanel({
                     <View style={{ backgroundColor: colors.control, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
                       <Text style={{ fontSize: 12, fontWeight: '700', color: '#10b981' }}>Preview</Text>
                     </View>
+                    <JumpButton messageId={messageId} onJump={onJumpToMessage} />
                   </View>
                 </TouchableOpacity>
               ))
@@ -231,28 +243,13 @@ export function ChatMediaPanel({
               <EmptyState icon="link" title="No shared links" subtitle="Web links shared in conversation will appear here." />
             ) : (
               linkList.map((link) => (
-                <TouchableOpacity
+                <View
                   key={link.id}
-                  onPress={() => void openLink(link.url)}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    backgroundColor: colors.surface,
-                    padding: 12,
-                    borderRadius: 14,
-                    marginBottom: 8,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                  }}
+                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: 10, borderRadius: 14, marginBottom: 8, borderWidth: 1, borderColor: colors.border }}
                 >
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                    <Icon name="link" size={18} color="#3b82f6" />
-                  </View>
-                  <Text style={{ flex: 1, fontSize: 13, color: '#2563eb', fontWeight: '500' }} numberOfLines={1}>
-                    {link.label}
-                  </Text>
-                  <Icon name="external-link" size={16} color="#94a3b8" />
-                </TouchableOpacity>
+                  <SharedLinkCard url={link.url} label={link.label} onOpen={() => void openLink(link.url)} />
+                  <JumpButton messageId={link.messageId} onJump={onJumpToMessage} />
+                </View>
               ))
             )
           )}
@@ -266,6 +263,24 @@ export function ChatMediaPanel({
         />
       </SwipeDismissSurface>
     </Modal>
+  );
+}
+
+function JumpButton({ messageId, onJump, isOverPicture = false }: { messageId?: string; onJump?: (messageId: string) => void; isOverPicture?: boolean }) {
+  const { colors } = useAppTheme();
+  if (!messageId || !onJump) return null;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Go to message"
+      hitSlop={6}
+      onPress={() => onJump(messageId)}
+      style={isOverPicture
+        ? { position: 'absolute', right: 4, bottom: 4, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' }
+        : { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Icon name="message-square" size={isOverPicture ? 15 : 18} color={isOverPicture ? '#ffffff' : colors.icon} />
+    </TouchableOpacity>
   );
 }
 

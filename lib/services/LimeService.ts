@@ -684,18 +684,13 @@ export class LimeService {
     });
   }
 
+  /** Follows can have any document id, so both go through the shared service; it throws when nothing was saved. */
   public async followUser(followerId: string, followeeId: string): Promise<void> {
-    const followId = `${followerId}_${followeeId}`;
-    await setDoc(doc(db, 'followers', followId), {
-      followerId,
-      followeeId,
-      createdAt: serverTimestamp(),
-    });
+    await this.relationshipService.setFollowing(followerId, followeeId, true);
   }
 
   public async unfollowUser(followerId: string, followeeId: string): Promise<void> {
-    const followId = `${followerId}_${followeeId}`;
-    await deleteDoc(doc(db, 'followers', followId)).catch(() => {});
+    await this.relationshipService.setFollowing(followerId, followeeId, false);
   }
 
   public async fetchComments(reelId: string, pageSize: number, cursor?: LimeCommentCursor | null): Promise<LimeCommentPage> {

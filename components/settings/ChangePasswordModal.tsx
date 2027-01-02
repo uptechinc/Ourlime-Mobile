@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Animated from 'react-native-reanimated';
 import Icon from 'react-native-vector-icons/Feather';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';

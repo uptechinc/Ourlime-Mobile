@@ -264,8 +264,9 @@ export class CommunityService {
     await this.data.removeMember(communityId, userId, true);
   }
 
-  public async reportContent(input: { communityId: string; targetId: string; targetType: CommunityReportTarget; reason: string; details?: string }): Promise<void> {
-    await this.data.reportContent(input);
+  /** True when the viewer already has an open report about it, so nothing new was sent. */
+  public async reportContent(input: { communityId: string; targetId: string; targetType: CommunityReportTarget; reason: string; details?: string }): Promise<boolean> {
+    return (await this.data.reportContent(input)).alreadyReported;
   }
 
   /**

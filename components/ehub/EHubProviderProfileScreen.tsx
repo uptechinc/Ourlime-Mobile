@@ -24,6 +24,7 @@ import { useRatingDisplayPolicy } from '@/components/ehub/ratings/EHubRatingWith
 import EHubSponsoredLabel from '@/components/ehub/EHubSponsoredLabel';
 import EHubFollowButton from '@/components/ehub/grow/EHubFollowButton';
 import EHubShowcaseList from '@/components/ehub/grow/EHubShowcaseList';
+import { EHubPortfolioSection } from '@/components/ehub/portfolio/EHubPortfolioSection';
 import { EHubCredentialBadgesForBusiness } from '@/components/ehub/credentials/EHubCredentialBadges';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { formatProviderHours } from '@/lib/utils/eHubAppointmentDisplay';
@@ -77,6 +78,7 @@ export default function EHubProviderProfileScreen() {
   const scrollRef = useRef<ScrollView | null>(null);
   const layoutOffsets = useRef({ body: 0, columns: 0, form: 0, ratings: 0 });
   const restoredDraftKey = useRef<string | null>(null);
+  const restoredContext = useRef<string | null>(null);
   // The ratings section's latest aggregate, so the header line follows a new or deleted rating.
   const [liveRating, setLiveRating] = useState<{ rating: number | null; count: number; display?: RatingPublicDisplay } | null>(null);
   const handleAggregateChange = useCallback((aggregate: ServiceRatingAggregate) => setLiveRating({ rating: aggregate.total > 0 ? aggregate.overall : null, count: aggregate.total, display: aggregate.display }), []);
@@ -93,18 +95,21 @@ export default function EHubProviderProfileScreen() {
   // Once the provider is known, restore this context's unsent form or open with the website's context message.
   useEffect(() => {
     if (!provider) return;
+    const contextName = requestedProduct ?? requestedService;
+    // The saved page is replaced by the current one while the member may be typing or has just sent: keep the form and its notice.
+    if (restoredDraftKey.current === draftKey && restoredContext.current === contextName) return;
     let isActive = true;
     restoredDraftKey.current = null;
     // Drafts are kept on the device, so a half-written enquiry comes back after the app restarts.
     void eHubService.getEnquiryDraft(draftKey).then((draft) => {
       if (!isActive) return;
       const restoredMessage = draft?.message.trim() ?? '';
-      const contextName = requestedProduct ?? requestedService;
       setType(draft?.type ?? (requestedProduct ? 'product' : 'service'));
       setMessage(restoredMessage || (contextName ? `I would like more information about ${contextName}.` : ''));
       setIsAcknowledged(draft?.isBuyerAcknowledgementAccepted === true);
       setNotice(null);
       restoredDraftKey.current = draftKey;
+      restoredContext.current = contextName;
     });
     return () => { isActive = false; };
   }, [draftKey, provider, requestedProduct, requestedService]);
@@ -254,6 +259,7 @@ export default function EHubProviderProfileScreen() {
       <KeyboardSafeView style={styles.flex}>
         <EHubScrollView scrollRef={scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={resource.isRefreshing} onRefresh={() => void resource.refresh()} tintColor={colors.accent} />} contentContainerStyle={styles.scrollContent}>
           <View onLayout={(event) => { layoutOffsets.current.body = event.nativeEvent.layout.y; }} style={[styles.body, { width: layout.contentWidth }]}>
+            {resource.error ? <EHubNotice tone="warning" text="This page could not be refreshed, so some details may have changed." actionLabel="Try again" onAction={() => void resource.refresh()} /> : null}
             <View style={styles.profileCard}>
               <View style={[styles.cover, { height: layout.isTablet ? 200 : 150 }]}>{provider.coverUrl ? <CachedImage uri={provider.coverUrl} style={styles.fill} /> : null}</View>
               <View style={styles.profileBody}>
@@ -287,6 +293,7 @@ export default function EHubProviderProfileScreen() {
                 </Pressable>}
               </View>
             </View>
+            {provider.portfolio?.length ? <EHubPortfolioSection items={provider.portfolio} isTwoColumn={layout.isTablet} /> : null}
             {provider.offersServices ? <EHubCoarseAvailability providerId={provider.id} /> : null}
             {isOwnProvider ? null : <EHubFollowButton providerId={provider.id} />}
             {provider.businessId ? <EHubCredentialBadgesForBusiness businessId={provider.businessId} /> : null}

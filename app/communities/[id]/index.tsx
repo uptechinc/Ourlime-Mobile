@@ -552,14 +552,15 @@ export default function CommunityDetailScreen() {
 		setDashboardVisible(false);
 	}, []);
 
-	const handleModerateReport = async (
-		report: CommunityReportItem,
+	const handleModerateReports = async (
+		reports: CommunityReportItem[],
 		action: CommunityReportAction
 	): Promise<void> => {
-		if (!community) return;
+		const report = reports[0];
+		if (!community || !report) return;
 		await dashboardService.moderate(viewerId, {
 			communityId: community.id,
-			reportIds: [report.id],
+			reportIds: reports.map((entry) => entry.id),
 			action,
 			targetId: report.targetId,
 			targetType: report.targetType,
@@ -783,6 +784,18 @@ export default function CommunityDetailScreen() {
 		detail.error?.message ?? 'This community could not be loaded.';
 	const isNotFound = /not found/i.test(detail.error?.message ?? '');
 	const isBanned = community?.membershipState === 'banned';
+
+	// Opened from the members tab, or from the dashboard, which then draws it itself.
+	const memberActions = (
+		<CommunityMemberActionSheet
+			visible={Boolean(managedMember)}
+			member={managedMember}
+			onClose={() => setManagedMember(null)}
+			onRoleChange={handleMemberRoleChange}
+			onRemove={handleRemoveMember}
+			onBan={handleBanMember}
+		/>
+	);
 
 	return (
 		<SafeAreaView
@@ -1285,8 +1298,8 @@ export default function CommunityDetailScreen() {
 										);
 										await loadEvents(true);
 									}}
-									onDelete={async (eventId) => {
-										await eventService.deleteEvent(eventId);
+									onCancelEvent={async (eventId) => {
+										await eventService.cancelEvent(eventId);
 										await loadEvents(true);
 									}}
 									onReport={(event) =>
@@ -1369,7 +1382,7 @@ export default function CommunityDetailScreen() {
 									canViewAcknowledgements={workspace.permissions['notice.viewAcknowledgements']} />
 							) : null}
 							{visibleTab === 'discussions' && workspace ? (
-								<CommunityDiscussionsWorkspace communityId={community.id} title={workspaceLabel('discussions')}
+								<CommunityDiscussionsWorkspace communityId={community.id} title={workspaceLabel('discussions')} currentUserId={viewerId}
 									canCreate={workspace.permissions['discussion.create']} canReply={workspace.permissions['discussion.reply']}
 									canModerate={workspace.permissions['discussion.moderate']} />
 							) : null}
@@ -1381,7 +1394,7 @@ export default function CommunityDetailScreen() {
 									canUpload={workspace.permissions['resource.upload']} canManage={workspace.permissions['resource.manage']} />
 							) : null}
 							{visibleTab === 'forms' && workspace ? (
-								<CommunityFormsWorkspace communityId={community.id} title={workspaceLabel('forms')}
+								<CommunityFormsWorkspace communityId={community.id} title={workspaceLabel('forms')} currentUserId={viewerId}
 									canCreate={workspace.permissions['form.create']} canRespond={workspace.permissions['form.respond']}
 									canViewResponses={workspace.permissions['form.viewResponses']} />
 							) : null}
@@ -1454,9 +1467,20 @@ export default function CommunityDetailScreen() {
 					onLoadMembers={handleLoadDashboardMembers}
 					onLoadRequests={handleLoadDashboardRequests}
 					onLoadDashboard={handleLoadDashboard}
+					onLoadOlderPosts={() => dashboardService.loadOlderPosts(community.id)}
 					onReviewRequest={handleReviewRequest}
 					onManageMember={handleManageMember}
-					onModerateReport={handleModerateReport}
+					memberActions={memberActions}
+					onModerateReports={handleModerateReports}
+					onReportPost={(postId) =>
+						communityService.reportContent({
+							communityId: community.id,
+							targetId: postId,
+							targetType: 'post',
+							reason: 'reported from dashboard',
+						})
+					}
+					onOpenPolls={() => setActiveTab('polls')}
 					onOpenSettings={() => setEditVisible(true)}
 				/>
 			) : null}
@@ -1474,16 +1498,9 @@ export default function CommunityDetailScreen() {
 					}}
 				/>
 			) : null}
-			<CommunityMemberActionSheet
-				visible={Boolean(managedMember)}
-				member={managedMember}
-				onClose={() => setManagedMember(null)}
-				onRoleChange={handleMemberRoleChange}
-				onRemove={handleRemoveMember}
-				onBan={handleBanMember}
-			/>
+			{dashboardVisible ? null : memberActions}
 			<CustomModal
-				visible={Boolean(feedback)}
+				visible={Boolean(feedback) && !dashboardVisible}
 				title="Community"
 				message={feedback ?? ''}
 				type="info"

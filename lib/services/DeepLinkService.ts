@@ -105,6 +105,11 @@ export class DeepLinkService {
     return this.getShareUrl({ kind: 'job', jobId });
   }
 
+  /** The website's link to one task of a project (projectTaskPath). */
+  public getProjectTaskShareUrl(projectId: string, taskId: string): string {
+    return `${this.webBaseUrl}/projectManagement/${encodeURIComponent(projectId)}?tab=tasks&task=${encodeURIComponent(taskId)}`;
+  }
+
   public getMarketProductShareUrl(productId: string): string {
     return this.getShareUrl({ kind: 'market-product', productId });
   }

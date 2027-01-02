@@ -107,6 +107,12 @@ export default function ReportPostModal({
 		setAllowContact(true);
 		onClose();
 	};
+	/** The result is shown over the form, and a sent report closes with it: callers may remove this component on close. */
+	const handleFeedbackClose = () => {
+		const isSent = feedback?.type === 'success';
+		setFeedback(null);
+		if (isSent) handleClose();
+	};
 	const swipeDismiss = useSwipeDismiss({
 		visible,
 		onDismiss: handleClose,
@@ -187,8 +193,6 @@ export default function ReportPostModal({
 					allowContact,
 				});
 				if (category === CHILD_SAFETY_REASON_CATEGORY) {
-					setSubmitting(false);
-					handleClose();
 					setFeedback({
 						title: 'Restricted report received',
 						message: `Keep this confirmation reference: ${reference}`,
@@ -197,8 +201,6 @@ export default function ReportPostModal({
 					return;
 				}
 			}
-			setSubmitting(false);
-			handleClose();
 			setFeedback({
 				title: 'Report submitted',
 				message: `Our moderation team will review this ${subject.label.toLowerCase()}.`,
@@ -606,14 +608,14 @@ export default function ReportPostModal({
 						</KeyboardSafeView>
 					</SafeAreaView>
 				</ReadableColumn></Animated.View>
+				<CustomModal
+					visible={feedback !== null}
+					type={feedback?.type}
+					title={feedback?.title ?? ''}
+					message={feedback?.message ?? ''}
+					onClose={handleFeedbackClose}
+				/>
 			</Modal>
-			<CustomModal
-				visible={feedback !== null}
-				type={feedback?.type}
-				title={feedback?.title ?? ''}
-				message={feedback?.message ?? ''}
-				onClose={() => setFeedback(null)}
-			/>
 		</>
 	);
 }

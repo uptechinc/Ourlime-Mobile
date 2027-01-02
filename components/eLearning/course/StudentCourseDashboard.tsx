@@ -13,6 +13,7 @@ import {
   Clock,
   FileText,
   HelpCircle,
+  Megaphone,
   MessageSquare,
   TrendingUp,
 } from 'lucide-react-native';
@@ -68,6 +69,7 @@ export default function StudentCourseDashboard({ course, enrollment, modules, su
     { key: 'assignments', label: 'Assignments', icon: <ClipboardList size={18} color={colors.accentText} />, onPress: () => router.push(courseHref(course.id, 'assignments')) },
     { key: 'quizzes', label: 'Quizzes', icon: <HelpCircle size={18} color={colors.accentText} />, onPress: () => router.push(courseHref(course.id, 'quizzes')) },
     { key: 'grades', label: 'Grades', icon: <BarChart2 size={18} color={colors.accentText} />, onPress: () => router.push(courseHref(course.id, 'grades')) },
+    { key: 'announcements', label: 'Announcements', icon: <Megaphone size={18} color={colors.accentText} />, onPress: () => router.push(courseHref(course.id, 'announcements')) },
     { key: 'discussions', label: 'Discussions', icon: <MessageSquare size={18} color={colors.accentText} />, onPress: () => router.push(courseHref(course.id, 'discussions')) },
   ];
 

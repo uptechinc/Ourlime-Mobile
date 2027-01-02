@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { BookOpen, PlayCircle } from 'lucide-react-native';
 import CachedImage from '@/components/ui/CachedImage';
+import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { MyLearningListSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { ELearningChip, ELearningEmptyState, ELearningHeader, ELEARNING_ACTION_GREEN, ELEARNING_GUTTER, ProgressBar, roundProgress } from '@/components/eLearning/ELearningParts';
@@ -139,7 +140,11 @@ export default function MyLearningScreen() {
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <ELearningHeader title="My learning" onBack={() => router.back()} />
 
+      {/* The certificate code box is near the bottom: keep it above the keyboard. */}
+      <KeyboardSafeView style={styles.screen}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setCertificateReloadKey((key) => key + 1); void loadEnrollments(); }} tintColor={colors.accent} />}
@@ -275,12 +280,14 @@ export default function MyLearningScreen() {
         {!loading && activeUserId ? <MyCertificatesSection reloadKey={certificateReloadKey} /> : null}
         <CopyrightFooter />
       </ScrollView>
+      </KeyboardSafeView>
     </SafeAreaView>
   );
 }
 
 const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1 },
   scrollContent: { padding: ELEARNING_GUTTER, paddingBottom: 48, gap: 16 },
   flex: { flex: 1, minWidth: 0, gap: 4 },
   muted: { color: colors.mutedText, fontSize: 13 },

@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CircleAlert } from 'lucide-react-native';
 import { PROJECT_ACTION_GREEN } from '@/components/projectManagement/ProjectUiParts';
 import { Skeleton } from '@/components/ui/Skeleton';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import { useGroupChatInvite } from '@/lib/hooks/useGroupChatInvite';
@@ -29,7 +30,7 @@ export default function JoinInviteScreen({ token }: { token: string }) {
       {errorMessage ? (
         <ChatListNotice Icon={CircleAlert} isError title="This invite can't be opened" message={errorMessage} actionLabel={canRetry ? 'Try again' : 'Go to chats'} onAction={() => (canRetry ? void reload() : router.replace('/(tabs)/Chat'))} />
       ) : (
-        <View style={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
+        <View style={[styles.body, { paddingBottom: 8 }]}>
           {preview ? (
             <View style={styles.identity}>
               <GroupChatAvatar name={name} imageUrl={preview.imageUrl} size={96} />
@@ -53,6 +54,7 @@ export default function JoinInviteScreen({ token }: { token: string }) {
           ) : null}
         </View>
       )}
+      <View style={{ paddingBottom: insets.bottom }}><CopyrightFooter /></View>
     </SafeAreaView>
   );
 }

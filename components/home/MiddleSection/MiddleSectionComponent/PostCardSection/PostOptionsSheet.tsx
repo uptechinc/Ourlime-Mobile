@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
+import { useRouter } from 'expo-router';
 import Icon from 'react-native-vector-icons/Feather';
 import { Ionicons } from '@expo/vector-icons';
 import { PostService, type PostItem } from '@/lib/services/PostService';
@@ -37,6 +39,7 @@ const relationshipService = RelationshipService.getInstance();
 const eventService = EventService.getInstance();
 
 export default function PostOptionsSheet({ visible, post, currentUserId, canModerateCommunityPost = false, onClose, onDelete, onBlock, onPostUpdate, onEditRequest }: PostOptionsSheetProps) {
+  const router = useRouter();
   const { colors } = useAppTheme();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [following, setFollowing] = useState(post.relationshipStatus?.isFollowing === true);
@@ -112,6 +115,13 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
     setDeleteModalVisible(true);
   };
 
+  /** The event page opens its own editor, so the whole event can be changed, not only the post's text. */
+  const handleEditEvent = () => {
+    if (!post.eventId) return;
+    onClose();
+    router.push({ pathname: '/events/[id]', params: { id: post.eventId, edit: '1' } });
+  };
+
   const handleOpenEventCancel = () => {
     if (!post.eventId) return;
     setEventCancel({ attendeeCount: 0, state: 'idle' });
@@ -133,7 +143,8 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
   };
 
   const handleVisibility = () => {
-    const visibility = post.visibility === 'private' ? 'public' : 'private';
+    // 'private' is the author only; friends read 'friends' (firestore.rules), as on the website.
+    const visibility = post.visibility === 'public' ? 'friends' : 'public';
     void runAction('visibility', async () => {
       await postService.updateVisibility(post.id, visibility);
       onPostUpdate({ ...post, visibility });
@@ -276,15 +287,16 @@ export default function PostOptionsSheet({ visible, post, currentUserId, canMode
               {/* 5. Edit / Delete Post / Remove Repost */}
               {canDelete ? (
                 <>
-                  {isOwner ? renderRow(
+                  {isOwner && onEditRequest ? renderRow(
                     'edit-2',
-                    'Edit Post',
-                    () => { onClose(); setTimeout(() => onEditRequest?.(), 350); },
+                    post.type === 'poll' ? 'Edit Poll' : 'Edit Post',
+                    () => { onClose(); setTimeout(onEditRequest, 350); },
                   ) : null}
+                  {isOwner && post.eventId ? renderRow('calendar', 'Edit Event', handleEditEvent) : null}
                   {isOwner && post.eventId ? renderRow('x-circle', 'Cancel Event', handleOpenEventCancel, { destructive: true }) : null}
                   {isOwner && !post.communityId ? renderRow(
-                    post.visibility === 'private' ? 'globe' : 'lock',
-                    post.visibility === 'private' ? 'Make Public' : 'Make Private (Friends only)',
+                    post.visibility === 'public' ? 'users' : 'globe',
+                    post.visibility === 'public' ? 'Make Private (Friends only)' : 'Make Public',
                     handleVisibility,
                     { action: 'visibility' }
                   ) : null}

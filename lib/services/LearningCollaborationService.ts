@@ -79,8 +79,9 @@ class LearningCollaborationService {
     await this.call({ action: 'detach_course_from_organization', courseId, reason: '' });
   }
 
-  public async organizationCertificates(organizationId: string): Promise<{ certificates: OrganizationCertificate[]; truncated: boolean }> {
-    const result = await this.call<{ certificates?: OrganizationCertificate[]; truncated?: boolean }>({ action: 'organization_certificates', organizationId });
+  /** The certificates of an organization's courses, or of one course of it. */
+  public async organizationCertificates(organizationId: string, courseId = ''): Promise<{ certificates: OrganizationCertificate[]; truncated: boolean }> {
+    const result = await this.call<{ certificates?: OrganizationCertificate[]; truncated?: boolean }>({ action: 'organization_certificates', organizationId, ...(courseId ? { courseId } : {}) });
     return { certificates: result.certificates ?? [], truncated: result.truncated === true };
   }
 

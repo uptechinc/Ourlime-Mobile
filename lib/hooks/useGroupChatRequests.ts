@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { toast } from 'sonner-native';
 import { peopleCount } from '@/lib/messaging/groupChatText';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
@@ -18,8 +19,11 @@ type GroupChatRequests = {
   isApprovingAll: boolean;
 };
 
-/** Who asked to join a chat, for its admins. Pass '' to load nothing. */
-export function useGroupChatRequests(chatId: string): GroupChatRequests {
+/** How often a chat that stays open looks for new requests. */
+const REFRESH_MS = 60_000;
+
+/** Who asked to join a chat, for its admins. Pass '' to load nothing; `isLive` looks again while the screen stays open. */
+export function useGroupChatRequests(chatId: string, isLive = false): GroupChatRequests {
   const [loaded, setLoaded] = useState<{ chatId: string; requests: GroupChatRequest[]; errorMessage: string | null } | null>(null);
 
   const [isApprovingAll, setIsApprovingAll] = useState(false);
@@ -33,6 +37,13 @@ export function useGroupChatRequests(chatId: string): GroupChatRequests {
     }
   }, [chatId]);
   useEffect(() => { void reload(); }, [reload]);
+  // The requests are server-only, so there is nothing to listen to: ask again every minute and when the app comes back.
+  useEffect(() => {
+    if (!isLive || !chatId) return undefined;
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void reload(); }, REFRESH_MS);
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void reload(); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [chatId, isLive, reload]);
 
   const current = loaded?.chatId === chatId ? loaded : null;
   return {
@@ -44,6 +55,8 @@ export function useGroupChatRequests(chatId: string): GroupChatRequests {
       setLoaded((state) => (state ? { ...state, requests: state.requests.filter((entry) => entry.userId !== request.userId) } : state));
       try {
         await groupChatService.call<'review_request'>({ action: 'review_request', chatId, userId: request.userId, approve });
+        // A list asked for before this answer was saved still has them.
+        setLoaded((state) => (state ? { ...state, requests: state.requests.filter((entry) => entry.userId !== request.userId) } : state));
         return true;
       } catch (error: unknown) {
         setLoaded((state) => (state ? { ...state, requests: [request, ...state.requests.filter((entry) => entry.userId !== request.userId)] } : state));

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
-import { ArrowRight, BadgeCheck, Check, ChevronRight, Flag, Globe, Mail, MapPin, Phone, RotateCcw, Share2, ShieldCheck, ShoppingBag, Store, Truck } from 'lucide-react-native';
+import { ArrowRight, BadgeCheck, Check, ChevronRight, Flag, Globe, Mail, MapPin, MessageCircle, Phone, RotateCcw, Share2, ShieldCheck, ShoppingBag, Store, Truck } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { usePageAccess } from '@/lib/contexts/PageAccessContext';
 import { useAccountCart } from '@/lib/hooks/useAccountCart';
@@ -11,6 +11,8 @@ import { cartFeedbackService } from '@/lib/services/CartFeedbackService';
 import BumpOnIncrease from '@/components/ui/BumpOnIncrease';
 import { useMarketplacePreferences } from '@/lib/hooks/useMarketplacePreferences';
 import { useMarketProductDetail } from '@/lib/hooks/useMarketProductDetail';
+import { startBusinessChat } from '@/lib/messaging/businessChats';
+import { businessChatRoute } from '@/lib/navigation/businessChatRoutes';
 import { deepLinkService } from '@/lib/services/DeepLinkService';
 import { marketListingDetailService } from '@/lib/services/MarketListingDetailService';
 import type { MarketContactItem, MarketProduct, MarketVariant } from '@/lib/types/reliability';
@@ -125,6 +127,20 @@ export default function ProductDetailsScreen({ productId }: ProductDetailsScreen
   };
   const handleBuyNow = async () => { if (inCart >= Math.min(availableStock, 99) || await addToCart(true)) router.push('/market/checkout' as Href); };
   const handleShare = () => { if (product) void Share.share({ message: `${product.title}\n${deepLinkService.getMarketProductShareUrl(product.id)}` }); };
+  /** Opens the chat with the seller, about this listing and the options picked. */
+  const handleMessageSeller = () => {
+    if (!product?.sellerId) return;
+    if (!ownerId) { router.push('/(auth)/login'); return; }
+    startBusinessChat(product.sellerId, {
+      productId: product.id,
+      productTitle: product.title,
+      productImage: product.images[0] ?? '',
+      colorVariant: activeVariant?.colorName ?? null,
+      sizeVariant: activeVariant?.sizeName ?? null,
+      price: unitPrice.toFixed(2),
+    }, sellerName);
+    router.push(businessChatRoute(product.sellerId));
+  };
   const openContact = (contact: MarketContactItem) => {
     const url = contact.type === 'phone' ? `tel:${contact.value.replace(/[^\d+]/g, '')}` : contact.type === 'email' ? `mailto:${contact.value}` : /^https?:\/\//i.test(contact.value) ? contact.value : `https://${contact.value}`;
     void Linking.openURL(url).catch(() => setMessage({ tone: 'error', text: `Open ${contact.value} manually.` }));
@@ -289,6 +305,9 @@ export default function ProductDetailsScreen({ productId }: ProductDetailsScreen
           </View>
         </View>
         {seller?.description ? <Text style={styles.infoText}>{seller.description}</Text> : null}
+        {product.sellerId && ownerId !== product.sellerId ? <Pressable accessibilityRole="button" accessibilityLabel={`Message ${sellerName}`} onPress={handleMessageSeller} style={styles.messageButton}>
+          <MessageCircle size={18} color={colors.accentText} /><Text style={styles.messageButtonText}>Message seller</Text>
+        </Pressable> : null}
         {contacts.length ? <View style={{ gap: 4, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
           {contacts.map((contact) => {
             const Icon = CONTACT_ICONS[contact.type];
@@ -354,6 +373,7 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
   primaryButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.accent }, primaryButtonText: { color: colors.onAccent, fontSize: 15, fontWeight: '900' },
   secondaryButton: { minHeight: 52, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, borderWidth: 2, borderColor: colors.text }, secondaryButtonText: { color: colors.text, fontSize: 15, fontWeight: '900' },
+  messageButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.accent }, messageButtonText: { color: colors.accentText, fontSize: 14, fontWeight: '800' },
   addedButton: { borderColor: colors.successBorder, backgroundColor: colors.successSurface },
   inCartRow: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   inCartText: { color: colors.secondaryText, fontSize: 13, fontWeight: '700' }, inCartLink: { color: colors.accentText, fontSize: 13, fontWeight: '800', textDecorationLine: 'underline' },

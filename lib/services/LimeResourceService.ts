@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { restoreItems } from '@/lib/helpers/restoreItems';
 import type { Reel } from '@/types/userTypes';
 import type { LimeComment } from '@/lib/types/lime';
 import type { ResourceState } from '@/lib/types/resourceState';
@@ -23,6 +24,9 @@ export type LimeFeedResourceQuery = {
   category?: string;
   scope?: LimeFeedScope;
 };
+
+/** What the edit form changes on a Lime. */
+export type LimeEdit = Pick<Reel, 'id' | 'caption' | 'category' | 'visibility'>;
 
 export type LimeFeedResourceData = {
   reels: Reel[];
@@ -57,6 +61,9 @@ export class LimeResourceService {
   private readonly logger = DiagnosticLogService.getInstance();
   private readonly mediaPreloadService = LimeMediaPreloadService.getInstance();
   private readonly inFlight = new Map<string, Promise<void>>();
+  /** Per feed and creator, the list as it was before an unfollow took that creator's Limes out. */
+  private readonly beforeUnfollow = new Map<string, Map<string, Reel[]>>();
+  private readonly editListeners = new Set<(edit: LimeEdit) => void>();
 
   private constructor() {}
 
@@ -244,9 +251,7 @@ export class LimeResourceService {
     await this.commit(query, {
       ...current.data,
       followingUserIds: Array.from(followingUserIds),
-      reels: query.scope === 'following' && !following
-        ? current.data.reels.filter((reel) => reel.userId !== targetUserId)
-        : current.data.reels,
+      reels: this.reelsAfterFollowChange(key, query.scope === 'following', current.data.reels, targetUserId, following),
     }, current.source);
 
     const userKeyPrefix = `${query.userId}:`;
@@ -260,13 +265,45 @@ export class LimeResourceService {
         data: {
           ...resource.data,
           followingUserIds: Array.from(resourceFollowingIds),
-          reels: resourceKey.startsWith(`${query.userId}:${LIME_CACHE_VERSION}:following:`) && !following
-            ? resource.data.reels.filter((reel) => reel.userId !== targetUserId)
-            : resource.data.reels,
+          reels: this.reelsAfterFollowChange(resourceKey, resourceKey.startsWith(`${query.userId}:${LIME_CACHE_VERSION}:following:`), resource.data.reels, targetUserId, following),
         },
         isStale: true,
       });
     });
+  }
+
+  /** Following feeds lose a creator's Limes on an unfollow, and get them back when it is taken back or could not be saved. */
+  private reelsAfterFollowChange(key: string, isFollowingFeed: boolean, reels: Reel[], creatorId: string, following: boolean): Reel[] {
+    if (!isFollowingFeed) return reels;
+    const isTheirs = (reel: Reel): boolean => reel.userId === creatorId;
+    if (!following) {
+      if (!reels.some(isTheirs)) return reels;
+      const saved = this.beforeUnfollow.get(key) ?? new Map<string, Reel[]>();
+      this.beforeUnfollow.set(key, saved.set(creatorId, reels));
+      return reels.filter((reel) => !isTheirs(reel));
+    }
+    const before = this.beforeUnfollow.get(key)?.get(creatorId);
+    this.beforeUnfollow.get(key)?.delete(creatorId);
+    return before ? restoreItems(reels, before, isTheirs) : reels;
+  }
+
+  /** Shows an edited Lime in every loaded feed of this member, and tells the open profile grid. */
+  public async applyEdit(userId: string, { id, caption, category, visibility }: LimeEdit): Promise<void> {
+    const edit: LimeEdit = { id, caption, category, visibility };
+    this.editListeners.forEach((listener) => listener(edit));
+    const userKeyPrefix = `${userId}:${LIME_CACHE_VERSION}:`;
+    await Promise.all(Object.entries(useResourceStore.getState().limeFeeds).map(async ([resourceKey, resource]) => {
+      if (!resourceKey.startsWith(userKeyPrefix) || !resource.data?.reels.some((reel) => reel.id === id)) return;
+      await this.commitKey(userId, resourceKey, {
+        ...resource.data,
+        reels: resource.data.reels.map((reel) => reel.id === id ? { ...reel, ...edit } : reel),
+      }, resource.source);
+    }));
+  }
+
+  public subscribeToEdits(listener: (edit: LimeEdit) => void): () => void {
+    this.editListeners.add(listener);
+    return () => { this.editListeners.delete(listener); };
   }
 
   public async removeReel(query: LimeFeedResourceQuery, reelId: string): Promise<void> {
@@ -324,6 +361,7 @@ export class LimeResourceService {
         ]),
         'Limes feed request',
       );
+      this.beforeUnfollow.delete(key);
       await this.commit(query, {
         reels: page.reels.slice(0, MAXIMUM_MEMORY_REELS),
         followingUserIds: page.followingUserIds,

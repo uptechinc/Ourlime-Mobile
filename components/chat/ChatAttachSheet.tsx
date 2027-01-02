@@ -1,9 +1,11 @@
-import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 /** One choice in the attach sheet; `icon` is a Feather icon name. */
 export type ChatAttachOption = {
@@ -34,7 +36,7 @@ export default function ChatAttachSheet({ visible, options, onClose }: ChatAttac
                         {options.map((option) => (
                             <AnimatedActionButton
                                 key={option.key}
-                                onPress={() => { onClose(); option.onPress(); }}
+                                onPress={() => { onClose(); afterModalClose(option.onPress); }}
                                 feedback="share"
                                 accessibilityLabel={option.accessibilityLabel ?? option.label}
                                 pressScale={0.97}

@@ -52,7 +52,7 @@ export default function CommunityMemberActionSheet({ visible, member, onClose, o
   };
 
   return (
-    <><Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalScrim }}>
           <TouchableWithoutFeedback>
@@ -81,6 +81,7 @@ export default function CommunityMemberActionSheet({ visible, member, onClose, o
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>
-    </Modal><CustomModal visible={pendingAction !== null} title={pendingAction?.action === 'role' ? 'Change community role?' : pendingAction?.action === 'ban' ? 'Ban this member?' : 'Remove this member?'} message={pendingAction?.action === 'role' ? `${name} will become a ${pendingAction.role}. Their community permissions will change immediately.` : pendingAction?.action === 'ban' ? `${name} will be removed and prevented from rejoining this community.` : `${name} will lose access to member-only community content.`} type={pendingAction?.action === 'role' ? 'warning' : 'danger'} confirmText={pendingAction?.action === 'role' ? 'Change role' : pendingAction?.action === 'ban' ? 'Ban member' : 'Remove member'} cancelText="Cancel" onConfirm={() => void confirmPendingAction()} onCancel={() => setPendingAction(null)} onClose={() => setPendingAction(null)} /></>
+      <CustomModal visible={pendingAction !== null} title={pendingAction?.action === 'role' ? 'Change community role?' : pendingAction?.action === 'ban' ? 'Ban this member?' : 'Remove this member?'} message={pendingAction?.action === 'role' ? `${name} will become a ${pendingAction.role}. Their community permissions will change immediately.` : pendingAction?.action === 'ban' ? `${name} will be removed and prevented from rejoining this community.` : `${name} will lose access to member-only community content.`} type={pendingAction?.action === 'role' ? 'warning' : 'danger'} confirmText={pendingAction?.action === 'role' ? 'Change role' : pendingAction?.action === 'ban' ? 'Ban member' : 'Remove member'} cancelText="Cancel" onConfirm={() => void confirmPendingAction()} onCancel={() => setPendingAction(null)} onClose={() => setPendingAction(null)} />
+    </Modal>
   );
 }

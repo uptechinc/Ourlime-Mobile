@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import ProjectArchivedTasks from '@/components/projectManagement/ProjectArchivedTasks';
 import ProjectCalendarPanel from '@/components/projectManagement/ProjectCalendarPanel';
@@ -12,14 +12,14 @@ import SelectionBar from '@/components/projectManagement/work/views/SelectionBar
 import type { ProjectViewContext } from '@/components/projectManagement/work/views/projectViewContext';
 import CustomModal from '@/components/ui/CustomModal';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { showUndoToast } from '@/components/ui/UndoToast';
 import type { ProjectViewState } from '@/lib/hooks/useProjectViewPreferences';
 import type { TaskSelection } from '@/lib/hooks/useTaskSelection';
 import { projectPermissions } from '@/lib/services/ProjectPermissionMatrix';
 import { projectTaskFilterRules } from '@/lib/services/ProjectTaskFilterRules';
 import { projectTaskGroupRules } from '@/lib/services/ProjectTaskGroupRules';
 import { projectViewPreferenceService } from '@/lib/services/ProjectViewPreferenceService';
-import type { ProjectDeliverable } from '@/lib/types/project';
-import { toast } from 'sonner-native';
+import type { ProjectDeliverable, Task } from '@/lib/types/project';
 
 type ProjectTaskAreaProps = {
   view: 'list' | 'board' | 'calendar' | 'timeline';
@@ -34,35 +34,43 @@ type ProjectTaskAreaProps = {
 
 /** The four ways to look at the tasks, with one search, one filter and one selection for all of them. */
 export default function ProjectTaskArea({ view, context, preferences, selection, deliverables, isRefreshing, onRefresh }: ProjectTaskAreaProps) {
-  const { filter, groupBy, setFilter, setGroupBy } = preferences;
+  const { filter, groupBy, sortBy, setFilter, setGroupBy, setSortBy } = preferences;
   const { source, actions, project } = context;
   const [isArchiving, setIsArchiving] = useState(false);
   const hasGroups = view === 'list' || view === 'board';
   const matching = useMemo(() => projectTaskFilterRules.apply(context.tasks, filter, source), [context.tasks, filter, source]);
   const editable = matching.filter((task) => context.canEditTask(task));
+  const canEditTask = (task: Task): boolean => context.canWrite && context.canEditTask(task);
   const dayPlace = projectTaskGroupRules.placeFor({}, filter, source);
+
+  // The list and the board tell their own order; the other two go by date.
+  const { onShowTasks } = context;
+  useEffect(() => {
+    if (hasGroups) return;
+    onShowTasks([...matching].sort((first, second) => (first.dueDate || '9999').localeCompare(second.dueDate || '9999')).map((task) => task.id));
+  }, [hasGroups, matching, onShowTasks]);
 
   const handleArchive = async (): Promise<void> => {
     const tasks = selection.selected;
     setIsArchiving(false);
     selection.clear();
     const results = await actions.bulkArchive(tasks);
-    const count = results?.filter((result) => result.ok).length ?? 0;
-    if (count > 0) toast.success(`${count} ${count === 1 ? 'task' : 'tasks'} archived`);
+    const archived = results?.filter((result) => result.ok) ?? [];
+    if (archived.length > 0) showUndoToast(`${archived.length} ${archived.length === 1 ? 'task' : 'tasks'} archived`, () => void actions.bulkRestore(archived));
   };
   return (
     <View style={{ flex: 1 }}>
-      <ProjectTaskToolbar context={context} filter={filter} onChangeFilter={setFilter} groupBy={hasGroups ? groupBy : undefined} onChangeGroupBy={hasGroups ? setGroupBy : undefined} />
+      <ProjectTaskToolbar context={context} filter={filter} onChangeFilter={setFilter} groupBy={hasGroups ? groupBy : undefined} onChangeGroupBy={hasGroups ? setGroupBy : undefined} sortBy={sortBy} onChangeSortBy={view === 'list' ? setSortBy : undefined} />
       {view === 'list' ? (
-        <ProjectListView context={context} tasks={matching} filter={filter} onChangeFilter={setFilter} groupBy={groupBy} isFolded={(group) => projectViewPreferenceService.isFolded(preferences, group)} onToggleFolded={preferences.toggleFolded} selection={selection} isRefreshing={isRefreshing} onRefresh={onRefresh}
+        <ProjectListView context={context} tasks={matching} filter={filter} onChangeFilter={setFilter} groupBy={groupBy} sortBy={sortBy} isFolded={(group) => projectViewPreferenceService.isFolded(preferences, group)} onToggleFolded={preferences.toggleFolded} selection={selection} isRefreshing={isRefreshing} onRefresh={onRefresh}
           footer={<ProjectArchivedTasks projectId={project.id} canRestore={context.canWrite} />} />
       ) : null}
       {view === 'board' ? <ProjectBoardView context={context} tasks={matching} filter={filter} groupBy={groupBy} selection={selection} /> : null}
       {view === 'calendar' || view === 'timeline' ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
           {view === 'calendar'
-            ? <ProjectCalendarPanel tasks={matching} milestones={context.milestones} workflow={source.workflow} onOpenTask={context.onOpenTask} assigneeHint={context.assigneeHint(dayPlace)} onAddTask={context.canWrite ? (title, dueDate) => context.onQuickAdd(title, { ...dayPlace, dueDate }) : undefined} />
-            : <ProjectTimelinePanel tasks={context.tasks} matchingTasks={projectTaskFilterRules.isFiltered(filter) ? matching : undefined} milestones={context.milestones} deliverables={deliverables} workflow={source.workflow} onSelectTask={context.onOpenTask} />}
+            ? <ProjectCalendarPanel tasks={matching} milestones={context.milestones} workflow={source.workflow} onOpenTask={context.onOpenTask} canEditTask={canEditTask} onSetDate={(task) => context.onPick([task], 'dueDate')} assigneeHint={context.assigneeHint(dayPlace)} onAddTask={context.canWrite ? (title, dueDate, order) => context.onQuickAdd(title, { ...dayPlace, dueDate, ...(order === undefined ? {} : { order }) }) : undefined} />
+            : <ProjectTimelinePanel tasks={context.tasks} matchingTasks={projectTaskFilterRules.isFiltered(filter) ? matching : undefined} milestones={context.milestones} deliverables={deliverables} workflow={source.workflow} onSelectTask={context.onOpenTask} canEditTask={canEditTask} onPickDate={(task, kind) => context.onPick([task], kind)} />}
           <CopyrightFooter />
         </ScrollView>
       ) : null}

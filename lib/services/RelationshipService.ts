@@ -24,6 +24,7 @@ export type RelationshipUser = { id: string; firstName: string; lastName: string
 export type RelationshipSuggestion = RelationshipUser & { reason?: string };
 /** 'incoming' when the other person sent the viewer a request that is still waiting. */
 export type FriendshipDirection = 'none' | 'outgoing' | 'incoming' | 'accepted';
+export type FollowChange = { followerId: string; followeeId: string; following: boolean };
 export type RelationshipNetworkStats = { friends: number; followers: number; following: number };
 type RelationshipSource = {
   id?: unknown;
@@ -42,12 +43,19 @@ const readString = (value: unknown): string => typeof value === 'string' ? value
 export class RelationshipService {
   private static instance: RelationshipService;
   private readonly data = relationshipDataService;
+  private readonly followListeners = new Set<(change: FollowChange) => void>();
 
   private constructor() {}
 
   public static getInstance(): RelationshipService {
     if (!RelationshipService.instance) RelationshipService.instance = new RelationshipService();
     return RelationshipService.instance;
+  }
+
+  /** Tells when someone is followed or unfollowed on this phone, so other open screens can show it. */
+  public subscribeToFollowChanges(listener: (change: FollowChange) => void): () => void {
+    this.followListeners.add(listener);
+    return () => { this.followListeners.delete(listener); };
   }
 
   public async setFollowing(followerId: string, followeeId: string, shouldFollow: boolean): Promise<void> {
@@ -68,6 +76,7 @@ export class RelationshipService {
     }
     const persistedState = await this.checkFollowStatus(followerId, followeeId);
     if (persistedState !== shouldFollow) throw new Error('The follow status could not be confirmed. Please try again.');
+    this.followListeners.forEach((listener) => listener({ followerId, followeeId, following: shouldFollow }));
   }
 
   /** userId1 is the signed-in sender; same checks and notification as the website friends route. */
@@ -408,6 +417,12 @@ export class RelationshipService {
       if (status === 'accepted' && friendId) friendIds.add(friendId);
     });
     return { friends: friendIds.size, followers: followers.size, following: following.size };
+  }
+
+  /** The ids of everyone this member follows. Throws when they cannot be read. */
+  public async getFollowingIds(followerId: string): Promise<Set<string>> {
+    const snapshot = await getDocs(query(collection(db, 'followers'), where('followerId', '==', followerId)));
+    return new Set(snapshot.docs.map((follow) => readString(follow.data().followeeId)).filter(Boolean));
   }
 
   public async checkFollowStatus(followerId: string, followeeId: string): Promise<boolean> {

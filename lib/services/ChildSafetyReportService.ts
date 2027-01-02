@@ -89,8 +89,34 @@ export class ChildSafetyReportService {
 	}
 
 	public async applyAction(reportId: string, input: ChildSafetyCaseActionInput): Promise<ChildSafetyReportRecord | null> {
-		const result = await appServerService.call<{ report: ChildSafetyReportRecord | null }>('updateChildSafetyCase', { ...input, reportId });
-		return result.report;
+		try {
+			const result = await appServerService.call<{ report: ChildSafetyReportRecord | null }>('updateChildSafetyCase', { ...input, reportId });
+			return result.report;
+		} catch (error: unknown) {
+			throw this.explain(error);
+		}
+	}
+
+	/** Gives a member access to restricted cases or takes it away. Administrators only; the server checks. */
+	public async setReviewer(reviewerUserId: string, active: boolean, note: string): Promise<void> {
+		try {
+			await appServerService.call<{ success: boolean }>('setChildSafetyReviewer', { reviewerUserId, active, note });
+		} catch (error: unknown) {
+			throw this.explain(error);
+		}
+	}
+
+	/** The server answers with codes; these are the ones a reviewer can do something about. */
+	private explain(error: unknown): unknown {
+		const messages: { readonly [code: string]: string } = {
+			REVIEWER_REQUIRED: 'That member does not have reviewer access. Give them access from the case list first.',
+			ADMIN_REQUIRED: 'Only administrators can do this.',
+			CLAIM_REQUIRED: 'Assign this case to yourself first.',
+			ALREADY_CLAIMED: 'Another reviewer has this case. They must release it, or an administrator can transfer it.',
+			FORBIDDEN: 'Only the assigned reviewer or an administrator can do this.',
+		};
+		const message = error instanceof Error ? messages[error.message] : undefined;
+		return message ? new Error(message) : error;
 	}
 }
 

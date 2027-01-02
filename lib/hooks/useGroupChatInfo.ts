@@ -128,6 +128,8 @@ export function useGroupChatInfo(chatId: string, viewerId: string) {
       toast.success(`${member.name} is no longer a Community admin.`);
       reloadHome();
     },
+    isPinned: state.row?.isPinned === true,
+    setPinned: (isPinned: boolean) => run(() => groupChatResourceService.setPreferences([chatId], { isPinned }), isPinned ? 'Could not pin the group. Try again.' : 'Could not unpin the group. Try again.'),
     mute: (until: number) => run(() => groupChatResourceService.setPreferences([chatId], { mutedUntil: until }), 'Could not change notifications. Try again.'),
     /** Choosing which messages to hear about also ends a mute. */
     setNotifyFor: (notifyFor: GroupChatNotifyFor) => run(() => groupChatResourceService.setPreferences([chatId], { notifyFor, mutedUntil: 0 }), 'Could not change notifications. Try again.'),

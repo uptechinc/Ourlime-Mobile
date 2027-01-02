@@ -6,6 +6,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { ensureMediaUrl } from '@/lib/helpers/mediaUrl';
 import type { CommunityCardModel, CommunityDirectoryViewMode } from '@/lib/types/community';
 import { failedMediaUrls } from '@/lib/helpers/failedMediaUrls';
+import SaveButton from '@/components/ui/SaveButton';
 import UserAvatar from '@/components/ui/UserAvatar';
 
 type CommunityCardProps = {
@@ -62,6 +63,8 @@ export default function CommunityCard({ community, viewMode, busy, onOpen, onMem
           <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 4, backgroundColor: community.isPrivate ? '#fffbeb' : '#ecfdf5' }}><Lock size={9} color={community.isPrivate ? '#92400e' : '#047857'} /><Text style={{ marginLeft: 3, color: community.isPrivate ? '#92400e' : '#047857', fontSize: 9, fontWeight: '900' }}>{community.isPrivate ? 'Private' : 'Public'}</Text></View>
         </View>
         {community.permissions.canReport ? <TouchableOpacity accessibilityLabel="Community actions" onPress={(event) => { event.stopPropagation(); onReport(community); }} style={{ position: 'absolute', right: 8, top: 8, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.92)' }}><MoreHorizontal size={18} color="#475569" /></TouchableOpacity> : null}
+        {/* A nested pressable takes the touch itself, so saving does not open the card. */}
+        <SaveButton target={{ type: 'community', itemId: community.id, snapshot: { title: community.title, thumbnail: community.imageUrl || null, authorId: community.creatorId || null, subtitle: community.categoryName || null } }} variant="overlay" iconSize={18} style={{ position: 'absolute', right: 8, bottom: 8, width: 36, height: 36 }} />
       </View>
       <View style={{ flex: 1, padding: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>

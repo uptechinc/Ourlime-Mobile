@@ -64,10 +64,11 @@ export default function JobDetailsBody({ job, onReport }: JobDetailsBodyProps) {
     ...(closing ? [{ label: closing.isPast ? 'Closed' : 'Closes', value: job.basic_info.closingDate ? formatShortDate(job.basic_info.closingDate.seconds * 1000) : '', icon: CalendarClock }] : []),
     ...(!isQuickTask && job.basic_info.educationRequirement ? [{ label: 'Education', value: labelFor(EDUCATION_OPTIONS, job.basic_info.educationRequirement), icon: GraduationCap }] : []),
   ];
+  const paymentTiming = job.category_specific.paymentTiming || job.category_specific.paymentProcessing?.timing;
   const otherFacts: { label: string; value: string }[] = [
     ...(job.basic_info.category ? [{ label: 'Category', value: job.basic_info.category }] : []),
     ...(job.basic_info.contactPreference ? [{ label: 'Contact', value: labelFor(CONTACT_OPTIONS, job.basic_info.contactPreference) }] : []),
-    ...(isQuickTask && job.category_specific.paymentTiming ? [{ label: 'Payment', value: labelFor(PAYMENT_TIMING_OPTIONS, job.category_specific.paymentTiming) }] : []),
+    ...(isQuickTask && paymentTiming ? [{ label: 'Payment', value: labelFor(PAYMENT_TIMING_OPTIONS, paymentTiming) }] : []),
     ...(job.basic_info.location.notes ? [{ label: 'Location notes', value: job.basic_info.location.notes }] : []),
   ];
 

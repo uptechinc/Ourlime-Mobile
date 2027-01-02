@@ -18,6 +18,7 @@ import { SettingsService, type BlockedUserSummary } from '@/lib/profile/settings
 import { UsernameError } from '@/lib/services/UsernameService';
 import { profileResourceService } from '@/lib/services/ProfileResourceService';
 import { feedResourceService } from '@/lib/services/FeedResourceService';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
 import DeleteAccountModal from '@/components/settings/DeleteAccountModal';
 import { accountLifecycleService } from '@/lib/services/AccountLifecycleService';
@@ -420,7 +421,7 @@ export default function SettingsScreen() {
         onClose={() => setPasswordModalOpen(false)}
         onSuccess={() => {
           setPasswordModalOpen(false);
-          setModal({ visible: true, type: 'success', title: 'Password Updated', message: 'Your password has been changed successfully.' });
+          afterModalClose(() => setModal({ visible: true, type: 'success', title: 'Password Updated', message: 'Your password has been changed successfully.' }));
         }}
       />
       <DeleteAccountModal visible={deleteModalOpen} isPasswordRequired={authService.getVerifiedCurrentUser()?.providerData.some((provider) => provider.providerId === 'password') ?? false} deleting={deletingAccount} error={deleteError} onClose={() => setDeleteModalOpen(false)} onDelete={(password) => void handleDeleteAccount(password)} />

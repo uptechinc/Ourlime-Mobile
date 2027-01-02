@@ -1,3 +1,4 @@
+import { cropArea, type CropPosition } from '@/lib/utils/cropArea';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { File } from 'expo-file-system';
@@ -146,24 +147,13 @@ export class PostMediaService {
     return { imagesToCrop, videosToTrim, videos, errors };
   }
 
-  public async cropImage(pending: PendingImageCrop, preset: CropPreset, zoom: number): Promise<PostMediaDraft> {
+  /** `position` is the part to keep; the middle when it is left out. */
+  public async cropImage(pending: PendingImageCrop, preset: CropPreset, zoom: number, position?: CropPosition): Promise<PostMediaDraft> {
     const { width, height } = pending.asset;
-    const boundedZoom = Math.min(3, Math.max(1, zoom));
     const aspect = preset === 'portrait' ? 4 / 5 : preset === 'square' ? 1 : preset === 'landscape' ? 1.91 : width / height;
-    const sourceAspect = width / height;
-    let cropWidth = width;
-    let cropHeight = height;
-
-    if (sourceAspect > aspect) cropWidth = height * aspect;
-    else cropHeight = width / aspect;
-
-    cropWidth /= boundedZoom;
-    cropHeight /= boundedZoom;
-    const originX = Math.max(0, (width - cropWidth) / 2);
-    const originY = Math.max(0, (height - cropHeight) / 2);
     const result = await manipulateAsync(
       pending.asset.uri,
-      [{ crop: { originX, originY, width: cropWidth, height: cropHeight } }],
+      [{ crop: cropArea({ width, height }, aspect, zoom, position) }],
       { compress: 0.85, format: SaveFormat.JPEG }
     );
     const fileSize = await this.getFileSize(result.uri);

@@ -8,6 +8,7 @@ import { projectService } from '@/lib/services/ProjectService';
 import { projectWorkService } from '@/lib/services/ProjectWorkService';
 import { projectTemplateService } from '@/lib/services/ProjectTemplateService';
 import type { ProjectOutcomeInput, ProjectRecord, ProjectStatus } from '@/lib/types/project';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 export type ProjectDirectorySheet = { kind: 'menu' | 'edit' | 'status' | 'delete' | 'decline'; project: ProjectRecord } | { kind: 'create' } | null;
 type Options = {
@@ -26,7 +27,9 @@ export function useProjectDirectoryActions({ blockedReason, refresh, onCreated }
   /** Opens a sheet that changes something, or says why it cannot be done now. */
   const openSheet = (next: ProjectDirectorySheet): void => {
     if (next && next.kind !== 'menu' && blockedReason) { setSheet(null); toast.error(blockedReason); return; }
-    setSheet(next);
+    if (!sheet || !next) { setSheet(next); return; }
+    setSheet(null);
+    afterModalClose(() => setSheet(next));
   };
 
   const respond = async (project: ProjectRecord, action: 'accept' | 'decline'): Promise<void> => {

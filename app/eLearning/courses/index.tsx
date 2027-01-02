@@ -19,10 +19,12 @@ import { CourseCatalogResultsSkeleton } from '@/components/eLearning/ELearningSk
 import { CourseCard, ELearningChip, ELearningEmptyState, ELearningHeader, ELearningHeaderButton, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
 import { COURSE_MAIN_CATEGORIES } from '@/lib/constants/courseCategories';
 import { courseService, isActiveEnrollment } from '@/lib/services/CourseService';
+import { enrollErrorMessage } from '@/lib/services/enrollmentMessages';
 import { instructorService } from '@/lib/services/InstructorService';
 import type { CatalogPriceFilter, CatalogSort, Course, Enrollment } from '@/lib/types/course';
 import LearningPathsSection from '@/components/eLearning/course/LearningPathsSection';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
+import { getCourseColumns, getGridTileWidth } from '@/lib/helpers/responsiveLayout';
 import { useContentWidth } from '@/lib/hooks/useContentWidth';
 
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'] as const;
@@ -154,6 +156,8 @@ export default function CoursesCatalogScreen() {
 
   const handleEnroll = async (course: Course) => {
     if (!activeUserId) { router.push('/login' as Href); return; }
+    // A course that requires a class asks which one; the course page has that chooser.
+    if (course.cohortRequired) { handleOpenCourse(course.id); return; }
     setEnrollingId(course.id);
     try {
       const enrollment = await courseService.enrollInCourse(activeUserId, course.id);
@@ -161,7 +165,7 @@ export default function CoursesCatalogScreen() {
       setDialog({ visible: true, type: 'success', title: 'You’re enrolled', message: `${course.title} is now in My Learning.` });
     } catch (enrollError: unknown) {
       console.error('[CoursesCatalogScreen.handleEnroll] Error:', enrollError instanceof Error ? enrollError.message : 'Unknown error');
-      setDialog({ visible: true, type: 'error', title: 'Enrollment failed', message: 'This course could not be joined right now. Open the course for details or try again.' });
+      setDialog({ visible: true, type: 'error', title: 'Enrollment failed', message: enrollErrorMessage(enrollError) });
     } finally {
       setEnrollingId(null);
     }
@@ -171,8 +175,8 @@ export default function CoursesCatalogScreen() {
 
   // One column on phones, two from 600dp, three from 900dp.
   const contentWidth = width - ELEARNING_GUTTER * 2;
-  const columns = width >= 900 ? 3 : width >= 600 ? 2 : 1;
-  const cardWidth = Math.floor((contentWidth - CARD_GAP * (columns - 1)) / columns);
+  const columns = getCourseColumns(width);
+  const cardWidth = getGridTileWidth(width, columns, ELEARNING_GUTTER, CARD_GAP);
   const railCardWidth = Math.min(280, Math.round(contentWidth * 0.78));
 
   const renderCourse = (course: Course, cardSize: number) => {
@@ -186,8 +190,8 @@ export default function CoursesCatalogScreen() {
       enrollment={isEnrolled ? enrollment : null}
       onOpen={handleOpenCourse}
       action={canQuickEnroll ? {
-        label: 'Enroll free',
-        accessibilityLabel: `Enroll in ${course.title} for free`,
+        label: course.cohortRequired ? 'Choose a class' : 'Enroll free',
+        accessibilityLabel: course.cohortRequired ? `Choose a class for ${course.title}` : `Enroll in ${course.title} for free`,
         onPress: () => void handleEnroll(course),
         isBusy: enrollingId === course.id,
         isDisabled: enrollingId !== null && enrollingId !== course.id,

@@ -14,6 +14,7 @@ import ReportPostModal, { type ReportTarget } from '@/components/home/MiddleSect
 import { FriendRowsSkeleton } from '@/components/profile/ProfileTabSkeletons';
 import { RelationshipService } from '@/lib/services/RelationshipService';
 import { relationshipResourceService } from '@/lib/services/RelationshipResourceService';
+import { useMyRelationships } from '@/lib/hooks/useMyRelationships';
 import { useRelationshipHub } from '@/lib/hooks/useRelationshipHub';
 import { useRelationshipRequests } from '@/lib/hooks/useRelationshipRequests';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -24,6 +25,7 @@ import { profileResourceService } from '@/lib/services/ProfileResourceService';
 import { feedResourceService } from '@/lib/services/FeedResourceService';
 import { auth } from '@/lib/firebaseConfig';
 import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type FriendsTabProps = { userId: string; initialSection?: RelationshipHubSection };
 type RelationshipFilter = 'all' | 'online' | 'recent' | 'mutual';
@@ -74,6 +76,9 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
   const [sentRequestIds, setSentRequestIds] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<{ type: 'success' | 'danger'; title: string; message: string } | null>(null);
   const isOwnAccount = auth.currentUser?.uid === userId;
+  // A follower can also be a friend, have a request waiting, or be followed back; the list itself does not say which.
+  const isOwnFollowers = isOwnAccount && section === 'followers';
+  const relationships = useMyRelationships(isOwnFollowers ? userId : '');
   const visibleSections = useMemo(
     () => isOwnAccount ? sections : sections.filter((item) => item.key !== 'requests' && item.key !== 'suggestions'),
     [isOwnAccount],
@@ -149,6 +154,8 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
       else if (action === 'cancel' || action === 'remove') await relationshipService.cancelOrRemoveFriend(userId, item.id, action === 'cancel' ? 'pending' : 'accepted');
       else await relationshipService.setFollowing(userId, item.id, action === 'follow');
       afterRelationshipChange(item);
+      // A removed friend can still be a follower, so the list is read again.
+      if (isOwnFollowers) void Promise.all([relationships.reload(), hub.refresh()]);
     } catch (actionError: unknown) {
       console.error('[FriendsTab.handleAction] Error:', actionError);
       setNotice({ type: 'danger', title: 'Action failed', message: actionError instanceof Error ? actionError.message : 'Please try again.' });
@@ -160,6 +167,12 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
   const handleConfirm = async (): Promise<void> => {
     if (!confirm) return;
     const { item, action } = confirm;
+    if (action === 'unfollow' && isOwnFollowers) {
+      // They still follow this member, so they stay in the list.
+      setConfirm(null);
+      await relationships.changeFollowing(item.id, false);
+      return;
+    }
     if (action !== 'block') {
       setConfirm(null);
       await handleAction(item, action);
@@ -193,7 +206,13 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
   };
 
   const renderAction = (item: RelationshipHubUser) => {
-    if (actingId === item.id) return <ActivityIndicator color={colors.accent} />;
+    if (actingId === item.id || (isOwnFollowers && relationships.isBusy(item.id))) return <ActivityIndicator color={colors.accent} />;
+    const isFollowingBack = isOwnFollowers ? relationships.isFollowing(item.id) : null;
+    if (isFollowingBack !== null) {
+      return isFollowingBack
+        ? <Action label="Following" onPress={() => setConfirm({ item, action: 'unfollow' })} />
+        : <Action label="Follow Back" primary onPress={() => void relationships.changeFollowing(item.id, true)} />;
+    }
     if (item.permissions.accept) return <View style={{ flexDirection: 'row', gap: 7 }}><Action label="Accept" primary onPress={() => void handleAction(item, 'accept')} /><Action label="Decline" onPress={() => void handleAction(item, 'decline')} /></View>;
     if (item.permissions.cancel) return <Action label="Cancel" onPress={() => void handleAction(item, 'cancel')} />;
     if (isOwnAccount && section === 'friends') return <Action label="Message" primary onPress={() => openChat(item)} />;
@@ -214,7 +233,14 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
     ];
     if (section !== 'requests' && section !== 'suggestions') actions.push({ key: 'message', label: 'Message', icon: 'chatbubble-ellipses-outline', onPress: () => openChat(item) });
     if (item.permissions.follow && section === 'suggestions') actions.push({ key: 'follow', label: 'Follow', icon: 'star-outline', onPress: () => void handleAction(item, 'follow') });
-    if (item.permissions.remove) actions.push({ key: 'remove', label: section === 'followers' ? 'Remove Friend' : 'Unfriend', icon: 'person-remove-outline', destructive: true, onPress: () => setConfirm({ item, action: 'remove' }) });
+    const direction = isOwnFollowers ? relationships.getDirection(item.id) : null;
+    if (direction === 'none') actions.push({ key: 'addFriend', label: 'Add Friend', icon: 'person-add-outline', onPress: () => void relationships.changeFriendship(item.id, 'add') });
+    if (direction === 'outgoing') actions.push({ key: 'cancelRequest', label: 'Cancel Friend Request', icon: 'close-circle-outline', onPress: () => void relationships.changeFriendship(item.id, 'cancel') });
+    if (direction === 'incoming') {
+      actions.push({ key: 'acceptRequest', label: 'Accept Friend Request', icon: 'checkmark-circle-outline', onPress: () => void relationships.changeFriendship(item.id, 'accept') });
+      actions.push({ key: 'declineRequest', label: 'Decline Friend Request', icon: 'close-circle-outline', onPress: () => void relationships.changeFriendship(item.id, 'decline') });
+    }
+    if (direction === null ? item.permissions.remove : direction === 'accepted') actions.push({ key: 'remove', label: section === 'followers' ? 'Remove Friend' : 'Unfriend', icon: 'person-remove-outline', destructive: true, onPress: () => setConfirm({ item, action: 'remove' }) });
     if (item.permissions.unfollow) actions.push({ key: 'unfollow', label: 'Unfollow', icon: 'star-half-outline', onPress: () => setConfirm({ item, action: 'unfollow' }) });
     if (section === 'suggestions') {
       actions.push({ key: 'dismiss', label: 'Remove Suggestion', icon: 'close-circle-outline', onPress: () => {
@@ -308,7 +334,7 @@ export default function FriendsTab({ userId, initialSection = 'friends' }: Frien
             <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 12 }} />
             {menuItem ? <Text numberOfLines={1} style={{ color: colors.text, fontWeight: '900', fontSize: 16, marginBottom: 8 }}>@{menuItem.userName}</Text> : null}
             {menuItem ? menuActions(menuItem).map((action) => (
-              <TouchableOpacity key={action.key} onPress={() => { setMenuItem(null); action.onPress(); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+              <TouchableOpacity key={action.key} onPress={() => { setMenuItem(null); afterModalClose(action.onPress); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
                 <Ionicons name={action.icon} size={20} color={action.destructive ? colors.destructive : colors.icon} />
                 <Text style={{ color: action.destructive ? colors.destructiveText : colors.text, fontWeight: '700', fontSize: 15 }}>{action.label}</Text>
               </TouchableOpacity>

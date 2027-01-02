@@ -75,12 +75,25 @@ export default function BlogsScreen() {
   const [isCheckingAccess, setIsCheckingAccess] = useState(false);
   const [shareBlog, setShareBlog] = useState<BlogListItem | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
+  const [categoryTabs, setCategoryTabs] = useState<string[]>(CATEGORIES);
 
   // Server-side search; debounced so typing does not issue a request per keystroke.
   useEffect(() => {
     const timer = setTimeout(() => setQuery((current) => (current.search === searchInput ? current : { ...current, search: searchInput })), 400);
     return () => clearTimeout(timer);
   }, [searchInput]);
+
+  // Admins manage the category list; the built-in tabs show until it loads (web: useBlogCategoryTabs).
+  useEffect(() => {
+    let active = true;
+    void blogService.getCategories([]).then((categories) => {
+      if (!active || categories.length === 0) return;
+      const tabs = ['Saved', 'All', ...categories.map((category) => category.label)];
+      setCategoryTabs(tabs);
+      setQuery((current) => (tabs.includes(current.category) ? current : { ...current, category: 'All' }));
+    });
+    return () => { active = false; };
+  }, []);
 
   // Reset per-user interaction state when the account changes.
   useEffect(() => {
@@ -236,7 +249,7 @@ export default function BlogsScreen() {
       >
         {/* Categories */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {CATEGORIES.map((category) => {
+          {categoryTabs.map((category) => {
             const isSelected = query.category === category;
             return (
               <Pressable key={category} onPress={() => handleSelectCategory(category)} style={[styles.chip, isSelected ? styles.chipActive : chipIdle]}>

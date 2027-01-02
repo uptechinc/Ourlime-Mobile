@@ -2,7 +2,7 @@ import type { ProjectTaskActions } from '@/lib/hooks/useProjectTaskActions';
 import type { TaskGroupSource, TaskPlace } from '@/lib/services/ProjectTaskGroupRules';
 import type { Milestone, ProjectRecord, Task, TeamMember } from '@/lib/types/project';
 
-export type TaskPickerKind = 'status' | 'people' | 'dueDate' | 'priority' | 'milestone';
+export type TaskPickerKind = 'status' | 'people' | 'startDate' | 'dueDate' | 'priority' | 'milestone';
 
 /** What every task view of the project screen needs. */
 export type ProjectViewContext = {
@@ -21,6 +21,8 @@ export type ProjectViewContext = {
   activeTimerTaskId: string | null;
   actions: ProjectTaskActions;
   onOpenTask: (task: Task) => void;
+  /** Tells which tasks the open view shows, top to bottom, so a task can lead to the next one. */
+  onShowTasks: (taskIds: readonly string[]) => void;
   /** The full New task sheet. */
   onCreateTask: () => void;
   /** Opens the picker for one task, or for several at once. */

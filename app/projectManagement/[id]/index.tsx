@@ -109,7 +109,17 @@ function ProjectWorkspace({ project, currentUserId, screen }: ProjectWorkspacePr
   const management = useProjectManagement({ project, tasks, milestones, teamMembers, currentUserId, isSynced: workspace.tasksReady && workspace.milestonesReady, onPatchProject: screen.patchProject, onReload: screen.reload });
   const actions = useProjectTaskActions(project, teamMembers);
 
-  const handleOpenTask = useCallback((task: Task): void => setOpenTaskId(task.id), []);
+  // The order a task was opened from is kept, so finishing it (and it leaving the filter) does not lose the place.
+  const shownTaskIds = useRef<readonly string[]>([]);
+  const [openedFrom, setOpenedFrom] = useState<readonly string[]>([]);
+  const handleShowTasks = useCallback((taskIds: readonly string[]): void => { shownTaskIds.current = taskIds; }, []);
+  const handleOpenTask = useCallback((task: Task): void => { setOpenedFrom(shownTaskIds.current); setOpenTaskId(task.id); }, []);
+  const handleOpenNextTask = useCallback((task: Task): void => setOpenTaskId(task.id), []);
+  const neighbours = useMemo(() => {
+    const order = openedFrom.flatMap((taskId) => tasks.find((task) => task.id === taskId && task.archived !== true) ?? []);
+    const at = order.findIndex((task) => task.id === openTaskId);
+    return at < 0 || order.length < 2 ? undefined : { previous: order[at - 1] ?? null, next: order[at + 1] ?? null };
+  }, [openTaskId, openedFrom, tasks]);
   const handleCloseTask = (): void => {
     const isBackToWork = from === 'work' && openTaskId === linkedTaskId && router.canGoBack();
     setOpenTaskId(null);
@@ -124,9 +134,9 @@ function ProjectWorkspace({ project, currentUserId, screen }: ProjectWorkspacePr
     if (!writeCapability.allowed) { setFeedback({ title: 'Task update unavailable', message: writeCapability.reason, type: 'warning' }); return; }
     setPickTarget({ taskIds: picked.map((task) => task.id), kind });
   }, [writeCapability]);
-  const context = useProjectViewContext({ project, tasks, milestones, teamMembers, currentUserId, canWrite, activeTimerTaskId: screen.activeTimer?.taskId ?? null, actions, onOpenTask: handleOpenTask, onCreateTask: handleCreateTask, onPick: handlePick });
+  const context = useProjectViewContext({ project, tasks, milestones, teamMembers, currentUserId, canWrite, activeTimerTaskId: screen.activeTimer?.taskId ?? null, actions, onOpenTask: handleOpenTask, onCreateTask: handleCreateTask, onPick: handlePick, onShowTasks: handleShowTasks });
 
-  const handleSetView = (next: ProjectViewId): void => { selection.clear(); setIsAddingMilestone(false); preferences.setView(next); };
+  const handleSetView = (next: ProjectViewId): void => { if (next !== view) shownTaskIds.current = []; selection.clear(); setIsAddingMilestone(false); preferences.setView(next); };
   const handleOpenFiltered = (filter: Partial<ProjectTaskFilter>): void => { selection.clear(); preferences.openFiltered({ ...EMPTY_TASK_FILTER, ...filter }); };
   const handleInvite = (): void => {
     if (!inviteCapability.allowed) { setFeedback({ title: 'Invitations unavailable', message: inviteCapability.reason, type: 'warning' }); return; }
@@ -220,7 +230,8 @@ function ProjectWorkspace({ project, currentUserId, screen }: ProjectWorkspacePr
         activeTimer={screen.activeTimer}
         initialTab={linkedTaskId === openTaskId && (linkedTab === 'activity' || linkedTab === 'comments') ? 'activity' : undefined}
         onClose={handleCloseTask}
-        onOpenTask={handleOpenTask}
+        onOpenTask={handleOpenNextTask}
+        neighbours={neighbours}
       />
       <CustomModal visible={feedback !== null} type={feedback?.type ?? 'info'} title={feedback?.title ?? ''} message={feedback?.message ?? ''} onClose={() => setFeedback(null)} />
     </SafeAreaView>

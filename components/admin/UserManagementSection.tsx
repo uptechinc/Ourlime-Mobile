@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getIdentityReviewLabel, getIdentityReviewStatus, IDENTITY_REVIEW_OPTIONS, type IdentityReviewFilter } from '@/lib/admin/identityReviewStatus';
-import { AccessibilityInfo, ActivityIndicator, Image, Platform, RefreshControl, ScrollView, Share, Text, TextInput, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Image, Platform, RefreshControl, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native';
 import Modal from '@/components/ui/SafeAreaModal';
 import AdminPressable from '@/components/admin/AdminPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,12 @@ import { resolveAdminDateRange, type AdminDateRange, type AdminDateRangePreset }
 import AdminState from '@/components/admin/AdminState';
 import AdminStatusPill from '@/components/admin/AdminStatusPill';
 import AdminToolbar from '@/components/admin/AdminToolbar';
+import MobileAdminExportModal from '@/components/admin/MobileAdminExportModal';
+import { USER_EXPORT_COLUMNS } from '@/lib/helpers/adminExportColumns';
+import UserInterests from '@/components/admin/users/UserInterests';
+import UserSessionsSection from '@/components/admin/users/UserSessionsSection';
+import DateTimeField from '@/components/ui/DateTimeField';
+import { resolveSuspensionEnd, SUSPENSION_PRESETS, type SuspensionPreset } from '@/lib/helpers/suspensionPeriod';
 import AdminUserContentWorkspace from '@/components/admin/AdminUserContentWorkspace';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
@@ -62,7 +68,7 @@ const ROLE_DESCRIPTIONS: { [role in AdminUserRole]: string } = {
 const STATUS_DESCRIPTIONS: { [status in AdminAccountStatus]: string } = {
 	active: 'Full access to the account',
 	pending: 'Waiting for review before full access',
-	suspended: 'Temporarily locked for the number of days below',
+	suspended: 'Temporarily locked until the date below',
 	banned: 'Permanently locked out of the account',
 };
 
@@ -73,6 +79,19 @@ const capitalize = (value: string): string => (value ? value.charAt(0).toUpperCa
 /** Registration date for display ("12 Mar 2025"); createdAtMs is 0 when the server has no date for the account. */
 const formatRegisteredDate = (createdAtMs: number): string | null =>
 	createdAtMs > 0 ? new Date(createdAtMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+
+/** Date and time with the year, e.g. a suspension's end. */
+const formatMoment = (timeMs: number): string => new Date(timeMs).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** Same wording as the website's identity review. */
+const VERIFICATION_TYPE_LABELS: { [verificationType: string]: string } = {
+	national_id: 'National ID',
+	student_id: 'Student ID',
+	passport: 'Passport',
+	drivers_license: "Driver's licence",
+	guardian: 'Guardian verification',
+	skipped: 'Skipped at sign-up',
+};
 
 const getDisplayName = (user: AdminUserRecord): string => `${user.firstName} ${user.lastName}`.trim() || user.userName || user.email;
 const getUserStatus = (user: AdminUserRecord): string => (user.archived ? 'archived' : user.accountStatus);
@@ -248,7 +267,11 @@ export default function UserManagementSection() {
 	const [newStatus, setNewStatus] = useState<AdminAccountStatus>('active');
 	const [statusReason, setStatusReason] = useState('');
 	const [isRejectReasonMissing, setIsRejectReasonMissing] = useState(false);
-	const [suspensionDays, setSuspensionDays] = useState('7');
+	const [suspensionPreset, setSuspensionPreset] = useState<SuspensionPreset>('7_days');
+	const [customSuspensionEnd, setCustomSuspensionEnd] = useState<Date | null>(null);
+	const [identityNotice, setIdentityNotice] = useState<Notice | null>(null);
+	const [identityAction, setIdentityAction] = useState<'verified' | 'rejected' | null>(null);
+	const rejectReasonRef = useRef<TextInput>(null);
 	const [lifecycleReason, setLifecycleReason] = useState('');
 	const [lifecycleDialog, setLifecycleDialog] = useState<LifecycleAction | null>(null);
 	const [lifecycleError, setLifecycleError] = useState<string | null>(null);
@@ -413,6 +436,9 @@ export default function UserManagementSection() {
 		setNewStatus(ACCOUNT_STATUSES.find((status) => status === user.accountStatus) ?? 'active');
 		setStatusReason(user.statusReason);
 		setIsRejectReasonMissing(false);
+		setIdentityNotice(null);
+		setSuspensionPreset('7_days');
+		setCustomSuspensionEnd(null);
 		setLifecycleReason('');
 		setLifecycleError(null);
 		setLifecycleOperation(null);
@@ -447,13 +473,17 @@ export default function UserManagementSection() {
 
 	const handleStatus = async () => {
 		if (!selectedUser || selectedUser.id === currentAdminId) return;
-		const duration = Number(suspensionDays);
-		const suspendedUntil = newStatus === 'suspended' && Number.isFinite(duration) ? new Date(Date.now() + Math.max(1, duration) * 86_400_000) : null;
+		const suspendedUntil = newStatus === 'suspended' ? resolveSuspensionEnd(suspensionPreset, customSuspensionEnd) : null;
+		if (newStatus === 'suspended' && !suspendedUntil) {
+			setStatusConfirmOpen(false);
+			setNotice({ tone: 'danger', message: 'Choose a suspension end in the future.' });
+			return;
+		}
 		let completionMessage = `Account status changed to ${newStatus}.`;
 		await runMutation(async () => {
 			const operation = await adminUserService.updateAccountStatus(selectedUser.id, newStatus, statusReason, suspendedUntil, setLifecycleOperation);
 			completionMessage = `${completionMessage} ${formatDeliveryStatus(operation)}`;
-			patchSelected({ accountStatus: newStatus, statusReason, banned: newStatus === 'banned', archived: false });
+			patchSelected({ accountStatus: newStatus, statusReason, banned: newStatus === 'banned', archived: false, suspendedUntilMs: suspendedUntil?.getTime() ?? 0 });
 		}, () => completionMessage);
 		setStatusConfirmOpen(false);
 	};
@@ -543,26 +573,43 @@ export default function UserManagementSection() {
 		if (!selectedUser) return;
 		const needsReason = verificationStatus === 'rejected' && !statusReason.trim();
 		setIsRejectReasonMissing(needsReason);
+		setIdentityNotice(null);
 		if (needsReason) {
+			rejectReasonRef.current?.focus();
 			// Android reads the message out through its live region.
 			if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(REJECT_REASON_MESSAGE);
 			return;
 		}
-		await runMutation(async () => {
-			await adminUserService.updateIdentityVerification(selectedUser.id, verificationStatus, statusReason);
+		if (busyRef.current) return;
+		// The result shows next to the buttons: the banner at the top of this long record is off screen here.
+		let failure = '';
+		let emailFailed = false;
+		const reviewedUser = selectedUser;
+		setIdentityAction(verificationStatus);
+		const successMessage = verificationStatus === 'verified' ? 'Identity approved.' : 'Identity verification rejected.';
+		const succeeded = await runMutation(async () => {
+			try {
+				await adminUserService.updateIdentityVerification(selectedUser.id, verificationStatus, statusReason);
+			} catch (identityError: unknown) {
+				failure = identityError instanceof Error ? identityError.message : 'The identity review could not be saved.';
+				throw identityError;
+			}
+			// The decision is saved by now, so a failed email is reported but does not undo it.
+			try {
+				await adminUserService.sendIdentityResultEmail(reviewedUser, verificationStatus, statusReason);
+			} catch (emailError: unknown) {
+				console.error('[UserManagementSection.handleIdentity] Error:', emailError);
+				emailFailed = true;
+			}
 			setStudentOfferRevision(revision => revision + 1);
 			patchSelected({ verificationStatus, isAuthenticated: verificationStatus === 'verified', identityVerifiedAtMs: verificationStatus === 'verified' ? Date.now() : 0 });
-		}, verificationStatus === 'verified' ? 'Identity approved.' : 'Identity verification rejected.');
+		}, successMessage);
+		setIdentityAction(null);
+		setNotice(null);
+		setIdentityNotice(succeeded ? { tone: 'positive', message: emailFailed ? `${successMessage} The email to the member could not be sent.` : successMessage } : { tone: 'danger', message: failure || 'The identity review could not be saved.' });
 	};
 
-	const handleExport = async () => {
-		try {
-			await Share.share({ title: 'Ourlime user export', message: adminUserService.createCsv(filteredUsers) });
-		} catch (error: unknown) {
-			console.error('[UserManagementSection.handleExport] Error:', error);
-			toast.error(error instanceof Error ? error.message : 'The export could not be shared.');
-		}
-	};
+	const [exportOpen, setExportOpen] = useState(false);
 
 	const filterGroups: FilterGroup[] = [
 		{ key: 'status', label: 'Status', options: STATUSES.map((status) => ({ value: status, label: status === 'all' ? 'Any status' : capitalize(status) })), value: statusFilter, defaultValue: 'all' },
@@ -625,6 +672,8 @@ export default function UserManagementSection() {
 	};
 	const activeLifecycle = lifecycleDialog ? lifecycleCopy[lifecycleDialog] : null;
 
+	const suspensionEnd = newStatus === 'suspended' ? resolveSuspensionEnd(suspensionPreset, customSuspensionEnd) : null;
+
 	const renderDetail = (user: AdminUserRecord) => {
 		const userStatus = getUserStatus(user);
 		const overviewRows: [string, string][] = [
@@ -638,6 +687,12 @@ export default function UserManagementSection() {
 			['Identity verified', user.isAuthenticated ? formatRegisteredDate(user.identityVerifiedAtMs) ?? 'Yes · date not recorded' : capitalize(user.verificationStatus)],
 			['ID submitted', user.verificationSubmittedAtMs ? new Date(user.verificationSubmittedAtMs).toLocaleString() : 'Timestamp unavailable'],
 			['Online status', capitalize(user.onlineStatus)],
+			['Last login', user.lastLoginAtMs ? new Date(user.lastLoginAtMs).toLocaleString() : 'Never'],
+			['Country', user.country || 'Not specified'],
+			['Gender', user.gender ? capitalize(user.gender) : 'Not specified'],
+			['Birthday', user.birthday || 'Not specified'],
+			['User tier', String(user.userTier)],
+			['Account ID', user.id],
 		];
 		return (
 			<View style={{ gap: space.md }}>
@@ -655,6 +710,36 @@ export default function UserManagementSection() {
 							</View>
 						))}
 					</View>
+					{user.accountStatus === 'suspended' || user.accountStatus === 'banned' ? (
+						<AdminSection
+							tone={user.accountStatus === 'banned' ? 'danger' : 'pending'}
+							title={user.accountStatus === 'banned' ? 'Permanently banned' : user.suspendedUntilMs ? `Suspended until ${formatMoment(user.suspendedUntilMs)}` : 'Suspended with no end date'}
+							description={`Reason: ${user.statusReason || 'not recorded'}`}
+						/>
+					) : null}
+					{user.bio ? (
+						<View style={{ gap: space.xs }}>
+							<Text style={[type.label, { color: colors.mutedText }]}>Bio</Text>
+							<Text selectable style={[type.body, { color: colors.text }]}>{user.bio}</Text>
+						</View>
+					) : null}
+					<UserInterests userId={user.id} refreshSignal={detailRefreshSignal} />
+					{user.userName ? (
+						<AdminButton
+							label="Open profile"
+							icon="external-link"
+							fullWidth
+							disabled={busy}
+							onPress={() => {
+								setSelectedUser(null);
+								router.push({ pathname: '/profile/[username]', params: { username: user.userName } });
+							}}
+						/>
+					) : null}
+				</AdminSection>
+
+				<AdminSection title="Devices" description="Where this member is signed in" collapsible={{ initiallyOpen: false }}>
+					<UserSessionsSection userId={user.id} handle={selectedHandle} refreshSignal={detailRefreshSignal} />
 				</AdminSection>
 
 				{studentOffer && (
@@ -714,17 +799,38 @@ export default function UserManagementSection() {
 						))}
 					</View>
 					{newStatus === 'suspended' ? (
-						<View style={{ gap: space.xs }}>
-							<Text style={[type.label, { color: colors.mutedText }]}>Suspension days</Text>
-							<TextInput
-								value={suspensionDays}
-								onChangeText={setSuspensionDays}
-								keyboardType="number-pad"
-								accessibilityLabel="Suspension days"
-								placeholder="Suspension days"
-								placeholderTextColor={colors.mutedText}
-								style={getInputStyle(colors)}
-							/>
+						<View style={{ gap: space.sm }}>
+							<Text style={[type.label, { color: colors.mutedText }]}>Suspend for</Text>
+							<View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+								{SUSPENSION_PRESETS.map((preset) => (
+									<AdminPressable
+										key={preset.id}
+										onPress={() => setSuspensionPreset(preset.id)}
+										disabled={busy || isSelf}
+										accessibilityRole="radio"
+										accessibilityLabel={preset.label}
+										accessibilityState={{ checked: suspensionPreset === preset.id, disabled: busy || isSelf }}
+										style={({ pressed }) => ({
+											minHeight: ADMIN_MIN_TOUCH,
+											justifyContent: 'center',
+											paddingHorizontal: space.md,
+											borderRadius: radius.pill,
+											borderWidth: 1,
+											borderColor: suspensionPreset === preset.id ? getAdminTone(colors, 'pending').border : colors.border,
+											backgroundColor: suspensionPreset === preset.id ? getAdminTone(colors, 'pending').soft : colors.surface,
+											opacity: pressed ? 0.7 : 1,
+										})}
+									>
+										<Text style={[type.bodyStrong, { color: suspensionPreset === preset.id ? getAdminTone(colors, 'pending').text : colors.text }]}>{preset.label}</Text>
+									</AdminPressable>
+								))}
+							</View>
+							{suspensionPreset === 'custom' ? (
+								<DateTimeField label="Ends" mode="datetime" value={customSuspensionEnd} onChange={setCustomSuspensionEnd} placeholder="Choose the end date and time" minimumDate={new Date()} required disabled={busy || isSelf} />
+							) : null}
+							<Text style={[type.meta, { color: colors.mutedText }]}>
+								{suspensionEnd ? `Locked out until ${formatMoment(suspensionEnd.getTime())}. Access returns by itself after that.` : 'Choose an end in the future.'}
+							</Text>
 						</View>
 					) : null}
 					<View style={{ gap: space.xs }}>
@@ -746,7 +852,7 @@ export default function UserManagementSection() {
 						emphasis="primary"
 						fullWidth
 						busy={busy && !statusConfirmOpen}
-						disabled={busy || isSelf}
+						disabled={busy || isSelf || (newStatus === 'suspended' && !suspensionEnd)}
 						onPress={handleRequestStatus}
 					/>
 				</AdminSection>
@@ -766,10 +872,22 @@ export default function UserManagementSection() {
 							label={user.verificationStatus}
 							tone={user.verificationStatus === 'verified' ? 'positive' : user.verificationStatus === 'rejected' ? 'danger' : user.verificationStatus === 'pending' ? 'pending' : 'neutral'}
 						/>
+						{user.verificationType || user.guardianEmail ? (
+							<View style={{ gap: space.xs, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.control }}>
+								{user.verificationType ? <Text style={[type.body, { color: colors.text }]}>Verification type: {VERIFICATION_TYPE_LABELS[user.verificationType] ?? user.verificationType}</Text> : null}
+								{user.guardianEmail ? (
+									<>
+										<Text selectable style={[type.body, { color: colors.text }]}>Guardian: {user.guardianEmail}</Text>
+										<Text style={[type.meta, { color: colors.mutedText }]}>The guardian is emailed about your decision too.</Text>
+									</>
+								) : null}
+							</View>
+						) : null}
 						<IdentityDocuments userId={user.id} refreshSignal={detailRefreshSignal} onPreview={setPreviewDocumentUrl} />
 						<View style={{ gap: space.xs }}>
 							<Text style={[type.label, { color: colors.mutedText }]}>Reason (needed to reject)</Text>
 							<TextInput
+								ref={rejectReasonRef}
 								value={statusReason}
 								onChangeText={handleStatusReasonChange}
 								multiline
@@ -783,9 +901,10 @@ export default function UserManagementSection() {
 								<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[type.meta, { color: getAdminTone(colors, 'danger').text }]}>{REJECT_REASON_MESSAGE}</Text>
 							) : null}
 						</View>
+						{identityNotice ? <NoticeBanner notice={identityNotice} onDismiss={() => setIdentityNotice(null)} /> : null}
 						<View style={{ flexDirection: 'row', gap: space.sm }}>
-							<AdminButton label="Approve" icon="check" tone="positive" disabled={busy} onPress={() => void handleIdentity('verified')} style={{ flex: 1 }} />
-							<AdminButton label="Reject" icon="x" tone="danger" disabled={busy} onPress={() => void handleIdentity('rejected')} style={{ flex: 1 }} />
+							<AdminButton label="Approve" icon="check" tone="positive" busy={identityAction === 'verified'} disabled={busy} onPress={() => void handleIdentity('verified')} style={{ flex: 1 }} />
+							<AdminButton label="Reject" icon="x" tone="danger" busy={identityAction === 'rejected'} disabled={busy} onPress={() => void handleIdentity('rejected')} style={{ flex: 1 }} />
 						</View>
 					</View>
 				</AdminSection>
@@ -831,7 +950,7 @@ export default function UserManagementSection() {
 				onRefresh={() => loadUsers(true)}
 				refreshing={refreshing}
 				overflowActions={[
-					{ key: 'export', label: 'Export CSV', icon: 'download', description: `${filteredUsers.length} users in the current view`, onPress: () => void handleExport() },
+					{ key: 'export', label: 'Export', icon: 'download', description: `${filteredUsers.length} loaded users in this view`, onPress: () => setExportOpen(true) },
 					{
 						key: 'import',
 						label: 'Import CSV',
@@ -870,6 +989,8 @@ export default function UserManagementSection() {
 					) : null}
 				</View>
 			</AdminScreen>
+
+			<MobileAdminExportModal visible={exportOpen} onClose={() => setExportOpen(false)} filename="users" title="Users" columns={USER_EXPORT_COLUMNS} data={filteredUsers} periodLabel={`${filteredUsers.length} loaded users with the current filters`} sheetName="Users" />
 
 			<Modal
 				visible={Boolean(selectedUser)}
@@ -959,7 +1080,7 @@ export default function UserManagementSection() {
 					description={
 						newStatus === 'banned'
 							? `${selectedHandle} is locked out of the account until an administrator changes the status again.`
-							: `${selectedHandle} is locked out for ${Math.max(1, Number(suspensionDays) || 1)} day(s).`
+							: `${selectedHandle} is locked out until ${suspensionEnd ? formatMoment(suspensionEnd.getTime()) : 'the chosen date'}.`
 					}
 					tone={newStatus === 'banned' ? 'danger' : 'pending'}
 					icon={newStatus === 'banned' ? 'slash' : 'pause-circle'}

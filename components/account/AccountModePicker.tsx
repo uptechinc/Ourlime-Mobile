@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AccountModeSwitch from '@/components/account/AccountModeSwitch';
 import AccountTypeTag from '@/components/account/AccountTypeTag';

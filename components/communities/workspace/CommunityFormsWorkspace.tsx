@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { communityFormExportService } from '@/lib/services/CommunityFormExportService';
 import { communityWorkspaceService } from '@/lib/services/CommunityWorkspaceService';
 import { useWorkspaceResource } from '@/lib/hooks/useCommunityWorkspace';
 import DateTimeField from '@/components/ui/DateTimeField';
@@ -19,7 +20,7 @@ import {
 } from '@/lib/types/communityWorkspace';
 import { formatWorkspaceDate, useWorkspaceConfirm, WorkspaceBadge, WorkspaceButton, WorkspaceCard, WorkspaceChoice, WorkspaceInput, WorkspaceItem, WorkspaceSheet, WorkspaceStatus, WorkspaceToggle } from './WorkspaceParts';
 
-type Props = { communityId: string; title: string; canCreate: boolean; canRespond: boolean; canViewResponses: boolean };
+type Props = { communityId: string; title: string; currentUserId: string; canCreate: boolean; canRespond: boolean; canViewResponses: boolean };
 type DraftField = { label: string; type: CommunityFormFieldType; required: boolean; options: string };
 type Draft = { title: string; description: string; fields: DraftField[]; opensAt: Date | null; closesAt: Date | null };
 
@@ -34,7 +35,7 @@ const answerText = (answer: CommunityFormAnswer | undefined): string => {
 };
 
 /** Forms and sign-ups: staff build a form, members fill it in once, staff read the responses. */
-export default function CommunityFormsWorkspace({ communityId, title, canCreate, canRespond, canViewResponses }: Props) {
+export default function CommunityFormsWorkspace({ communityId, title, currentUserId, canCreate, canRespond, canViewResponses }: Props) {
   const { colors } = useAppTheme();
   const forms = useWorkspaceResource(() => communityWorkspaceService.call({ action: 'listForms', communityId }), [communityId]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -79,13 +80,18 @@ export default function CommunityFormsWorkspace({ communityId, title, canCreate,
     setResponses((current) => ({ form, items: cursor && current ? [...current.items, ...page.items] : page.items, nextCursor: page.nextCursor }));
   }, false);
 
+  const exportResponses = (form: CommunityForm) => forms.run(() => communityFormExportService.shareResponses(communityId, form), false);
+
+  /** Like the website: the person who made a form looks after it, also without the right to create new ones. */
+  const canManageForm = (form: CommunityForm) => canCreate || (Boolean(currentUserId) && form.createdBy === currentUserId);
+
   const updateField = (index: number, change: Partial<DraftField>) => draft && setDraft({ ...draft, fields: draft.fields.map((field, position) => position === index ? { ...field, ...change } : field) });
   const draftValid = Boolean(draft?.title.trim() && draft.fields.length && draft.fields.every((field) => field.label.trim() && (!hasOptions(field.type) || field.options.trim())));
 
   return (
     <WorkspaceCard title={title} description="Sign-ups, surveys and requests."
       action={canCreate ? <WorkspaceButton variant="primary" label="Create a form" onPress={() => setDraft({ title: '', description: '', fields: [{ ...NEW_FIELD }], opensAt: null, closesAt: null })} /> : null}>
-      <WorkspaceStatus isLoading={forms.isLoading && !forms.data} error={!draft && !filling ? forms.error : null} onRetry={() => void forms.reload()} empty={forms.data && !list.length ? 'No forms yet.' : null} />
+      <WorkspaceStatus isLoading={forms.isLoading && !forms.data} error={!draft && !filling && !responses ? forms.error : null} onRetry={() => void forms.reload()} empty={forms.data && !list.length ? 'No forms yet.' : null} />
       {list.map((form) => (
         <WorkspaceItem key={form.id}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -98,8 +104,8 @@ export default function CommunityFormsWorkspace({ communityId, title, canCreate,
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {canRespond && form.isOpen ? <WorkspaceButton variant="primary" label={form.hasResponded ? 'Edit my response' : 'Fill in'} disabled={forms.isWorking} onPress={() => void open(form)} /> : null}
             {canViewResponses ? <WorkspaceButton label={`${form.responseCount} ${form.responseCount === 1 ? 'response' : 'responses'}`} disabled={forms.isWorking} onPress={() => void openResponses(form)} /> : null}
-            {canCreate && !form.isClosed ? <WorkspaceButton label="Close" disabled={forms.isWorking} onPress={() => void forms.run(() => communityWorkspaceService.call({ action: 'closeForm', communityId, formId: form.id }))} /> : null}
-            {canCreate ? <WorkspaceButton variant="danger" label="Delete" onPress={() => confirm({
+            {canManageForm(form) && !form.isClosed ? <WorkspaceButton label="Close" disabled={forms.isWorking} onPress={() => void forms.run(() => communityWorkspaceService.call({ action: 'closeForm', communityId, formId: form.id }))} /> : null}
+            {canManageForm(form) ? <WorkspaceButton variant="danger" label="Delete" onPress={() => confirm({
               title: 'Delete this form?', message: `"${form.title}" and all ${form.responseCount} ${form.responseCount === 1 ? 'response' : 'responses'} will be removed.`, confirmText: 'Delete',
               doneTitle: 'Form deleted', doneMessage: 'The form and its responses were removed.',
               onConfirm: () => forms.run(() => communityWorkspaceService.call({ action: 'deleteForm', communityId, formId: form.id })),
@@ -134,8 +140,9 @@ export default function CommunityFormsWorkspace({ communityId, title, canCreate,
         {filling?.form.fields.map((field) => <FieldInput key={field.id} field={field} value={answers[field.id]} onChange={(value) => setAnswers({ ...answers, [field.id]: value })} />)}
       </WorkspaceSheet>
 
-      <WorkspaceSheet visible={Boolean(responses)} title={responses ? `Responses: ${responses.form.title}` : ''} onClose={() => setResponses(null)}>
+      <WorkspaceSheet visible={Boolean(responses)} title={responses ? `Responses: ${responses.form.title}` : ''} onClose={() => setResponses(null)} error={responses ? forms.error : null}>
         {responses && !responses.items.length ? <Text style={{ color: colors.mutedText }}>No responses yet.</Text> : null}
+        {responses?.items.length ? <WorkspaceButton label={forms.isWorking ? 'Please wait…' : 'Export CSV'} accessibilityLabel="Export all responses as a CSV file" disabled={forms.isWorking} onPress={() => void exportResponses(responses.form)} /> : null}
         {responses?.items.map((response) => (
           <View key={response.userId} style={{ gap: 4, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <Text style={{ color: colors.text, fontWeight: '800' }}>{response.name}</Text>
@@ -143,7 +150,7 @@ export default function CommunityFormsWorkspace({ communityId, title, canCreate,
             {responses.form.fields.map((field) => <Text key={field.id} style={{ color: colors.secondaryText }}><Text style={{ fontWeight: '700' }}>{field.label}: </Text>{answerText(response.answers[field.id])}</Text>)}
           </View>
         ))}
-        {responses?.nextCursor ? <WorkspaceButton label="Show more" onPress={() => void openResponses(responses.form, responses.nextCursor)} /> : null}
+        {responses?.nextCursor ? <WorkspaceButton label="Show more" disabled={forms.isWorking} onPress={() => void openResponses(responses.form, responses.nextCursor)} /> : null}
       </WorkspaceSheet>
       {modal}
     </WorkspaceCard>

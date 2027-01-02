@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { AlertCircle, BookOpen, ChevronRight, ClipboardCheck, ClipboardList, Clock, ExternalLink, Eye, EyeOff, HelpCircle, Lock, Megaphone, Pencil, Send, Users } from 'lucide-react-native';
+import { AlertCircle, Award, BookOpen, ChevronRight, ClipboardCheck, ClipboardList, Clock, ExternalLink, Eye, EyeOff, HelpCircle, ListOrdered, Lock, Megaphone, Pencil, Send, Users } from 'lucide-react-native';
 import CustomModal from '@/components/ui/CustomModal';
 import { InstructorCourseSkeleton } from '@/components/eLearning/ELearningSkeletons';
 import { CourseRating, ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
@@ -16,6 +16,7 @@ import CourseInsightsCard from '@/components/eLearning/instructor/CourseInsights
 import InstructorRecordToolsCard from '@/components/eLearning/instructor/InstructorRecordToolsCard';
 import CourseVersionsCard from '@/components/eLearning/course/CourseVersionsCard';
 import ContentReleaseCard from '@/components/eLearning/course/ContentReleaseCard';
+import PrerequisitesSheet from '@/components/eLearning/instructor/PrerequisitesSheet';
 import LearningFeatureLink from '@/components/eLearning/LearningFeatureLink';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
@@ -63,6 +64,7 @@ export default function InstructorCourseScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [isPrerequisitesOpen, setIsPrerequisitesOpen] = useState(false);
   const [transcriptLesson, setTranscriptLesson] = useState<InstructorLesson | null>(null);
   const [transcriptNotice, setTranscriptNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -290,6 +292,25 @@ export default function InstructorCourseScreen() {
               <ChevronRight size={18} color={colors.mutedText} />
             </Pressable>
 
+            {course.status !== 'deleted' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Courses to take first" accessibilityHint="Choose the courses learners must or should finish before this one" onPress={() => setIsPrerequisitesOpen(true)} android_ripple={RIPPLE} style={styles.rowButton}>
+                <ListOrdered size={20} color={colors.icon} />
+                <View style={styles.flexText}>
+                  <Text style={styles.rowButtonTitle}>Courses to take first{course.prerequisiteCourses.length ? ` (${course.prerequisiteCourses.length})` : ''}</Text>
+                  <Text style={styles.muted}>Required or recommended courses before this one</Text>
+                </View>
+                <ChevronRight size={18} color={colors.mutedText} />
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="Certificates" accessibilityHint="See issued certificates, and revoke, reinstate or correct one" onPress={() => router.push(`/eLearning/instructor/certificates/${query}` as Href)} android_ripple={RIPPLE} style={styles.rowButton}>
+              <Award size={20} color={colors.icon} />
+              <View style={styles.flexText}>
+                <Text style={styles.rowButtonTitle}>Certificates</Text>
+                <Text style={styles.muted}>Who earned one, and revoke, reinstate or correct</Text>
+              </View>
+              <ChevronRight size={18} color={colors.mutedText} />
+            </Pressable>
+
             <CourseInsightsCard insights={insights} isLoading={isInsightsLoading} hasError={hasInsightsError} onRetry={() => void loadInsights()} />
             <InstructorRecordToolsCard key={`records:${activeUserId}:${course.id}`} courseId={course.id} />
             <LearningFeatureLink feature="capstones" href={`/eLearning/courses/${encodeURIComponent(course.id)}/capstone` as Href} label="Capstone criterion and reviews" />
@@ -373,6 +394,16 @@ export default function InstructorCourseScreen() {
       )}
       {transcriptLesson ? <CourseTranscriptEditor key={`${activeUserId}:${transcriptLesson.id}`} courseId={id} lesson={transcriptLesson} onClose={() => setTranscriptLesson(null)}
         onSaved={() => { setTranscriptLesson(null); setTranscriptNotice('Transcript saved.'); void load(); }} /> : null}
+      {course ? (
+        <PrerequisitesSheet
+          visible={isPrerequisitesOpen}
+          courseId={course.id}
+          courseTitle={course.title}
+          links={course.prerequisiteCourses}
+          onClose={() => setIsPrerequisitesOpen(false)}
+          onSaved={(prerequisiteCourses) => setCourse((current) => (current ? { ...current, prerequisiteCourses } : current))}
+        />
+      ) : null}
       <CustomModal
         visible={confirmUnpublish}
         type="warning"

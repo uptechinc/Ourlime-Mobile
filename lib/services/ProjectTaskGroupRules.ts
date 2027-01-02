@@ -2,6 +2,7 @@ import { statusOfTask } from '@/lib/types/projectWork';
 import type { Milestone, Priority, QuickTaskInput, Task, TeamMember, WorkflowStatus } from '@/lib/types/project';
 import { projectInsightRules } from './ProjectInsightRules';
 import { PRIORITY_NAMES, type ProjectTaskFilter } from './ProjectTaskFilterRules';
+import { projectTaskOrderRules, type TaskSortBy } from './ProjectTaskOrderRules';
 
 export type TaskGroupBy = 'status' | 'person' | 'priority' | 'due' | 'milestone';
 export const TASK_GROUPINGS: readonly { value: TaskGroupBy; label: string }[] = [
@@ -44,9 +45,9 @@ const NEXT_DAYS = 7;
 /** Splits tasks into the list's groups and the board's columns, and says what a task added there starts with. Pure. */
 export class ProjectTaskGroupRules {
   /** Groups in display order. Empty ones are left out, except open statuses (all of them with `keepEmpty`, for the board). */
-  public build(tasks: readonly Task[], groupBy: TaskGroupBy, source: TaskGroupSource, keepEmpty = false): TaskGroup[] {
+  public build(tasks: readonly Task[], groupBy: TaskGroupBy, source: TaskGroupSource, keepEmpty = false, sortBy: TaskSortBy = 'default'): TaskGroup[] {
     const filled = new Map<string, Task[]>();
-    const sorted = this.ordered(tasks);
+    const sorted = sortBy === 'default' ? this.ordered(tasks) : projectTaskOrderRules.sort(tasks, sortBy);
     // A group that holds both kinds shows the open work first.
     const inOrder = this.isMixed(groupBy) ? [...sorted.filter((task) => projectInsightRules.isOpen(task)), ...sorted.filter((task) => !projectInsightRules.isOpen(task))] : sorted;
     inOrder.forEach((task) => this.keysOf(task, groupBy, source).forEach((key) => {
@@ -82,12 +83,16 @@ export class ProjectTaskGroupRules {
   }
 
   private placeFromFilter(filter: ProjectTaskFilter, source: TaskGroupSource): TaskPlace {
-    const status = source.workflow.find((entry) => entry.id === filter.statusId);
+    // Only a list that says one clear thing tells what a new task should have.
+    const only = <TValue extends string>(values: readonly TValue[]): TValue | null => (values.length === 1 ? values[0] : null);
+    const status = source.workflow.find((entry) => entry.id === only(filter.statusIds));
+    const [priority, milestoneId, person, tag] = [only(filter.priorities), only(filter.milestoneIds), only(filter.people), only(filter.tags)];
     return {
       ...(status ? projectInsightRules.statusChange(source.workflow, status) : {}),
-      ...(filter.priority ? { priority: filter.priority } : {}),
-      ...(filter.milestoneId && filter.milestoneId !== 'none' ? { milestoneId: filter.milestoneId } : {}),
-      ...(filter.person && filter.person !== 'unassigned' && (source.canAssignOthers || filter.person === source.currentUserId) ? { assignee: filter.person, assignees: [filter.person] } : {}),
+      ...(priority ? { priority } : {}),
+      ...(tag ? { tags: [tag] } : {}),
+      ...(milestoneId && milestoneId !== 'none' ? { milestoneId } : {}),
+      ...(person && person !== 'unassigned' && (source.canAssignOthers || person === source.currentUserId) ? { assignee: person, assignees: [person] } : {}),
       ...(filter.due === 'today' || filter.due === 'this_week' ? { dueDate: source.today } : {}),
     };
   }

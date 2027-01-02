@@ -5,11 +5,11 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Modal,
   Pressable,
   Image,
   ActivityIndicator,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStickers } from '@/lib/hooks/useStickers';

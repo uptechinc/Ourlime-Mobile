@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { CheckCircle2, Clock, ExternalLink, MapPin, Package, Send, Truck, X } from 'lucide-react-native';
 import CachedImage from '@/components/ui/CachedImage';
 import CustomModal from '@/components/ui/CustomModal';

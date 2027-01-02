@@ -9,8 +9,8 @@ import {
   ScrollView,
   Pressable,
   StatusBar,
-  Modal,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authService, type RegistrationVerificationType } from '@/lib/services/AuthService';

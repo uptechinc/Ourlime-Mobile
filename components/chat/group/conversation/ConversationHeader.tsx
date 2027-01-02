@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, ChevronsUpDown, Phone, Search, X } from 'lucide-react-native';
+import { ArrowLeft, ChevronsUpDown, Phone, Search, Timer, X } from 'lucide-react-native';
 import { ChatHeaderIdentitySkeleton } from '@/components/chat/ChatSkeletons';
 import GroupChatAvatar from '@/components/chat/group/list/GroupChatAvatar';
 import { PROJECT_RIPPLE, ProjectIconButton } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
-import { peopleCount } from '@/lib/messaging/groupChatText';
+import { disappearLabel, peopleCount } from '@/lib/messaging/groupChatText';
 import type { GroupChat, GroupChatSummary } from '@/lib/types/groupChat';
 
 type ConversationHeaderProps = {
@@ -27,15 +27,19 @@ export default function ConversationHeader({ chat, row, typingText, onBack, onOp
   const { colors } = useAppTheme();
   const shown = chat ?? row;
   const about = shown ? [shown.communityTitle, chat ? peopleCount(chat.memberCount) : ''].filter(Boolean).join(' · ') : '';
+  const disappearText = chat?.disappearAfterMs ? `, messages disappear after ${disappearLabel(chat.disappearAfterMs)}` : '';
   return (
     <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
       <ProjectIconButton size={44} accessibilityLabel="Go back" onPress={onBack}><ArrowLeft size={24} color={colors.icon} /></ProjectIconButton>
       {shown ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${shown.name}, ${typingText || about}`} accessibilityHint="Opens group info" onPress={onOpenInfo} android_ripple={PROJECT_RIPPLE} style={styles.identity}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${shown.name}, ${typingText || about}${disappearText}`} accessibilityHint="Opens group info" onPress={onOpenInfo} android_ripple={PROJECT_RIPPLE} style={styles.identity}>
           <GroupChatAvatar name={shown.name} imageUrl={shown.imageUrl} communityImageUrl={shown.communityImageUrl} kind={shown.kind} size={40} />
           <View style={styles.copy}>
             <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>{shown.name}</Text>
-            <Text numberOfLines={1} style={{ color: typingText ? colors.accentText : colors.mutedText, fontSize: 13 }}>{typingText || about}</Text>
+            <View style={styles.about}>
+              {disappearText ? <Timer size={13} color={colors.mutedText} /> : null}
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: typingText ? colors.accentText : colors.mutedText, fontSize: 13 }}>{typingText || about}</Text>
+            </View>
           </View>
         </Pressable>
       ) : <ChatHeaderIdentitySkeleton />}
@@ -64,5 +68,6 @@ const styles = StyleSheet.create({
   identity: { flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 4, borderRadius: 12 },
   copy: { flex: 1, minWidth: 0 },
   name: { fontSize: 17, fontWeight: '800' },
+  about: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   input: { flex: 1, minHeight: 48, paddingHorizontal: 8, fontSize: 16 },
 });

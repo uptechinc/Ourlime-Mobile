@@ -17,6 +17,7 @@ import { EHubEmptyState, EHubNotice, useEHubLayout } from '@/components/ehub/EHu
 import { SellerButton } from '@/components/ehub/EHubSellerFormParts';
 import { EHubSellerCenterSkeleton, EHubSellerSectionSkeleton } from '@/components/ehub/EHubSkeletons';
 import EHubSellerStorefront, { STOREFRONT_SERVICES_STEP } from '@/components/ehub/EHubSellerStorefront';
+import { EHubPortfolioPanel } from '@/components/ehub/portfolio/EHubPortfolioPanel';
 import EHubSellerProducts from '@/components/ehub/EHubSellerProducts';
 import EHubSellerDrafts from '@/components/ehub/EHubSellerDrafts';
 import EHubSellerStoreSwitcher from '@/components/ehub/EHubSellerStoreSwitcher';
@@ -246,6 +247,8 @@ export default function EHubSellerCenterScreen() {
                   </View>
                 </View> : null}
                 {section === 'storefront' && !isManager ? <EHubSellerStorefront key={`${workspace?.selectedStoreId ?? 'first'}_${storefrontKey}`} initialStep={storefrontStep} center={center} isTablet={layout.isTablet} onPublished={() => setSection('overview')} /> : null}
+                {section === 'storefront' && !isManager && workspace?.store && workspace.selectedStoreId === workspace.store.id
+                  ? <EHubPortfolioPanel key={`portfolio:${workspace.store.id}`} storeId={workspace.store.id} /> : null}
                 {section === 'products' ? <EHubSellerProducts key={productsKey} center={center} isTablet={layout.isTablet} startEditing={productsStartEditing} canPublish={canPublishListings}
                   onPreview={(productId) => router.push(`/ehub/products/${encodeURIComponent(productId)}` as Href)}
                   onRequestStateChange={(product, state) => setConfirmation({ kind: 'productState', product, state })}

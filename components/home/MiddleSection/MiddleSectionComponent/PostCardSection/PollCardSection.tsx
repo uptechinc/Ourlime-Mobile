@@ -8,6 +8,7 @@ import { PostService, type PostItem } from '@/lib/services/PostService';
 import ImageAndVideoPostSection from './ImageAndVideoPostSection/ImageAndVideoPostSection';
 import UserAvatar from '@/components/ui/UserAvatar';
 import PostOptionsSheet from './PostOptionsSheet';
+import EditPostModal from './EditPostModal';
 import { feedCardContainerStyle } from './feedCardStyles';
 import PostLinkPreview from './PostLinkPreview';
 import { findFirstUrl } from '@/lib/services/OpenGraphService';
@@ -66,6 +67,7 @@ function PollCardSection({ post, isVisible = false, shouldLoadVideo = true, onCo
     setShareCount(post.stats.shares);
   }, [post.stats.shares]);
   const [optionsVisible, setOptionsVisible] = useState(false);
+  const [editModalVisible, setEditModalVisible] = useState(false);
   const [likesVisible, setLikesVisible] = useState(false);
   const [shareVisible, setShareVisible] = useState(false);
   const [feedback, setFeedback] = useState<{ title: string; message: string } | null>(null);
@@ -205,7 +207,8 @@ function PollCardSection({ post, isVisible = false, shouldLoadVideo = true, onCo
           </View>
         ) : null}
       </View>
-      <PostOptionsSheet visible={optionsVisible} post={post} currentUserId={currentUserId ?? null} onClose={() => setOptionsVisible(false)} onDelete={onPostDelete} onBlock={onAuthorBlocked} onPostUpdate={onPostUpdate} />
+      <PostOptionsSheet visible={optionsVisible} post={post} currentUserId={currentUserId ?? null} onClose={() => setOptionsVisible(false)} onDelete={onPostDelete} onBlock={onAuthorBlocked} onPostUpdate={onPostUpdate} onEditRequest={() => setEditModalVisible(true)} />
+      <EditPostModal visible={editModalVisible} post={post} currentUserId={currentUserId ?? ''} onClose={() => setEditModalVisible(false)} onSaved={(updatedPost) => { onPostUpdate(updatedPost); setEditModalVisible(false); }} />
       <LikesModal visible={likesVisible} postId={post.id} origin={post.origin} onClose={() => setLikesVisible(false)} />
     </View>
     <CustomModal visible={feedback !== null} type="danger" title={feedback?.title ?? ''} message={feedback?.message ?? ''} onClose={() => setFeedback(null)} />

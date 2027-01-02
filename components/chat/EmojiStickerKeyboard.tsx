@@ -5,7 +5,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Modal,
   Pressable,
   Image,
   ActivityIndicator,
@@ -13,6 +12,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStickers } from '@/lib/hooks/useStickers';
@@ -21,6 +21,7 @@ import { getLocalStickerSource, getRandomLocalStickerSource } from '@/assets/ima
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type KeyboardTab = 'emojis' | 'stickers';
 
@@ -31,6 +32,8 @@ type EmojiStickerKeyboardProps = {
   onClose: () => void;
   onEmojiSelect: (emoji: string) => void;
   onStickerSelect: (sticker: Sticker) => void;
+  /** Adds a GIFs button. The GIF list is a window of its own, so this picker closes first. */
+  onOpenGifs?: () => void;
   onBackspace?: () => void;
   /**
    * The message being written. The picker covers the screen's text box, so it shows the draft (and a send button)
@@ -171,6 +174,7 @@ export function EmojiStickerKeyboard({
   onClose,
   onEmojiSelect,
   onStickerSelect,
+  onOpenGifs,
   onBackspace,
   draft,
 }: EmojiStickerKeyboardProps) {
@@ -609,6 +613,18 @@ export function EmojiStickerKeyboard({
               Stickers
             </Text>
           </TouchableOpacity>
+
+          {onOpenGifs ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Send a GIF"
+              onPress={() => { onClose(); afterModalClose(onOpenGifs); }}
+              style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 18, gap: 6 }}
+            >
+              <Icon name="film" size={20} color={colors.mutedText} />
+              <Text style={{ fontSize: 13, fontWeight: '500', color: colors.mutedText }}>GIFs</Text>
+            </TouchableOpacity>
+          ) : null}
 
           {/* Backspace Button */}
           {onBackspace && (

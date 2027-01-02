@@ -139,6 +139,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         senderName={senderName}
         senderImage={sender?.image || message.senderImage}
         showSenderName={isFirstOfRun}
+        senderTag={sender?.tag}
         senderColor={groupSenderColor(senderKey(message), isDark, sender?.colorIndex)}
         avatarColor={groupSenderColor(senderKey(message), false, sender?.colorIndex)}
         // The day is on the line above, so the bubble has only the time.

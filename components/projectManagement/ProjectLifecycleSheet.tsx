@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { Archive, ArchiveRestore, CheckCircle2, ChevronRight, CircleX, PauseCircle, PlayCircle, RotateCcw } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import KeyboardSafeView from '@/components/ui/KeyboardSafeView';

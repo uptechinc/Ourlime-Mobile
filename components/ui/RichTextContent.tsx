@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, StyleProp, Text, TextStyle, TouchableOpacity, View, type TextProps } from 'react-native';
 import WebView from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
 import CachedImage from '@/components/ui/CachedImage';
+import { useIsFeedPlaybackHeld } from '@/lib/store/useFeedPlaybackHoldStore';
 
 // --- Types ---
 
@@ -107,6 +108,11 @@ function YouTubeEmbed({ videoId }: YoutubeEmbedProps) {
   const [hasError, setHasError] = useState(false);
   // The player loads only after a tap: a live web view per post in the feed slowed scrolling and swallowed nearby taps on iPhone.
   const [isPlaying, setIsPlaying] = useState(false);
+  // The composer or a full-screen viewer opened over it: back to the picture, so its sound stops.
+  const isHeld = useIsFeedPlaybackHeld();
+  useEffect(() => {
+    if (isHeld) setIsPlaying(false);
+  }, [isHeld]);
   const youtubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&autoplay=1&enablejsapi=1&rel=0&modestbranding=1&origin=https://ourlime.com`;
 

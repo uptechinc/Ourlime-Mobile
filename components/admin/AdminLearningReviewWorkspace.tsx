@@ -9,6 +9,7 @@ import AdminReviewCard, { AdminReasonField } from './AdminReviewCard';
 import AdminScreen, { type AdminScreenState } from './AdminScreen';
 import AdminState from './AdminState';
 import AdminToolbar from './AdminToolbar';
+import CourseHandoverDialog from './CourseHandoverDialog';
 import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
 import { readSingleFilter, type AnyFilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { readAdminSortOption } from '@/lib/helpers/adminCommunitySort';
@@ -98,6 +99,7 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<LearningReviewTarget | null>(null);
+  const [handoverOpen, setHandoverOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -238,12 +240,14 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
   const screenState: AdminScreenState = loading ? { kind: 'loading', variant: 'list' } : error ? { kind: 'error', message: error } : { kind: 'ready' };
 
   return (
+    <>
     <AdminScreen
       title="E-Learning review"
       subtitle={queue ? `${total} waiting for a decision` : 'Instructor applications and courses'}
       state={screenState}
       refreshing={refreshing}
       onRefresh={handleRefresh}
+      overflowActions={[{ key: 'handover', label: 'Hand over a course', icon: 'repeat', description: 'When an instructor has left', onPress: () => setHandoverOpen(true) }]}
       toolbar={(
         <AdminToolbar
           // Remount per tab so a half-typed search never lands in the other tab's box.
@@ -330,6 +334,9 @@ export default function AdminLearningReviewWorkspace({ initialTab }: AdminLearni
         ) : null}
       </AdminDialog>
     </AdminScreen>
+    {/* Outside the screen, which hides its children while the queue loads or fails. */}
+    {handoverOpen ? <CourseHandoverDialog onClose={() => setHandoverOpen(false)} /> : null}
+    </>
   );
 }
 

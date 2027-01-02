@@ -1,5 +1,6 @@
 import { deleteLastCharacter } from '@/lib/utils/deleteLastCharacter';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
 	ActivityIndicator,
 	KeyboardAvoidingView,
@@ -19,11 +20,13 @@ import {
 	useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
+import { Ionicons } from '@expo/vector-icons';
 import UserAvatar from '@/components/ui/UserAvatar';
 import MentionSuggestionList from '@/components/ui/MentionSuggestionList';
 import { useMentionAutocomplete } from '@/lib/hooks/useMentionAutocomplete';
 import {
 	CommentService,
+	type CommentAuthor,
 	type CommentMediaAsset,
 	type PostComment,
 	type PostReply,
@@ -48,6 +51,9 @@ import {
 } from '@/lib/services/ModerationService';
 import type { ChildSafetyIntakeValues } from '@/lib/types/childSafety';
 import ReadableColumn from '@/components/ui/ReadableColumn';
+import AdminDeletionModal from '@/components/moderation/AdminDeletionModal';
+import { adminAccessService } from '@/lib/services/AdminAccessService';
+import { pollVoteService } from '@/lib/services/PollVoteService';
 
 const moderationService = ModerationService.getInstance();
 
@@ -112,6 +118,7 @@ export default function CommentsModal({
 	focusCommentId,
 	focusReplyId,
 }: CommentsModalProps) {
+	const router = useRouter();
 	const { colors } = useAppTheme();
 	const insets = useSafeAreaInsets();
 	const [comments, setComments] = useState<PostComment[]>([]);
@@ -144,6 +151,10 @@ export default function CommentsModal({
 	const [highlightedTargetId, setHighlightedTargetId] = useState<string | null>(null);
 	const [resolvedFocusRootId, setResolvedFocusRootId] = useState<string | null>(null);
 	const [reportTarget, setReportTarget] = useState<CommentReportTarget | null>(null);
+	const [isAdmin, setIsAdmin] = useState(false);
+	const [adminRemoveTarget, setAdminRemoveTarget] = useState<PostComment | null>(null);
+	// Poll author only: each voter's chosen option ids.
+	const [voterChoices, setVoterChoices] = useState<Map<string, string[]> | null>(null);
 	const commentsScrollRef = useRef<ScrollView | null>(null);
 	const hasScrolledToFocusRef = useRef(false);
 	const [dialogState, setDialogState] = useState<{
@@ -161,6 +172,64 @@ export default function CommentsModal({
 		message: '',
 	});
 
+	useEffect(() => {
+		let active = true;
+		void adminAccessService.checkAdmin().then((result) => {
+			if (active) setIsAdmin(result);
+		});
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	// Who voted for what is private to the poll's author, and to nobody on an anonymous poll (firestore.rules).
+	const canSeeVotes = post.type === 'poll' && post.userId === userId && post.pollSettings?.anonymous !== true;
+	const legacyVotes = post.pollVotes;
+	useEffect(() => {
+		if (!canSeeVotes) {
+			setVoterChoices(null);
+			return;
+		}
+		let active = true;
+		pollVoteService
+			.loadFeedChoices(post.id, legacyVotes ?? {})
+			.then((choices) => {
+				if (active) setVoterChoices(choices);
+			})
+			.catch((error: unknown) => {
+				console.error('[CommentsModal.loadFeedChoices] Error:', error);
+			});
+		return () => {
+			active = false;
+		};
+	}, [canSeeVotes, legacyVotes, post.id]);
+
+	const getVotedLabel = (authorId: string): string | null => {
+		const chosen = voterChoices?.get(authorId);
+		if (!chosen) return null;
+		return (post.pollOptions ?? []).filter((option) => chosen.includes(option.id)).map((option) => option.text).join(', ') || null;
+	};
+
+	const handleOpenProfile = (author: Pick<CommentAuthor, 'id' | 'userName'>) => {
+		if (!author.userName || author.userName === 'deleted-user') return;
+		onClose();
+		if (author.id === userId) {
+			router.push('/(tabs)/Profile');
+			return;
+		}
+		router.push({ pathname: '/profile/[username]', params: { username: author.userName } });
+	};
+
+	const renderVotedLabel = (authorId: string) => {
+		const label = getVotedLabel(authorId);
+		if (!label) return null;
+		return (
+			<View style={{ alignSelf: 'flex-start', marginTop: 4, borderRadius: 999, backgroundColor: colors.successSurface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8, paddingVertical: 2 }}>
+				<Text style={{ color: colors.successText, fontSize: 11, fontWeight: '700' }}>Voted: {label}</Text>
+			</View>
+		);
+	};
+
 	const closeDialog = () => {
 		setDialogState((prev) => ({ ...prev, visible: false }));
 	};
@@ -169,7 +238,7 @@ export default function CommentsModal({
 		closeDialog();
 		try {
 			if (type === 'comment') {
-				await commentService.deleteComment(post.id, id);
+				const removedCount = await commentService.deleteComment(post.id, id);
 				setComments((current) => current.filter((comment) => comment.id !== id));
 				setReplyThreads((current) => {
 					const next = { ...current };
@@ -178,10 +247,11 @@ export default function CommentsModal({
 				});
 				onPostUpdate({
 					...post,
-					stats: { ...post.stats, comments: Math.max(0, post.stats.comments - 1) },
+					stats: { ...post.stats, comments: Math.max(0, post.stats.comments - removedCount) },
 				});
 			} else {
-				await commentService.deleteReply(rootCommentId, id);
+				const removedCount = await commentService.deleteReply(rootCommentId, id);
+				if (removedCount > 0) onPostUpdate({ ...post, stats: { ...post.stats, comments: Math.max(0, post.stats.comments - removedCount) } });
 				setReplyThreads((current) => {
 					const thread = current[rootCommentId];
 					if (!thread) return current;
@@ -254,7 +324,7 @@ export default function CommentsModal({
 			}
 			setErrorMessage(null);
 			try {
-				const page = await commentService.fetchComments(post.id, cursor);
+				const page = await commentService.fetchComments(post.id, cursor, post.userId);
 				setComments((current) =>
 					append
 						? [
@@ -276,7 +346,7 @@ export default function CommentsModal({
 				setLoadingMore(false);
 			}
 		},
-		[post.id]
+		[post.id, post.userId]
 	);
 
 	useEffect(() => {
@@ -289,7 +359,7 @@ export default function CommentsModal({
 					rootCommentId: focusRootCommentId,
 					commentId: focusCommentId,
 					replyId: focusReplyId,
-				});
+				}, post.userId);
 				if (!active) return;
 				setComments((current) => [
 					focus.rootComment,
@@ -320,7 +390,7 @@ export default function CommentsModal({
 		return () => {
 			active = false;
 		};
-	}, [focusCommentId, focusReplyId, focusRootCommentId, loadComments, post.id]);
+	}, [focusCommentId, focusReplyId, focusRootCommentId, loadComments, post.id, post.userId]);
 
 	useEffect(() => {
 		if (!highlightedTargetId) return;
@@ -493,6 +563,7 @@ export default function CommentsModal({
 						: comment
 				)
 			);
+			if (created.isCounted) onPostUpdate({ ...post, stats: { ...post.stats, comments: post.stats.comments + 1 } });
 			setReplyText('');
 			setSelectedMedia(null);
 			setReplyTarget(null);
@@ -516,7 +587,7 @@ export default function CommentsModal({
 		rootCommentId: string
 	) => {
 		const updateItem = <
-			TItem extends { id: string; isLiked: boolean; likeCount: number },
+			TItem extends { id: string; isLiked: boolean; likeCount: number; creatorLiked?: boolean },
 		>(
 			item: TItem
 		): TItem =>
@@ -525,6 +596,7 @@ export default function CommentsModal({
 						...item,
 						isLiked: !item.isLiked,
 						likeCount: Math.max(0, item.likeCount + (item.isLiked ? -1 : 1)),
+						creatorLiked: userId === post.userId ? !item.isLiked : item.creatorLiked,
 					}
 				: item;
 		if (type === 'comment') {
@@ -616,7 +688,7 @@ export default function CommentsModal({
 		type: 'comment' | 'reply',
 		rootCommentId: string
 	) => (
-		<View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 7 }}>
+		<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: 6, marginTop: 7 }}>
 			<AnimatedActionButton
 				feedback="like"
 				accessibilityLabel={item.isLiked ? 'Unlike comment' : 'Like comment'}
@@ -735,6 +807,20 @@ export default function CommentsModal({
 					</Text>
 				</TouchableOpacity>
 			)}
+			{/* As on the website: admins can take down a comment, not a reply. */}
+			{isAdmin && type === 'comment' && 'replyCount' in item && item.author.id !== userId ? (
+				<TouchableOpacity
+					onPress={() => setAdminRemoveTarget(item)}
+					accessibilityRole="button"
+					accessibilityLabel={`Remove comment by @${item.author.userName} as an admin`}
+					style={{ flexDirection: 'row', alignItems: 'center', marginRight: 16 }}
+				>
+					<Icon name="shield" size={12} color={colors.destructiveText} />
+					<Text style={{ marginLeft: 4, color: colors.destructiveText, fontSize: 12, fontWeight: '600' }}>
+						Remove
+					</Text>
+				</TouchableOpacity>
+			) : null}
 			<Text style={{ color: colors.disabledText, fontSize: 11 }}>
 				{formatTimestamp(item.createdAtMs)}
 				{item.editedAtMs ? ' · Edited' : ''}
@@ -754,11 +840,18 @@ export default function CommentsModal({
 				padding: highlightedTargetId === reply.id ? 6 : 0,
 			}}
 		>
-			<UserAvatar userId={reply.author.id}
-				profileImage={reply.author.profileImage}
-				firstName={reply.author.firstName || reply.author.userName}
-				size={30}
-			/>
+			<TouchableOpacity
+				onPress={() => handleOpenProfile(reply.author)}
+				accessibilityRole="button"
+				accessibilityLabel={`View @${reply.author.userName}'s profile`}
+				style={{ alignSelf: 'flex-start' }}
+			>
+				<UserAvatar userId={reply.author.id}
+					profileImage={reply.author.profileImage}
+					firstName={reply.author.firstName || reply.author.userName}
+					size={30}
+				/>
+			</TouchableOpacity>
 			<View style={{ flex: 1, marginLeft: 9 }}>
 				<View
 					style={{
@@ -769,12 +862,13 @@ export default function CommentsModal({
 						paddingVertical: 9,
 					}}
 				>
-					<Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>
+					<Text onPress={() => handleOpenProfile(reply.author)} accessibilityRole="link" style={{ alignSelf: 'flex-start', color: colors.text, fontWeight: '700', fontSize: 12 }}>
 						{reply.author.firstName} {reply.author.lastName}{' '}
 						<Text style={{ color: colors.mutedText, fontWeight: '400' }}>
 							@{reply.author.userName}
 						</Text>
 					</Text>
+					{renderVotedLabel(reply.author.id)}
 					<RichTextContent
 						content={`${reply.replyToUserName ? `@${reply.replyToUserName} ` : ''}${reply.content}`}
 						style={{ marginTop: 4, color: colors.secondaryText, fontSize: 13 }}
@@ -983,13 +1077,20 @@ export default function CommentsModal({
 											padding: highlightedTargetId === comment.id ? 8 : 0,
 										}}
 									>
-										<UserAvatar userId={comment.author.id}
-											profileImage={comment.author.profileImage}
-											firstName={
-												comment.author.firstName || comment.author.userName
-											}
-											size={38}
-										/>
+										<TouchableOpacity
+											onPress={() => handleOpenProfile(comment.author)}
+											accessibilityRole="button"
+											accessibilityLabel={`View @${comment.author.userName}'s profile`}
+											style={{ alignSelf: 'flex-start' }}
+										>
+											<UserAvatar userId={comment.author.id}
+												profileImage={comment.author.profileImage}
+												firstName={
+													comment.author.firstName || comment.author.userName
+												}
+												size={38}
+											/>
+										</TouchableOpacity>
 										<View style={{ flex: 1, marginLeft: 10 }}>
 											<View
 												style={{
@@ -1001,7 +1102,10 @@ export default function CommentsModal({
 												}}
 											>
 												<Text
+													onPress={() => handleOpenProfile(comment.author)}
+													accessibilityRole="link"
 													style={{
+														alignSelf: 'flex-start',
 														color: colors.text,
 														fontWeight: '700',
 														fontSize: 13,
@@ -1017,6 +1121,7 @@ export default function CommentsModal({
 														@{comment.author.userName}
 													</Text>
 												</Text>
+												{renderVotedLabel(comment.author.id)}
 												<RichTextContent
 													content={comment.content}
 													style={{
@@ -1047,6 +1152,24 @@ export default function CommentsModal({
 												) : null}
 											</View>
 											{renderActions(comment, 'comment', comment.id)}
+											{comment.creatorLiked ? (
+												<TouchableOpacity
+													onPress={() => handleOpenProfile({ id: post.userId, userName: post.user.userName })}
+													accessibilityRole="button"
+													accessibilityLabel={`Liked by creator @${post.user.userName}`}
+													style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 8 }}
+												>
+													<UserAvatar userId={post.user.id}
+														profileImage={post.user.profileImage}
+														firstName={post.user.firstName || post.user.userName}
+														size={20}
+													/>
+													<Text style={{ color: colors.mutedText, fontSize: 11, fontWeight: '600' }}>
+														Liked by creator
+													</Text>
+													<Ionicons name="heart" size={12} color="#ef4444" />
+												</TouchableOpacity>
+											) : null}
 											{comment.replyCount > 0 ? (
 												<TouchableOpacity
 													onPress={() => void handleToggleReplies(comment.id)}
@@ -1481,6 +1604,17 @@ export default function CommentsModal({
 					onClose={() => setReportTarget(null)}
 					onSubmit={handleSubmitReport}
 				/>
+				{adminRemoveTarget ? (
+					<AdminDeletionModal
+						visible
+						contentType="comment"
+						contentId={adminRemoveTarget.id}
+						contentTitle={adminRemoveTarget.content || 'Comment'}
+						authorName={adminRemoveTarget.author.userName || 'Ourlime user'}
+						onClose={() => setAdminRemoveTarget(null)}
+						onDeleted={() => setComments((current) => current.filter((comment) => comment.id !== adminRemoveTarget.id))}
+					/>
+				) : null}
 				<CustomModal
 					visible={dialogState.visible}
 					type={dialogState.type}

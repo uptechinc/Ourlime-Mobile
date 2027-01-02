@@ -145,6 +145,9 @@ export type BlogPendingComment = { id: string; userId: string; text: string; par
 export type BlogSortOption = 'newest' | 'most_liked' | 'most_commented' | 'trending';
 export type BlogTypeFilter = 'all' | BlogPostType;
 
+/** A post under "Related reading", read from the post document alone. */
+export type BlogRelatedPost = { id: string; title: string; coverImage: string; coverImageAlt: string; categoryId: string; readTime: number; createdAtMs: number };
+
 /** Card model for the blog list, normalized from GET /api/blogs&articles items. */
 export type BlogListItem = {
   id: string;

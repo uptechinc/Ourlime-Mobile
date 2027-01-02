@@ -159,7 +159,7 @@ export default function EHubDiscoverScreen() {
           </View> : null}
           {providers.error ? <EHubNotice tone="error" text={providers.error} actionLabel="Try again" onAction={() => void providers.refresh()} /> : null}
           {providers.isLoading ? <EHubDiscoverResultsSkeleton />
-            : !providers.error && providerList.length ? <>
+            : providerList.length ? <>
               <Text style={styles.count} accessibilityLiveRegion="polite">{providerList.length} {providerList.length === 1 ? 'provider' : 'providers'} shown</Text>
               <View style={[styles.grid, { gap: layout.gap }]}>{providerList.map((provider) => <EHubProviderCard key={provider.id} provider={provider} width={layout.providerWidth} onOpen={() => handleOpenProvider(provider)} actionLabel={findSelectedService(provider) ? `Enquire about ${category}` : 'View profile & enquire'} showRating />)}</View>
             </>

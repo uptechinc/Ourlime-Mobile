@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react';
 import {
   Image,
   Linking,
-  Modal,
   Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import type { PostLocation } from '@/lib/services/PostService';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';

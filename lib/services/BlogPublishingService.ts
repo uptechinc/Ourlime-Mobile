@@ -22,6 +22,13 @@ export const BLOG_LICENCE_LABELS: { [licence in BlogLicence]: string } = {
   cc_by_nc: 'Creative Commons Attribution-NonCommercial (CC BY-NC 4.0)',
   cc0: 'Public domain (CC0 1.0)',
 };
+export const BLOG_LICENCE_URLS: { [licence in BlogLicence]: string | null } = {
+  all_rights_reserved: null,
+  cc_by: 'https://creativecommons.org/licenses/by/4.0/',
+  cc_by_sa: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  cc_by_nc: 'https://creativecommons.org/licenses/by-nc/4.0/',
+  cc0: 'https://creativecommons.org/publicdomain/zero/1.0/',
+};
 const RESERVED_BLOG_SLUGS = new Set(['my-posts', 'drafts', 'analytics', 'new', 'sitemap', 'categories', 'api']);
 const OURLIME_BLOG_HOSTS = new Set(['ourlime.com', 'www.ourlime.com']);
 

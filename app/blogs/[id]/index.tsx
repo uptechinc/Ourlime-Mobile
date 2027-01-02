@@ -45,7 +45,8 @@ import BlogEngagementBar from '@/components/blog/BlogEngagementBar';
 import SaveButton from '@/components/ui/SaveButton';
 import BlogCommentsSection from '@/components/blog/BlogCommentsSection';
 import BlogPendingComments from '@/components/blog/BlogPendingComments';
-import { BLOG_LICENCE_LABELS } from '@/lib/services/BlogPublishingService';
+import RelatedReading from '@/components/blog/RelatedReading';
+import { BLOG_LICENCE_LABELS, BLOG_LICENCE_URLS } from '@/lib/services/BlogPublishingService';
 import BlogDetailSkeleton from '@/components/blog/BlogDetailSkeleton';
 import CreateBlogModal from '@/components/blogs/CreateBlogModal';
 import AdminDeletionModal from '@/components/moderation/AdminDeletionModal';
@@ -147,6 +148,7 @@ export default function BlogDetailScreen() {
   const [readingProgress, setReadingProgress] = useState(0);
   // Website AdminContentMenu: staff can remove any blog with a moderation reason.
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminComment, setAdminComment] = useState<BlogComment | null>(null);
   const [adminDeleteVisible, setAdminDeleteVisible] = useState(false);
   const likePending = useRef(false);
   const viewTracked = useRef(false);
@@ -338,6 +340,8 @@ export default function BlogDetailScreen() {
   };
 
   const categoryNotice = blog?.categoryId ? getCategoryNotice(blog.categoryId) : null;
+  const licence = blog?.licence ?? 'all_rights_reserved';
+  const licenceUrl = BLOG_LICENCE_URLS[licence];
   const viewsCount = blog?.engagement[0]?.viewsCount ?? 0;
   const publishedMs = blog?.publishedAtMs ?? (blog?.createdAt ? Date.parse(String(blog.createdAt)) : NaN);
   const updatedMs = blog?.updatedAt ? Date.parse(String(blog.updatedAt)) : NaN;
@@ -511,7 +515,19 @@ export default function BlogDetailScreen() {
               </View>
             ) : null}
 
-            <Text style={[styles.licenceText, { color: colors.mutedText }]}>Licence: {BLOG_LICENCE_LABELS[blog.licence ?? 'all_rights_reserved']}</Text>
+            <View style={styles.licenceRow}>
+              {licenceUrl ? (
+                <TouchableOpacity accessibilityRole="link" accessibilityHint="Opens the licence on creativecommons.org" onPress={() => void Linking.openURL(licenceUrl).catch(() => showError('Licence not opened', 'The licence page could not be opened on this device.'))} style={styles.licenceLink}>
+                  <Text style={[styles.licenceText, { color: colors.mutedText }]}>Licence: <Text style={{ color: colors.accentText, textDecorationLine: 'underline' }}>{BLOG_LICENCE_LABELS[licence]}</Text></Text>
+                </TouchableOpacity>
+              ) : <Text style={[styles.licenceText, { color: colors.mutedText }]}>Licence: {BLOG_LICENCE_LABELS[licence]}</Text>}
+              {!isOwner && canMutate ? (
+                <TouchableOpacity accessibilityRole="button" onPress={handleReportBlog} style={styles.licenceLink}>
+                  <Flag size={13} color={colors.mutedText} />
+                  <Text style={[styles.licenceText, { color: colors.mutedText }]}>Report or request a copyright takedown</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
             {blog.sources && blog.sources.length > 0 ? (
               <View style={[styles.sourcesContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -552,6 +568,7 @@ export default function BlogDetailScreen() {
             />
 
             <BlogAuthorCard author={blog.author} />
+            {blog.status === 'published' ? <RelatedReading blogId={blog.id} categoryId={blog.categoryId} tags={blog.tags.map((tag) => tag.name)} /> : null}
 
             <View>
               {commentsError ? (
@@ -575,6 +592,7 @@ export default function BlogDetailScreen() {
                 onSubmitComment={handleSubmitComment}
                 onDeleteComment={handleDeleteComment}
                 onReportComment={handleReportComment}
+                onAdminRemoveComment={isAdmin ? setAdminComment : undefined}
                 onLikeComment={(commentId, enabled, replyId) => blogService.setCommentLike(blogId, commentId, enabled, replyId)}
               />
             </View>
@@ -607,6 +625,23 @@ export default function BlogDetailScreen() {
           authorName={blog.author.name || 'Ourlime author'}
           onClose={() => setAdminDeleteVisible(false)}
           onDeleted={() => { setAdminDeleteVisible(false); router.replace('/blogs'); }}
+        />
+      ) : null}
+
+      {blog && isAdmin && adminComment ? (
+        <AdminDeletionModal
+          visible
+          contentType="comment"
+          contentId={`${blog.id}:${adminComment.id}`}
+          contentTitle={adminComment.text.slice(0, 120)}
+          authorName={adminComment.authorName || 'Ourlime member'}
+          onClose={() => setAdminComment(null)}
+          onDeleted={() => {
+            const removedId = adminComment.id;
+            setAdminComment(null);
+            setComments((current) => current.filter((comment) => comment.id !== removedId));
+            void reloadComments().catch(() => setCommentsError('The comment was removed. Tap to refresh the discussion.'));
+          }}
         />
       ) : null}
 
@@ -659,7 +694,9 @@ const styles = StyleSheet.create({
   correctionsBox: { borderRadius: 12, padding: 12, marginTop: 16, gap: 4 },
   correctionsTitle: { fontSize: 13, fontWeight: '800' },
   correctionText: { fontSize: 13, lineHeight: 19 },
-  licenceText: { fontSize: 12, marginTop: 12 },
+  licenceRow: { marginTop: 12 },
+  licenceLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  licenceText: { fontSize: 12 },
   commentModeNote: { fontSize: 13, paddingHorizontal: 4, paddingVertical: 8 },
   articleBody: { paddingHorizontal: 20, paddingTop: 18 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },

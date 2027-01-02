@@ -36,6 +36,7 @@ import CustomVideoPlayer from '@/components/media/CustomVideoPlayer';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
 import ReadableColumn from '@/components/ui/ReadableColumn';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 const authService = AuthService.getInstance();
 const searchService = SearchService.getInstance();
 const MAX_LIME_VIDEO_DURATION_SECONDS = 30;
@@ -346,7 +347,7 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
       if (error instanceof DraftLimitError) {
         setIsLeaveSheetVisible(false);
         setDraftsNotice(error.message);
-        setIsDraftsSheetVisible(true);
+        afterModalClose(() => setIsDraftsSheetVisible(true));
         void refreshDrafts();
         return false;
       }
@@ -718,7 +719,6 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
   };
 
   return (
-    <>
     <Modal
       visible={isOpen}
       animationType="none"
@@ -949,59 +949,60 @@ export default function CreateLimeModal({ isOpen, onClose, onSuccess, initialSho
         message={dialogState.message}
         onClose={() => setDialogState((prev) => ({ ...prev, visible: false }))}
       />
-    </Modal>
-    {trimSourceAsset ? (
-      <VideoTrimModal
-        source={{
-          uri: trimSourceAsset.uri,
-          durationSeconds: (trimSourceAsset.duration ?? 0) / 1000,
-          fileSize: trimSourceAsset.fileSize ?? 0,
-        }}
-        maxDurationSeconds={MAX_LIME_VIDEO_DURATION_SECONDS}
-        title="Trim your Lime"
-        requireCut
-        onCancel={() => setTrimSourceAsset(null)}
-        onComplete={handleTrimmedLimeVideo}
-        onError={handleTrimLimeError}
-        // Already within 30 s and 100 MB: confirming without trimming keeps the whole video.
-        onKeepFull={(trimSourceAsset.duration ?? 0) / 1000 <= MAX_LIME_VIDEO_DURATION_SECONDS
-          && (trimSourceAsset.fileSize ?? 0) <= MAX_LIME_VIDEO_SIZE_BYTES
-          ? () => {
-            const source = trimSourceAsset;
-            setTrimSourceAsset(null);
-            setPendingAsset(source);
-          }
-          : undefined}
+
+      {/* Inside the composer: an iPhone shows no dialog opened beside an open one. */}
+      {trimSourceAsset ? (
+        <VideoTrimModal
+          source={{
+            uri: trimSourceAsset.uri,
+            durationSeconds: (trimSourceAsset.duration ?? 0) / 1000,
+            fileSize: trimSourceAsset.fileSize ?? 0,
+          }}
+          maxDurationSeconds={MAX_LIME_VIDEO_DURATION_SECONDS}
+          title="Trim your Lime"
+          requireCut
+          onCancel={() => setTrimSourceAsset(null)}
+          onComplete={handleTrimmedLimeVideo}
+          onError={handleTrimLimeError}
+          // Already within 30 s and 100 MB: confirming without trimming keeps the whole video.
+          onKeepFull={(trimSourceAsset.duration ?? 0) / 1000 <= MAX_LIME_VIDEO_DURATION_SECONDS
+            && (trimSourceAsset.fileSize ?? 0) <= MAX_LIME_VIDEO_SIZE_BYTES
+            ? () => {
+              const source = trimSourceAsset;
+              setTrimSourceAsset(null);
+              setPendingAsset(source);
+            }
+            : undefined}
+        />
+      ) : null}
+      <DraftsSheet
+        visible={isDraftsSheetVisible}
+        kind="lime"
+        drafts={drafts}
+        loading={isDraftsLoading}
+        notice={draftsNotice}
+        openingDraftId={openingDraftId}
+        onOpenDraft={(draft) => void openLimeDraft(draft)}
+        onDeleteDraft={deleteLimeDraft}
+        onClose={() => { setIsDraftsSheetVisible(false); setDraftsNotice(null); }}
       />
-    ) : null}
-    <DraftsSheet
-      visible={isDraftsSheetVisible}
-      kind="lime"
-      drafts={drafts}
-      loading={isDraftsLoading}
-      notice={draftsNotice}
-      openingDraftId={openingDraftId}
-      onOpenDraft={(draft) => void openLimeDraft(draft)}
-      onDeleteDraft={deleteLimeDraft}
-      onClose={() => { setIsDraftsSheetVisible(false); setDraftsNotice(null); }}
-    />
-    <DraftDiscardSheet
-      visible={isLeaveSheetVisible}
-      title="Leave your Lime?"
-      message="Save it as a draft to finish later (drafts are kept for 7 days), or discard it."
-      isSaving={isDraftBusy}
-      onSaveDraft={() => void saveLimeDraft().then((saved) => { if (saved) { setIsLeaveSheetVisible(false); resetLimeForm(); onClose(); } })}
-      onDiscard={() => { setIsLeaveSheetVisible(false); resetLimeForm(); onClose(); }}
-      onContinue={() => setIsLeaveSheetVisible(false)}
-    />
-    <LimeVideoConfirmationModal
-      asset={pendingAsset}
-      selectedThumbnailUri={selectedThumbnailUri}
-      onThumbnailChange={(uri, coverSeconds) => { setSelectedThumbnailUri(uri); setSelectedCoverSeconds(coverSeconds ?? null); }}
-      onCancel={handleCancelPendingVideo}
-      onFinish={handleFinishPendingVideo}
-    />
-    </>
+      <DraftDiscardSheet
+        visible={isLeaveSheetVisible}
+        title="Leave your Lime?"
+        message="Save it as a draft to finish later (drafts are kept for 7 days), or discard it."
+        isSaving={isDraftBusy}
+        onSaveDraft={() => void saveLimeDraft().then((saved) => { if (saved) { setIsLeaveSheetVisible(false); resetLimeForm(); onClose(); } })}
+        onDiscard={() => { setIsLeaveSheetVisible(false); resetLimeForm(); onClose(); }}
+        onContinue={() => setIsLeaveSheetVisible(false)}
+      />
+      <LimeVideoConfirmationModal
+        asset={pendingAsset}
+        selectedThumbnailUri={selectedThumbnailUri}
+        onThumbnailChange={(uri, coverSeconds) => { setSelectedThumbnailUri(uri); setSelectedCoverSeconds(coverSeconds ?? null); }}
+        onCancel={handleCancelPendingVideo}
+        onFinish={handleFinishPendingVideo}
+      />
+    </Modal>
   );
 }
 

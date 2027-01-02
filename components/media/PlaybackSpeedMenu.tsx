@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { PlaybackSpeed } from '@/lib/services/PlaybackInteractionService';
 type PlaybackSpeedMenuProps = { speed: PlaybackSpeed; onChange: (speed: PlaybackSpeed) => void };

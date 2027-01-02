@@ -3,7 +3,8 @@ import type { Attachment } from '@/lib/messaging/MessagingService';
 import type { GroupEventResponse } from '@/lib/types/groupChat';
 
 /** Names, photos and colours by user id. */
-export type ConversationPerson = { name: string; image: string; colorIndex: number };
+/** tag: what they do in the group, or ''. */
+export type ConversationPerson = { name: string; image: string; colorIndex: number; tag: string };
 export type ConversationPeople = ReadonlyMap<string, ConversationPerson>;
 
 /** What this person may do in the chat. */

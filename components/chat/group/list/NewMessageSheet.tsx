@@ -8,14 +8,16 @@ import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet
 import UserAvatar from '@/components/ui/UserAvatar';
 import type { ConversationEntry } from '@/lib/messaging/MessagingService';
 import SheetSearch from '../info/SheetSearch';
-import SheetNote from '../info/SheetNote';
 import ChatListNotice from './ChatListNotice';
+import ChatPeopleResults from './ChatPeopleResults';
 
 type NewMessageSheetProps = {
   visible: boolean;
   /** Friends, whether or not a chat was started. */
   people: readonly ConversationEntry[];
   onSelect: (person: ConversationEntry) => void;
+  /** Somebody who is not in people. */
+  onOpenPerson: (userId: string) => void;
   onClose: () => void;
 };
 
@@ -25,16 +27,17 @@ export default function NewMessageSheet(props: NewMessageSheetProps) {
   return props.visible ? <NewMessageContent {...props} /> : null;
 }
 
-function NewMessageContent({ people, onSelect, onClose }: NewMessageSheetProps) {
+function NewMessageContent({ people, onSelect, onOpenPerson, onClose }: NewMessageSheetProps) {
   const router = useRouter();
   const [search, setSearch] = useState('');
-  const query = search.trim().toLocaleLowerCase();
+  const knownIds = new Set(people.map((person) => person.uid));
+  const query = search.trim().toLocaleLowerCase().replace(/^@(?=.)/, '');
   const shown = people
     .filter((person) => !query || `${nameOf(person)} ${person.userName ?? ''}`.toLocaleLowerCase().includes(query))
     .sort((left, right) => nameOf(left).localeCompare(nameOf(right)));
   return (
     <PickerSheet visible title="New chat" onClose={onClose} isTall>
-      {people.length > 0 ? <SheetSearch value={search} onChange={setSearch} placeholder="Search friends" /> : null}
+      <SheetSearch value={search} onChange={setSearch} placeholder="Name or @username" />
       <View style={{ flex: 1 }}>
         <FlashList
           data={shown}
@@ -49,7 +52,8 @@ function NewMessageContent({ people, onSelect, onClose }: NewMessageSheetProps) 
               onPress={() => onSelect(item)}
             />
           )}
-          ListEmptyComponent={query ? <SheetNote text="No friend matches." /> : (
+          ListFooterComponent={query ? <ChatPeopleResults search={search} knownIds={knownIds} isOnlyResult={shown.length === 0} onOpen={onOpenPerson} /> : null}
+          ListEmptyComponent={query ? null : (
             <ChatListNotice
               Icon={UserPlus} title="No friends yet" message="Add friends to start a chat with them." actionLabel="Find friends"
               onAction={() => { onClose(); router.push('/profile/friends?tab=suggestions' as Href); }}

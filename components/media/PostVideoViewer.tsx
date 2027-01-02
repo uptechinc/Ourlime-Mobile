@@ -1,4 +1,5 @@
-import { Modal, Platform, TouchableOpacity, View } from 'react-native';
+import { Platform, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import CustomVideoPlayer from '@/components/media/CustomVideoPlayer';

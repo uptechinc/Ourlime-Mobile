@@ -18,6 +18,7 @@ import { RelationshipService, type RelationshipUser } from '@/lib/services/Relat
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import LocationPickerModal from '../CreatePostModal/LocationPickerModal';
 import UserAvatar from '@/components/ui/UserAvatar';
+import { useHoldFeedPlayback } from '@/lib/store/useFeedPlaybackHoldStore';
 
 type EditPostModalProps = {
 	visible: boolean;
@@ -44,6 +45,8 @@ const VISIBILITY_OPTIONS: { key: PostVisibility; label: string; icon: string }[]
 
 export default function EditPostModal({ visible, post, currentUserId, onClose, onSaved }: EditPostModalProps) {
 	const { colors } = useAppTheme();
+	// The video behind the editor stays paused and silent.
+	useHoldFeedPlayback(visible);
 	const captionInputRef = useRef<TextInput>(null);
 
 	const [caption, setCaption] = useState(post.caption);
@@ -122,15 +125,17 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 		return () => clearTimeout(timer);
 	}, [activeMentionQuery, friends, taggedMentions]);
 
+	// A poll's stored description can be a copy of its old question, which would bring back a removed mention.
+	const mentionText = post.type === 'poll' && post.description === post.caption ? caption : `${caption} ${description}`;
 	const mentions = useMemo(
 		() =>
 			Array.from(
 				new Set([
 					...taggedMentions,
-					...(`${caption} ${description}`.match(/@[\w.-]+/g)?.map((match) => match.slice(1)) ?? []),
+					...(mentionText.match(/@[\w.-]+/g)?.map((match) => match.slice(1)) ?? []),
 				])
 			),
-		[caption, description, taggedMentions]
+		[mentionText, taggedMentions]
 	);
 
 	const handleAddHashtag = useCallback(
@@ -171,8 +176,12 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 			const updates: PostEditPayload = {};
 			// A poll's question is locked once anyone has voted (the server and rules refuse the change too).
 			const questionLocked = post.type === 'poll' && ((post.pollTotal ?? 0) > 0 || Object.keys(post.pollVotes ?? {}).length > 0);
+			if (post.type === 'poll' && !questionLocked && !caption.trim()) throw new Error('Enter a poll question.');
 			if (!questionLocked && caption.trim() !== post.caption) updates.caption = caption.trim();
-			if (description.trim() !== post.description) updates.description = description.trim();
+			if (post.type === 'poll') {
+				// The website stores a poll's question as its description too; the two change together.
+				if (updates.caption !== undefined && post.description && post.description === post.caption) updates.description = updates.caption;
+			} else if (description.trim() !== post.description) updates.description = description.trim();
 			if (visibility !== post.visibility) updates.visibility = visibility;
 
 			const sortedNewHashtags = [...hashtags].sort();
@@ -611,16 +620,18 @@ export default function EditPostModal({ visible, post, currentUserId, onClose, o
 						</ScrollView>
 					</KeyboardAvoidingView>
 				</SafeAreaView>
+				{/* Inside the editor's Modal: an iPhone cannot open a second Modal beside one that is already showing. */}
+				{showLocationPicker ? (
+					<LocationPickerModal
+						initialLocation={location ?? undefined}
+						onClose={() => setShowLocationPicker(false)}
+						onSelect={(selectedLocation: PostLocation) => {
+							setLocation(selectedLocation);
+							setShowLocationPicker(false);
+						}}
+					/>
+				) : null}
 			</Modal>
-
-			<LocationPickerModal
-				visible={showLocationPicker}
-				onClose={() => setShowLocationPicker(false)}
-				onSelect={(selectedLocation: PostLocation) => {
-					setLocation(selectedLocation);
-					setShowLocationPicker(false);
-				}}
-			/>
 		</>
 	);
 }

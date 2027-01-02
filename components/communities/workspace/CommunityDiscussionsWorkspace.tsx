@@ -7,10 +7,10 @@ import { useWorkspaceResource } from '@/lib/hooks/useCommunityWorkspace';
 import type { CommunityThread, CommunityThreadDetail } from '@/lib/types/communityWorkspace';
 import { formatWorkspaceDate, useWorkspaceConfirm, WorkspaceButton, WorkspaceCard, WorkspaceInput, WorkspaceItem, WorkspaceSheet, WorkspaceStatus } from './WorkspaceParts';
 
-type Props = { communityId: string; title: string; canCreate: boolean; canReply: boolean; canModerate: boolean };
+type Props = { communityId: string; title: string; currentUserId: string; canCreate: boolean; canReply: boolean; canModerate: boolean };
 
 /** Discussion threads: topics with replies; staff pin, lock and remove. */
-export default function CommunityDiscussionsWorkspace({ communityId, title, canCreate, canReply, canModerate }: Props) {
+export default function CommunityDiscussionsWorkspace({ communityId, title, currentUserId, canCreate, canReply, canModerate }: Props) {
   const { colors } = useAppTheme();
   const threads = useWorkspaceResource(() => communityWorkspaceService.call({ action: 'listThreads', communityId }), [communityId]);
   const [draft, setDraft] = useState<{ title: string; body: string } | null>(null);
@@ -56,22 +56,23 @@ export default function CommunityDiscussionsWorkspace({ communityId, title, canC
       </WorkspaceSheet>
 
       {openThreadId ? (
-        <ThreadSheet communityId={communityId} threadId={openThreadId} canReply={canReply} canModerate={canModerate}
+        <ThreadSheet communityId={communityId} threadId={openThreadId} currentUserId={currentUserId} canReply={canReply} canModerate={canModerate}
           onClose={() => setOpenThreadId(null)} onChanged={() => void threads.reload()} />
       ) : null}
     </WorkspaceCard>
   );
 }
 
-type ThreadSheetProps = { communityId: string; threadId: string; canReply: boolean; canModerate: boolean; onClose: () => void; onChanged: () => void };
+type ThreadSheetProps = { communityId: string; threadId: string; currentUserId: string; canReply: boolean; canModerate: boolean; onClose: () => void; onChanged: () => void };
 
-function ThreadSheet({ communityId, threadId, canReply, canModerate, onClose, onChanged }: ThreadSheetProps) {
+function ThreadSheet({ communityId, threadId, currentUserId, canReply, canModerate, onClose, onChanged }: ThreadSheetProps) {
   const { colors } = useAppTheme();
   const detail = useWorkspaceResource<CommunityThreadDetail>(() => communityWorkspaceService.call({ action: 'getThread', communityId, threadId }), [communityId, threadId]);
   const [reply, setReply] = useState('');
   const { confirm, modal } = useWorkspaceConfirm();
   const thread: CommunityThread | undefined = detail.data?.thread;
   const replies = detail.data?.replies.items ?? [];
+  const canDelete = canModerate || (Boolean(currentUserId) && thread?.authorId === currentUserId);
 
   const send = () => detail.run(async () => {
     await communityWorkspaceService.call({ action: 'replyThread', communityId, threadId, body: reply });
@@ -93,10 +94,10 @@ function ThreadSheet({ communityId, threadId, canReply, canModerate, onClose, on
       {thread ? <>
         <Text style={{ color: colors.secondaryText, lineHeight: 21 }}>{thread.body}</Text>
         <Text style={{ color: colors.mutedText, fontSize: 12 }}>{thread.authorName} · {formatWorkspaceDate(thread.createdAt, true)}</Text>
-        {canModerate ? (
+        {canDelete ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <WorkspaceButton label={thread.pinned ? 'Unpin' : 'Pin'} disabled={detail.isWorking} onPress={() => void moderate(thread.pinned ? 'unpin' : 'pin')} />
-            <WorkspaceButton label={thread.locked ? 'Unlock' : 'Lock replies'} disabled={detail.isWorking} onPress={() => void moderate(thread.locked ? 'unlock' : 'lock')} />
+            {canModerate ? <WorkspaceButton label={thread.pinned ? 'Unpin' : 'Pin'} disabled={detail.isWorking} onPress={() => void moderate(thread.pinned ? 'unpin' : 'pin')} /> : null}
+            {canModerate ? <WorkspaceButton label={thread.locked ? 'Unlock' : 'Lock replies'} disabled={detail.isWorking} onPress={() => void moderate(thread.locked ? 'unlock' : 'lock')} /> : null}
             <WorkspaceButton variant="danger" label="Delete" onPress={() => confirm({
               title: 'Delete this discussion?', message: 'The topic and every reply will be removed.', confirmText: 'Delete',
               doneTitle: 'Discussion deleted', doneMessage: 'The discussion has been removed.',
@@ -118,7 +119,8 @@ function ThreadSheet({ communityId, threadId, canReply, canModerate, onClose, on
           </View>
         ))}
         {detail.data?.replies.nextCursor ? <WorkspaceButton label="Show more replies" disabled={detail.isWorking} onPress={() => void loadMore()} /> : null}
-        {thread.locked ? <Text style={{ color: colors.mutedText }}>This discussion is locked.</Text> : canReply ? <>
+        {thread.locked ? <Text style={{ color: colors.mutedText }}>{canReply && canModerate ? 'This discussion is locked. Only moderators can reply.' : 'This discussion is locked.'}</Text> : null}
+        {canReply && (!thread.locked || canModerate) ? <>
           <WorkspaceInput label="Your reply" value={reply} maxLength={3000} multiline onChangeText={setReply} />
           <WorkspaceButton variant="primary" label="Reply" disabled={!reply.trim() || detail.isWorking} onPress={() => void send()} />
         </> : null}

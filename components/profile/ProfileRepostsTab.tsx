@@ -231,7 +231,7 @@ export default function ProfileRepostsTab({ userId, refreshKey }: ProfileReposts
                       onPress={() =>
                         router.push({
                           pathname: '/profile/limes',
-                          params: { userId, limeId: item.id },
+                          params: { userId, limeId: item.id, source: 'reposts' },
                         })
                       }
                       activeOpacity={0.85}

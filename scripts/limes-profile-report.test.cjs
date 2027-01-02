@@ -55,7 +55,7 @@ test('profile Gallery uses authored cached posts with stable loading and retry s
   const gallery = read('components/profile/GalleryTab.tsx');
 
   assert.match(gallery, /filter: 'all', authorId: userId/);
-  assert.match(gallery, /profileGalleryService\.selectGalleryMedia/);
+  assert.match(gallery, /buildGalleryEntries\(library\.media, ownPosts\)/);
   assert.match(gallery, /GALLERY_SKELETON_ITEMS/);
   assert.match(gallery, /Loading profile gallery/);
   assert.match(gallery, /Showing saved media\. Tap to retry refresh\./);

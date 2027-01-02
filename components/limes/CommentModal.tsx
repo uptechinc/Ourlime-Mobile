@@ -6,11 +6,11 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Modal,
   StyleSheet,
   ActivityIndicator,
   Linking,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Animated from 'react-native-reanimated';
 import { X, Send, Heart, CornerDownRight, Edit2, Trash2, Smile, ChevronDown, Flag } from 'lucide-react-native';
 import { Image } from 'expo-image';

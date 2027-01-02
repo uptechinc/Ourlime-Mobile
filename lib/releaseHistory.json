@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "id": "1.3.5-ota-2027-01-02-2",
+      "version": "1.3.5",
+      "versionCode": 14,
+      "kind": "ota",
+      "date": "2027-01-02",
+      "notes": [
+        "Chats: message sellers and answer buyers in the app, search everyone on Ourlime, send GIFs, save photos to your phone, and forward to several chats or groups at once.",
+        "Posts: link previews and photos show the whole picture. You can edit polls and choose Friends only.",
+        "E-Learning: hold on lesson text to select and copy it. Courses use the full width on tablets, and every course has an announcements page.",
+        "Work: sort and filter tasks, drag them between columns, undo changes, set custom repeats and edit milestones.",
+        "Profile: a photo gallery with albums, your social links and saved addresses.",
+        "E-Hub: pages open faster, and professionals can show a portfolio of their work.",
+        "Fixes: Photo and Document in chat on iPhone, a slow start to calls, and identity checks that did nothing when no reason was given."
+      ]
+    },
+    {
       "id": "1.3.5-ota-2027-01-02",
       "version": "1.3.5",
       "versionCode": 14,

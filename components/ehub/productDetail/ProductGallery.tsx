@@ -93,7 +93,7 @@ const scrimStyles = StyleSheet.create({ scrim: { position: 'absolute', top: 0, l
 type ProductImageViewerProps = { visible: boolean; images: string[]; title: string; initialIndex: number; onClose: (lastIndex: number) => void };
 
 /** Full-screen photos on black: swipe between them, close with the button or the back gesture. */
-function ProductImageViewer({ visible, images, title, initialIndex, onClose }: ProductImageViewerProps) {
+export function ProductImageViewer({ visible, images, title, initialIndex, onClose }: ProductImageViewerProps) {
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(initialIndex);
   const count = images.length;

@@ -18,5 +18,9 @@ export function useProfileHeaderDetails(userId: string | undefined, refreshKey =
     return () => { cancelled = true; };
   }, [refreshKey, userId]);
 
+  useEffect(() => profileAboutService.onSocialLinksChange((changedUserId, socialLinks) => {
+    if (changedUserId === userId) setDetails((current) => ({ ...current, socialLinks }));
+  }), [userId]);
+
   return details;
 }

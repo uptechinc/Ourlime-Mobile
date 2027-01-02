@@ -5,6 +5,7 @@ import type {
 	PushOnlyNotificationType,
 } from '@/lib/types/notification';
 import { groupChatCallRoute, groupChatMessageRoute, groupChatRoute, isGroupChatId } from '@/lib/navigation/groupChatRoutes';
+import { businessChatRoute } from '@/lib/navigation/businessChatRoutes';
 import { deepLinkService } from '@/lib/services/DeepLinkService';
 
 export type NotificationDestinationInput = {
@@ -272,6 +273,10 @@ export class NotificationDestinationRegistry {
 			// A group call: the chat asks whether to join.
 			if (groupChatId && data.callId) return this.navigate(groupChatCallRoute(groupChatId, data.callId), fallbackRoute, data);
 			return this.navigate(groupChatId ? groupChatRoute(groupChatId) : null, fallbackRoute, data);
+		}
+		// A buyer or a seller wrote about a listing.
+		if (type === 'business_message' && data.sourceUserId) {
+			return this.navigate(businessChatRoute(data.sourceUserId), fallbackRoute, data);
 		}
 		if (type === 'message' || data.destinationKind === 'chat') {
 			return this.navigate(

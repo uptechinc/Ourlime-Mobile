@@ -4,11 +4,13 @@ import { HelpCircle, X } from 'lucide-react-native';
 import { SellerField, SellerNumberField, SellerToggleRow } from '@/components/ehub/EHubSellerFormParts';
 import { QUICK_WEIGHT_UNITS, SIZE_BASE_ID, STANDARD_SIZE_NAMES, WEIGHT_BASE_ID, getCategoryVariantPresets, marketListingFormService } from '@/lib/services/MarketListingFormService';
 import type { MarketListingEditor } from '@/lib/hooks/useMarketListingEditor';
-import type { ListingDimensionUnit, ListingWeightUnit } from '@/lib/types/marketListing';
+import type { ListingDimensionUnit, ListingVariantDraft, ListingWeightUnit } from '@/lib/types/marketListing';
 import { ListingInput, ListingSection, OptionChips, useListingStyles } from '../ListingFormParts';
 
 const DIMENSION_UNITS: readonly { value: ListingDimensionUnit; label: string }[] = [{ value: 'cm', label: 'cm' }, { value: 'in', label: 'in' }];
 const WEIGHT_UNITS: readonly { value: ListingWeightUnit; label: string }[] = [{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }, { value: 'g', label: 'g' }];
+
+const BULK_STATUSES: readonly { value: ListingVariantDraft['status'] | 'keep'; label: string }[] = [{ value: 'keep', label: 'No change' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
 
 const GUIDE_STEPS: readonly { title: string; body: string }[] = [
   { title: 'Select colours', body: 'Tap a base colour or type a custom colour name and tap Add. Every listing needs at least one colour.' },
@@ -54,13 +56,16 @@ export default function ListingPricingStep({ editor }: { editor: MarketListingEd
   const presets = getCategoryVariantPresets(form.category);
   const [optionError, setOptionError] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
-  // Web PricingDetails bulk edit: one price / stock applied to every combination at once.
+  // Web PricingDetails bulk edit: one price / stock / status applied to every combination at once.
   const [bulkPrice, setBulkPrice] = useState<number | null>(null);
   const [bulkQuantity, setBulkQuantity] = useState<number | null>(null);
+  const [bulkStatus, setBulkStatus] = useState<ListingVariantDraft['status'] | 'keep'>('keep');
+  const canApplyToAll = bulkPrice !== null || bulkQuantity !== null || bulkStatus !== 'keep';
   const handleApplyToAll = () => {
     form.variants.forEach((variant) => updateVariant(variant.id, {
       ...(bulkPrice !== null ? { price: bulkPrice } : {}),
       ...(bulkQuantity !== null ? { quantity: bulkQuantity } : {}),
+      ...(bulkStatus !== 'keep' ? { status: bulkStatus } : {}),
     }));
   };
 
@@ -181,7 +186,8 @@ export default function ListingPricingStep({ editor }: { editor: MarketListingEd
           <View style={styles.flex}><SellerNumberField label={`Price (${form.currency || '—'})`} allowEmpty value={bulkPrice} onChangeValue={setBulkPrice} /></View>
           <View style={styles.flex}><SellerNumberField label="Stock" isInteger allowEmpty value={bulkQuantity} onChangeValue={setBulkQuantity} /></View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: bulkPrice === null && bulkQuantity === null }} disabled={bulkPrice === null && bulkQuantity === null} onPress={handleApplyToAll} style={[local.addButton, { alignItems: 'center' }, bulkPrice === null && bulkQuantity === null ? { opacity: 0.5 } : null]}>
+        <SellerField label="Status"><OptionChips accessibilityLabel="Status for all variants" options={BULK_STATUSES} value={bulkStatus} onChange={setBulkStatus} /></SellerField>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canApplyToAll }} disabled={!canApplyToAll} onPress={handleApplyToAll} style={[local.addButton, { alignItems: 'center' }, canApplyToAll ? null : { opacity: 0.5 }]}>
           <Text style={local.addText}>Apply to all</Text>
         </Pressable>
       </View> : null}

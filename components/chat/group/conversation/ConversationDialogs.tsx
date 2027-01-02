@@ -1,14 +1,10 @@
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Image as ExpoImage } from 'expo-image';
-import { X } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { toast } from 'sonner-native';
-import { getLocalStickerSource } from '@/assets/images/stickers/stickerMap';
+import { Forward, Reply, Star, Trash2 } from 'lucide-react-native';
+import ChatPhotoViewer from '@/components/chat/ChatPhotoViewer';
 import ChatVideoViewer from '@/components/chat/ChatVideoViewer';
 import { DeleteMessageModal } from '@/components/chat/DeleteMessageModal';
 import { DocumentPreviewModal } from '@/components/chat/DocumentPreviewModal';
 import StartCallSheet from '@/components/chat/group/conversation/StartCallSheet';
-import AlbumViewer from '@/components/chat/group/conversation/AlbumViewer';
+import AlbumViewer, { type AlbumPhotoAction } from '@/components/chat/group/conversation/AlbumViewer';
 import AnnouncementRepliesSheet from '@/components/chat/group/conversation/AnnouncementRepliesSheet';
 import ForwardSheet from '@/components/chat/group/conversation/ForwardSheet';
 import MakeTaskSheet from '@/components/chat/group/conversation/MakeTaskSheet';
@@ -20,28 +16,19 @@ import PinDurationSheet from '@/components/chat/group/conversation/PinDurationSh
 import PollOptionSheet from '@/components/chat/group/conversation/PollOptionSheet';
 import ShareContactSheet from '@/components/chat/group/conversation/ShareContactSheet';
 import ShareLocationSheet from '@/components/chat/group/conversation/ShareLocationSheet';
-import { describeGroupMessage, formatReadTime, splitReaders } from '@/components/chat/group/conversation/conversationRules';
+import { canForwardMessage, describeGroupMessage, formatReadTime, splitReaders } from '@/components/chat/group/conversation/conversationRules';
 import type { Conversation } from '@/components/chat/group/conversation/useConversation';
 import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionComponent/PostCardSection/ReportPostModal';
 import CustomModal from '@/components/ui/CustomModal';
 import { peopleByResponse } from '@/lib/chat/groupMessageFeatures';
-import type { Attachment } from '@/lib/messaging/MessagingService';
-import { chatFileShareService } from '@/lib/services/ChatFileShareService';
+import { findChatPhoto } from '@/lib/messaging/chatPhoto';
+import { saveChatFile } from '@/lib/messaging/saveChatFile';
 import { groupChatPath, type GroupChatMember } from '@/lib/types/groupChat';
 
 type ConversationDialogsProps = { chatId: string; userId: string; conversation: Conversation };
 
 const toPerson = (member: GroupChatMember): SheetPerson => ({ userId: member.userId, name: member.name, image: member.profileImage });
 const toReader = (member: GroupChatMember): SheetPerson => ({ ...toPerson(member), detail: `Last read ${formatReadTime(member.lastReadAt)}` });
-
-async function saveVideo({ url, fileName, fileType }: Attachment): Promise<void> {
-  try {
-    await chatFileShareService.share(url, fileName, fileType);
-  } catch (error: unknown) {
-    console.error('[ConversationDialogs.saveVideo] Error:', error);
-    toast.error('The video could not be saved.');
-  }
-}
 
 /** The one window open over the conversation. */
 export default function ConversationDialogs({ chatId, userId, conversation }: ConversationDialogsProps) {
@@ -52,12 +39,25 @@ export default function ConversationDialogs({ chatId, userId, conversation }: Co
   if (dialog.kind === 'forward') return <ForwardSheet messages={dialog.messages} userId={userId} chatId={chatId} onClose={handleClose} />;
   if (dialog.kind === 'task') return <MakeTaskSheet message={dialog.message} userId={userId} onCreated={shareTask} onClose={handleClose} />;
   if (dialog.kind === 'poll') return <NewPollSheet onSend={sendPoll} onClose={handleClose} />;
-  if (dialog.kind === 'image') return <ImageViewer url={dialog.url} onClose={handleClose} />;
-  if (dialog.kind === 'video') return <ChatVideoViewer url={dialog.attachment.url} title={dialog.attachment.fileName} onClose={handleClose} onSave={() => void saveVideo(dialog.attachment)} />;
+  if (dialog.kind === 'image') return <ChatPhotoViewer photo={findChatPhoto(dialog.url, timeline.messages)} onClose={handleClose} />;
+  if (dialog.kind === 'video') return <ChatVideoViewer url={dialog.attachment.url} title={dialog.attachment.fileName} onClose={handleClose} onSave={() => void saveChatFile(dialog.attachment)} />;
   if (dialog.kind === 'document') return <DocumentPreviewModal visible attachment={dialog.attachment} onClose={handleClose} />;
 
-  if (dialog.kind === 'album') return <AlbumViewer messages={dialog.messages} index={dialog.index} onSaveVideo={(attachment) => void saveVideo(attachment)} onClose={handleClose} />;
-  if (dialog.kind === 'location') return <ShareLocationSheet onSend={conversation.sendLocation} onClose={handleClose} />;
+  if (dialog.kind === 'album') {
+    const { handlers, rights, starredIds } = conversation;
+    const actionsOf = (messageId: string): AlbumPhotoAction[] => {
+      const photo = dialog.messages.find((item) => item.id === messageId);
+      if (!photo || photo.localState) return [];
+      return [
+        ...(rights.canSend ? [{ key: 'reply', label: 'Reply', Icon: Reply, onPress: () => handlers.reply(photo) }] : []),
+        { key: 'star', label: starredIds.has(messageId) ? 'Unstar' : 'Star', Icon: Star, onPress: () => handlers.toggleStar([photo]) },
+        ...(canForwardMessage(photo) ? [{ key: 'forward', label: 'Forward', Icon: Forward, onPress: () => handlers.forward([photo]) }] : []),
+        { key: 'delete', label: 'Delete', Icon: Trash2, isDanger: true, onPress: () => setDialog({ kind: 'delete', messages: [photo] }) },
+      ];
+    };
+    return <AlbumViewer messages={dialog.messages} index={dialog.index} actionsOf={actionsOf} onClose={handleClose} />;
+  }
+  if (dialog.kind === 'location') return <ShareLocationSheet onSend={conversation.sendLocation} onSendName={conversation.sendPlaceName} onClose={handleClose} />;
   if (dialog.kind === 'contact') return <ShareContactSheet onSend={conversation.sendContact} onClose={handleClose} />;
   if (dialog.kind === 'call') return <StartCallSheet chatId={chatId} name={chat?.name ?? ''} onClose={handleClose} />;
   if (dialog.kind === 'groups') return <GroupSwitcherSheet communityId={chat?.communityId ?? ''} communityTitle={chat?.communityTitle ?? ''} chatId={chatId} onClose={handleClose} />;
@@ -120,21 +120,3 @@ export default function ConversationDialogs({ chatId, userId, conversation }: Co
   );
 }
 
-function ImageViewer({ url, onClose }: { url: string; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
-      <View accessibilityViewIsModal style={styles.viewer}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <ExpoImage accessibilityLabel="Photo" pointerEvents="none" source={getLocalStickerSource(url) ?? { uri: url }} style={styles.image} contentFit="contain" cachePolicy="memory-disk" transition={0} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Close photo" onPress={onClose} style={[styles.close, { top: insets.top + 8 }]}><X size={26} color="#ffffff" /></Pressable>
-      </View>
-    </Modal>
-  );
-}
-
-const styles = StyleSheet.create({
-  viewer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.92)' },
-  image: { width: '100%', height: '80%' },
-  close: { position: 'absolute', right: 12, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-});

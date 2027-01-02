@@ -7,6 +7,7 @@ import AdminScreen, { type AdminScreenState } from '@/components/admin/AdminScre
 import AdminState from '@/components/admin/AdminState';
 import AdminToolbar from '@/components/admin/AdminToolbar';
 import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
+import ChildSafetyReviewerDialog from '@/components/admin/ChildSafetyReviewerDialog';
 import { matchesQuery } from '@/lib/helpers/listSort';
 import {
 	CHILD_SAFETY_SORT_OPTIONS,
@@ -22,6 +23,7 @@ import { space, type AdminToneName } from '@/lib/admin/adminTokens';
 import { childSafetyReportService } from '@/lib/services/ChildSafetyReportService';
 import {
 	CHILD_SAFETY_CATEGORY_LABELS,
+	type ChildSafetyDangerAnswer,
 	type ChildSafetyPriority,
 	type ChildSafetyReportRecord,
 	type ChildSafetyStatus,
@@ -32,6 +34,8 @@ type LoadMode = 'initial' | 'refresh' | 'more' | 'silent';
 
 const PRIORITY_OPTIONS: readonly ChildSafetyPriority[] = ['critical', 'high', 'medium', 'standard'];
 const STATUS_OPTIONS: readonly ChildSafetyStatus[] = ['submitted', 'under_review', 'escalated', 'action_required', 'resolved', 'reported_to_authority', 'closed'];
+/** What the reporter answered; "no" needs no words in the list. */
+const IMMEDIATE_DANGER_LABELS: { readonly [answer in ChildSafetyDangerAnswer]: string } = { yes: 'Immediate danger', unsure: 'Danger unsure', no: '' };
 const toLabel = (value: string): string => {
 	const words = value.replaceAll('_', ' ');
 	return words.charAt(0).toUpperCase() + words.slice(1);
@@ -45,6 +49,7 @@ export default function ChildSafetyCasesScreen({
 	const router = useRouter();
 	const isAdminRoute = detailRoutePrefix.startsWith('/admin');
 	const [items, setItems] = useState<ChildSafetyReportRecord[]>([]);
+	const [reviewerDialogOpen, setReviewerDialogOpen] = useState(false);
 	const [priority, setPriority] = useState<ChildSafetyPriority | undefined>();
 	const [status, setStatus] = useState<ChildSafetyStatus | undefined>();
 	// Priority and status are filtered on the server; search, date range and sort cover the cases loaded so far.
@@ -162,6 +167,7 @@ export default function ChildSafetyCasesScreen({
 				: { kind: 'ready' };
 
 	return (
+		<>
 		<AdminScreen
 			title="Child Safety cases"
 			eyebrow={{ label: 'Restricted workspace', tone: 'danger' }}
@@ -172,6 +178,8 @@ export default function ChildSafetyCasesScreen({
 			state={screenState}
 			refreshing={refreshing}
 			onRefresh={() => loadCases('refresh', null)}
+			// /admin is for administrators only; the reviewer queue under /help does not offer this.
+			overflowActions={isAdminRoute ? [{ key: 'reviewers', label: 'Reviewer access…', icon: 'user-check', onPress: () => setReviewerDialogOpen(true) }] : undefined}
 			toolbar={(
 				<AdminToolbar
 					search={{ value: search, placeholder: 'Search reference, category or details', onChange: setSearch }}
@@ -188,10 +196,10 @@ export default function ChildSafetyCasesScreen({
 						title={report.reference}
 						subtitle={CHILD_SAFETY_CATEGORY_LABELS[report.category]}
 						meta={report.description}
-						leading={{ kind: 'icon', name: report.legalHold ? 'lock' : 'shield', tone: priorityTone(report.priority) }}
+						leading={{ kind: 'icon', name: report.legalHold ? 'lock' : 'shield', tone: report.immediateDanger === 'yes' ? 'danger' : priorityTone(report.priority) }}
 						status={{
-							label: `${toLabel(report.priority)} · ${toLabel(report.status)}${report.legalHold ? ' · Legal hold' : ''}`,
-							tone: priorityTone(report.priority),
+							label: `${IMMEDIATE_DANGER_LABELS[report.immediateDanger] ? `${IMMEDIATE_DANGER_LABELS[report.immediateDanger]} · ` : ''}${toLabel(report.priority)} · ${toLabel(report.status)}${report.legalHold ? ' · Legal hold' : ''}`,
+							tone: report.immediateDanger === 'yes' ? 'danger' : priorityTone(report.priority),
 						}}
 						onPress={() => router.push(`${detailRoutePrefix}/${encodeURIComponent(report.id)}` as Href)}
 						accessibilityHint="Opens the case"
@@ -210,5 +218,8 @@ export default function ChildSafetyCasesScreen({
 				) : null}
 			</View>
 		</AdminScreen>
+		{/* Outside the screen, which shows its children only when there are cases. */}
+		<ChildSafetyReviewerDialog visible={reviewerDialogOpen} onClose={() => setReviewerDialogOpen(false)} />
+		</>
 	);
 }

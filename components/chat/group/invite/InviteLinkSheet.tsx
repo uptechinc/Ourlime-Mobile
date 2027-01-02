@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Clipboard, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { Copy, RotateCcw, Share2 } from 'lucide-react-native';
+import { Copy, QrCode as QrCodeIcon, RotateCcw, Share2 } from 'lucide-react-native';
+import type Svg from 'react-native-svg';
 import { toast } from 'sonner-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet';
@@ -8,6 +9,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import QrCode from '@/components/ui/QrCode';
 import { OURLIME_SITE_URL } from '@/lib/constants/site';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { shareQrCode } from '@/lib/utils/shareQrCode';
 import { groupChatErrorMessage, groupChatService } from '@/lib/services/GroupChatService';
 
 type InviteLinkSheetProps = {
@@ -34,6 +36,8 @@ function InviteLinkContent({ communityId, chatId = '', name, canReset = true, on
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAsking, setIsAsking] = useState(false);
+  const [isSavingCode, setIsSavingCode] = useState(false);
+  const codeRef = useRef<Svg>(null);
 
   const load = useCallback(async (isReset: boolean): Promise<void> => {
     setIsLoading(true);
@@ -58,6 +62,18 @@ function InviteLinkContent({ communityId, chatId = '', name, canReset = true, on
     void Share.share({ message: `Join ${name} on Ourlime: ${link}` }).catch(() => undefined);
   };
 
+  const saveCode = async (): Promise<void> => {
+    if (!codeRef.current) return;
+    setIsSavingCode(true);
+    try {
+      await shareQrCode(codeRef.current);
+    } catch (error: unknown) {
+      console.error('[InviteLinkSheet.saveCode] Error:', error);
+      toast.error('The QR code could not be saved.');
+    }
+    setIsSavingCode(false);
+  };
+
   return (
     <PickerSheet visible title="Invite link" onClose={onClose}>
       <ScrollView style={styles.scroll}>
@@ -66,13 +82,14 @@ function InviteLinkContent({ communityId, chatId = '', name, canReset = true, on
         </Text>
         {link ? (
           <View style={[styles.code, { opacity: isLoading ? 0.4 : 1 }]}>
-            <QrCode value={link} size={200} accessibilityLabel={`QR code to join ${name}`} />
+            <QrCode svgRef={codeRef} value={link} size={200} accessibilityLabel={`QR code to join ${name}`} />
             <Text selectable numberOfLines={2} accessibilityLabel={`Invite link, ${link}`} style={[styles.link, { color: colors.mutedText }]}>{link}</Text>
           </View>
         ) : isLoading ? <ActivityIndicator accessibilityLabel="Getting the invite link" color={colors.accent} style={styles.loading} /> : null}
         {errorMessage ? <Text accessibilityRole="alert" style={[styles.note, { color: colors.destructiveText }]}>{errorMessage}</Text> : null}
         {link ? <PickerRow role="button" label="Copy link" leading={<Copy size={20} color={colors.icon} />} isDisabled={isLoading} onPress={copy} /> : null}
         {link ? <PickerRow role="button" label="Share link" leading={<Share2 size={20} color={colors.icon} />} isDisabled={isLoading} onPress={share} /> : null}
+        {link ? <PickerRow role="button" label="Save QR code" detail="As a picture, for a poster" leading={isSavingCode ? <ActivityIndicator color={colors.accent} /> : <QrCodeIcon size={20} color={colors.icon} />} isDisabled={isLoading || isSavingCode} onPress={() => void saveCode()} /> : null}
         {link && canReset ? <PickerRow role="button" label="Reset link" detail="This link and code stop working" leading={<RotateCcw size={20} color={colors.icon} />} isDisabled={isLoading} onPress={() => setIsAsking(true)} /> : null}
         {!link && errorMessage ? <PickerRow role="button" label="Try again" leading={<RotateCcw size={20} color={colors.icon} />} isDisabled={isLoading} onPress={() => void load(false)} /> : null}
       </ScrollView>

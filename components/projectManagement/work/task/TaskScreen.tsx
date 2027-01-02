@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AlarmClock, Eye, MoreVertical, X } from 'lucide-react-native';
+import { AlarmClock, ChevronDown, ChevronUp, Eye, MoreVertical, X } from 'lucide-react-native';
 import { ProjectIconButton, ProjectSegmented } from '@/components/projectManagement/ProjectUiParts';
 import ReminderSheet from '@/components/projectManagement/work/pickers/ReminderSheet';
 import { peopleOfTeam } from '@/components/projectManagement/work/pickers/pickerPeople';
@@ -31,13 +31,15 @@ export type TaskScreenProps = {
   initialTab?: TaskTab;
   onClose: () => void;
   onOpenTask: (task: Task) => void;
+  /** The tasks before and after this one in the view it was opened from. Left out when it is not in that view. */
+  neighbours?: { previous: Task | null; next: Task | null };
 };
 
 /**
  * Everything about one task, without a frame: TaskDetailSheet shows it as a full-height sheet, a route can show it as
  * a screen. Give it key={task.id} so nothing typed carries over to another task.
  */
-export default function TaskScreen({ task, project, teamMembers, milestones, tasks, currentUserId, canWrite: canWriteProject, writeBlockedReason: projectBlockedReason, activeTimer, initialTab = 'details', onClose, onOpenTask }: TaskScreenProps) {
+export default function TaskScreen({ task, project, teamMembers, milestones, tasks, currentUserId, canWrite: canWriteProject, writeBlockedReason: projectBlockedReason, activeTimer, initialTab = 'details', onClose, onOpenTask, neighbours }: TaskScreenProps) {
   const { colors } = useAppTheme();
   const [tab, setTab] = useState<TaskTab>(initialTab);
   const [openSheet, setOpenSheet] = useState<'menu' | 'reminder' | null>(null);
@@ -60,6 +62,12 @@ export default function TaskScreen({ task, project, teamMembers, milestones, tas
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
         <ProjectIconButton size={44} accessibilityLabel="Close task" onPress={onClose}><X size={22} color={colors.icon} /></ProjectIconButton>
+        {neighbours ? (
+          <>
+            <ProjectIconButton size={44} isDisabled={!neighbours.previous} accessibilityLabel={neighbours.previous ? `Previous task, ${neighbours.previous.title}` : 'No previous task'} onPress={() => { if (neighbours.previous) onOpenTask(neighbours.previous); }}><ChevronUp size={22} color={neighbours.previous ? colors.icon : colors.border} /></ProjectIconButton>
+            <ProjectIconButton size={44} isDisabled={!neighbours.next} accessibilityLabel={neighbours.next ? `Next task, ${neighbours.next.title}` : 'No next task'} onPress={() => { if (neighbours.next) onOpenTask(neighbours.next); }}><ChevronDown size={22} color={neighbours.next ? colors.icon : colors.border} /></ProjectIconButton>
+          </>
+        ) : null}
         <View style={{ flex: 1 }} />
         {watch.watching !== null && !task.archived ? (
           <ProjectIconButton size={44} isDisabled={watch.working} accessibilityLabel={watch.watching ? 'Stop watching this task' : 'Watch this task'} accessibilityHint="Watching tells you about status changes" onPress={() => void watch.toggle()}>
@@ -67,13 +75,13 @@ export default function TaskScreen({ task, project, teamMembers, milestones, tas
           </ProjectIconButton>
         ) : null}
         {!task.archived ? <ProjectIconButton size={44} accessibilityLabel="Remind me about this task" onPress={() => setOpenSheet('reminder')}><AlarmClock size={20} color={colors.icon} /></ProjectIconButton> : null}
-        {canDuplicate || canArchive ? <ProjectIconButton size={44} accessibilityLabel="More actions" onPress={() => setOpenSheet('menu')}><MoreVertical size={20} color={colors.icon} /></ProjectIconButton> : null}
+        {canDuplicate || !task.archived ? <ProjectIconButton size={44} accessibilityLabel="More actions" onPress={() => setOpenSheet('menu')}><MoreVertical size={20} color={colors.icon} /></ProjectIconButton> : null}
       </View>
       <View style={styles.tabs}>
         <ProjectSegmented accessibilityLabel="Task" value={tab} onChange={setTab} options={[{ value: 'details', label: 'Details' }, { value: 'activity', label: 'Activity', ...(commentCount > 0 ? { count: commentCount } : {}) }]} />
       </View>
       {tab === 'details' ? (
-        <TaskDetails task={task} project={project} members={teamMembers} memberById={memberById} milestones={milestones} tasks={tasks} currentUserId={currentUserId} canWrite={canWrite} writeBlockedReason={blockedReason} activeTimer={activeTimer} actions={actions} onOpenTask={onOpenTask} />
+        <TaskDetails task={task} project={project} members={teamMembers} memberById={memberById} milestones={milestones} tasks={tasks} currentUserId={currentUserId} canWrite={canWrite} writeBlockedReason={blockedReason} activeTimer={activeTimer} actions={actions} onOpenTask={onOpenTask} onClose={onClose} />
       ) : (
         <TaskActivity projectId={project.id} task={task} members={teamMembers} memberById={memberById} milestones={milestones} currentUserId={currentUserId} canComment={canComment} draft={commentDraft} onChangeDraft={setCommentDraft} editing={editingComment} onChangeEditing={setEditingComment} />
       )}

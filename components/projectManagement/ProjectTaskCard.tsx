@@ -37,6 +37,8 @@ type ProjectTaskCardProps = {
   isTimerRunning: boolean;
   /** List rows get a done circle in front. */
   variant: 'list' | 'board';
+  /** The grip that moves the card on the board. */
+  dragHandle?: ReactNode;
   onOpen: (task: Task) => void;
   onToggleDone: (task: Task) => void;
 };
@@ -44,7 +46,7 @@ type ProjectTaskCardProps = {
 const PRIORITY_LABEL = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' } as const;
 
 /** One task in the list or on the board: its title and one line of values. Tap opens it; with onPick each value opens its picker. */
-export default function ProjectTaskCard({ task, today, memberById, milestoneName, blockedByCount, canWrite, isBusy, isTimerRunning, variant, onOpen, onToggleDone, workflow = DEFAULT_WORKFLOW, hides, onPick, isSelecting = false, isSelected = false, onSelect, onLongPress }: ProjectTaskCardProps) {
+export default function ProjectTaskCard({ task, today, memberById, milestoneName, blockedByCount, canWrite, isBusy, isTimerRunning, variant, onOpen, onToggleDone, workflow = DEFAULT_WORKFLOW, hides, onPick, isSelecting = false, isSelected = false, onSelect, onLongPress, dragHandle }: ProjectTaskCardProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isDone = task.status === 'done';
@@ -87,7 +89,7 @@ export default function ProjectTaskCard({ task, today, memberById, milestoneName
           {isBusy ? <ActivityIndicator size="small" color={colors.accent} /> : isDone ? <CheckCircle2 size={24} color={colors.accentText} /> : <Circle size={24} color={canWrite ? colors.mutedText : colors.border} />}
         </Pressable>
       ) : null}
-      <Pressable accessibilityRole={isSelecting ? 'checkbox' : 'button'} accessibilityLabel={summary} accessibilityHint={isSelecting ? undefined : 'Opens the task'} accessibilityState={isSelecting ? { checked: isSelected } : undefined} onPress={() => (isSelecting ? onSelect?.(task) : onOpen(task))} onLongPress={handleLongPress} android_ripple={PROJECT_RIPPLE} style={[styles.body, (variant === 'list' || isSelecting) && { paddingLeft: 0 }]}>
+      <Pressable accessibilityRole={isSelecting ? 'checkbox' : 'button'} accessibilityLabel={summary} accessibilityHint={isSelecting ? undefined : 'Opens the task'} accessibilityState={isSelecting ? { checked: isSelected } : undefined} onPress={() => (isSelecting ? onSelect?.(task) : onOpen(task))} onLongPress={handleLongPress} android_ripple={PROJECT_RIPPLE} style={[styles.body, (variant === 'list' || isSelecting) && { paddingLeft: 0 }, Boolean(dragHandle) && { paddingRight: 0 }]}>
         <Text numberOfLines={3} style={[styles.title, isDone && styles.titleDone]}>{task.title}</Text>
         <View style={styles.line}>
           <View style={styles.values}>
@@ -104,6 +106,7 @@ export default function ProjectTaskCard({ task, today, memberById, milestoneName
           {isPersonSaid || (assigneeIds.length === 0 && !task.assignedToAll && !canPickLater) ? null : <CardValue label={task.assignedToAll ? 'Everyone' : ''} accessibilityLabel={task.assignedToAll || assigneeIds.length > 0 ? 'Change who it is assigned to' : 'Assign to someone'} icon={task.assignedToAll ? <Users size={16} color={colors.mutedText} /> : assigneeIds.length === 0 ? <UserPlus size={16} color={colors.mutedText} /> : <CardAvatars ids={assigneeIds} memberById={memberById} />} onPress={press('people')} onLongPress={handleLongPress} />}
         </View>
       </Pressable>
+      {dragHandle}
     </View>
   );
 }

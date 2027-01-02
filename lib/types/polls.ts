@@ -8,6 +8,9 @@ export type PollAudience = 'members' | 'staff' | 'event';
 export type PollKind = 'feed' | 'community';
 export type PollAction = 'close' | 'archive' | 'unarchive';
 
+/** What a custom running time is counted in. */
+export type PollDurationUnit = 'minutes' | 'hours' | 'days';
+
 /** What a creator picks in PollSettingsForm. */
 export type PollSettingsDraft = {
   opensAt: Date | null;

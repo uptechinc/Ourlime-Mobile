@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TaskGroup, TaskGroupBy } from '@/lib/services/ProjectTaskGroupRules';
 import { DEFAULT_VIEW_PREFERENCES, projectViewPreferenceService, type ProjectViewId, type ProjectViewPreferences } from '@/lib/services/ProjectViewPreferenceService';
 import type { ProjectTaskFilter } from '@/lib/services/ProjectTaskFilterRules';
+import type { TaskSortBy } from '@/lib/services/ProjectTaskOrderRules';
 
 export type ProjectViewState = ProjectViewPreferences & {
   /** False until the last choice was read, so the wrong view never flashes. */
   isReady: boolean;
   setView: (view: ProjectViewId) => void;
   setGroupBy: (groupBy: TaskGroupBy) => void;
+  setSortBy: (sortBy: TaskSortBy) => void;
   setFilter: (filter: ProjectTaskFilter) => void;
   /** Opens the list on exactly these tasks (dashboard numbers, overview links). */
   openFiltered: (filter: ProjectTaskFilter) => void;
@@ -51,6 +53,7 @@ export function useProjectViewPreferences(userId: string, projectId: string, lin
     isReady,
     setView: useCallback((view) => change({ view }), [change]),
     setGroupBy: useCallback((groupBy) => change({ groupBy }), [change]),
+    setSortBy: useCallback((sortBy) => change({ sortBy }), [change]),
     setFilter: useCallback((filter) => change({ filter }), [change]),
     openFiltered: useCallback((filter) => change({ filter, view: 'list' }), [change]),
     toggleFolded: useCallback((group) => setPreferences((current) => ({

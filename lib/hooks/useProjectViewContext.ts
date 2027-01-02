@@ -23,10 +23,11 @@ type ViewContextInput = {
   onOpenTask: ProjectViewContext['onOpenTask'];
   onCreateTask: ProjectViewContext['onCreateTask'];
   onPick: ProjectViewContext['onPick'];
+  onShowTasks: ProjectViewContext['onShowTasks'];
 };
 
-/** What the list, board, calendar and timeline share. The three handlers must be stable. */
-export function useProjectViewContext({ project, tasks, milestones, teamMembers, currentUserId, canWrite, activeTimerTaskId, actions, onOpenTask, onCreateTask, onPick }: ViewContextInput): ProjectViewContext {
+/** What the list, board, calendar and timeline share. The four handlers must be stable. */
+export function useProjectViewContext({ project, tasks, milestones, teamMembers, currentUserId, canWrite, activeTimerTaskId, actions, onOpenTask, onCreateTask, onPick, onShowTasks }: ViewContextInput): ProjectViewContext {
   const today = projectInsightRules.today();
   return useMemo(() => {
     const live = tasks.filter((task) => task.archived !== true);
@@ -51,7 +52,7 @@ export function useProjectViewContext({ project, tasks, milestones, teamMembers,
       showUndoToast('Task finished', () => void actions.update(task, projectInsightRules.statusChange(workflow, before)), stillOpen > 0 ? `${stillOpen} ${stillOpen === 1 ? 'task it waited on is' : 'tasks it waited on are'} still open` : undefined);
     };
     return {
-      project, milestones, memberById, canWrite, activeTimerTaskId, actions, onOpenTask, onCreateTask, onPick,
+      project, milestones, memberById, canWrite, activeTimerTaskId, actions, onOpenTask, onCreateTask, onPick, onShowTasks,
       tasks: live,
       source: { workflow, members, invited, milestones, currentUserId, canAssignOthers: projectPermissions.can(project.role, 'task.assign_any'), today },
       milestoneNameOf: (milestoneId) => (milestoneId ? milestoneNames.get(milestoneId) ?? '' : ''),
@@ -65,5 +66,5 @@ export function useProjectViewContext({ project, tasks, milestones, teamMembers,
         return userId ? `For ${nameOf(userId)}` : '';
       },
     };
-  }, [actions, activeTimerTaskId, canWrite, currentUserId, milestones, onCreateTask, onOpenTask, onPick, project, tasks, teamMembers, today]);
+  }, [actions, activeTimerTaskId, canWrite, currentUserId, milestones, onCreateTask, onOpenTask, onPick, onShowTasks, project, tasks, teamMembers, today]);
 }

@@ -11,6 +11,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import type { TaskSelection } from '@/lib/hooks/useTaskSelection';
 import { EMPTY_TASK_FILTER, projectTaskFilterRules, type ProjectTaskFilter } from '@/lib/services/ProjectTaskFilterRules';
 import { projectTaskGroupRules, type TaskGroup, type TaskGroupBy } from '@/lib/services/ProjectTaskGroupRules';
+import type { TaskSortBy } from '@/lib/services/ProjectTaskOrderRules';
 import { projectInsightRules } from '@/lib/services/ProjectInsightRules';
 import type { Task } from '@/lib/types/project';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
@@ -23,6 +24,7 @@ type ProjectListViewProps = {
   filter: ProjectTaskFilter;
   onChangeFilter: (filter: ProjectTaskFilter) => void;
   groupBy: TaskGroupBy;
+  sortBy: TaskSortBy;
   isFolded: (group: Foldable) => boolean;
   onToggleFolded: (group: Foldable) => void;
   selection: TaskSelection;
@@ -39,16 +41,16 @@ type Row =
   | { kind: 'add'; key: string; group: TaskGroup };
 
 /** The project's tasks in groups that fold, each ending with a quick add row. */
-export default function ProjectListView({ context, tasks, filter, onChangeFilter, groupBy, isFolded, onToggleFolded, selection, isRefreshing, onRefresh, footer }: ProjectListViewProps) {
+export default function ProjectListView({ context, tasks, filter, onChangeFilter, groupBy, sortBy, isFolded, onToggleFolded, selection, isRefreshing, onRefresh, footer }: ProjectListViewProps) {
   const { colors } = useAppTheme();
   const { source, canWrite } = context;
   const listRef = useRef<FlashListRef<Row> | null>(null);
   // Other groups: start at the first one, not somewhere in the middle.
-  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [groupBy]);
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [groupBy, sortBy]);
   const isFiltered = projectTaskFilterRules.isFiltered(filter);
   // What a search finds is never behind a folded group.
   const isSearching = filter.search.trim() !== '';
-  const groups = useMemo(() => projectTaskGroupRules.build(tasks, groupBy, source), [groupBy, source, tasks]);
+  const groups = useMemo(() => projectTaskGroupRules.build(tasks, groupBy, source, false, sortBy), [groupBy, sortBy, source, tasks]);
   const canAdd = canWrite && !selection.isSelecting;
   // While filtering, only groups with a match are worth showing; a brand new project shows its statuses to add to.
   const shown = groups.filter((group) => group.tasks.length > 0 || !isFiltered);
@@ -66,6 +68,10 @@ export default function ProjectListView({ context, tasks, filter, onChangeFilter
     ];
   });
 
+  const shownKey = JSON.stringify([...new Set(rows.flatMap((row) => (row.kind === 'task' ? [row.task.id] : [])))]);
+  const { onShowTasks } = context;
+  useEffect(() => onShowTasks(JSON.parse(shownKey) as string[]), [onShowTasks, shownKey]);
+
   const renderRow = ({ item }: { item: Row }): ReactElement => {
     if (item.kind === 'task') return <TaskListRow key={item.key} task={item.task} context={context} groupBy={groupBy} isSelecting={selection.isSelecting} isSelected={selection.selectedIds.has(item.task.id)} onSelect={selection.toggle} />;
     if (item.kind === 'header') return <GroupHeader group={item.group} isFolded={item.isFolded} onPress={() => { if (!isSearching) onToggleFolded(item.group); }} />;
@@ -80,7 +86,7 @@ export default function ProjectListView({ context, tasks, filter, onChangeFilter
     const place = projectTaskGroupRules.placeFor(item.group.place ?? {}, filter, source);
     return (
       <View key={item.key} style={styles.add}>
-        <QuickAddRow placeName={item.group.label} hint={context.assigneeHint(place)} onAdd={(title) => context.onQuickAdd(title, place)} />
+        <QuickAddRow placeName={item.group.label} hint={context.assigneeHint(place)} onAdd={(title, order) => context.onQuickAdd(title, order === undefined ? place : { ...place, order })} />
       </View>
     );
   };

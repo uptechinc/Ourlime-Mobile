@@ -13,10 +13,13 @@ import { AppServerError } from '@/lib/services/AppServerService';
 import { DiagnosticLogService } from '@/lib/services/DiagnosticLogService';
 import { useCallStore } from '@/lib/store/useCallStore';
 import { toast } from 'sonner-native';
-import type { CallAction, CallPushPayload, CallSession, CallType } from '@/lib/types/call';
+import { createPlacingSession, isPlacingCall } from '@/lib/calls/placingCall';
+import { keepStoppingCall } from '@/lib/calls/stopCall';
+import type { CallAction, CallParticipant, CallPushPayload, CallSession, CallType } from '@/lib/types/call';
 
 type CallContextValue = {
-  startCall: (calleeId: string, type: CallType) => Promise<void>;
+  /** `callee` is who the call screen shows until the server has made the call. */
+  startCall: (callee: CallParticipant, type: CallType) => Promise<void>;
   answerCall: () => Promise<void>;
   declineCall: () => Promise<void>;
   endCall: () => Promise<void>;
@@ -30,6 +33,10 @@ type CallContextValue = {
 };
 
 type CallProviderProps = { children: ReactNode };
+
+/** Ends a ringing call in the database itself: the rules allow nothing else, and only the two people in it. */
+const endRingingCall = (callId: string, endReason: 'declined' | 'canceled'): Promise<void> =>
+  updateDoc(doc(db, 'calls', callId), { state: 'ended', endReason, endedAt: serverTimestamp() });
 
 const CallContext = createContext<CallContextValue | null>(null);
 
@@ -115,6 +122,12 @@ export function CallProvider({ children }: CallProviderProps) {
       onLocalPreviewReady: () => useCallStore.getState().setLocalPreviewReady(true),
       onRemoteVideoChanged: (ready) => useCallStore.getState().setRemoteVideoReady(ready),
     });
+    // Mute, camera and speaker can be tapped before there is an engine to tell.
+    const { session: joined, isMuted, isVideoMuted, isSpeakerEnabled } = useCallStore.getState();
+    if (joined?.id !== activeSession.id) return;
+    if (isMuted) agoraCallService.setMuted(true);
+    if (isVideoMuted) agoraCallService.setVideoMuted(true);
+    if (isSpeakerEnabled) agoraCallService.setSpeakerEnabled(true);
   }, [logger]);
 
   const handleIncomingPayload = useCallback(async (payload: CallPushPayload) => {
@@ -270,7 +283,7 @@ export function CallProvider({ children }: CallProviderProps) {
 
   useEffect(() => {
     if (expiryTimerRef.current) clearTimeout(expiryTimerRef.current);
-    if (!session || session.state !== 'ringing') return;
+    if (!session || session.state !== 'ringing' || isPlacingCall(session)) return;
     const remainingMs = Math.max(0, session.expiresAtMs - Date.now());
     expiryTimerRef.current = setTimeout(() => {
       if (useCallStore.getState().session?.id !== session.id) return;
@@ -300,34 +313,67 @@ export function CallProvider({ children }: CallProviderProps) {
     return pending;
   }, []);
 
-  const startCall = useCallback(async (calleeId: string, type: CallType) => runExclusive(async () => {
+  const placeCall = useCallback((callee: CallParticipant, type: CallType) => runExclusive(async () => {
     if (groupCallService.isInCall()) {
       toast.error('Leave the call you are in first.');
       return;
     }
-    useCallStore.getState().setError(null);
-    useCallStore.getState().setMinimized(false);
+    const callerId = auth.currentUser?.uid;
+    const existing = useCallStore.getState().session;
+    if (!callerId || (existing && existing.state !== 'ended')) return;
+    // Nothing of a call that just ended (muted, its video, its error) stays on the new one.
+    useCallStore.getState().reset();
+    // The call screen opens on the tap; the server, the microphone and the camera get ready behind it.
+    const placing = createPlacingSession(callerId, callee, type);
+    useCallStore.getState().setSession(placing);
     useCallStore.getState().setConnectionStatus('connecting');
+    let createdId: string | null = null;
     try {
       if (!agoraCallService.isAvailable()) throw new Error('Calls require an Ourlime development or production build.');
-      const created = await callService.createCall(calleeId, type);
+      const appId = callService.getPublicAgoraAppId();
+      const isStillPlacing = (): boolean => useCallStore.getState().session === placing;
+      void (type === 'video' && appId
+        ? agoraCallService.startPreview(appId, () => { if (isStillPlacing()) useCallStore.getState().setLocalPreviewReady(true); })
+        : agoraCallService.prepareVoice()
+      ).catch((error: unknown) => logger.warn('CallCoordinator', 'prepare', { message: error instanceof Error ? error.message : String(error) }));
+      const created = await callService.createCall(callee.userId, type);
+      createdId = created.id;
+      if (!isStillPlacing()) {
+        // Hung up, or answered somebody else, before the server had made the call: stop it ringing over there.
+        const cancel = (): Promise<CallSession> => callService.updateCall(created.id, 'cancel');
+        await cancel().catch((error: unknown) => {
+          logger.error('CallCoordinator', 'cancel-placed', error, { callId: created.id });
+          // Goes on behind the next call, which does not have to wait for it.
+          void keepStoppingCall({ askServer: cancel, writeDirectly: () => endRingingCall(created.id, 'canceled') });
+        });
+        return;
+      }
       useCallStore.getState().setSession(created);
       useCallStore.getState().setConnectionStatus('ringing');
       subscribeToCall(created.id);
       await nativeCallService.startOutgoingCall(created);
       await joinRtc(created);
       // The caller hears the ringback tone until the other phone answers.
-      const current = useCallStore.getState().session;
-      if (current?.id === created.id && current.state === 'ringing') void agoraCallService.startRingback();
+      const { session: current, connectionStatus: status } = useCallStore.getState();
+      if (current?.id === created.id && current.state === 'ringing' && status !== 'ending') void agoraCallService.startRingback();
     } catch (error: unknown) {
       logger.error('CallCoordinator', 'start', error, { stack: error instanceof Error ? error.stack ?? null : null });
       const message = error instanceof Error ? error.message : 'The call could not be started.';
-      useCallStore.getState().setError(message);
-      // Refused before any call existed (e.g. already calling them on another device): the call screen never
-      // opens, so say why here.
-      if (!useCallStore.getState().session) toast.error(message);
+      const current = useCallStore.getState().session;
+      if (current === placing) {
+        // Refused before any call existed (e.g. already calling them on another device): close the screen and say why.
+        await agoraCallService.leave().catch(() => {});
+        useCallStore.getState().reset();
+        toast.error(message);
+      } else if (current && current.id === createdId) useCallStore.getState().setError(message);
     }
   }), [joinRtc, logger, runExclusive, subscribeToCall]);
+
+  const startCall = useCallback(async (callee: CallParticipant, type: CallType) => {
+    // The call hung up a moment ago is still being cancelled on the server.
+    if (!useCallStore.getState().session && operationRef.current) await operationRef.current;
+    return placeCall(callee, type);
+  }, [placeCall]);
 
   const performAction = useCallback(async (action: CallAction) => runExclusive(async () => {
     const current = useCallStore.getState().session;
@@ -345,17 +391,11 @@ export function CallProvider({ children }: CallProviderProps) {
       } else {
         scheduleAnsweredCallChat(current);
         // Fallback for a ringing call only (the rules allow nothing else): the person called declines, the caller cancels.
-        if (current.state === 'ringing' && (action === 'decline' || action === 'cancel')) {
-          void (async () => {
-            try {
-              await updateDoc(doc(db, 'calls', current.id), {
-                state: 'ended',
-                endReason: action === 'decline' ? 'declined' : 'canceled',
-                endedAt: serverTimestamp(),
-              });
-            } catch {}
-          })();
-        }
+        const endDirectly = current.state === 'ringing' && (action === 'decline' || action === 'cancel')
+          ? () => endRingingCall(current.id, action === 'decline' ? 'declined' : 'canceled')
+          : undefined;
+        if (updated) void endDirectly?.().catch(() => undefined);
+        else void keepStoppingCall({ askServer: () => callService.updateCall(current.id, action), writeDirectly: endDirectly });
         callUnsubscribeRef.current?.();
         callUnsubscribeRef.current = null;
         await agoraCallService.leave().catch(() => {});
@@ -374,8 +414,20 @@ export function CallProvider({ children }: CallProviderProps) {
 
   const answerCall = useCallback(() => performAction('answer'), [performAction]);
   const declineCall = useCallback(() => performAction('decline'), [performAction]);
-  const endCall = useCallback(() => {
+  const endCall = useCallback(async () => {
     const current = useCallStore.getState().session;
+    if (current && isPlacingCall(current)) {
+      // placeCall sees that its screen is gone and cancels the call once the server has made it.
+      useCallStore.getState().reset();
+      await agoraCallService.leave().catch(() => {});
+      return;
+    }
+    // Still joining: hang up right after, instead of losing the tap.
+    if (current && operationRef.current) {
+      useCallStore.getState().setConnectionStatus('ending');
+      await operationRef.current;
+      if (useCallStore.getState().session?.id !== current.id) return;
+    }
     return performAction(current?.state === 'ringing' && current.caller.userId === auth.currentUser?.uid ? 'cancel' : 'end');
   }, [performAction]);
   const toggleMute = useCallback(() => { const next = !useCallStore.getState().isMuted; agoraCallService.setMuted(next); useCallStore.getState().setMuted(next); }, []);

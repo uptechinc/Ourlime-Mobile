@@ -11,6 +11,12 @@ import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminReasonField } from '@/components/admin/AdminReviewCard';
 import AdminDeletedContentPanel, { useDeletedContent } from '@/components/admin/AdminDeletedContentPanel';
 import AdminBulkDeletionPanel from '@/components/admin/AdminBulkDeletionPanel';
+import AdminAppointmentResolutionsWorkspace from '@/components/admin/AdminAppointmentResolutionsWorkspace';
+import AdminRatingAppealsWorkspace from '@/components/admin/ratings/AdminRatingAppealsWorkspace';
+import AdminRatingPolicyWorkspace from '@/components/admin/ratings/AdminRatingPolicyWorkspace';
+import MobileAdminExportModal from '@/components/admin/MobileAdminExportModal';
+import { REPORT_EXPORT_COLUMNS } from '@/lib/helpers/adminExportColumns';
+import { useEHubFeatures } from '@/lib/hooks/ehub/useEHubFeatures';
 import AdminRatingsModerationPanel, { useRatingModeration } from '@/components/admin/AdminRatingsModerationPanel';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { AdminModerationService, type AdminModerationReport, type AdminReportFilter } from '@/lib/services/AdminModerationService';
@@ -61,12 +67,16 @@ type LoadMode = 'initial' | 'refresh' | 'silent';
 
 /**
  * Moderation screen (/admin/moderation): Reports, Appeals, Deleted and Ratings (E-Hub service ratings and product
- * reviews) as segments; "Bulk delete" in the overflow menu opens /admin/moderation?view=bulk.
+ * reviews) as segments. The overflow menu opens the rest as /admin/moderation?view=bulk, rating-appeals, rating-policy or
+ * appointments, because a phone has no room for more segments.
  * `?tab=reports|appeals|deleted|ratings` picks the starting segment.
  */
 export default function ModerationSection() {
 	const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
 	if (view === 'bulk') return <AdminBulkDeletionPanel />;
+	if (view === 'rating-appeals') return <AdminRatingAppealsWorkspace />;
+	if (view === 'rating-policy') return <AdminRatingPolicyWorkspace />;
+	if (view === 'appointments') return <AdminAppointmentResolutionsWorkspace />;
 	return <ModerationQueues initialTab={isModerationTab(tab) ? tab : 'reports'} />;
 }
 
@@ -104,6 +114,8 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 	const reviewingRef = useRef(false);
 	const deleted = useDeletedContent(activeTab === 'deleted');
 	const ratings = useRatingModeration(activeTab === 'ratings');
+	const { features } = useEHubFeatures();
+	const [exportOpen, setExportOpen] = useState(false);
 
 	// Content types offered are the ones in the loaded reports, so the filter never shows an empty choice.
 	const reportContentTypes = useMemo(() => Array.from(new Set(reports.map((report) => report.contentType).filter(Boolean))).sort(), [reports]);
@@ -383,6 +395,11 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 			refreshing={activeTab === 'deleted' ? deleted.refreshing : activeTab === 'ratings' ? ratings.refreshing : refreshing}
 			toolbar={<AdminToolbar {...toolbarProps} />}
 			overflowActions={[
+				...(activeTab === 'reports' ? [{ key: 'export', label: 'Export reports', icon: 'download' as const, description: `${visibleReports.length} loaded reports in this view`, onPress: () => setExportOpen(true) }] : []),
+				{ key: 'rating-appeals', label: 'Rating appeals', icon: 'star', description: 'Hidden ratings and seller replies', onPress: () => router.push({ pathname: '/admin/moderation', params: { view: 'rating-appeals' } } as Href) },
+				...(features.missedAppointmentResolution
+					? [{ key: 'appointments', label: 'Missed appointments', icon: 'calendar' as const, description: 'Decide what happened', onPress: () => router.push({ pathname: '/admin/moderation', params: { view: 'appointments' } } as Href) }]
+					: []),
 				{
 					key: 'bulk',
 					label: 'Bulk delete',
@@ -397,6 +414,8 @@ function ModerationQueues({ initialTab }: { initialTab: ModerationTab }) {
 			) : activeTab === 'ratings' ? (
 				<AdminRatingsModerationPanel controller={ratings} />
 			) : activeTab === 'appeals' ? renderAppeals() : renderReports()}
+
+			<MobileAdminExportModal visible={exportOpen} onClose={() => setExportOpen(false)} filename="reports" title="Reports" columns={REPORT_EXPORT_COLUMNS} data={visibleReports} periodLabel={`${visibleReports.length} loaded reports with the current filters`} sheetName="Reports" />
 
 			<AdminDialog
 				visible={Boolean(decisionTarget)}

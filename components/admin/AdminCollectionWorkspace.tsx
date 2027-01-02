@@ -22,6 +22,8 @@ import AdminIconButton from './AdminIconButton';
 import AdminOverflowMenu from './AdminOverflowMenu';
 import AdminDialog from './AdminDialog';
 import AdminMediaGallery from './AdminMediaGallery';
+import StickerCreateDialog from './StickerCreateDialog';
+import MobileAdminExportModal from './MobileAdminExportModal';
 import {
 	AdminWorkspaceService,
 	type AdminStickerFields,
@@ -32,6 +34,8 @@ import {
 } from '@/lib/services/AdminWorkspaceService';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminIconName, type AdminToneName } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { PRODUCT_EXPORT_COLUMNS } from '@/lib/helpers/adminExportColumns';
+import { detectProhibitedKeywords } from '@/lib/helpers/adminProductFlags';
 import { resolveAdminDateRange, type AdminDateRange } from './AdminFilterSheet';
 import {
 	ADMIN_COMMUNITY_SORT_OPTIONS,
@@ -117,6 +121,12 @@ const statusTone = (status: AdminWorkspaceStatus): AdminToneName => {
 	return 'neutral';
 };
 
+/** "Check: fake" when the listing's text has a word that may not be allowed. */
+const flagLabel = (item: AdminWorkspaceItem): string | undefined => {
+	const words = detectProhibitedKeywords(`${item.title} ${item.description}`);
+	return words.length ? `Check: ${words.join(', ')}` : undefined;
+};
+
 const matchesPrice = (price: number, filter: PriceFilter): boolean => {
 	if (filter === 'under50') return price < 50;
 	if (filter === '50to200') return price >= 50 && price <= 200;
@@ -155,6 +165,7 @@ function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onS
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const visible = Boolean(record);
 	const isPermanentDelete = kind !== 'products';
+	const prohibitedWords = kind === 'products' && record ? detectProhibitedKeywords(`${record.title} ${record.description}`) : [];
 
 	const stickerFieldList: readonly { key: keyof AdminStickerFields; label: string; placeholder: string }[] =
 		kind === 'sticker_packs'
@@ -324,6 +335,7 @@ function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onS
 											</Text>
 										) : null}
 										<AdminStatusPill label={record.status} tone={statusTone(record.status)} />
+										{prohibitedWords.length ? <AdminStatusPill label={`Check: ${prohibitedWords.join(', ')}`} tone="danger" /> : null}
 									</View>
 								</View>
 
@@ -346,6 +358,9 @@ function CollectionRecordSheet({ kind, record, busy, onClose, onApplyStatus, onS
 											{ label: 'Price', value: record.metricLabel ?? 'No price' },
 											{ label: 'Category', value: record.category || 'Uncategorized' },
 											...(record.condition ? [{ label: 'Condition', value: capitalize(record.condition) }] : []),
+											...(record.location ? [{ label: 'Location', value: record.location }] : []),
+											...(record.stock !== null ? [{ label: 'In stock', value: String(record.stock) }] : []),
+											...(record.rejectionReason ? [{ label: 'Why it was rejected', value: record.rejectionReason }] : []),
 										].map((fact) => (
 											<View key={fact.label} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}>
 												<Text style={[type.label, { color: colors.mutedText }]}>{fact.label}</Text>
@@ -547,6 +562,8 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [creating, setCreating] = useState(false);
+	const [exportOpen, setExportOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [loadingMore, setLoadingMore] = useState(false);
@@ -813,12 +830,16 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 	const hasActiveFilters = Boolean(query.trim()) || statusFilter.length > 0 || priceFilter !== 'all' || privacyFilter !== 'all' || communityCategory !== 'all' || communityDates.preset !== 'all' || productCategory !== 'all' || productDates.preset !== 'all';
 
 	return (
+		<>
 		<AdminScreen
 			title={title}
 			subtitle={subtitle}
 			state={screenState}
 			refreshing={refreshing}
 			onRefresh={() => load('refresh')}
+			overflowActions={kind === 'sticker_packs' || kind === 'stickers' ? [{ key: 'new', label: kind === 'stickers' ? 'New sticker' : 'New pack', icon: 'plus', onPress: () => setCreating(true) }]
+				: kind === 'products' ? [{ key: 'export', label: 'Export', icon: 'download', description: `${visibleItems.length} loaded products in this view`, onPress: () => setExportOpen(true) }]
+					: undefined}
 			toolbar={
 				<AdminToolbar
 					segments={segments}
@@ -853,6 +874,7 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 								key={item.id}
 								title={item.title}
 								subtitle={[item.subtitle, item.metricLabel, item.sellerName].filter(Boolean).join(' · ')}
+								meta={kind === 'products' ? flagLabel(item) : undefined}
 								leading={item.imageUrl || kind === 'products' ? { kind: 'thumb', uri: item.imageUrl ?? undefined, size: kind === 'products' ? 'large' : 'regular' } : { kind: 'icon', name: KIND_ICONS[kind], tone: 'positive' }}
 								status={{ label: item.status, tone: statusTone(item.status) }}
 								onPress={() => setSelected(item)}
@@ -882,6 +904,12 @@ export default function AdminCollectionWorkspace({ kind, title, subtitle, segmen
 				onSetMinorSafe={handleSetMinorSafe}
 				onDelete={handleDelete}
 			/>
+			{kind === 'products' ? (
+				<MobileAdminExportModal visible={exportOpen} onClose={() => setExportOpen(false)} filename="products" title="Products" columns={PRODUCT_EXPORT_COLUMNS} data={visibleItems} periodLabel={`${visibleItems.length} loaded products with the current filters`} sheetName="Products" />
+			) : null}
 		</AdminScreen>
+		{/* Outside the screen, which hides its children while the list loads or fails. */}
+		{creating && (kind === 'sticker_packs' || kind === 'stickers') ? <StickerCreateDialog kind={kind} onClose={() => setCreating(false)} onCreated={() => void load('silent')} /> : null}
+		</>
 	);
 }

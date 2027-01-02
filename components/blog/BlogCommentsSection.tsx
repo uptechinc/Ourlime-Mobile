@@ -8,7 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { Send, CornerDownRight, Trash2, Flag, BadgeCheck, Heart } from 'lucide-react-native';
+import { Send, CornerDownRight, Trash2, Flag, BadgeCheck, Heart, Shield } from 'lucide-react-native';
 import UserAvatar from '@/components/ui/UserAvatar';
 import MentionText from '@/components/ui/MentionText';
 import MentionSuggestionList from '@/components/ui/MentionSuggestionList';
@@ -24,6 +24,8 @@ type BlogCommentsSectionProps = {
   onSubmitComment: (text: string, replyToCommentId?: string) => Promise<void>;
   onDeleteComment: (commentId: string) => Promise<void>;
   onReportComment: (comment: BlogComment | BlogCommentReply, parentId?: string) => void;
+  /** Staff only: opens the moderation removal with a reason (top-level comments, as on the website). */
+  onAdminRemoveComment?: (comment: BlogComment) => void;
   onLikeComment?: (commentId: string, enabled: boolean, replyId?: string) => Promise<BlogCommentLikeState>;
   composerRef?: RefObject<TextInput | null>;
   canMutate?: boolean;
@@ -37,6 +39,7 @@ export default function BlogCommentsSection({
   onSubmitComment,
   onDeleteComment,
   onReportComment,
+  onAdminRemoveComment,
   onLikeComment,
   composerRef, canMutate = true, blogOwnerId,
 }: BlogCommentsSectionProps) {
@@ -210,6 +213,11 @@ export default function BlogCommentsSection({
                 {canDelete ? (
                   <TouchableOpacity onPress={() => confirmDelete(comment.id)} style={styles.headerActionBtn} accessibilityLabel="Delete comment">
                     <Trash2 size={16} color="#ef4444" />
+                  </TouchableOpacity>
+                ) : null}
+                {onAdminRemoveComment && !isOwn && !comment.isDeleted ? (
+                  <TouchableOpacity onPress={() => onAdminRemoveComment(comment)} style={styles.headerActionBtn} accessibilityRole="button" accessibilityLabel="Remove comment as an admin">
+                    <Shield size={16} color={colors.destructive} />
                   </TouchableOpacity>
                 ) : null}
                 {canMutate && !isOwn ? (

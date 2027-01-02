@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { ArrowRight, Camera, Clock, IdCard, ShieldAlert, ShieldOff, X, type LucideIcon } from 'lucide-react-native';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import VerificationUploadModal from '@/components/auth/VerificationUploadModal';

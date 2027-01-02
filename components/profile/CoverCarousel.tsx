@@ -3,6 +3,7 @@ import { FlatList, Pressable, View, type LayoutChangeEvent, type NativeScrollEve
 import { LinearGradient } from 'expo-linear-gradient';
 import CachedImage from '@/components/ui/CachedImage';
 import PostPhotoViewer from '@/components/media/PostPhotoViewer';
+import { readGradientColors } from '@/lib/profile/coverGradients';
 import { profileMediaService, type ProfileCover } from '@/lib/services/ProfileMediaService';
 
 type CoverCarouselProps = {
@@ -13,15 +14,6 @@ type CoverCarouselProps = {
   /** True when the covers must not open full screen (for example, the viewer is blocked by this user). */
   disabled?: boolean;
 };
-
-const DEFAULT_GRADIENT = ['#059669', '#10b981', '#34d399'] as const;
-
-/** Colours of a website CSS gradient ("linear-gradient(135deg, #a, #b)"), or the default when none can be read. */
-function gradientColors(gradient: string | null): readonly [string, string, ...string[]] {
-  const found = gradient?.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi) ?? [];
-  const [first, second, ...rest] = found;
-  return first && second ? [first, second, ...rest] : DEFAULT_GRADIENT;
-}
 
 /**
  * The profile cover on the app: a swipeable set of up to 10 photos with dots, the website gradient, or the default
@@ -65,7 +57,7 @@ export default function CoverCarousel({ userId, fallbackUrl, height, disabled = 
   return (
     <View onLayout={onLayout} style={{ height, width: '100%' }} accessibilityLabel={shown.length > 1 ? `Cover photos, ${index + 1} of ${shown.length}` : 'Cover photo'}>
       {showGradient ? (
-        <LinearGradient colors={gradientColors(gradient)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: '100%', height: '100%' }} />
+        <LinearGradient colors={readGradientColors(gradient)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: '100%', height: '100%' }} />
       ) : width > 0 ? (
         <FlatList
           data={shown}

@@ -1,4 +1,5 @@
 import { auth } from '@/lib/firebaseConfig';
+import { settleAll } from '@/lib/utils/settleAll';
 import { projectService, type ProjectService } from './ProjectService';
 import {
   applyBulkPatch, applySubTaskAdded, applySubTaskRemoved, applySubTaskUpdate, applyTaskUpdate, projectTaskOverlay, type ProjectTaskOverlay,
@@ -7,9 +8,10 @@ import { projectWorkService, type ProjectWorkService } from './ProjectWorkServic
 import type { BulkTaskPatch, BulkTaskResult } from '@/lib/types/projectWork';
 import type { FullTaskInput, PickedTaskFile, ProjectRecord, QuickTaskInput, SubTask, SubTaskUpdate, Task, TaskFieldUpdate, TeamMember } from '@/lib/types/project';
 
-type TaskSource = Pick<ProjectService, 'updateTask' | 'addSubTask' | 'updateSubTask' | 'deleteSubTask' | 'archiveTask' | 'deleteTask' | 'createFullTask' | 'defaultAssignee'>;
+type TaskSource = Pick<ProjectService, 'updateTask' | 'addSubTask' | 'updateSubTask' | 'deleteSubTask' | 'archiveTask' | 'restoreTask' | 'deleteTask' | 'createFullTask' | 'defaultAssignee'>;
 /** `taskId` (projectService.newTaskId) keeps a form's retries one task even when the fields were changed in between. */
 export type CreateOptions = { taskId?: string; files?: PickedTaskFile[]; onUploaded?: () => void };
+const RESTORES_AT_ONCE = 5;
 type BulkSource = Pick<ProjectWorkService, 'bulkUpdate' | 'bulkArchive' | 'once'>;
 
 /**
@@ -42,8 +44,9 @@ export class ProjectTaskActionService {
     await this.optimistic(projectId, taskId, (task) => applySubTaskRemoved(task, subTaskId), () => this.source.deleteSubTask(projectId, taskId, subTaskId));
   }
 
-  public async archive(projectId: string, taskId: string): Promise<void> {
-    await this.removing(projectId, taskId, () => this.source.archiveTask(projectId, taskId));
+  /** Resolves to the archived task's version, for bulkRestore (Undo). */
+  public async archive(projectId: string, taskId: string): Promise<number> {
+    return await this.removing(projectId, taskId, () => this.source.archiveTask(projectId, taskId));
   }
 
   public async delete(projectId: string, taskId: string): Promise<void> {
@@ -101,6 +104,17 @@ export class ProjectTaskActionService {
     }
   }
 
+  /** Brings archived tasks back (Undo). Pass the versions the archiving answered with. Resolves to how many could not be restored. */
+  public async bulkRestore(projectId: string, archived: readonly Pick<BulkTaskResult, 'taskId' | 'version'>[]): Promise<number> {
+    // A few at a time: each one also changes the project's totals, and too many at once would refuse each other.
+    const outcomes: PromiseSettledResult<void>[] = [];
+    for (let start = 0; start < archived.length; start += RESTORES_AT_ONCE) {
+      outcomes.push(...await settleAll(archived.slice(start, start + RESTORES_AT_ONCE).map(({ taskId, version }) => this.source.restoreTask(projectId, taskId, version))));
+    }
+    this.overlay.unhide(projectId, archived.filter((_, index) => outcomes[index].status === 'fulfilled').map(({ taskId }) => taskId));
+    return outcomes.filter((outcome) => outcome.status === 'rejected').length;
+  }
+
   private async optimistic(projectId: string, taskId: string, change: (task: Task) => Task, save: () => Promise<number>): Promise<void> {
     const pending = this.overlay.change(projectId, taskId, change);
     try {
@@ -111,10 +125,10 @@ export class ProjectTaskActionService {
     }
   }
 
-  private async removing(projectId: string, taskId: string, save: () => Promise<unknown>): Promise<void> {
+  private async removing<TResult>(projectId: string, taskId: string, save: () => Promise<TResult>): Promise<TResult> {
     const pending = this.overlay.remove(projectId, taskId);
     try {
-      await save();
+      return await save();
     } catch (error: unknown) {
       pending.revert();
       throw error;

@@ -20,6 +20,7 @@ import { nativeEngagementService } from '@/lib/services/NativeEngagementService'
 import { nativeSessionService } from '@/lib/services/NativeSessionService';
 import { pageAccessService } from '@/lib/services/PageAccessService';
 import { savedService } from '@/lib/services/SavedService';
+import { matchesBlogCategory, rankRelatedBlogs } from '@/lib/services/BlogRelatedRules';
 import { blogPublishingService } from '@/lib/services/BlogPublishingService';
 import type {
   BlogAuthorSummary,
@@ -40,6 +41,7 @@ import type {
   BlogPostDetail,
   BlogPostUpdate,
   BlogPublicationStatus,
+  BlogRelatedPost,
   BlogSource,
   BlogSubmitResult,
   BlogSubmitStatus,
@@ -88,6 +90,7 @@ export class BlogsAndArticlesService {
   private readonly postCache = new Map<string, BlogListItem | BlogPostDetail>();
   private readonly authorCache = new Map<string, Promise<AuthorRecord>>();
   private listCache: { loadedAt: number; ownerId: string | null; posts: Promise<CandidatePost[]> } | null = null;
+  private categoryCache: { loadedAt: number; categories: Promise<BlogCategoryOption[]> } | null = null;
   private metricsCache = new Map<string, { loadedAt: number; metrics: Promise<BlogEngagement> }>();
   private cacheOwnerId: string | null = null;
 
@@ -132,8 +135,8 @@ export class BlogsAndArticlesService {
       const savedIds = new Set(await savedService.getSavedIds('blog', 1000));
       posts = posts.filter((post) => savedIds.has(post.id));
     } else if (listQuery.category && listQuery.category !== 'All') {
-      const category = listQuery.category.toLowerCase();
-      posts = posts.filter((post) => post.categoryId.toLowerCase() === category);
+      const managed = await this.loadManagedCategories();
+      posts = posts.filter((post) => matchesBlogCategory(post.categoryId, listQuery.category, managed));
     }
     if (listQuery.tags.length > 0) {
       const required = listQuery.tags.map((tag) => tag.toLowerCase());
@@ -739,6 +742,39 @@ export class BlogsAndArticlesService {
       console.error('[BlogsAndArticlesService.getCategories] Error:', categoryError instanceof Error ? categoryError.message : categoryError);
       return fallback;
     }
+  }
+
+  /** The managed categories for the list filter, read at most once per minute. */
+  private loadManagedCategories(): Promise<BlogCategoryOption[]> {
+    if (!this.categoryCache || Date.now() - this.categoryCache.loadedAt >= LIST_CACHE_MS) this.categoryCache = { loadedAt: Date.now(), categories: this.getCategories([]) };
+    return this.categoryCache.categories;
+  }
+
+  /** Up to three other published posts in the same category, then sharing a tag (web: GET /api/blogs&articles/{id}/related). */
+  public async getRelatedPosts(postId: string, categoryId: string, tags: string[]): Promise<BlogRelatedPost[]> {
+    const posts = collection(db, 'blogsAndArticles');
+    const sharedTags = tags.filter((tag) => tag.length > 0).slice(0, 10);
+    const read = async (constraint: ReturnType<typeof where>): Promise<BlogRelatedPost[]> => {
+      try {
+        // The published filter is what the security rules ask of a reader's query.
+        const snapshot = await getDocs(query(posts, where('status', '==', 'published'), constraint, limitTo(30)));
+        return snapshot.docs.filter((entry) => this.isVisible(entry.data())).map((entry) => {
+          const data = entry.data();
+          return {
+            id: entry.id, title: text(data.title), coverImage: text(data.coverImage), coverImageAlt: text(data.coverImageAlt), categoryId: text(data.categoryId),
+            readTime: count(data.readTime), createdAtMs: contentDateService.toMilliseconds(data.createdAt) ?? 0,
+          };
+        });
+      } catch (relatedError: unknown) {
+        console.error('[BlogsAndArticlesService.getRelatedPosts] Error:', relatedError instanceof Error ? relatedError.message : relatedError);
+        return [];
+      }
+    };
+    const [sameCategory, sharedTag] = await Promise.all([
+      categoryId ? read(where('categoryId', '==', categoryId)) : Promise.resolve([]),
+      sharedTags.length > 0 ? read(where('tags', 'array-contains-any', sharedTags)) : Promise.resolve([]),
+    ]);
+    return rankRelatedBlogs(postId, sameCategory, sharedTag);
   }
 
   // ── Mapping ──

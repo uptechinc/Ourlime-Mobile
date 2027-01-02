@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { EyeOff, Flag, Info, Megaphone, MoreHorizontal } from 'lucide-react-native';
@@ -7,6 +8,7 @@ import ReportPostModal from '@/components/home/MiddleSection/MiddleSectionCompon
 import { adPilotService, type SponsoredPost } from '@/lib/services/AdPilotService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { SHEET_COLUMN } from '@/lib/helpers/responsiveLayout';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type SponsoredPostCardProps = {
   post: SponsoredPost;
@@ -109,7 +111,7 @@ export default function SponsoredPostCard({ post, onHidden }: SponsoredPostCardP
           <Pressable style={{ backgroundColor: colors.surface, ...SHEET_COLUMN, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingBottom: 32 }}>
             <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 8 }} />
             {menuItem('Hide ad', <EyeOff size={20} color={colors.icon} />, () => void handleHide())}
-            {menuItem('Report ad', <Flag size={20} color={colors.icon} />, () => { setIsMenuOpen(false); setIsReportOpen(true); })}
+            {menuItem('Report ad', <Flag size={20} color={colors.icon} />, () => { setIsMenuOpen(false); afterModalClose(() => setIsReportOpen(true)); })}
             {menuItem('Why am I seeing this?', <Info size={20} color={colors.icon} />, () => { setIsMenuOpen(false); setIsWhyOpen(true); })}
           </Pressable>
         </Pressable>

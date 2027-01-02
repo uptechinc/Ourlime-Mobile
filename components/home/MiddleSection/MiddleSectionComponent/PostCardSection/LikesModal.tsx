@@ -165,8 +165,8 @@ export default function LikesModal({ visible, postId, origin, onClose }: LikesMo
         </ScrollView>
       </SafeAreaView>
       </ReadableColumn></Animated.View>
+      <CustomModal visible={feedback !== null} type="danger" title={feedback?.title ?? ''} message={feedback?.message ?? ''} onClose={() => setFeedback(null)} />
     </Modal>
-    <CustomModal visible={feedback !== null} type="danger" title={feedback?.title ?? ''} message={feedback?.message ?? ''} onClose={() => setFeedback(null)} />
     </>
   );
 }

@@ -2,17 +2,21 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
+import { useRouter } from 'expo-router';
 import { CircleAlert, Ellipsis } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { ChatMediaPanel } from '@/components/chat/ChatMediaPanel';
-import ProfileImageViewer from '@/components/profile/ProfileImageViewer';
+import ChatPhotoViewer from '@/components/chat/ChatPhotoViewer';
+import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import UserAvatar from '@/components/ui/UserAvatar';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { useGroupChatInfo } from '@/lib/hooks/useGroupChatInfo';
 import { useGroupChatMedia } from '@/lib/hooks/useGroupChatMedia';
 import { useGroupChatRequests } from '@/lib/hooks/useGroupChatRequests';
 import { useSheets } from '@/lib/hooks/useSheets';
+import type { ChatPhoto } from '@/lib/messaging/chatPhoto';
 import { memberRoleLabel } from '@/lib/messaging/groupMembers';
+import { groupChatMessageRoute } from '@/lib/navigation/groupChatRoutes';
 import { canHaveJoinRequests, type GroupChatMember } from '@/lib/types/groupChat';
 import ChatListNotice from '../list/ChatListNotice';
 import InfoHeader, { type InfoSheet } from './InfoHeader';
@@ -21,11 +25,13 @@ import InfoSkeleton from './InfoSkeleton';
 import MemberActionsSheet from './MemberActionsSheet';
 import ScreenHeader from './ScreenHeader';
 import SheetNote from './SheetNote';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type GroupChatInfoScreenProps = { chatId: string; viewerId: string };
 
 /** One community chat: what it is, who is in it, and what this person may change. */
 export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoScreenProps) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const info = useGroupChatInfo(chatId, viewerId);
@@ -36,7 +42,7 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState<GroupChatMember | null>(null);
   const [isMediaOpen, setIsMediaOpen] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState('');
+  const [photo, setPhoto] = useState<ChatPhoto | null>(null);
 
   const query = search.trim().toLocaleLowerCase();
   const shown = useMemo(() => (query ? members.filter((member) => `${member.name} ${member.userName} ${member.tag ?? ''}`.toLocaleLowerCase().includes(query)) : members), [members, query]);
@@ -100,16 +106,18 @@ export default function GroupChatInfoScreen({ chatId, viewerId }: GroupChatInfoS
             ListHeaderComponent={(
               <InfoHeader info={info} chat={chat} viewerId={viewerId} requestCount={requests.requests.length} isLoadingMedia={media.isLoading} search={search} onChangeSearch={setSearch} openSheet={sheets.openSheet} onOpenMedia={() => void openMedia()} />
             )}
+            ListFooterComponent={CopyrightFooter}
             ListEmptyComponent={info.membersError ? null : <SheetNote text={info.isLoadingMembers ? 'Loading people…' : 'Nobody matches.'} />}
           />
           <InfoSheets info={info} chat={chat} viewerId={viewerId} sheets={sheets} onRequestsClosed={() => void requests.reload()} />
           <MemberActionsSheet
-            member={chosen} home={info.home} viewerIsAdmin={info.isAdmin} canRemove={chat.kind !== 'announcements'} isStandalone={!chat.communityId}
+            member={chosen} viewerId={viewerId} home={info.home} viewerIsAdmin={info.isAdmin} canRemove={chat.kind !== 'announcements'} isStandalone={!chat.communityId}
             onShareHistory={!chat.newMembersSeeHistory && chat.kind !== 'announcements' && info.canAddPeople ? (member, count) => void info.shareHistory(member, count) : undefined}
             onSetRole={(member, role) => void info.setRole(member, role)} onRemove={(member) => void info.remove(member)} onRemoveCommunityAdmin={(member) => void info.removeCommunityAdmin(member)} onClose={() => setChosen(null)}
           />
-          <ChatMediaPanel visible={isMediaOpen} onClose={() => setIsMediaOpen(false)} messages={media.messages} friendName={chat.name} onImagePress={(url) => { setIsMediaOpen(false); setPhotoUrl(url); }} />
-          <ProfileImageViewer visible={photoUrl !== ''} imageUrl={photoUrl} label={chat.name} onClose={() => setPhotoUrl('')} />
+          <ChatMediaPanel visible={isMediaOpen} onClose={() => setIsMediaOpen(false)} messages={media.messages} friendName={chat.name} onImagePress={(next) => { setIsMediaOpen(false); afterModalClose(() => setPhoto(next)); }}
+            onJumpToMessage={(messageId) => { setIsMediaOpen(false); router.dismissTo(groupChatMessageRoute(chatId, messageId)); }} />
+          {photo ? <ChatPhotoViewer photo={photo} onClose={() => setPhoto(null)} /> : null}
         </>
       )}
     </SafeAreaView>

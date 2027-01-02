@@ -4,6 +4,7 @@ import { ProjectSheetRow } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { projectEntitlementService } from '@/lib/services/ProjectEntitlementService';
 import type { ProjectRecord } from '@/lib/types/project';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type ProjectMenuSheetProps = {
   visible: boolean;
@@ -21,7 +22,7 @@ type ProjectMenuSheetProps = {
 export default function ProjectMenuSheet({ visible, project, canManage, onClose, onChangeStatus, onEditDetails, onOpenPublicPage, onUpgrade, onLeave }: ProjectMenuSheetProps) {
   const { colors } = useAppTheme();
   const icon = { size: 18, color: colors.icon };
-  const closeThen = (action: () => void) => (): void => { onClose(); action(); };
+  const closeThen = (action: () => void) => (): void => { onClose(); afterModalClose(action); };
   return (
     <ProjectActionSheet visible={visible} title={project.name} onClose={onClose}>
       <ProjectSheetRow label={canManage ? 'Edit details' : 'Project details'} detail="Name, purpose, colour, target date and tags" icon={<Pencil {...icon} />} onPress={closeThen(onEditDetails)} />

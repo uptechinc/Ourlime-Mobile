@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { BookOpen } from 'lucide-react-native';
 import { BlogsAndArticlesService } from '@/lib/blogs&articles/BlogsAndArticlesService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import WholeImage from '@/components/ui/WholeImage';
 import { stripHtml } from '@/lib/utils/htmlUtils';
 import type { BlogLinkCard } from '@/lib/types/blog';
 
@@ -42,7 +43,7 @@ export default function BlogLinkPreview({ blogKey, onMissing }: BlogLinkPreviewP
       onPress={() => router.push({ pathname: '/blogs/[id]', params: { id: card.id } })}
       style={{ marginTop: 14, overflow: 'hidden', borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.control }}
     >
-      {card.coverImage ? <Image source={{ uri: card.coverImage }} accessibilityLabel={card.coverImageAlt || undefined} resizeMode="cover" style={{ width: '100%', aspectRatio: 1200 / 630 }} /> : null}
+      {card.coverImage ? <WholeImage uri={card.coverImage} accessibilityLabel={card.coverImageAlt || undefined} backgroundColor={colors.control} /> : null}
       <View style={{ padding: 11 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <BookOpen size={14} color="#059669" />

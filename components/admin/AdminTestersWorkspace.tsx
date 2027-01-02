@@ -12,6 +12,11 @@ import AdminSection from '@/components/admin/AdminSection';
 import AdminState from '@/components/admin/AdminState';
 import AdminStatusPill from '@/components/admin/AdminStatusPill';
 import AdminToolbar from '@/components/admin/AdminToolbar';
+import MobileAdminExportModal from '@/components/admin/MobileAdminExportModal';
+import TesterOverview from '@/components/admin/testers/TesterOverview';
+import TesterRecordActions from '@/components/admin/testers/TesterRecordActions';
+import DateTimeField from '@/components/ui/DateTimeField';
+import { TESTER_EXPORT_COLUMNS } from '@/lib/helpers/adminExportColumns';
 import { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import { resolveAdminDateRange, type AdminDateRange } from '@/components/admin/AdminFilterSheet';
 import {
@@ -26,7 +31,7 @@ import {
 } from '@/lib/helpers/adminSystemToolsSort';
 import { ADMIN_MIN_TOUCH, getAdminTone, radius, space, type, type AdminToneName } from '@/lib/admin/adminTokens';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
-import { AdminWorkspaceService, type AdminBetaOverview, type AdminBetaRecord } from '@/lib/services/AdminWorkspaceService';
+import { AdminWorkspaceService, type AdminBetaCounts, type AdminBetaOverview, type AdminBetaRecord } from '@/lib/services/AdminWorkspaceService';
 
 const workspaceService = AdminWorkspaceService.getInstance();
 const TABS = ['all', 'applications', 'invited', 'registered', 'approved', 'rejected', 'expired', 'revoked', 'suspended', 'removed'] as const;
@@ -89,11 +94,24 @@ export default function AdminTestersWorkspace() {
 	const [inviteName, setInviteName] = useState('');
 	const [inviteEmail, setInviteEmail] = useState('');
 	const [inviteNotes, setInviteNotes] = useState('');
+	const [inviteExpiry, setInviteExpiry] = useState<Date | null>(null);
+	const [counts, setCounts] = useState<AdminBetaCounts | null>(null);
+	const [exportOpen, setExportOpen] = useState(false);
 
+	const loadCounts = useCallback(async (): Promise<void> => {
+		try {
+			setCounts(await workspaceService.fetchBetaCounts());
+		} catch (countError: unknown) {
+			// The cards are left out; the list below still works.
+			console.error('[AdminTestersWorkspace.loadCounts] Error:', countError instanceof Error ? countError.message : countError);
+			setCounts(null);
+		}
+	}, []);
 	const load = useCallback(async (isRefresh = false) => {
 		if (isRefresh) setRefreshing(true);
 		else setLoading(true);
 		setError(null);
+		void loadCounts();
 		try {
 			setOverview(await workspaceService.fetchBetaOverview());
 		} catch (loadError: unknown) {
@@ -103,7 +121,7 @@ export default function AdminTestersWorkspace() {
 			setLoading(false);
 			setRefreshing(false);
 		}
-	}, []);
+	}, [loadCounts]);
 	useEffect(() => {
 		void load();
 	}, [load]);
@@ -147,6 +165,7 @@ export default function AdminTestersWorkspace() {
 			}));
 			setSelected((current) => (current ? { ...current, status, notes } : null));
 			toast.success('Beta record updated.');
+			void loadCounts();
 			// Approving an application creates an invitation (and other side effects on the server):
 			// reload so the list and filter counts reflect them instead of only the patched row.
 			void workspaceService.fetchBetaOverview().then(setOverview).catch((refreshError: unknown) => {
@@ -155,6 +174,24 @@ export default function AdminTestersWorkspace() {
 		} catch (statusError: unknown) {
 			console.error('[AdminTestersWorkspace.handleStatus] Error:', statusError);
 			toast.error(statusError instanceof Error ? statusError.message : 'Beta record could not be updated.');
+		} finally {
+			setSaving(false);
+			setSavingStatus(null);
+		}
+	};
+
+	const handleSaveNote = async () => {
+		if (!selected || saving) return;
+		setSaving(true);
+		setSavingStatus('note');
+		try {
+			await workspaceService.saveBetaNote(selected, notes);
+			setOverview((current) => ({ ...current, records: current.records.map((record) => (record.id === selected.id && record.kind === selected.kind ? { ...record, notes } : record)) }));
+			setSelected((current) => (current ? { ...current, notes } : null));
+			toast.success('Note saved.');
+		} catch (noteError: unknown) {
+			console.error('[AdminTestersWorkspace.handleSaveNote] Error:', noteError instanceof Error ? noteError.message : noteError);
+			toast.error(noteError instanceof Error ? noteError.message : 'The note could not be saved.');
 		} finally {
 			setSaving(false);
 			setSavingStatus(null);
@@ -174,10 +211,11 @@ export default function AdminTestersWorkspace() {
 		setInviteError(null);
 		setInviteStage('busy');
 		try {
-			const result = await workspaceService.inviteBetaTester(inviteName, inviteEmail, inviteNotes);
+			const result = await workspaceService.inviteBetaTester(inviteName, inviteEmail, inviteNotes, inviteExpiry);
 			setInviteName('');
 			setInviteEmail('');
 			setInviteNotes('');
+			setInviteExpiry(null);
 			setInviteResult(
 				result.emailDelivery === 'sent'
 					? 'The invitation was created and emailed.'
@@ -232,9 +270,10 @@ export default function AdminTestersWorkspace() {
 
 	const statusOptions = selected
 		? selected.kind === 'application'
-			? ['approved', 'rejected', 'pending']
+			? ['approved', 'rejected']
 			: selected.kind === 'invitation'
-				? ['invited', 'revoked', 'expired']
+				// Sending an ended invitation again would mail a link that no longer works: it needs a new end date first.
+				? selected.status === 'invited' ? ['invited', 'revoked'] : selected.status === 'expired' ? ['revoked'] : []
 				: ['active', 'suspended', 'removed']
 		: [];
 
@@ -248,6 +287,7 @@ export default function AdminTestersWorkspace() {
 				refreshing={refreshing}
 				primaryAction={{ key: 'invite', label: 'Invite', icon: 'user-plus', onPress: handleOpenInvite }}
 				overflowActions={[
+					{ key: 'export', label: 'Export', icon: 'download', description: `${visible.length} loaded records in this view`, onPress: () => setExportOpen(true) },
 					{
 						key: 'mode',
 						label: 'Change registration mode',
@@ -285,6 +325,8 @@ export default function AdminTestersWorkspace() {
 							<Text style={[type.meta, { flex: 1, color: colors.mutedText }]}>{currentMode.description}</Text>
 						</View>
 					</AdminSection>
+
+					<TesterOverview counts={counts} records={overview.records} onSelect={(status) => { setKindFilter('all'); setTab(status); }} />
 
 					{visible.length ? (
 						<View style={{ gap: space.sm }}>
@@ -339,13 +381,14 @@ export default function AdminTestersWorkspace() {
 								placeholderTextColor={colors.mutedText}
 								style={getInputStyle(colors, true)}
 							/>
+							<AdminButton label="Save note" icon="save" busy={savingStatus === 'note'} disabled={saving || notes === selected.notes} fullWidth onPress={() => void handleSaveNote()} />
 						</View>
-						<View style={{ gap: space.sm }}>
-							<Text style={[type.label, { color: colors.mutedText }]}>Set status</Text>
+						{statusOptions.length ? <View style={{ gap: space.sm }}>
+							<Text style={[type.label, { color: colors.mutedText }]}>{selected.kind === 'invitation' ? 'Change' : 'Set status'}</Text>
 							{statusOptions.map((statusOption) => (
 								<AdminButton
 									key={statusOption}
-									label={selected.status === statusOption ? `${capitalize(statusOption)} (current)` : capitalize(statusOption)}
+									label={selected.kind === 'invitation' ? (statusOption === 'invited' ? 'Send the invitation again' : 'Revoke the invitation') : selected.status === statusOption ? `${capitalize(statusOption)} (current)` : capitalize(statusOption)}
 									icon={selected.status === statusOption ? 'check' : undefined}
 									tone={getStatusTone(statusOption)}
 									emphasis={selected.status === statusOption ? 'primary' : 'secondary'}
@@ -355,10 +398,35 @@ export default function AdminTestersWorkspace() {
 									onPress={() => void handleStatus(statusOption)}
 								/>
 							))}
-						</View>
+						</View> : null}
+						<TesterRecordActions
+							key={`${selected.kind}-${selected.id}`}
+							record={selected}
+							disabled={saving}
+							onBusyChange={setSaving}
+							onExtended={(expiresAtMs) => {
+								setOverview((current) => ({ ...current, records: current.records.map((record) => (record.id === selected.id && record.kind === selected.kind ? { ...record, status: 'invited', expiresAtMs } : record)) }));
+								setSelected({ ...selected, status: 'invited', expiresAtMs });
+							}}
+							onDeleted={() => {
+								setSelected(null);
+								void load(true);
+							}}
+						/>
 					</View>
 				) : null}
 			</AdminDialog>
+
+			<MobileAdminExportModal
+				visible={exportOpen}
+				onClose={() => setExportOpen(false)}
+				filename="testers"
+				title="Testers"
+				columns={TESTER_EXPORT_COLUMNS}
+				data={visible}
+				periodLabel={`${visible.length} loaded records with the current filters`}
+				sheetName="Testers"
+			/>
 
 			<AdminDialog
 				visible={modeDialogOpen}
@@ -449,6 +517,7 @@ export default function AdminTestersWorkspace() {
 						<Text style={[type.label, { color: colors.mutedText }]}>Admin notes</Text>
 						<TextInput value={inviteNotes} onChangeText={setInviteNotes} multiline accessibilityLabel="Admin notes" placeholderTextColor={colors.mutedText} style={getInputStyle(colors, true)} />
 					</View>
+					<DateTimeField label="Invitation ends (optional)" mode="datetime" placeholder="Use the normal end date" value={inviteExpiry} onChange={setInviteExpiry} onClear={() => setInviteExpiry(null)} minimumDate={new Date()} />
 					{inviteError ? <AdminState kind="inlineError" message={inviteError} /> : null}
 				</View>
 			</AdminDialog>

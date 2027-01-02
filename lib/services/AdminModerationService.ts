@@ -1,16 +1,18 @@
 import { AdminApiService, AdminApiError } from './AdminApiService';
-import { collection, doc, documentId, getDoc, getDocs, limit, orderBy, query, startAfter, where, Timestamp, type QueryConstraint } from 'firebase/firestore';
+import { collection, doc, documentId, getCountFromServer, getDoc, getDocs, limit, orderBy, query, startAfter, where, Timestamp, type QueryConstraint } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import type { PageResult } from '@/lib/types/serviceResults';
 import { OPEN_REPORT_STATUSES } from './PendingApprovalsRules';
 import { adminAccessService } from './AdminAccessService';
+import { readActionTaken, readAuditLog, readEmailLog, readModerationHistory, readNotificationsSent } from '@/lib/helpers/reportHistory';
+import type { ReportActionTaken, ReportHistory, ReportNotificationsSent } from '@/lib/types/reportHistory';
 
 export type AdminReportStatus = 'pending' | 'under_review' | 'action_taken' | 'resolved' | 'dismissed' | 'escalated' | 'awaiting_info' | 'reopened' | 'appealed' | 'appeal_under_review' | 'other';
 export type AdminReportFilter = AdminReportStatus | 'all' | 'waiting';
 export type AdminModerationAction =
   | 'dismiss' | 'resolved_no_violation' | 'content_removed' | 'content_hidden' | 'content_restored'
   | 'warning_issued' | 'content_restricted' | 'commenting_disabled' | 'messaging_disabled'
-  | 'posting_disabled' | 'account_suspended' | 'account_temp_banned' | 'account_perma_banned'
+  | 'posting_disabled' | 'jobs_posting_disabled' | 'jobs_applying_disabled' | 'account_suspended' | 'account_temp_banned' | 'account_perma_banned'
   | 'account_restricted' | 'profile_picture_removed' | 'username_removed' | 'bio_removed'
   | 'advertisement_removed' | 'escalated_senior_review' | 'requested_info' | 'referred_legal';
 export type AdminModerationReport = {
@@ -35,6 +37,8 @@ export type AdminModerationReport = {
   targetSnapshot: Record<string, unknown> | null;
   conversationContext: unknown[];
   conversationParticipantIds: string[];
+  actionTaken: ReportActionTaken | null;
+  notificationsSent: ReportNotificationsSent | null;
 };
 
 type AdminModerationSource = {
@@ -43,6 +47,7 @@ type AdminModerationSource = {
   createdAtMs?: unknown; createdAt?: unknown; routePath?: unknown; moderatorNotes?: unknown;
   evidence?: unknown; contentUrl?: unknown; parentContentId?: unknown; communityId?: unknown; chatId?: unknown;
   targetSnapshot?: unknown; conversationContext?: unknown; conversationParticipantIds?: unknown;
+  actionTaken?: unknown; notificationsSent?: unknown;
 };
 const isModerationSource = (value: unknown): value is AdminModerationSource => typeof value === 'object' && value !== null && !Array.isArray(value);
 const readString = (value: unknown): string => typeof value === 'string' ? value : '';
@@ -107,6 +112,36 @@ export class AdminModerationService {
     return report;
   }
 
+  /**
+   * The member's record and this report's logs. Only administrators may read them, and each part is read on its own,
+   * so one that cannot be read comes back as null and the rest still shows.
+   */
+  public async fetchReportHistory(reportId: string, reportedUserId: string | null): Promise<ReportHistory> {
+    const read = async (name: string, field: string, value: string) => {
+      try {
+        const snapshot = await getDocs(query(collection(db, name), where(field, '==', value)));
+        return snapshot.docs.map((document) => ({ id: document.id, data: document.data() }));
+      } catch (error: unknown) {
+        console.error('[AdminModerationService.fetchReportHistory] Error:', name, error instanceof Error ? error.message : error);
+        return null;
+      }
+    };
+    const [reportCount, moderationHistory, auditLog, emailLog] = await Promise.all([
+      reportedUserId
+        ? getCountFromServer(query(collection(db, 'reports'), where('reportedUserId', '==', reportedUserId))).then((result) => result.data().count).catch(() => null)
+        : null,
+      reportedUserId ? read('moderationHistory', 'userId', reportedUserId) : null,
+      read('moderationAuditLog', 'reportId', reportId),
+      read('emailDeliveryLog', 'reportId', reportId),
+    ]);
+    return {
+      reportCount,
+      moderationHistory: moderationHistory && readModerationHistory(moderationHistory),
+      auditLog: auditLog && readAuditLog(auditLog),
+      emailLog: emailLog && readEmailLog(emailLog),
+    };
+  }
+
   public async deleteReport(reportId: string): Promise<void> {
     try {
       const response = await this.apiService.request<{ success?: boolean; error?: string } | null>(`/api/moderation/reports/${encodeURIComponent(reportId)}`, { method: 'DELETE' });
@@ -169,6 +204,8 @@ export class AdminModerationService {
         targetSnapshot,
         conversationContext,
         conversationParticipantIds,
+        actionTaken: readActionTaken(value.actionTaken),
+        notificationsSent: readNotificationsSent(value.notificationsSent),
       }];
     });
   }

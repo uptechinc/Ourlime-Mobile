@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Award, ShieldCheck, ShieldX } from 'lucide-react-native';
 import { ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER } from '@/components/eLearning/ELearningParts';
+import CertificateCodeForm from '@/components/eLearning/course/CertificateCodeForm';
+import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import CustomModal from '@/components/ui/CustomModal';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { learningDepthService } from '@/lib/services/LearningDepthService';
@@ -79,9 +81,12 @@ export default function CertificateScreen() {
       {state.kind === 'loading' ? (
         <View style={styles.centerFill}><ActivityIndicator color={colors.accent} /></View>
       ) : state.kind === 'missing' ? (
-        <View style={styles.centerFill}>
-          <ELearningEmptyState icon={<Award size={40} color={colors.mutedText} />} title="No certificate with this code" hint="Check the code. Ourlime certificate codes look like OLC-ABCD-EFGH-JKMN." />
-        </View>
+        <KeyboardSafeView style={styles.flex}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.missing}>
+            <ELearningEmptyState icon={<Award size={40} color={colors.mutedText} />} title="No certificate with this code" hint="Check the code. Ourlime certificate codes look like OLC-ABCD-EFGH-JKMN." />
+            <CertificateCodeForm onCheck={(nextCode) => (nextCode === certificateCode ? void load() : router.replace(`/eLearning/certificates/${encodeURIComponent(nextCode)}` as Href))} />
+          </ScrollView>
+        </KeyboardSafeView>
       ) : state.kind === 'error' ? (
         <View style={styles.centerFill}>
           <ELearningEmptyState icon={<Award size={40} color={colors.mutedText} />} title="The certificate could not be checked" hint="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
@@ -148,6 +153,8 @@ function Fact({ styles, label, value }: { styles: ReturnType<typeof createStyles
 const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.canvas },
   centerFill: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },
+  flex: { flex: 1 },
+  missing: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16, gap: 16 },
   scroll: { alignItems: 'center', paddingBottom: 40 },
   column: { padding: ELEARNING_GUTTER, gap: 12 },
   document: { alignItems: 'center', gap: 6, padding: 20, borderRadius: 20, borderWidth: 3, borderColor: '#047857', backgroundColor: colors.surface },

@@ -29,7 +29,7 @@ export default function RequestsSheet(props: RequestsSheetProps) {
 
 function RequestsContent({ chatId, chatName, onClose }: RequestsSheetProps) {
   const { colors } = useAppTheme();
-  const { requests, isLoading, errorMessage, reload, review, approveAll, isApprovingAll } = useGroupChatRequests(chatId);
+  const { requests, isLoading, errorMessage, reload, review, approveAll, isApprovingAll } = useGroupChatRequests(chatId, true);
   const answer = async (request: GroupChatRequest, approve: boolean): Promise<void> => {
     const isLast = requests.length === 1;
     if (await review(request, approve) && isLast) onClose();

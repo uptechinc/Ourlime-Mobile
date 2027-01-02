@@ -3,17 +3,24 @@ import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { PROJECT_RIPPLE, ProjectIconButton } from '@/components/projectManagement/ProjectUiParts';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
-type ProjectRangeBarProps = { label: string; onBack: () => void; onToday: () => void; onNext: () => void };
+type ProjectRangeBarProps = {
+  label: string;
+  /** How far the arrows move: "One week" (the default), "One month". */
+  stepName?: string;
+  onBack: () => void;
+  onToday: () => void;
+  onNext: () => void;
+};
 
-/** The weeks on screen, with a week back, this week and a week on. */
-export default function ProjectRangeBar({ label, onBack, onToday, onNext }: ProjectRangeBarProps) {
+/** The time on screen, with a step back, today and a step on. */
+export default function ProjectRangeBar({ label, stepName = 'One week', onBack, onToday, onNext }: ProjectRangeBarProps) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.bar}>
       <Text accessibilityLiveRegion="polite" numberOfLines={1} style={[styles.label, { color: colors.text }]}>{label}</Text>
-      <ProjectIconButton accessibilityLabel="One week earlier" size={44} onPress={onBack}><ChevronLeft size={20} color={colors.icon} /></ProjectIconButton>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back to this week" onPress={onToday} android_ripple={PROJECT_RIPPLE} style={styles.today}><Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>Today</Text></Pressable>
-      <ProjectIconButton accessibilityLabel="One week later" size={44} onPress={onNext}><ChevronRight size={20} color={colors.icon} /></ProjectIconButton>
+      <ProjectIconButton accessibilityLabel={`${stepName} earlier`} size={44} onPress={onBack}><ChevronLeft size={20} color={colors.icon} /></ProjectIconButton>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back to today" onPress={onToday} android_ripple={PROJECT_RIPPLE} style={styles.today}><Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>Today</Text></Pressable>
+      <ProjectIconButton accessibilityLabel={`${stepName} later`} size={44} onPress={onNext}><ChevronRight size={20} color={colors.icon} /></ProjectIconButton>
     </View>
   );
 }

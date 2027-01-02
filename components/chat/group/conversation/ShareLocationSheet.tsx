@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView } from 'react-native';
-import { LocateFixed, MapPin } from 'lucide-react-native';
+import { LocateFixed, MapPin, Search } from 'lucide-react-native';
 import SheetNote from '@/components/chat/group/info/SheetNote';
 import SheetSearch from '@/components/chat/group/info/SheetSearch';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
@@ -9,14 +9,14 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { LocationService, type LocationSearchResult } from '@/lib/services/LocationService';
 import type { GroupLocation } from '@/lib/types/groupChat';
 
-type ShareLocationSheetProps = { onSend: (location: GroupLocation) => void; onClose: () => void };
+type ShareLocationSheetProps = { onSend: (location: GroupLocation) => void; /** Sends the typed text when the search does not know the place. */ onSendName: (name: string) => void; onClose: () => void };
 
 const TYPING_PAUSE_MS = 500;
 const LABEL_LENGTH = 200;
 const locationService = LocationService.getInstance();
 
-/** Sending where you are now, or a place found by name. Nothing is read from the phone before a tap. */
-export default function ShareLocationSheet({ onSend, onClose }: ShareLocationSheetProps) {
+/** Sending where you are now, a place found by name, or just the name. Nothing is read from the phone before a tap. */
+export default function ShareLocationSheet({ onSend, onSendName, onClose }: ShareLocationSheetProps) {
   const { colors } = useAppTheme();
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<{ query: string; places: LocationSearchResult[]; isFailed: boolean } | null>(null);
@@ -69,6 +69,12 @@ export default function ShareLocationSheet({ onSend, onClose }: ShareLocationShe
         />
         {problem ? <SheetNote text={problem} /> : null}
         <SheetSearch value={search} onChange={setSearch} placeholder="Search for a place" />
+        {query ? (
+          <PickerRow
+            role="button" label={`Send "${query.slice(0, LABEL_LENGTH)}"`} detail="With a link that looks it up on a map" leading={<Search size={20} color={colors.accentText} />} isDisabled={isLocating}
+            onPress={() => { onClose(); onSendName(query.slice(0, LABEL_LENGTH)); }}
+          />
+        ) : null}
         {found && found.query === query ? found.places.map((place) => (
           <PickerRow
             key={`${place.lat},${place.lng}`} role="button" label={place.displayName.split(',')[0].trim() || 'Place'} detail={place.displayName} leading={<MapPin size={20} color={colors.icon} />} isDisabled={isLocating}

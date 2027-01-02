@@ -482,6 +482,10 @@ export type Certificate = PublicCertificate & {
   /** The instructor is reviewing it after a quiz score correction (its owner sees this; never on the public check). */
   underReview: boolean;
 };
+/** A certificate as the course's instructor sees it (manageLearning course_certificates). */
+export type CourseCertificate = Certificate & { holderName: string };
+/** One entry of a certificate's history (manageLearning certificate_history). */
+export type CertificateEvent = { id: string; event: 'issued' | 'revoked' | 'reinstated' | 'corrected'; reason: string; changes: { field: string; from: string; to: string }[]; actorRole: string; createdAt: string | null };
 /** A certificate its learner chose to show on their profile (profileCertificates/{code}). */
 export type ProfileCertificate = { code: string; courseTitle: string; instructorName: string; completedAt: string | null };
 

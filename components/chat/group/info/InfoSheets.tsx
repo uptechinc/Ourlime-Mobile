@@ -1,16 +1,20 @@
 import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, ScrollView } from 'react-native';
-import { Copy, Download, Eraser, Flag, FolderInput, FolderOutput, LogOut, RotateCcw, Trash2 } from 'lucide-react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import { toast } from 'sonner-native';
+import { Copy, Download, Eraser, Flag, FolderInput, FolderOutput, Import, LogOut, RotateCcw, Trash2 } from 'lucide-react-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet';
 import CustomModal from '@/components/ui/CustomModal';
+import { OURLIME_SITE_URL } from '@/lib/constants/site';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 import { useGroupChatMembers, useGroupChatRows } from '@/lib/hooks/useGroupChat';
 import { useGroupChatExport } from '@/lib/hooks/useGroupChatExport';
 import type { GroupChatInfoState } from '@/lib/hooks/useGroupChatInfo';
 import type { useSheets } from '@/lib/hooks/useSheets';
 import { canLeaveGroupChat, similarGroupPlace } from '@/lib/messaging/groupChatText';
-import type { GroupChat, GroupChatPerson } from '@/lib/types/groupChat';
+import { groupChatPath, type GroupChat, type GroupChatPerson } from '@/lib/types/groupChat';
 import CreateGroupChatSheet from '../community/CreateGroupChatSheet';
 import CreateStandaloneGroupSheet from '../community/CreateStandaloneGroupSheet';
 import LinkGroupSheet from '../community/LinkGroupSheet';
@@ -48,6 +52,17 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
   const { readCount, exportChat } = useGroupChatExport(chat.id, viewerId, chat.name, info.row?.clearedAt ?? 0);
   const isStaff = home?.canManage === true || home?.viewerRole === 'moderator';
   const canMove = chat.kind === 'group' && info.isAdmin && (!chat.isForEveryone || home?.canManage === true);
+  // The same people as on the website, which reads the export file.
+  const canImport = home?.canManage === true || (chat.isStandalone && info.isAdmin);
+  const openImportOnWebsite = (): void => {
+    closeSheet();
+    afterModalClose(() => {
+      void openBrowserAsync(`${OURLIME_SITE_URL}${groupChatPath(chat.communityId, chat.id)}`).catch((error: unknown) => {
+        console.error('[InfoSheets.openImportOnWebsite] Error:', error instanceof Error ? error.message : 'browser failed');
+        toast.error('The website could not be opened. Go to ourlime.com in your browser.');
+      });
+    });
+  };
   const samePeople = useMemo((): GroupChatPerson[] => info.members.filter((member) => member.userId !== viewerId).map(({ userId, name, userName, profileImage }) => ({ userId, name, userName, profileImage })), [info.members, viewerId]);
   const memberIds = useMemo(() => new Set(info.members.map((member) => member.userId)), [info.members]);
   // Whether the new group goes in the Community is known only once that is loaded; then its form opens.
@@ -90,6 +105,7 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
         {chat.kind === 'group' && info.canSeeMembers && samePeople.length > 0 ? <PickerRow role="button" label="New group with the same people" leading={<Copy size={20} color={colors.icon} />} onPress={() => openSheet(similarPlace ? 'similar' : 'similarWait')} /> : null}
         {canMove ? <PickerRow role="button" label={chat.communityId ? 'Move to another Community' : 'Put in a Community'} leading={<FolderInput size={20} color={colors.icon} />} onPress={() => openSheet('link')} /> : null}
         {canMove && chat.communityId ? <PickerRow role="button" label="Take out of the Community" leading={<FolderOutput size={20} color={colors.icon} />} onPress={() => openSheet('unlink')} /> : null}
+        {canImport ? <PickerRow role="button" label="Import from WhatsApp" detail="On the Ourlime website" leading={<Import size={20} color={colors.icon} />} onPress={() => openSheet('import')} /> : null}
         <PickerRow role="button" label="Export chat" detail={readCount === null ? 'As a text file' : `Reading, ${readCount.toLocaleString()} messages so far`} leading={readCount === null ? <Download size={20} color={colors.icon} /> : <ActivityIndicator color={colors.accent} />} isDisabled={readCount !== null} onPress={() => void exportChat()} />
         <PickerRow role="button" label="Clear chat" detail="Removes the messages for you" leading={<Eraser size={20} color={colors.icon} />} onPress={() => openSheet('clear')} />
         <PickerRow role="button" label="Report group" leading={<Flag size={20} color={colors.icon} />} onPress={() => openSheet('report')} />
@@ -97,6 +113,11 @@ export default function InfoSheets({ info, chat, viewerId, sheets, onRequestsClo
         {info.isAdmin && chat.kind === 'group' ? <PickerRow role="button" label="Delete group" detail="For everyone" leading={<Trash2 size={20} color={colors.destructiveText} />} onPress={() => openSheet('delete')} /> : null}
         </ScrollView>
       </PickerSheet>
+      <CustomModal
+        visible={sheet === 'import'} title="Import from WhatsApp"
+        message={`Importing is done on the Ourlime website. Export the chat from WhatsApp first. Then open ${chat.name} on ourlime.com, open Group info and choose Import from WhatsApp.`}
+        confirmText="Open website" cancelText="Cancel" onConfirm={openImportOnWebsite} onClose={closeSheet}
+      />
       <CustomModal
         visible={sheet === 'clear'} type="danger" title="Clear this chat?" message="The messages are removed for you on all your devices. Other people keep theirs."
         confirmText="Clear" cancelText="Cancel" onConfirm={() => confirm(info.clearChat)} onClose={closeSheet}

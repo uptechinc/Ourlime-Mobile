@@ -11,13 +11,16 @@ export type ProjectTaskActions = {
   addSubTask: (task: Pick<Task, 'id'>, title: string, extra?: Pick<SubTaskUpdate, 'assignee' | 'dueDate'>) => Promise<boolean>;
   updateSubTask: (task: Pick<Task, 'id'>, subTaskId: string, updates: SubTaskUpdate) => Promise<boolean>;
   deleteSubTask: (task: Pick<Task, 'id'>, subTaskId: string) => Promise<boolean>;
-  archive: (task: Pick<Task, 'id'>) => Promise<boolean>;
+  /** What bulkRestore needs to take it back, or null when it was not archived. */
+  archive: (task: Pick<Task, 'id'>) => Promise<BulkTaskResult[] | null>;
   remove: (task: Pick<Task, 'id'>) => Promise<boolean>;
   /** The new task's ID, or null when it was not saved (keep the typed title). */
   quickCreate: (input: QuickTaskInput) => Promise<string | null>;
   /** Null when nothing was saved. Refused tasks are named in one toast and stay as they were. */
   bulkUpdate: (tasks: readonly Task[], patch: BulkTaskPatch) => Promise<BulkTaskResult[] | null>;
   bulkArchive: (tasks: readonly Task[]) => Promise<BulkTaskResult[] | null>;
+  /** Takes an archive back; a toast says when some stayed archived. */
+  bulkRestore: (archived: readonly BulkTaskResult[]) => Promise<void>;
 };
 
 function reportRefused(results: BulkTaskResult[]): BulkTaskResult[] {
@@ -44,11 +47,15 @@ export function useProjectTaskActions(project: ProjectRecord, members: readonly 
       addSubTask: (task, title, extra) => saved('addSubTask', () => projectTaskActionService.addSubTask(project.id, task.id, title, extra)),
       updateSubTask: (task, subTaskId, updates) => saved('updateSubTask', () => projectTaskActionService.updateSubTask(project.id, task.id, subTaskId, updates)),
       deleteSubTask: (task, subTaskId) => saved('deleteSubTask', () => projectTaskActionService.deleteSubTask(project.id, task.id, subTaskId)),
-      archive: (task) => saved('archive', () => projectTaskActionService.archive(project.id, task.id)),
+      archive: (task) => attempt('archive', async () => [{ taskId: task.id, ok: true, version: await projectTaskActionService.archive(project.id, task.id), error: '' }]),
       remove: (task) => saved('remove', () => projectTaskActionService.delete(project.id, task.id)),
       quickCreate: (input) => attempt('quickCreate', () => projectTaskActionService.quickCreate(project, members, input)),
       bulkUpdate: (tasks, patch) => attempt('bulkUpdate', async () => reportRefused(await projectTaskActionService.bulkUpdate(project.id, tasks, patch))),
       bulkArchive: (tasks) => attempt('bulkArchive', async () => reportRefused(await projectTaskActionService.bulkArchive(project.id, tasks))),
+      bulkRestore: async (archived) => {
+        const failed = await projectTaskActionService.bulkRestore(project.id, archived);
+        if (failed > 0) toast.error(`${failed} ${failed === 1 ? 'task' : 'tasks'} could not be restored. Look under Archived tasks at the end of the list.`);
+      },
     };
   }, [members, project]);
 }

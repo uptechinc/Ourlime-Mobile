@@ -1,4 +1,5 @@
-import { Modal, type ModalProps } from 'react-native';
+import { type ModalProps } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 /**

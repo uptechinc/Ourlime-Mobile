@@ -70,6 +70,9 @@ const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
 		links: [
 			{ id: 'seller-review', title: 'Seller review', description: 'Seller verification applications', icon: 'shopping-cart', route: '/admin/seller-review' as Href },
 			{ id: 'ehub-listing-reviews', title: 'E-Hub listing review', description: 'Approve listings in regulated categories', icon: 'shield', route: '/admin/ehub/listing-reviews' as Href },
+			{ id: 'ehub-credentials', title: 'E-Hub business checks', description: 'Registration, licence and insurance documents', icon: 'file-text', route: '/admin/ehub/credentials' as Href },
+			{ id: 'ehub-transfers', title: 'Storefront transfers', description: 'Businesses moving to another member', icon: 'repeat', route: '/admin/ehub/transfers' as Href },
+			{ id: 'ehub-discovery', title: 'E-Hub discovery', description: 'Seller categories and sponsored storefronts', icon: 'star', route: '/admin/ehub/discovery' as Href },
 			{ id: 'ehub-reports', title: 'E-Hub reports', description: 'Reported products, storefronts and providers', icon: 'flag', route: '/admin/ehub/reports' as Href },
 			{ id: 'ads', title: 'Sponsored posts', description: 'Review submitted advertising', icon: 'flag', route: '/admin/ads' as Href },
 			{ id: 'products', title: 'Products', description: 'Market listings and status', icon: 'shopping-bag', route: '/admin/products' },
@@ -103,7 +106,7 @@ const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
 		id: 'insights',
 		title: 'Insights',
 		links: [
-			{ id: 'analytics', title: 'Analytics', description: 'Platform collection totals', icon: 'bar-chart-2', route: '/admin/analytics' },
+			{ id: 'analytics', title: 'Analytics', description: 'Members, content and page views over time', icon: 'bar-chart-2', route: '/admin/analytics' },
 			{ id: 'activity-logs', title: 'Activity logs', description: 'Audit trail and restores', icon: 'clock', route: '/admin/activity-logs' },
 		],
 	},

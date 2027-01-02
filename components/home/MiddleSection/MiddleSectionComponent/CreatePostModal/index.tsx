@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PollSettingsForm from '@/components/polls/PollSettingsForm';
 import PollDraftsBar from '@/components/polls/PollDraftsBar';
+import PollTemplateChips from '@/components/polls/PollTemplateChips';
+import FeedPollPreview from '@/components/polls/FeedPollPreview';
 import { pollDraftService } from '@/lib/services/PollDraftService';
 import { PollSettingsService, pollSettingsService } from '@/lib/services/PollSettingsService';
-import type { PollSettingsDraft } from '@/lib/types/polls';
+import type { PollSettingsDraft, PollTemplate } from '@/lib/types/polls';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   ActivityIndicator,
@@ -57,6 +59,7 @@ import {
   postAuthorizationService,
 } from '@/lib/services/PostAuthorizationService';
 import ReadableColumn from '@/components/ui/ReadableColumn';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 type DraftPollOption = { id: string; text: string };
 type TextSelection = { start: number; end: number };
@@ -99,6 +102,8 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
   const [pollSettings, setPollSettings] = useState<PollSettingsDraft>(PollSettingsService.DEFAULTS);
   // A poll draft (users/{uid}/pollDrafts), shared with the website's poll creator.
   const [pollDraftId, setPollDraftId] = useState<string | null>(null);
+  const [pollTemplate, setPollTemplate] = useState('quick_poll');
+  const [isPollPreview, setIsPollPreview] = useState(false);
   const [pollOptions, setPollOptions] = useState<DraftPollOption[]>([{ id: '1', text: '' }, { id: '2', text: '' }]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [friends, setFriends] = useState<RelationshipUser[]>([]);
@@ -239,7 +244,7 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
       if (error instanceof DraftLimitError) {
         setIsDiscardSheetVisible(false);
         setDraftsNotice(error.message);
-        setIsDraftsSheetVisible(true);
+        afterModalClose(() => setIsDraftsSheetVisible(true));
         void refreshDrafts();
         return false;
       }
@@ -305,8 +310,36 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
     if (!isSubmitting) setTogglePostForm(false);
   };
 
+  const toPollOptions = (texts: string[]): DraftPollOption[] => (texts.length >= 2 ? texts : [...texts, '', ''].slice(0, 2)).map((text, index) => ({ id: `${Date.now()}-${index}`, text }));
+
+  const handleSelectPollTemplate = (template: PollTemplate) => {
+    setPollTemplate(template.id);
+    setCaption(pollSettingsService.questionAfterTemplate(template, caption));
+    setPollOptions(toPollOptions(template.options));
+    setPollSettings({ ...PollSettingsService.DEFAULTS, ...template.settings });
+  };
+
+  const findPollProblem = (): string | null => {
+    if (!hasNonMentionContent) return 'Enter a poll question.';
+    return pollSettingsService.validateOptions(pollOptions.map((option) => option.text)) ?? pollSettingsService.validate(pollSettings);
+  };
+
+  const handlePreviewPoll = () => {
+    const problem = findPollProblem();
+    if (problem) {
+      setComposerFeedback({ title: 'Check the poll', message: problem });
+      return;
+    }
+    setShowEmojiPicker(false);
+    setIsPollPreview(true);
+  };
+
   /** Closing with unsaved changes asks first (X, swipe down and Android back all come through here). */
   const shouldDismissComposer = (): boolean => {
+    if (isPollPreview) {
+      setIsPollPreview(false);
+      return false;
+    }
     if (isSubmitting || !hasUnsavedChanges) return true;
     setIsDiscardSheetVisible(true);
     return false;
@@ -407,9 +440,9 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
 
   const handleSubmit = () => {
     if (isPostDisabled) return;
-    const pollSettingsProblem = postType === 'poll' ? pollSettingsService.validate(pollSettings) : null;
-    if (pollSettingsProblem) {
-      setComposerFeedback({ title: 'Check the poll settings', message: pollSettingsProblem });
+    const pollProblem = postType === 'poll' ? findPollProblem() : null;
+    if (pollProblem) {
+      setComposerFeedback({ title: 'Check the poll', message: pollProblem });
       return;
     }
     if (!postAuthorizationService.canCreatePost(userProfile)) {
@@ -470,8 +503,8 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top', 'left', 'right']}>
         <SwipeDismissHandle gesture={swipeDismiss.gesture} color={colors.border} animatedStyle={swipeDismiss.handleAnimatedStyle} accessibilityLabel="Swipe down to close post composer" />
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <TouchableOpacity onPress={swipeDismiss.dismissWithAnimation} disabled={isSubmitting} style={{ padding: 8 }} accessibilityLabel="Close post composer"><Icon name="x" size={24} color={colors.icon} /></TouchableOpacity>
-          <Text style={{ flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '700', color: colors.text }}>{postType === 'poll' ? 'Create poll' : 'Create post'}</Text>
+          <TouchableOpacity onPress={swipeDismiss.dismissWithAnimation} disabled={isSubmitting} style={{ padding: 8 }} accessibilityLabel={isPollPreview ? 'Back to edit' : 'Close post composer'}><Icon name={isPollPreview ? 'arrow-left' : 'x'} size={24} color={colors.icon} /></TouchableOpacity>
+          <Text style={{ flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '700', color: colors.text }}>{isPollPreview ? 'Preview' : postType === 'poll' ? 'Create poll' : 'Create post'}</Text>
           {canSaveDraft && hasUnsavedChanges ? (
             <TouchableOpacity onPress={() => void handleSaveDraft()} disabled={isDraftBusy || isSubmitting} style={{ paddingHorizontal: 10, paddingVertical: 8, marginRight: 6 }} accessibilityRole="button" accessibilityLabel="Save draft">
               {isDraftBusy ? <ActivityIndicator size="small" color={colors.accent} /> : <Text style={{ color: colors.accentText, fontWeight: '800' }}>Save draft</Text>}
@@ -483,7 +516,15 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
         </View>
 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+          {isPollPreview ? (
+            <ScrollView key="poll-preview" contentContainerStyle={{ padding: 18, paddingBottom: 48 }}>
+              <FeedPollPreview question={caption.trim()} options={validPollOptions.map((option) => option.text.trim())} settings={pollSettings} visibility={visibility} imageUri={media[0]?.type === 'image' ? media[0].uri : undefined} />
+              <TouchableOpacity onPress={() => setIsPollPreview(false)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16, padding: 13, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+                <Icon name="edit-2" size={16} color={colors.icon} /><Text style={{ marginLeft: 8, color: colors.text, fontWeight: '700' }}>Back to edit</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          ) : (
+          <ScrollView key="composer" contentContainerStyle={{ padding: 18, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
             {isAnotherUploadRunning && !isSubmitting ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, marginBottom: 14, borderRadius: 14, backgroundColor: colors.control }}>
                 <ActivityIndicator size="small" color={colors.accent} />
@@ -615,16 +656,21 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
                       buildDraft={() => ({
                         kind: 'feed', communityId: '', question: caption, options: pollOptions.map((option) => option.text), settings: pollSettings,
                         pollType: 'single', questions: [], research: { enabled: false, consentText: '', breakdownQuestionIndex: null },
-                        audience: 'members', audienceEventId: '', template: '',
+                        audience: 'members', audienceEventId: '', template: pollTemplate,
                       })}
                       onResume={(draft) => {
                         setCaption(draft.question);
-                        setPollOptions((draft.options.length >= 2 ? draft.options : [...draft.options, '', ''].slice(0, 2)).map((text, index) => ({ id: `${Date.now()}-${index}`, text })));
+                        setPollOptions(toPollOptions(draft.options));
+                        setPollTemplate(draft.template || 'quick_poll');
                         setPollSettings(draft.settings);
                       }}
                     />
                   </View>
                 ) : null}
+                <Text style={{ marginBottom: 8, color: colors.text, fontWeight: '700' }}>Start from</Text>
+                <View style={{ marginBottom: 16 }}>
+                  <PollTemplateChips kind="feed" selectedId={pollTemplate} onSelect={handleSelectPollTemplate} />
+                </View>
                 <Text style={{ marginBottom: 10, color: colors.text, fontWeight: '700' }}>Poll options</Text>
                 {pollOptions.map((option, index) => (
                   <View key={option.id} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
@@ -640,6 +686,9 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
                   <Text style={{ marginBottom: 8, color: colors.secondaryText }}>Poll image (optional)</Text>
                   {media[0] ? <View style={{ alignSelf: 'flex-start' }}><Image source={{ uri: media[0].uri }} style={{ width: 130, height: 96, borderRadius: 12 }} /><TouchableOpacity onPress={() => setMedia([])} style={{ position: 'absolute', right: 4, top: 4, width: 25, height: 25, borderRadius: 13, backgroundColor: '#111827cc', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={15} color="#ffffff" /></TouchableOpacity></View> : <TouchableOpacity onPress={() => void handlePickMedia()} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 13, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.accent, borderRadius: 13, backgroundColor: colors.successSurface }}><Icon name="image" size={18} color={colors.accent} /><Text style={{ marginLeft: 8, color: colors.successText, fontWeight: '700' }}>Add poll image</Text></TouchableOpacity>}
                 </View>
+                <TouchableOpacity onPress={handlePreviewPoll} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16, padding: 13, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+                  <Icon name="eye" size={18} color={colors.icon} /><Text style={{ marginLeft: 8, color: colors.text, fontWeight: '700' }}>Preview poll</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <View style={{ marginTop: 18 }}>
@@ -739,7 +788,8 @@ export default function CreatePostModal({ setTogglePostForm, userProfile, commun
               )
             ) : null}
           </ScrollView>
-          {isCaptionMention && mentionSuggestions.length > 0 ? (
+          )}
+          {!isPollPreview && isCaptionMention && mentionSuggestions.length > 0 ? (
             <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: 8 }}>
               {/* Two rows (scrolls): enough to pick from while the caption stays visible above it. */}
               <MentionSuggestionList suggestions={mentionSuggestions} maxVisibleRows={2} onSelect={handleInsertMention} />

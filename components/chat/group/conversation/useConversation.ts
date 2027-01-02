@@ -22,6 +22,7 @@ import { useMuteClock } from '@/lib/hooks/useMuteClock';
 import { useUnsentGroupMessages } from '@/lib/hooks/useUnsentGroupMessages';
 import { notifyBusy } from '@/lib/messaging/chatBusy';
 import type { GroupTimelineMessage } from '@/lib/messaging/groupTimeline';
+import { placeNameText } from '@/lib/messaging/placeName';
 import { startPrivateReply } from '@/lib/messaging/privateReply';
 import { describeTyping } from '@/lib/messaging/typingText';
 import { groupChatErrorMessage } from '@/lib/services/GroupChatService';
@@ -177,6 +178,7 @@ export function useConversation(chatId: string, userId: string) {
     // The text is what apps that do not know events show; the time in it is this phone's.
     sendEvent: (event: GroupEventInput) => void post({ message: eventText(event), event }),
     sendLocation: (location: GroupLocation) => void post({ message: '', location }),
+    sendPlaceName: (name: string) => void post({ message: placeNameText(name) }),
     sendContact: (person: GroupChatPerson) => {
       const contactCard = { userId: person.userId, name: person.name, userName: person.userName, profileImage: person.profileImage };
       void post({ message: contactText(contactCard), contact: { userId: person.userId }, contactCard });

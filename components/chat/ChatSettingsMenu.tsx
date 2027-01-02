@@ -3,9 +3,9 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Modal,
   ActivityIndicator,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { useRouter } from 'expo-router';
 import Icon from 'react-native-vector-icons/Feather';
 import * as ImagePicker from 'expo-image-picker';
@@ -19,6 +19,7 @@ import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import AnimatedActionButton from '@/components/ui/AnimatedActionButton';
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import CustomModal, { type CustomModalType } from '@/components/ui/CustomModal';
+import { afterModalClose } from '@/lib/utils/afterModalClose';
 
 const relationshipService = RelationshipService.getInstance();
 
@@ -116,6 +117,9 @@ export function ChatSettingsMenu({
     void loadState();
   }, [visible, currentUserId, friendId]);
 
+  /** The dialog opens once the menu is off the screen. */
+  const showDialog = (dialog: ChatModalState): void => afterModalClose(() => setModalState(dialog));
+
   const handleMute = async (duration: MuteDuration) => {
     const until = duration === 'Always' ? Number.MAX_SAFE_INTEGER : Date.now() + MUTE_MS[duration];
     const previous = mutedUntil;
@@ -124,7 +128,7 @@ export function ChatSettingsMenu({
       await messagingService.setMuteUntil(friendId, until);
       void conversationResourceService.patchConversation(currentUserId, friendId, { isMuted: true, mutedUntil: until });
       onClose();
-      setModalState({
+      showDialog({
         visible: true,
         type: 'success',
         title: 'Notifications Muted',
@@ -135,7 +139,7 @@ export function ChatSettingsMenu({
       console.error('[ChatSettingsMenu.handleMute]', e);
       setMutedUntil(previous);
       onClose();
-      setModalState({
+      showDialog({
         visible: true,
         type: 'error',
         title: 'Error',
@@ -152,7 +156,7 @@ export function ChatSettingsMenu({
       await messagingService.setMuteUntil(friendId, null);
       void conversationResourceService.patchConversation(currentUserId, friendId, { isMuted: false, mutedUntil: null });
       onClose();
-      setModalState({
+      showDialog({
         visible: true,
         type: 'success',
         title: 'Notifications Unmuted',
@@ -163,7 +167,7 @@ export function ChatSettingsMenu({
       console.error('[ChatSettingsMenu.handleUnmute]', e);
       setMutedUntil(previous);
       onClose();
-      setModalState({
+      showDialog({
         visible: true,
         type: 'error',
         title: 'Error',
@@ -190,7 +194,7 @@ export function ChatSettingsMenu({
       }
       await AsyncStorage.setItem(archivedKey, JSON.stringify(Array.from(set)));
       onClose();
-      setModalState({
+      showDialog({
         visible: true,
         type: 'success',
         title: nextArchived ? 'Chat Archived' : 'Chat Unarchived',
@@ -203,7 +207,7 @@ export function ChatSettingsMenu({
       console.error('[ChatSettingsMenu.handleToggleArchive]', e);
       setIsArchived(!nextArchived);
       onClose();
-      setModalState({
+      showDialog({
         visible: true,
         type: 'error',
         title: 'Error',
@@ -216,7 +220,7 @@ export function ChatSettingsMenu({
   const handleToggleBlock = () => {
     onClose();
     if (isBlockedByMe) {
-      setModalState({
+      showDialog({
         visible: true,
         type: 'info',
         title: 'Unblock User',
@@ -246,7 +250,7 @@ export function ChatSettingsMenu({
         },
       });
     } else {
-      setModalState({
+      showDialog({
         visible: true,
         type: 'danger',
         title: 'Block User',
@@ -283,7 +287,7 @@ export function ChatSettingsMenu({
 
   const handleRemoveFriend = () => {
     onClose();
-    setModalState({
+    showDialog({
       visible: true,
       type: 'danger',
       title: 'Remove Friend',
@@ -317,16 +321,18 @@ export function ChatSettingsMenu({
   };
 
   const handlePickWallpaper = async () => {
-    onClose();
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
-    if (!result.canceled && result.assets[0]) {
-      onUploadWallpaper?.(result.assets[0].uri);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+      if (!result.canceled && result.assets[0]) onUploadWallpaper?.(result.assets[0].uri);
+    } catch (error: unknown) {
+      console.error('[ChatSettingsMenu.handlePickWallpaper] Error:', error);
+      setModalState({ visible: true, type: 'error', title: 'Photos not opened', message: 'Your photos could not be opened. Check that Ourlime may use them.', confirmText: 'OK' });
     }
   };
 
   const handleDeleteChat = () => {
     onClose();
-    setModalState({
+    showDialog({
       visible: true,
       type: 'danger',
       title: 'Delete Chat',
@@ -402,7 +408,7 @@ export function ChatSettingsMenu({
                   label="Search"
                   onPress={() => {
                     onClose();
-                    onOpenSearch();
+                    afterModalClose(onOpenSearch);
                   }}
                 />
               )}
@@ -414,7 +420,7 @@ export function ChatSettingsMenu({
                   label="Starred messages"
                   onPress={() => {
                     onClose();
-                    onOpenStarred();
+                    afterModalClose(onOpenStarred);
                   }}
                 />
               )}
@@ -426,7 +432,7 @@ export function ChatSettingsMenu({
                   label="Chat media"
                   onPress={() => {
                     onClose();
-                    onOpenChatMedia();
+                    afterModalClose(onOpenChatMedia);
                   }}
                 />
               )}
@@ -435,7 +441,7 @@ export function ChatSettingsMenu({
               <MenuItem
                 icon="layout"
                 label="Change Wallpaper"
-                onPress={() => void handlePickWallpaper()}
+                onPress={() => { onClose(); afterModalClose(() => void handlePickWallpaper()); }}
               />
 
               {/* Reset Wallpaper */}
@@ -445,7 +451,7 @@ export function ChatSettingsMenu({
                   label="Reset Wallpaper"
                   onPress={() => {
                     onClose();
-                    onResetWallpaper();
+                    afterModalClose(onResetWallpaper);
                   }}
                 />
               )}

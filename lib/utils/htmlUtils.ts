@@ -312,3 +312,28 @@ export function parseHtmlToBlocks(html: string): ParsedHtmlBlock[] {
 
   return blocks;
 }
+
+const tokensText = (tokens: InlineToken[]): string => tokens.map((token) => token.text).join('');
+
+/** The readable text of a lesson or article (headings, lists, quotes, code and tables, without pictures), for copying. */
+export function htmlToPlainText(html: string): string {
+  return parseHtmlToBlocks(html).map((block): string => {
+    switch (block.type) {
+      case 'heading':
+      case 'paragraph':
+        return tokensText(block.tokens);
+      case 'blockquote':
+        return [tokensText(block.tokens), block.author ? `— ${block.author}` : ''].filter(Boolean).join('\n');
+      case 'list':
+        return block.items.map((item, index) => `${block.ordered ? `${index + 1}.` : '•'} ${tokensText(item.tokens)}`).join('\n');
+      case 'code':
+        return block.code;
+      case 'table':
+        return block.rows.map((row) => row.cells.map(tokensText).join(' | ')).join('\n');
+      case 'image':
+        return block.caption ?? '';
+      default:
+        return '';
+    }
+  }).filter((part) => part.trim()).join('\n\n');
+}

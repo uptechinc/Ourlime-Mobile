@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { toast } from 'sonner-native';
 import AdminScreen from '@/components/admin/AdminScreen';
 import AdminToolbar from '@/components/admin/AdminToolbar';
@@ -9,6 +10,7 @@ import AdminButton from '@/components/admin/AdminButton';
 import AdminState from '@/components/admin/AdminState';
 import { AdminReasonField } from '@/components/admin/AdminReviewCard';
 import { readSingleFilter } from '@/components/ui/FilterSheet';
+import { DEFAULT_LEARNING_ORGANIZATION_SORT, LEARNING_ORGANIZATION_SORT_OPTIONS, sortLearningOrganizations, type LearningOrganizationSort } from '@/lib/helpers/adminLearningOrganizationSort';
 import { learningCollaborationService } from '@/lib/services/LearningCollaborationService';
 import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
 import type { LearningOrganization } from '@/lib/types/learningCollaboration';
@@ -19,6 +21,7 @@ type OrganizationAction = 'create' | 'verify' | 'status' | 'invite';
 
 export default function AdminLearningOrganizationsRoute() {
   const { colors } = useAppTheme();
+  const router = useRouter();
   const { organizations: enabled } = useLearningFeatures();
   const [organizations, setOrganizations] = useState<LearningOrganization[]>([]);
   const [selected, setSelected] = useState<LearningOrganization | null>(null);
@@ -29,6 +32,7 @@ export default function AdminLearningOrganizationsRoute() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
   const [verification, setVerification] = useState('all');
+  const [sort, setSort] = useState<LearningOrganizationSort>(DEFAULT_LEARNING_ORGANIZATION_SORT);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,11 +51,10 @@ export default function AdminLearningOrganizationsRoute() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const visible = organizations.filter(organization =>
+  const visible = sortLearningOrganizations(organizations.filter(organization =>
     `${organization.name} ${organization.id}`.toLowerCase().includes(search.trim().toLowerCase())
     && (status === 'all' || organization.status === status)
-    && (verification === 'all' || organization.verified === (verification === 'verified')))
-    .sort((first, second) => first.name.localeCompare(second.name));
+    && (verification === 'all' || organization.verified === (verification === 'verified'))), sort);
 
   const handleStartAction = (nextAction: OrganizationAction) => {
     setAction(nextAction);
@@ -93,7 +96,8 @@ export default function AdminLearningOrganizationsRoute() {
       filters={{ title: 'Filter organizations', groups: [
         { key: 'status', label: 'Status', value: status, defaultValue: 'all', options: [{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }] },
         { key: 'verification', label: 'Verification', value: verification, defaultValue: 'all', options: [{ value: 'all', label: 'All' }, { value: 'verified', label: 'Verified' }, { value: 'unverified', label: 'Unverified' }] },
-      ], onApply: values => { setStatus(readSingleFilter(values, 'status') || 'all'); setVerification(readSingleFilter(values, 'verification') || 'all'); } }} resultSummary={`${visible.length} organizations`} /> : undefined}>
+        { key: 'sort', label: 'Sort by', value: sort, defaultValue: DEFAULT_LEARNING_ORGANIZATION_SORT, options: LEARNING_ORGANIZATION_SORT_OPTIONS },
+      ], onApply: values => { setStatus(readSingleFilter(values, 'status') || 'all'); setVerification(readSingleFilter(values, 'verification') || 'all'); setSort(LEARNING_ORGANIZATION_SORT_OPTIONS.find(option => option.value === readSingleFilter(values, 'sort'))?.value ?? DEFAULT_LEARNING_ORGANIZATION_SORT); } }} resultSummary={`${visible.length} organizations`} /> : undefined}>
     <View style={{ gap: space.sm }}>
       {visible.map(organization => <AdminListRow key={organization.id} title={organization.name} subtitle={`${organization.id} · ${organization.courseCount} courses`}
         leading={{ kind: 'icon', name: 'book-open' }} status={{ label: organization.status === 'suspended' ? 'Suspended' : organization.verified ? 'Verified' : 'Unverified', tone: organization.status === 'suspended' ? 'danger' : organization.verified ? 'positive' : 'pending' }}
@@ -109,6 +113,7 @@ export default function AdminLearningOrganizationsRoute() {
           <AdminButton label={selected.verified ? 'Remove verification' : 'Verify'} tone="positive" onPress={() => handleStartAction('verify')} />
           <AdminButton label={selected.status === 'active' ? 'Suspend' : 'Reactivate'} tone="pending" onPress={() => handleStartAction('status')} />
           <AdminButton label="Invite administrator" onPress={() => handleStartAction('invite')} />
+          <AdminButton label="Members and courses" onPress={() => { setSelected(null); router.push({ pathname: '/eLearning/organizations', params: { id: selected.id } }); }} />
         </> : action === 'create' ? <>
           <AdminReasonField label="Organization name" value={name} onChangeText={setName} minHeight={44} editable={!busy} />
           <AdminReasonField label="Organization ID (3–60 letters, digits and hyphens)" value={slug} onChangeText={setSlug} minHeight={44} maxLength={60} editable={!busy} />

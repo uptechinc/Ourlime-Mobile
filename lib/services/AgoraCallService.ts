@@ -73,6 +73,13 @@ export class AgoraCallService {
     return this.previewPromise;
   }
 
+  /** While a voice call is being made on the server: asks for the microphone and loads the call engine. */
+  public async prepareVoice(): Promise<void> {
+    if (!this.isAvailable()) return;
+    const [Camera] = await Promise.all([import('expo-camera'), import('react-native-agora')]);
+    await Camera.Camera.requestMicrophonePermissionsAsync();
+  }
+
   public async join(credentials: AgoraParticipantCredentials, type: CallType, peerName: string, listener: AgoraStateListener): Promise<void> {
     if (!this.isAvailable()) throw new Error('Calls require an Ourlime development or production build.');
     if (this.previewPromise) await this.previewPromise.catch(() => {});

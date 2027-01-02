@@ -1,9 +1,11 @@
 import { OURLIME_SITE_URL } from '@/lib/constants/site';
 import type {
   Certificate,
+  CertificateEvent,
   CertificateEligibility,
   CertificateMissingReason,
   CertificateNameDisplay,
+  CourseCertificate,
   CourseSuggestion,
   CourseVersionHistory,
   CourseVersionSummary,
@@ -159,6 +161,49 @@ export function decodeCertificate(id: string, value: unknown): Certificate | nul
     // The server view says underReview; the stored record has the staff flag. Older records have neither (false).
     underReview: source.underReview === true || (source.reviewStatus === 'pending' && typeof source.reviewOpenCount === 'number' && source.reviewOpenCount > 0),
   };
+}
+
+/** One of a course's issued certificates, for its instructor: the learner's certificate with the holder's display-safe name. */
+export function decodeCourseCertificate(value: unknown): CourseCertificate | null {
+  const certificate = decodeCertificate('', value);
+  return certificate?.id ? { ...certificate, holderName: text(object(value)?.holderName) || 'Learner' } : null;
+}
+
+const CERTIFICATE_EVENTS: readonly CertificateEvent['event'][] = ['issued', 'revoked', 'reinstated', 'corrected'];
+
+export function decodeCertificateEvent(value: unknown): CertificateEvent | null {
+  const source = object(value);
+  const event = CERTIFICATE_EVENTS.find((candidate) => candidate === source?.event);
+  if (!source || !event) return null;
+  return {
+    id: text(source.id), event, reason: text(source.reason), actorRole: text(source.actorRole) || 'system', createdAt: readIsoDate(source.createdAt),
+    changes: list(source.changes).flatMap((entry) => {
+      const change = object(entry);
+      return change ? [{ field: text(change.field), from: text(change.from), to: text(change.to) }] : [];
+    }),
+  };
+}
+
+const CHANGE_FIELD_LABELS: { [field: string]: string } = { courseTitle: 'course title', instructorName: 'instructor name' };
+
+/** "Corrected on 3 December 2026 by instructor: Wrong name (instructor name: "A" to "B")". */
+export function certificateEventText(event: CertificateEvent): string {
+  const date = formatCertificateDate(event.createdAt);
+  const changes = event.changes.filter((change) => change.field !== 'status').map((change) => ` (${CHANGE_FIELD_LABELS[change.field] ?? change.field}: "${change.from}" to "${change.to}")`).join('');
+  return `${event.event.charAt(0).toUpperCase()}${event.event.slice(1)}${date ? ` on ${date}` : ''} by ${event.actorRole}${event.reason ? `: ${event.reason}` : ''}${changes}`;
+}
+
+/** A pasted course link or a bare course ID; '' when it is neither (web lib/eLearning/courseReference.ts). */
+export function readCourseReference(value: string): string {
+  const trimmed = value.trim();
+  const id = /\/courses\/([A-Za-z0-9_-]+)/.exec(trimmed)?.[1] ?? trimmed;
+  return /^[A-Za-z0-9_-]{1,150}$/.test(id) ? id : '';
+}
+
+/** What a typed or pasted certificate code means: spaces removed, capitals, and a pasted certificate link reduced to its code. */
+export function normalizeCertificateCode(value: string): string {
+  const compact = value.replace(/\s+/g, '').toUpperCase();
+  return /OLC-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(compact)?.[0] ?? compact;
 }
 
 export function decodeEligibility(value: unknown): CertificateEligibility {

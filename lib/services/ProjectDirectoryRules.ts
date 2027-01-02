@@ -51,6 +51,13 @@ export class ProjectDirectoryRules {
       .sort((first, second) => Number(second.id === focusedId) - Number(first.id === focusedId) || (direction === 'asc' ? compare(first, second) : -compare(first, second)));
   }
 
+  /** Overdue tasks over the projects that were checked. Partial when an open project was not, or not all its tasks. */
+  public overdue(projects: readonly Pick<ProjectRecord, 'id' | 'status'>[], pulses: ReadonlyMap<string, { overdueTasks: number; taskScanCapped: boolean }>): { count: number; isPartial: boolean } {
+    const open = projects.filter((project) => this.matchesStatus(project, 'open'));
+    const checked = open.flatMap((project) => pulses.get(project.id) ?? []);
+    return { count: checked.reduce((total, pulse) => total + pulse.overdueTasks, 0), isPartial: checked.length < open.length || checked.some((pulse) => pulse.taskScanCapped) };
+  }
+
   public isFiltered(filters: ProjectDirectoryFilters): boolean {
     return Boolean(filters.search.trim()) || filters.status !== DEFAULT_PROJECT_FILTERS.status || filters.role !== DEFAULT_PROJECT_FILTERS.role;
   }

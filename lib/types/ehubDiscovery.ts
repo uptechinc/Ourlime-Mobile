@@ -38,9 +38,50 @@ export type EHubSponsorshipDisclosure = { label: 'Sponsored'; disclosure: string
 /** An approved seller-entered category name (EHUB_SELLER_CATEGORY_DISCOVERY); pending and rejected names are never public. */
 export type EHubPublicSellerCategory = { key: string; label: string };
 
+export type EHubSellerCategoryStatus = 'pending' | 'approved' | 'rejected';
+
+/** A seller-entered category name as the administrator's review queue shows it. */
+export type EHubSellerCategoryReviewItem = {
+  key: string;
+  /** The most recent spelling a seller saved. */
+  sellerLabel: string;
+  /** The public label an administrator approved, or null. */
+  label: string | null;
+  status: EHubSellerCategoryStatus;
+  listingCount: number;
+  storefrontCount: number;
+  reviewedAt: string | null;
+  note: string | null;
+};
+export type EHubSellerCategoryReviewPage = { items: EHubSellerCategoryReviewItem[]; nextCursor: string | null };
+
+/** An administrator's sponsorship marker on a storefront. */
+export type EHubSponsorshipRecord = {
+  storeId: string;
+  storeName: string;
+  active: boolean;
+  /** True when active and the current time is inside the window. */
+  live: boolean;
+  disclosure: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  setBy: string | null;
+  setAt: string | null;
+};
+export type EHubSponsorshipChange = { storeId: string; active: false } | { storeId: string; active: true; disclosure: string; startsAt: string; endsAt: string };
+
 export type EHubProviderProduct = { id: string; title: string; imageUrl: string | null; price: number };
 
 export type EHubProviderPage = { providers: EHubProvider[]; nextCursor: string | null; limited: boolean; sponsored?: EHubProvider[] };
+
+/** A picture or PDF a seller shows as an example of their work. */
+export type EHubPortfolioKind = 'image' | 'pdf';
+export type EHubPortfolioItem = { id: string; title: string; description: string; kind: EHubPortfolioKind; url: string };
+/** Changes to one's own portfolio (/api/ehub/seller/portfolio). uploadPath is the file just uploaded to the caller's private folder. */
+export type EHubPortfolioRequest =
+  | { action: 'add'; storeId: string; uploadPath: string; title: string; description: string }
+  | { action: 'update'; storeId: string; itemId: string; title: string; description: string }
+  | { action: 'remove'; storeId: string; itemId: string };
 
 export type EHubProviderDetail = EHubProvider & {
   websiteUrl: string | null;
@@ -50,6 +91,8 @@ export type EHubProviderDetail = EHubProvider & {
   appointmentHours?: EHubAvailableDay[];
   /** Only while organisational credentials are on: the business whose public credential checks the profile shows. */
   businessId?: string;
+  /** Examples of the provider's work; left out when there are none. */
+  portfolio?: EHubPortfolioItem[];
 };
 
 export type EHubCatalogPage = { products: EHubCatalogProduct[]; nextCursor: string | null; limited: boolean; categoryNames?: string[] };

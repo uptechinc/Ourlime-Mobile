@@ -256,7 +256,7 @@ export class ProjectInsightRules {
     const todayDay = this.dayNumber(today);
     if (dueDay === null || todayDay === null) return null;
     const days = dueDay - todayDay;
-    const date = this.shortDate(due);
+    const date = this.shortDate(due, today);
     if (isDone) return { label: `Due ${date}`, tone: 'neutral' };
     if (days < 0) return { label: `Overdue by ${plural(-days, 'day', 'days')}`, tone: 'danger' };
     if (days === 0) return { label: 'Due today', tone: 'warning' };

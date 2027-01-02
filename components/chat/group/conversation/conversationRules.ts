@@ -127,13 +127,14 @@ export function directForwardText(message: GroupMessage): string {
   return message.contact ? directContactText(message.contact) : message.message;
 }
 
-export function toForwardDraft(message: GroupMessage): GroupMessageDraft {
+/** albumId: photos sent together stay together, under an id of their own in the other chat. */
+export function toForwardDraft(message: GroupMessage, albumId?: string): GroupMessageDraft {
   if (message.location) return { message: '', isForwarded: true, location: message.location };
   if (message.contact) return { message: '', isForwarded: true, contact: { userId: message.contact.userId } };
   return {
     message: message.message,
     isForwarded: true,
-    ...(message.attachment ? { attachment: message.attachment } : {}),
+    ...(message.attachment ? { attachment: message.attachment, ...(albumId ? { albumId } : {}) } : {}),
     ...(message.stickerUrl ? { sticker: { stickerId: message.stickerId ?? '', stickerUrl: message.stickerUrl, packId: message.packId ?? '', stickerWidth: message.stickerWidth ?? 160, stickerHeight: message.stickerHeight ?? 160 } } : {}),
     ...(message.audioUrl ? { voiceNote: { audioUrl: message.audioUrl, audioDuration: message.audioDuration ?? 0 } } : {}),
   };

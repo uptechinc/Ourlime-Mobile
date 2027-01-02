@@ -23,6 +23,9 @@ import { ReportedContentPreviewSkeleton } from '@/components/admin/AdminSkeleton
 import { ModalBackdrop, ModalMotionSurface } from '@/components/ui/ModalMotion';
 import SwipeDismissSurface from '@/components/ui/SwipeDismissSurface';
 import CommentsModal from '@/components/home/MiddleSection/MiddleSectionComponent/CommentsModal/CommentsModal';
+import ReportConversationSection from '@/components/admin/reports/ReportConversationSection';
+import ReportHistorySection from '@/components/admin/reports/ReportHistorySection';
+import { readReportConversation } from '@/lib/helpers/reportHistory';
 import { PostService, type PostItem } from '@/lib/services/PostService';
 import { AuthService } from '@/lib/services/AuthService';
 import { groupChatRoute } from '@/lib/navigation/groupChatRoutes';
@@ -50,6 +53,8 @@ const ACTIONS: readonly { id: AdminModerationAction; label: string; group: Actio
 	{ id: 'warning_issued', label: 'Issue warning', group: 'account' },
 	{ id: 'posting_disabled', label: 'Disable posting', group: 'account' },
 	{ id: 'messaging_disabled', label: 'Disable messaging', group: 'account' },
+	{ id: 'jobs_posting_disabled', label: 'Disable job posting', group: 'account' },
+	{ id: 'jobs_applying_disabled', label: 'Disable job applications', group: 'account' },
 	{ id: 'account_suspended', label: 'Suspend account', group: 'account' },
 	{ id: 'account_temp_banned', label: 'Temporarily ban account', group: 'account' },
 	{ id: 'account_perma_banned', label: 'Permanently ban account', group: 'account' },
@@ -62,6 +67,10 @@ const ACTIONS: readonly { id: AdminModerationAction; label: string; group: Actio
 	{ id: 'referred_legal', label: 'Refer to legal / safety', group: 'escalation' },
 ];
 
+/** The server accepts these for job reports only. */
+const JOB_ACTIONS: readonly AdminModerationAction[] = ['jobs_posting_disabled', 'jobs_applying_disabled'];
+const actionLabel = (action: string): string => ACTIONS.find((item) => item.id === action)?.label ?? toLabel(action);
+
 /** The four "Take action" categories. Account sanctions are danger-toned, never styled like "Resolve". */
 const ACTION_GROUPS: readonly { id: ActionGroup; label: string; description: string; icon: AdminIconName; tone: AdminToneName }[] = [
 	{ id: 'resolution', label: 'Resolve', description: 'Close the report', icon: 'check-circle', tone: 'positive' },
@@ -71,7 +80,7 @@ const ACTION_GROUPS: readonly { id: ActionGroup; label: string; description: str
 ];
 
 /** Actions that take a duration in days. */
-const DURATION_ACTIONS: readonly AdminModerationAction[] = ['content_hidden', 'commenting_disabled', 'messaging_disabled', 'posting_disabled', 'account_suspended', 'account_temp_banned'];
+const DURATION_ACTIONS: readonly AdminModerationAction[] = ['content_hidden', 'commenting_disabled', 'messaging_disabled', 'posting_disabled', 'jobs_posting_disabled', 'jobs_applying_disabled', 'account_suspended', 'account_temp_banned'];
 const RESOLVE_NO_ACTION: AdminModerationAction = 'resolved_no_violation';
 
 /** Image-overlay colours (the media viewer and the video play badge sit on photos, not on theme surfaces). */
@@ -107,19 +116,21 @@ const groupTone = (group: ActionGroup | null): AdminToneName => ACTION_GROUPS.fi
 
 type ActionPickerSheetProps = {
 	visible: boolean;
+	contentType: string;
 	onClose: () => void;
 	/** Called once the sheet has fully closed, so the action dialog can open (iOS cannot stack a closing Modal). */
 	onPick: (actionId: AdminModerationAction) => void;
 };
 
 /** "Take action": step 1 picks a category, step 2 an action in it. */
-function ActionPickerSheet({ visible, onClose, onPick }: ActionPickerSheetProps) {
+function ActionPickerSheet({ visible, contentType, onClose, onPick }: ActionPickerSheetProps) {
 	const { colors } = useAppTheme();
 	const sheetHostHeight = useSheetHostHeight();
 	const insets = useSafeAreaInsets();
 	const [step, setStep] = useState<ActionGroup | null>(null);
 	const pendingPickRef = useRef<AdminModerationAction | null>(null);
 	const activeGroup = ACTION_GROUPS.find((group) => group.id === step) ?? null;
+	const actions = contentType === 'job' ? ACTIONS : ACTIONS.filter((action) => !JOB_ACTIONS.includes(action.id));
 
 	useEffect(() => {
 		if (visible) setStep(null);
@@ -161,7 +172,7 @@ function ActionPickerSheet({ visible, onClose, onPick }: ActionPickerSheetProps)
 						</View>
 						<ScrollView contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md }} showsVerticalScrollIndicator={false}>
 							{activeGroup
-								? ACTIONS.filter((action) => action.group === activeGroup.id).map((action) => (
+								? actions.filter((action) => action.group === activeGroup.id).map((action) => (
 										<AdminListRow
 											key={action.id}
 											title={action.label}
@@ -171,7 +182,7 @@ function ActionPickerSheet({ visible, onClose, onPick }: ActionPickerSheetProps)
 										/>
 									))
 								: ACTION_GROUPS.map((group) => {
-										const count = ACTIONS.filter((action) => action.group === group.id).length;
+										const count = actions.filter((action) => action.group === group.id).length;
 										return (
 											<AdminListRow
 												key={group.id}
@@ -724,19 +735,13 @@ export default function AdminReportDetailRoute() {
 			// 9. A WHOLE GROUP: its name and the newest messages, saved when it was reported. Moderators need not be in it.
 			if (normalizedType === 'group_chat') {
 				const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
-				const messages = reportItem.conversationContext.flatMap((entry) => {
-					if (typeof entry !== 'object' || entry === null) return [];
-					const message = entry as { [field: string]: unknown };
-					const words = textOf(message.message) || contentTypeLabel(textOf(message.type) === 'text' ? 'attachment' : textOf(message.type));
-					return [`${textOf(message.senderName) || textOf(message.claimedSenderName) || 'Member'}: ${words}`];
-				});
 				setTargetContent({
 					loading: false,
 					error: null,
 					found: Boolean(targetSnapshot),
 					kind: 'group_chat',
 					title: [textOf(targetSnapshot?.chatName), textOf(targetSnapshot?.communityTitle)].filter(Boolean).join(' · ') || undefined,
-					content: [textOf(targetSnapshot?.description), messages.length ? `Newest messages:\n${messages.join('\n')}` : 'The group had no messages.'].filter(Boolean).join('\n\n'),
+					content: textOf(targetSnapshot?.description),
 					destinationRoute: String(groupChatRoute(targetId)),
 				});
 				return;
@@ -854,6 +859,7 @@ export default function AdminReportDetailRoute() {
 		router.push({ pathname: '/post/[id]', params: { id: postId, openComments: 'true' } } as Href);
 	};
 
+	const isGroupReport = report?.contentType === 'group_chat';
 	const destinationRoute = targetContent?.destinationRoute;
 	const canViewComments = Boolean(targetContent?.found && (targetContent.kind === 'post' || targetContent.kind === 'lime' || targetContent.parentPostId));
 	const openContentLabel = !targetContent?.found
@@ -1036,6 +1042,18 @@ export default function AdminReportDetailRoute() {
 							{renderReportedContent()}
 						</AdminSection>
 
+						{isGroupReport || ((report.contentType === 'chat_message' || report.contentType === 'message') && report.conversationContext.length > 0) ? (
+							<ReportConversationSection
+								messages={readReportConversation(report.conversationContext)}
+								isGroup={isGroupReport}
+								targetId={report.targetId}
+								reporterId={report.reporterId}
+								reporterName={reporterUserData?.name ?? report.reporterName}
+								reportedUserId={report.reportedUserId}
+								reportedUserName={reportedUserData?.name ?? 'Reported member'}
+							/>
+						) : null}
+
 						<AdminSection title="Report">
 							<Text style={[type.section, { color: colors.text }]}>{report.reason}</Text>
 							<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
@@ -1079,11 +1097,13 @@ export default function AdminReportDetailRoute() {
 								)}
 							</AdminSection>
 						) : null}
+
+						<ReportHistorySection report={report} actionLabel={actionLabel} />
 					</View>
 				) : null}
 			</AdminScreen>
 
-			<ActionPickerSheet visible={actionSheetOpen} onClose={() => setActionSheetOpen(false)} onPick={openAction} />
+			<ActionPickerSheet visible={actionSheetOpen} contentType={report?.contentType ?? ''} onClose={() => setActionSheetOpen(false)} onPick={openAction} />
 
 			<AdminDialog
 				visible={Boolean(selectedAction)}

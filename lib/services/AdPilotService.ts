@@ -26,6 +26,17 @@ export type SponsoredPost = {
   imageUrl: string; imageAlt: string; callToAction: string; destination: string;
 };
 
+/** The website's AD_CATEGORY_LABELS (lib/ads/adPilotClient.ts). */
+export const AD_CATEGORY_LABELS: { readonly [category: string]: string } = {
+  food_and_drink: 'Food and drink',
+  shopping: 'Shopping',
+  home_and_services: 'Home and services',
+  events_and_entertainment: 'Events and entertainment',
+  arts_and_hobbies: 'Arts and hobbies',
+  learning_and_skills: 'Learning and skills',
+  other: 'Other local business',
+};
+
 export const AD_STATUS_LABELS: Record<AdDisplayStatus, string> = {
   draft: 'Draft',
   submitted: 'In review',

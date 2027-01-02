@@ -600,14 +600,14 @@ export default function EditCommunityModal({
 					</KeyboardSafeView>
 				</SafeAreaView>
 				</SwipeDismissSurface>
+				<CustomModal
+					visible={Boolean(feedback)}
+					title="Community settings"
+					message={feedback ?? ''}
+					type="error"
+					onClose={() => setFeedback(null)}
+				/>
 			</Modal>
-			<CustomModal
-				visible={Boolean(feedback)}
-				title="Community settings"
-				message={feedback ?? ''}
-				type="error"
-				onClose={() => setFeedback(null)}
-			/>
 		</>
 	);
 }

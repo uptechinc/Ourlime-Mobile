@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Linking, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { toast } from 'sonner-native';
 import AdminScreen from '@/components/admin/AdminScreen';
@@ -9,7 +9,7 @@ import AdminState from '@/components/admin/AdminState';
 import AdminDialog from '@/components/admin/AdminDialog';
 import AdminButton from '@/components/admin/AdminButton';
 import { AdminReasonField } from '@/components/admin/AdminReviewCard';
-import { AD_STATUS_LABELS, adPilotService, type AdReviewAction, type ReviewAdCampaign } from '@/lib/services/AdPilotService';
+import { AD_CATEGORY_LABELS, AD_STATUS_LABELS, adPilotService, formatAdCount, type AdReviewAction, type ReviewAdCampaign } from '@/lib/services/AdPilotService';
 import { radius, space, type } from '@/lib/admin/adminTokens';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 
@@ -72,6 +72,20 @@ export default function AdminAdsRoute() {
     }
   };
 
+  // The server gives null for a count under 10. A post still in review has no results yet.
+  const facts = !selected ? [] : [
+    { label: 'Category', value: AD_CATEGORY_LABELS[selected.category] ?? '' },
+    { label: 'Picture description', value: selected.creative.imageAlt },
+    { label: 'Runs', value: `${new Date(selected.startsAt).toLocaleString()} to ${new Date(selected.endsAt).toLocaleString()}` },
+    { label: 'Last decision', value: selected.review?.reason ?? '' },
+    ...(selected.status === 'submitted' ? [] : [
+      { label: 'Times shown', value: formatAdCount(selected.stats.impressions) },
+      { label: 'People reached', value: formatAdCount(selected.stats.reach) },
+      { label: 'Clicks', value: formatAdCount(selected.stats.clicks) },
+      { label: 'Members who hid it', value: formatAdCount(selected.stats.hides) },
+    ]),
+  ].filter(fact => fact.value);
+
   return (
     <AdminScreen title="Sponsored posts" subtitle="Review advertising" onRefresh={load} refreshing={loading}
       state={loading ? { kind: 'loading', variant: 'list' } : error ? { kind: 'error', message: error } : { kind: 'ready' }}
@@ -91,7 +105,13 @@ export default function AdminAdsRoute() {
           <Text style={[type.body, { color: colors.text }]}>{selected.businessName} · {AD_STATUS_LABELS[selected.displayStatus]}</Text>
           {selected.creative.imageUrl ? <Image source={{ uri: selected.creative.imageUrl }} accessibilityLabel={selected.creative.imageAlt} style={{ width: '100%', height: 180, borderRadius: radius.md }} resizeMode="contain" /> : null}
           <Text style={[type.body, { color: colors.text }]}>{selected.creative.body}</Text>
-          <Text style={[type.body, { color: colors.mutedText }]}>Destination {selected.destination}</Text>
+          <AdminButton label={`${selected.creative.callToAction}: open the link`} icon="external-link" accessibilityLabel={`Open the advertiser's link, ${selected.destination}`}
+            onPress={() => { Linking.openURL(selected.destination).catch(() => toast.error('The link could not be opened.')); }} />
+          <Text selectable style={[type.meta, { color: colors.mutedText }]}>{selected.destination}</Text>
+          {facts.map(fact => <View key={fact.label}>
+            <Text style={[type.label, { color: colors.mutedText }]}>{fact.label}</Text>
+            <Text style={[type.body, { color: colors.text }]}>{fact.value}</Text>
+          </View>)}
           <Text style={[type.body, { color: colors.mutedText }]}>Submitted {new Date(selected.submittedAt).toLocaleString()}</Text>
           {selected.status === 'submitted' ? <View style={{ gap: space.sm }}>
             <AdminButton label="Approve" tone="positive" disabled={busy} onPress={() => setAction('approve')} />

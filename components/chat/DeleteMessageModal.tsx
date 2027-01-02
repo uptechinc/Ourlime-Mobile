@@ -1,10 +1,10 @@
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
   Pressable,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import Icon from 'react-native-vector-icons/Feather';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';

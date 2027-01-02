@@ -48,6 +48,8 @@ Routes are matched in this order (static paths before `/api/market/:id`, like Ne
 | PATCH | `/api/profile/products/updateStatus` | required | `app/api/profile/products/updateStatus/route.ts` |
 | DELETE | `/api/profile/products/deleteProduct` | required | `app/api/profile/products/deleteProduct/route.ts` |
 | GET | `/api/profile/products/getProduct` | required | `app/api/profile/products/getProduct/route.ts` |
+| POST | `/api/temp-messaging` | required | `app/api/temp-messaging/route.ts` (buyer and seller chats, `tempChats`) |
+| GET, PATCH | `/api/temp-messaging/:chatId` | participants | `app/api/temp-messaging/[receiverId]/route.ts` (PATCH `action`: `read`, `clear`) |
 | GET | `/api/profile/products/listProducts` | required | **gateway-only**: what `app/profile/products/page.tsx` loads (ownership query + getProduct for each) |
 
 ## 2. Shared types (copied from the web)

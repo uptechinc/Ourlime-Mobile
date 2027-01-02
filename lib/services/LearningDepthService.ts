@@ -4,6 +4,8 @@ import { app, auth, db } from '@/lib/firebaseConfig';
 import { nativeSessionService } from './NativeSessionService';
 import {
   decodeCertificate,
+  decodeCertificateEvent,
+  decodeCourseCertificate,
   decodeEligibility,
   decodeLearningPath,
   decodeManagedLearningPath,
@@ -11,16 +13,20 @@ import {
   decodeProfileCertificate,
   decodePublicCertificate,
   decodeSuggestion,
+  readPrerequisiteLinks,
   VERIFICATION_CODE_PATTERN,
 } from './LearningDepthRules';
 import type {
   Certificate,
   CertificateEligibility,
+  CertificateEvent,
   CertificateNameDisplay,
+  CourseCertificate,
   CourseSuggestion,
   LearningPath,
   LearningPathInput,
   ManagedLearningPath,
+  PrerequisiteLink,
   PrerequisiteStatus,
   ProfileCertificate,
   PublicCertificate,
@@ -78,6 +84,40 @@ export class LearningDepthService {
 
   public async getPrerequisiteStatus(courseId: string): Promise<PrerequisiteStatus> {
     return decodePrerequisiteStatus((await this.call<{ status?: unknown }>({ action: 'course_prerequisites', courseId })).status, courseId);
+  }
+
+  /** Saves the courses to take before this one (its instructor only; the server refuses loops and unpublished courses). */
+  public async setPrerequisites(courseId: string, prerequisites: { courseId: string; required: boolean }[]): Promise<PrerequisiteLink[]> {
+    return readPrerequisiteLinks((await this.call<{ prerequisites?: unknown }>({ action: 'set_course_prerequisites', courseId, prerequisites })).prerequisites);
+  }
+
+  // ── Issued certificates (the course's instructor and administrators; the server checks) ──
+
+  /** The course's issued certificates, newest first (at most 200). */
+  public async getCourseCertificates(courseId: string): Promise<{ certificates: CourseCertificate[]; truncated: boolean }> {
+    const result = await this.call<{ certificates?: unknown[]; truncated?: boolean }>({ action: 'course_certificates', courseId });
+    return { certificates: (result.certificates ?? []).map(decodeCourseCertificate).filter((entry): entry is CourseCertificate => entry !== null), truncated: result.truncated === true };
+  }
+
+  /** Revokes a certificate or makes a revoked one valid again. The learner sees the reason; the public check does not. */
+  public async setCertificateStatus(certificateId: string, change: 'revoke' | 'reinstate', reason: string): Promise<CourseCertificate> {
+    return this.readCourseCertificate((await this.call<{ certificate?: unknown }>({ action: change === 'revoke' ? 'revoke_certificate' : 'reinstate_certificate', certificateId, reason })).certificate);
+  }
+
+  /** Corrects the course title or the instructor's name on a certificate (only the fields given change). */
+  public async correctCertificate(certificateId: string, reason: string, correction: { courseTitle?: string; instructorName?: string }): Promise<CourseCertificate> {
+    return this.readCourseCertificate((await this.call<{ certificate?: unknown }>({ action: 'correct_certificate', certificateId, reason, ...correction })).certificate);
+  }
+
+  public async getCertificateHistory(certificateId: string): Promise<CertificateEvent[]> {
+    const result = await this.call<{ events?: unknown[] }>({ action: 'certificate_history', certificateId });
+    return (result.events ?? []).map(decodeCertificateEvent).filter((event): event is CertificateEvent => event !== null);
+  }
+
+  private readCourseCertificate(value: unknown): CourseCertificate {
+    const certificate = decodeCourseCertificate(value);
+    if (!certificate) throw new Error('The certificate could not be read back.');
+    return certificate;
   }
 
   /** Issues the certificate when the server agrees the learner finished; otherwise says what is still missing. */

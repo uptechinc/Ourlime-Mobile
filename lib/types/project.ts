@@ -144,11 +144,14 @@ export type Milestone = {
   color: string;
   completed: boolean;
   createdBy: string;
-  /** Member responsible for the milestone (optional; set on the website). */
+  /** Member responsible for the milestone (optional). */
   ownerId?: string;
   /** Shown to the project's clients and reviewers (milestone_share). */
   sharedWithStakeholders?: boolean;
 };
+
+/** What can be changed on a milestone; an empty ownerId or dueDate clears it. */
+export type MilestoneFieldUpdate = Partial<Pick<Milestone, 'name' | 'dueDate' | 'color'> & { description: string; ownerId: string }>;
 
 /** projects/{id}/taskTemplates/{templateId} (same fields the website writes). */
 export type TaskTemplate = {
@@ -409,6 +412,8 @@ export type FullTaskInput = {
   dependencies: string[];
   milestoneId: string;
   recurrence?: RecurrenceRule;
+  /** Place on the board; left out, a new task comes first. */
+  order?: number;
 };
 
 /** Editable task fields accepted by mutateProjectTask "update" (functions/src/TaskFieldService.ts). */

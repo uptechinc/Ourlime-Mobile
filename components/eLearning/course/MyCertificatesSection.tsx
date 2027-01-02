@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { Award } from 'lucide-react-native';
+import CertificateCodeForm from '@/components/eLearning/course/CertificateCodeForm';
 import { learningDepthService } from '@/lib/services/LearningDepthService';
 import { CERTIFICATE_LABEL, formatCertificateDate, NAME_DISPLAY_OPTIONS } from '@/lib/services/LearningDepthRules';
 import { serverMessage } from '@/lib/services/TeachingWorkflowService';
@@ -152,6 +153,9 @@ export default function MyCertificatesSection({ reloadKey }: MyCertificatesSecti
           </View>
         );
       })}
+      <Text accessibilityRole="header" style={styles.label}>Check a certificate</Text>
+      <Text style={styles.muted}>Enter the code on any Ourlime certificate to see whether it is valid.</Text>
+      <CertificateCodeForm onCheck={(code) => router.push(`/eLearning/certificates/${encodeURIComponent(code)}` as Href)} />
     </View>
   );
 }

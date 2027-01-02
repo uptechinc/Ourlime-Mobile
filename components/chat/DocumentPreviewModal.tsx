@@ -3,13 +3,13 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Modal,
   ScrollView,
   ActivityIndicator,
   Image,
   Clipboard,
   Platform,
 } from 'react-native';
+import Modal from '@/components/ui/AppModal';
 import { WebView } from 'react-native-webview';
 import Icon from 'react-native-vector-icons/Feather';
 import { toast } from 'sonner-native';

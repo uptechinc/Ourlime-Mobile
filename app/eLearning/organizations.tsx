@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Building2 } from 'lucide-react-native';
 import { ELearningButton, ELearningEmptyState, ELearningHeader, ELEARNING_GUTTER, StatusPill } from '@/components/eLearning/ELearningParts';
 import CustomModal from '@/components/ui/CustomModal';
+import KeyboardSafeView from '@/components/ui/KeyboardSafeView';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
 import { auth } from '@/lib/firebaseConfig';
@@ -12,7 +13,7 @@ import { useLearningFeatures } from '@/lib/services/LearningFeatureService';
 import { learningCollaborationService } from '@/lib/services/LearningCollaborationService';
 import { instructorService } from '@/lib/services/InstructorService';
 import { serverMessage } from '@/lib/services/TeachingWorkflowService';
-import { formatCertificateDate } from '@/lib/services/LearningDepthRules';
+import { formatCertificateDate, readCourseReference } from '@/lib/services/LearningDepthRules';
 import type { LearningOrganizationDetail, LearningOrganizationList, LearningOrganizationMember, OrganizationCertificate } from '@/lib/types/learningCollaboration';
 
 const RIPPLE = { color: 'rgba(15,23,42,0.12)' };
@@ -22,22 +23,26 @@ type OwnCourse = { id: string; title: string };
  * Learning organizations in the app (Round 3, flag `organizations`, off by default): answer invitations and requests
  * to offer your course, and for an organization you belong to see its courses, add or detach your own, and (org
  * admins) invite and remove instructors and see the certificates of its courses (public facts only, at most 100).
- * Ourlime administrators create and verify organizations on the website.
+ * Ourlime administrators create and verify organizations in Admin; their "Members and courses" opens one with `?id=`.
  */
 export default function OrganizationsScreen() {
   const router = useRouter();
+  const { id: requestedId } = useLocalSearchParams<{ id?: string }>();
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const features = useLearningFeatures();
   const userId = auth.currentUser?.uid ?? '';
   const [list, setList] = useState<LearningOrganizationList | null>(null);
   const [detail, setDetail] = useState<LearningOrganizationDetail | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedId || null);
   const [ownCourses, setOwnCourses] = useState<OwnCourse[]>([]);
   const [certificates, setCertificates] = useState<OrganizationCertificate[] | null>(null);
+  const [certificateCourse, setCertificateCourse] = useState('');
+  const [requestCourse, setRequestCourse] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [areCertificatesTruncated, setAreCertificatesTruncated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<LearningOrganizationMember | null>(null);
 
@@ -79,12 +84,18 @@ export default function OrganizationsScreen() {
     }
   };
 
-  const loadCertificates = async (organizationId: string) => {
+  const loadCertificates = async (organizationId: string, courseId: string) => {
+    setBusy(true);
     try {
-      setCertificates((await learningCollaborationService.organizationCertificates(organizationId)).certificates);
+      const loaded = await learningCollaborationService.organizationCertificates(organizationId, courseId);
+      setCertificates(loaded.certificates);
+      setAreCertificatesTruncated(loaded.truncated);
+      setCertificateCourse(courseId);
     } catch (loadError: unknown) {
       console.error('[OrganizationsScreen.certificates] Error:', loadError instanceof Error ? loadError.message : 'Unknown error');
       setNotice(serverMessage(loadError, 'Certificates could not load.'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -100,7 +111,8 @@ export default function OrganizationsScreen() {
       ) : list === null && !error ? (
         <View style={styles.center}><ActivityIndicator color={colors.accent} accessibilityLabel="Loading organizations" /></View>
       ) : (
-        <ScrollView contentContainerStyle={styles.column}>
+        <KeyboardSafeView style={styles.flex}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.column}>
           {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
           {invitations.map((organization) => (
             <View key={organization.id} style={styles.card}>
@@ -126,7 +138,7 @@ export default function OrganizationsScreen() {
           {usable.length > 1 ? (
             <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Organization">
               {usable.map((organization) => (
-                <Pressable key={organization.id} accessibilityRole="radio" accessibilityState={{ selected: organization.id === selectedId }} android_ripple={RIPPLE} onPress={() => { setSelectedId(organization.id); setCertificates(null); }} style={[styles.chip, organization.id === selectedId ? styles.chipSelected : null]}>
+                <Pressable key={organization.id} accessibilityRole="radio" accessibilityState={{ selected: organization.id === selectedId, disabled: busy }} disabled={busy} android_ripple={RIPPLE} onPress={() => { setSelectedId(organization.id); setCertificates(null); setCertificateCourse(''); setRequestCourse(''); }} style={[styles.chip, organization.id === selectedId ? styles.chipSelected : null]}>
                   <Text style={styles.chipText}>{organization.name}</Text>
                 </Pressable>
               ))}
@@ -160,6 +172,14 @@ export default function OrganizationsScreen() {
                     <ELearningButton label="Add" variant="secondary" isDisabled={busy} accessibilityLabel={`Offer ${course.title} under this organization`} onPress={() => void act(async () => { await learningCollaborationService.attachCourse(detail.organization.id, course.id); return 'Course added.'; })} />
                   </View>
                 )) : null}
+                {detail.canManage ? (
+                  <>
+                    <Text style={styles.label}>Ask another instructor to offer their course here</Text>
+                    <TextInput value={requestCourse} onChangeText={setRequestCourse} autoCapitalize="none" autoCorrect={false} placeholder="Course link or ID" placeholderTextColor={colors.mutedText} accessibilityLabel="Course link or ID" style={styles.input} />
+                    <Text style={styles.muted}>The course owner decides. Nothing changes until they accept.</Text>
+                    <ELearningButton label="Send request" variant="secondary" isBusy={busy} isDisabled={!readCourseReference(requestCourse)} onPress={() => void act(async () => { const result = await learningCollaborationService.attachCourse(detail.organization.id, readCourseReference(requestCourse)); setRequestCourse(''); return result.attached ? 'Course added.' : 'Request sent to the course owner.'; })} />
+                  </>
+                ) : null}
               </View>
 
               {detail.canManage ? (
@@ -183,19 +203,30 @@ export default function OrganizationsScreen() {
                 <View style={styles.card}>
                   <Text accessibilityRole="header" style={styles.title}>Certificates of these courses</Text>
                   <Text style={styles.muted}>Public facts only, with each learner&apos;s name as they chose to show it. At most 100.</Text>
-                  {certificates === null ? <ELearningButton label="Show certificates" variant="secondary" onPress={() => void loadCertificates(detail.organization.id)} /> : null}
+                  {certificates === null ? <ELearningButton label="Show certificates" variant="secondary" isBusy={busy} onPress={() => void loadCertificates(detail.organization.id, '')} /> : null}
+                  {certificates !== null && detail.courses.length > 1 ? (
+                    <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Course">
+                      {[{ courseId: '', title: 'All courses' }, ...detail.courses].map((course) => (
+                        <Pressable key={course.courseId || 'all'} accessibilityRole="radio" accessibilityState={{ selected: certificateCourse === course.courseId, disabled: busy }} disabled={busy} android_ripple={RIPPLE} onPress={() => void loadCertificates(detail.organization.id, course.courseId)} style={[styles.chip, certificateCourse === course.courseId ? styles.chipSelected : null]}>
+                          <Text style={styles.chipText} numberOfLines={1}>{course.title}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
                   {certificates?.length === 0 ? <Text style={styles.muted}>No certificates yet.</Text> : null}
                   {(certificates ?? []).map((certificate) => (
                     <Pressable key={certificate.certificateId} accessibilityRole="link" android_ripple={RIPPLE} onPress={() => router.push(`/eLearning/certificates/${encodeURIComponent(certificate.code)}`)} style={styles.line}>
                       <Text style={[styles.body, styles.flex]}>{certificate.learnerName || 'Name hidden'} · {certificate.courseTitle} · {formatCertificateDate(certificate.issuedAt)}{certificate.status === 'revoked' ? ' · revoked' : ''}</Text>
                     </Pressable>
                   ))}
+                  {areCertificatesTruncated && certificates?.length ? <Text style={styles.muted}>Showing the first 100. Choose a course to narrow the list.</Text> : null}
                 </View>
               ) : null}
             </>
           ) : null}
           <CopyrightFooter />
         </ScrollView>
+        </KeyboardSafeView>
       )}
       <CustomModal
         visible={removing !== null}

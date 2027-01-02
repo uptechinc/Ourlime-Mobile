@@ -42,7 +42,7 @@ export class RelationshipResourceService {
     const existing = this.inFlight.get(key);
     if (existing) return existing;
     const current = useResourceStore.getState().relationshipHub[section];
-    if (!force && current?.updatedAt && Date.now() - current.updatedAt < STALE_MS) return;
+    if (!force && !current?.isStale && current?.updatedAt && Date.now() - current.updatedAt < STALE_MS) return;
     const request = (async () => {
       try {
         await this.performRefresh(userId, section);

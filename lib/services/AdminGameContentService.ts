@@ -97,6 +97,11 @@ export class AdminGameContentService {
     await this.request(ROUTE, { method: 'POST', body: { contentType: 'word', word: normalizedWord, definition: definition.trim() } });
   }
 
+  /** Moves the pin of a location. The server refuses a point outside Trinidad and Tobago. */
+  public async updateLocationCoordinates(location: ManagedGeoLocation, latitude: number, longitude: number): Promise<void> {
+    await this.request(ROUTE, { method: 'PATCH', body: { id: location.id, difficulty: location.difficulty, latitude, longitude } });
+  }
+
   public async deleteLocation(location: ManagedGeoLocation): Promise<void> {
     const query = new URLSearchParams({ contentType: 'location', id: location.id, difficulty: location.difficulty });
     await this.request(`${ROUTE}?${query.toString()}`, { method: 'DELETE' });
@@ -115,7 +120,7 @@ export class AdminGameContentService {
     return { base64: image.base64, mimeType: 'image/jpeg', previewUri: image.uri };
   }
 
-  private async request<TResponse>(path: string, options: { method?: 'GET' | 'POST' | 'DELETE'; body?: object } = {}): Promise<TResponse> {
+  private async request<TResponse>(path: string, options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: object } = {}): Promise<TResponse> {
     try {
       return await adminApiService.request<TResponse>(path, options);
     } catch (error: unknown) {

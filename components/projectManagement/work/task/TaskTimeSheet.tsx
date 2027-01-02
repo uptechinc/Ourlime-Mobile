@@ -3,10 +3,11 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pause, Play } from 'lucide-react-native';
 import { toast } from 'sonner-native';
 import { ProjectButton } from '@/components/projectManagement/ProjectUiParts';
-import { formatCalendarDate, formatDuration } from '@/components/projectManagement/projectFormat';
+import { formatCalendarDate, formatDuration, toCalendarString } from '@/components/projectManagement/projectFormat';
+import DateTimeField from '@/components/ui/DateTimeField';
 import PickerSheet from '@/components/projectManagement/work/pickers/PickerSheet';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
-import { projectOperationsService } from '@/lib/services/ProjectOperationsService';
+import { projectOperationsService, TIME_NOTE_LIMIT } from '@/lib/services/ProjectOperationsService';
 import { projectService } from '@/lib/services/ProjectService';
 import { projectWorkErrorMessage } from '@/lib/services/ProjectWorkService';
 import type { ActiveTaskTimer, ProjectTimeEntry, Task } from '@/lib/types/project';
@@ -24,6 +25,8 @@ function TaskTimeContent({ projectId, task, currentUserId, canWrite, activeTimer
   const [log, setLog] = useState<LogState>({ status: 'loading', entries: [] });
   const [version, setVersion] = useState(0);
   const [minutesInput, setMinutesInput] = useState('');
+  const [day, setDay] = useState(() => new Date());
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'timer' | 'minutes' | null>(null);
   const isRunningHere = activeTimer?.taskId === task.id && activeTimer.projectId === projectId;
 
@@ -64,7 +67,9 @@ function TaskTimeContent({ projectId, task, currentUserId, canWrite, activeTimer
   const handleAddMinutes = async (): Promise<void> => {
     const minutes = Number(minutesInput);
     if (!Number.isSafeInteger(minutes) || minutes <= 0 || minutes > 1440) { toast.error('Enter whole minutes from 1 to 1440.'); return; }
-    await run('minutes', async () => { await projectOperationsService.logTime(projectId, task.id, minutes, '', ''); setMinutesInput(''); });
+    const date = toCalendarString(day);
+    if (date > toCalendarString(new Date())) { toast.error('Choose today or an earlier day.'); return; }
+    await run('minutes', async () => { await projectOperationsService.logTime(projectId, task.id, minutes, date, note); setMinutesInput(''); setNote(''); });
   };
 
   return (
@@ -84,10 +89,14 @@ function TaskTimeContent({ projectId, task, currentUserId, canWrite, activeTimer
         ) : null}
         {isRunningHere ? <Text style={{ color: colors.mutedText, fontSize: 14 }}>Running since {activeTimer.startedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</Text> : activeTimer ? <Text style={{ color: colors.mutedText, fontSize: 14 }}>A timer is running on another task. Stop that one first.</Text> : null}
         {canWrite ? (
-          <View style={styles.row}>
-            <TextInput value={minutesInput} onChangeText={setMinutesInput} onSubmitEditing={() => void handleAddMinutes()} keyboardType="number-pad" maxLength={4} placeholder="Minutes" placeholderTextColor={colors.mutedText} accessibilityLabel="Minutes to add" style={[styles.input, { color: colors.text, backgroundColor: colors.input, borderColor: colors.border }]} />
-            <ProjectButton label="Add" variant="secondary" isBusy={busy === 'minutes'} isDisabled={!minutesInput.trim()} onPress={() => void handleAddMinutes()} />
-          </View>
+          <>
+            <View style={styles.row}>
+              <TextInput value={minutesInput} onChangeText={setMinutesInput} onSubmitEditing={() => void handleAddMinutes()} keyboardType="number-pad" maxLength={4} placeholder="Minutes" placeholderTextColor={colors.mutedText} accessibilityLabel="Minutes to add" style={[styles.input, { color: colors.text, backgroundColor: colors.input, borderColor: colors.border }]} />
+              <ProjectButton label="Add" variant="secondary" isBusy={busy === 'minutes'} isDisabled={!minutesInput.trim()} onPress={() => void handleAddMinutes()} />
+            </View>
+            <DateTimeField label="Day" mode="date" placeholder="Today" value={day} maximumDate={new Date()} onChange={setDay} labelStyle={{ fontSize: 13 }} />
+            <TextInput value={note} onChangeText={setNote} maxLength={TIME_NOTE_LIMIT} placeholder="Note (only you see it)" placeholderTextColor={colors.mutedText} accessibilityLabel="Note, only you see it" style={[styles.input, styles.noteInput, { color: colors.text, backgroundColor: colors.input, borderColor: colors.border }]} />
+          </>
         ) : null}
         {rows.map((row) => (
           <View key={row.id} style={[styles.row, styles.entry]}>
@@ -110,4 +119,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   entry: { minHeight: 44 },
   input: { flex: 1, minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, fontSize: 16 },
+  noteInput: { flex: 0 },
 });

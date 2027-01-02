@@ -86,7 +86,8 @@ function matchesSearch(item: ChatListItem, query: string): boolean {
 
 /** What the list shows for a chip or a search (a search looks through every chat). Pinned chats come first. */
 export function selectChats(items: readonly ChatListItem[], filter: ChatListFilter, search: string): ChatListItem[] {
-  const query = search.trim().toLocaleLowerCase();
+  // "@ann" finds the username ann.
+  const query = search.trim().toLocaleLowerCase().replace(/^@(?=.)/, '');
   const shown = items.filter((item) => (query ? matchesSearch(item, query) : matchesFilter(item, filter)));
   const isPinnedFirst = !query && filter !== 'archived';
   return shown.sort((left, right) => (isPinnedFirst ? Number(right.isPinned) - Number(left.isPinned) : 0) || right.activityAt - left.activityAt);

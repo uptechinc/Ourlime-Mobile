@@ -45,12 +45,12 @@ export class ProjectDashboardRules {
       overdue: count({ due: 'overdue' }),
       dueThisWeek: count({ due: 'this_week', state: 'open' }),
       finishedThisWeek: weeks[weeks.length - 1],
-      statuses: workflow.map((status) => ({ status, ...count({ statusId: status.id }) })),
+      statuses: workflow.map((status) => ({ status, ...count({ statusIds: [status.id] }) })),
       people: this.people(open, memberIds, count),
       weeks,
       finishedWithoutDay: live.filter((task) => task.status === 'done' && !projectTaskFilterRules.finishedWeekOf(task)).length,
-      priorities: PRIORITIES.map((priority) => ({ priority, label: PRIORITY_NAMES[priority], ...count({ priority, state: 'open' }) })),
-      milestones: projectInsightRules.sortMilestones(milestones).map((milestone) => ({ milestone, ...projectInsightRules.milestoneProgress(milestone.id, live), filter: { milestoneId: milestone.id } })),
+      priorities: PRIORITIES.map((priority) => ({ priority, label: PRIORITY_NAMES[priority], ...count({ priorities: [priority], state: 'open' }) })),
+      milestones: projectInsightRules.sortMilestones(milestones).map((milestone) => ({ milestone, ...projectInsightRules.milestoneProgress(milestone.id, live), filter: { milestoneIds: [milestone.id] } })),
     };
   }
 
@@ -58,8 +58,8 @@ export class ProjectDashboardRules {
     // Someone who left can still hold open work.
     const userIds = [...new Set([...(open.some((task) => task.assignedToAll) ? memberIds : []), ...open.flatMap((task) => projectInsightRules.assigneesOf(task))])];
     const rowOf = (person: string, userId: string): DashboardPerson => {
-      const onTime = count({ person, state: 'open', due: 'on_time' }, open);
-      const overdue = count({ person, state: 'open', due: 'overdue' }, open);
+      const onTime = count({ people: [person], state: 'open', due: 'on_time' }, open);
+      const overdue = count({ people: [person], state: 'open', due: 'overdue' }, open);
       return { userId, total: onTime.count + overdue.count, onTime, overdue };
     };
     const rows = userIds.map((userId) => rowOf(userId, userId)).sort((first, second) => second.total - first.total);

@@ -72,6 +72,11 @@ export class CourseStaffingService {
     return (await this.call<{ transfer: CourseTransferView }>({ action: 'respond_course_transfer', courseId, accept })).transfer;
   }
 
+  /** Administrators only: gives a course to another verified instructor at once; the reason is kept in the audit log. */
+  public async adminTransfer(courseId: string, userName: string, keepAsAssistant: boolean, reason: string): Promise<CourseTransferView> {
+    return (await this.call<{ transfer: CourseTransferView }>({ action: 'admin_transfer_course', courseId, userName: cleanUserName(userName), keepAsAssistant, reason: reason.trim() })).transfer;
+  }
+
   public async setCommunityLinking(courseId: string, mode: CommunityLinkingMode): Promise<CommunityLinkingMode> {
     return (await this.call<{ communityLinking: CommunityLinkingMode }>({ action: 'set_community_linking', courseId, mode })).communityLinking;
   }

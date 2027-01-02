@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
-import { Bell, BellOff, ChevronRight, History, Image as ImageIcon, Link2, Star, UserMinus, UserPlus, UsersRound } from 'lucide-react-native';
+import { Bell, BellOff, ChevronRight, History, Image as ImageIcon, Link2, Pin, PinOff, Star, UserMinus, UserPlus, UsersRound } from 'lucide-react-native';
 import PickerRow from '@/components/projectManagement/work/pickers/PickerRow';
 import ProfileImageViewer from '@/components/profile/ProfileImageViewer';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
@@ -19,7 +19,7 @@ import SheetSearch from './SheetSearch';
 /** From this many people on, the list can be searched. */
 const SEARCH_FROM = 12;
 
-export type InfoSheet = 'notify' | 'changes' | 'tag' | 'report' | 'link' | 'unlink' | 'similar' | 'similarWait' | 'edit' | 'people' | 'removePeople' | 'invite' | 'mute' | 'requests' | 'more' | 'clear' | 'leave' | 'delete';
+export type InfoSheet = 'notify' | 'changes' | 'tag' | 'report' | 'link' | 'unlink' | 'similar' | 'similarWait' | 'edit' | 'people' | 'removePeople' | 'invite' | 'mute' | 'requests' | 'more' | 'import' | 'clear' | 'leave' | 'delete';
 
 type InfoHeaderProps = {
   info: GroupChatInfoState;
@@ -42,6 +42,7 @@ export default function InfoHeader({ info, chat, viewerId, requestCount, isLoadi
   const letsPeopleIn = chat.kind !== 'announcements';
   const creator = chat.createdBy === viewerId ? 'you' : info.nameOf(chat.createdBy);
   const actions: QuickAction[] = [
+    { label: info.isPinned ? 'Unpin' : 'Pin', Icon: info.isPinned ? PinOff : Pin, onPress: () => void info.setPinned(!info.isPinned) },
     info.isMuted ? { label: 'Unmute', Icon: Bell, onPress: () => void info.mute(0) } : { label: 'Mute', Icon: BellOff, onPress: () => openSheet('mute') },
     ...(letsPeopleIn && info.canAddPeople ? [{ label: 'Add people', Icon: UserPlus, onPress: () => openSheet('people') }] : []),
     ...(letsPeopleIn && info.canInvite ? [{ label: 'Invite link', Icon: Link2, onPress: () => openSheet('invite') }] : []),

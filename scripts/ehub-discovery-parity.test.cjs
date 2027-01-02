@@ -76,13 +76,16 @@ test('provider directory types match the website', skipWithoutWeb, () => {
   assert.match(mobile, /export type EHubProviderFilters = \{[^}]*appointmentDate\?: string; appointmentTime\?: string \}/);
 });
 
+// Without a database the saved copies are simply absent.
+const localCache = { LocalCacheService: { getInstance: () => ({ read: async () => null, write: async () => undefined, remove: async () => undefined, prune: async () => undefined }) } };
+
 function loadService(calls) {
   const appServer = {
     appServerService: { call: async (name, payload) => { calls.push({ name, payload }); return { status: 200, body: { status: 'success', data: { providers: [], nextCursor: null, limited: false } } }; } },
     AppServerError: class AppServerError extends Error {},
   };
   const storage = { default: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined }, __esModule: true };
-  return load(path.join(mobileRoot, 'lib/services/EHubService.ts'), { './AppServerService': appServer, '@react-native-async-storage/async-storage': storage }).eHubService;
+  return load(path.join(mobileRoot, 'lib/services/EHubService.ts'), { './AppServerService': appServer, './LocalCacheService': localCache, '@react-native-async-storage/async-storage': storage }).eHubService;
 }
 
 const params = (query) => Object.fromEntries(new URLSearchParams(query));
@@ -105,7 +108,7 @@ test('the app asks for provider pages the way the website does', async () => {
 test('older servers that answer with a plain array still give the app a page', async () => {
   const appServer = { appServerService: { call: async () => ({ status: 200, body: { status: 'success', data: [{ id: 'legacy' }] } }) }, AppServerError: class extends Error {} };
   const storage = { default: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined }, __esModule: true };
-  const legacy = load(path.join(mobileRoot, 'lib/services/EHubService.ts'), { './AppServerService': appServer, '@react-native-async-storage/async-storage': storage }).eHubService;
+  const legacy = load(path.join(mobileRoot, 'lib/services/EHubService.ts'), { './AppServerService': appServer, './LocalCacheService': localCache, '@react-native-async-storage/async-storage': storage }).eHubService;
   assert.deepEqual(await legacy.getProviderPage({}), { providers: [{ id: 'legacy' }], nextCursor: null, limited: false });
 });
 

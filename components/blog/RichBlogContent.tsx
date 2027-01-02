@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View, Text, Image, StyleSheet, Linking, ScrollView } from 'react-native';
 import type { ContentBlock } from '@/lib/types/blog';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
+import { getTableCellWidth } from '@/lib/helpers/responsiveLayout';
 import { Info, AlertTriangle, CheckCircle2, Quote } from 'lucide-react-native';
 import {
   parseHtmlToBlocks,
@@ -9,12 +10,15 @@ import {
   type ParsedHtmlBlock,
 } from '@/lib/utils/htmlUtils';
 
+/** The article and lesson body. Its text is selectable, so readers can copy it into their own notes. */
 type RichBlogContentProps = {
   content: string | ContentBlock[];
 };
 
 export default function RichBlogContent({ content }: RichBlogContentProps) {
   const { colors, isDark } = useAppTheme();
+  // Measured, because the body sits inside padded cards: tables stretch to it on wide screens.
+  const [bodyWidth, setBodyWidth] = useState(0);
 
   const handleOpenLink = (url?: string) => {
     if (!url) return;
@@ -77,7 +81,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
     if (!parsedHtmlBlocks || parsedHtmlBlocks.length === 0) {
       return (
         <View style={styles.container}>
-          <Text style={[styles.paragraph, { color: colors.mutedText, fontStyle: 'italic' }]}>
+          <Text selectable style={[styles.paragraph, { color: colors.mutedText, fontStyle: 'italic' }]}>
             No article body provided.
           </Text>
         </View>
@@ -85,7 +89,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
     }
 
     return (
-      <View style={styles.container}>
+      <View style={styles.container} onLayout={(event) => setBodyWidth(Math.floor(event.nativeEvent.layout.width))}>
         {parsedHtmlBlocks.map((block: ParsedHtmlBlock, index: number) => {
           switch (block.type) {
             case 'heading': {
@@ -99,7 +103,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                   ? styles.h3
                   : styles.h4;
               return (
-                <Text key={`heading-${index}`} style={[headingStyle, { color: colors.text }]}>
+                <Text key={`heading-${index}`} selectable style={[headingStyle, { color: colors.text }]}>
                   {renderInlineTokens(block.tokens, `h-${index}`)}
                 </Text>
               );
@@ -107,7 +111,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
 
             case 'paragraph':
               return (
-                <Text key={`p-${index}`} style={[styles.paragraph, { color: colors.text }]}>
+                <Text key={`p-${index}`} selectable style={[styles.paragraph, { color: colors.text }]}>
                   {renderInlineTokens(block.tokens, `p-${index}`)}
                 </Text>
               );
@@ -120,7 +124,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                       <Text style={[styles.bullet, { color: '#10b981' }]}>
                         {block.ordered ? `${itemIdx + 1}.` : '•'}
                       </Text>
-                      <Text style={[styles.listText, { color: colors.text }]}>
+                      <Text selectable style={[styles.listText, { color: colors.text }]}>
                         {renderInlineTokens(item.tokens, `li-${index}-${itemIdx}`)}
                       </Text>
                     </View>
@@ -141,11 +145,11 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                   ]}
                 >
                   <Quote size={20} color="#10b981" style={{ marginBottom: 4 }} />
-                  <Text style={[styles.quoteText, { color: colors.text }]}>
+                  <Text selectable style={[styles.quoteText, { color: colors.text }]}>
                     {renderInlineTokens(block.tokens, `q-${index}`)}
                   </Text>
                   {block.author ? (
-                    <Text style={[styles.quoteAuthor, { color: colors.mutedText }]}>
+                    <Text selectable style={[styles.quoteAuthor, { color: colors.mutedText }]}>
                       — {block.author}
                     </Text>
                   ) : null}
@@ -173,7 +177,8 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                 </View>
               );
 
-            case 'table':
+            case 'table': {
+              const cellWidth = getTableCellWidth(bodyWidth - 2, Math.max(1, ...block.rows.map((row) => row.cells.length)));
               return (
                 <ScrollView
                   key={`table-${index}`}
@@ -195,9 +200,9 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                         {row.cells.map((cell, cellIndex) => (
                           <View
                             key={`table-${index}-${rowIndex}-${cellIndex}`}
-                            style={[styles.tableCell, cellIndex > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
+                            style={[styles.tableCell, { width: cellWidth }, cellIndex > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
                           >
-                            <Text style={[styles.tableText, { color: colors.text }, row.header && styles.bold]}>
+                            <Text selectable style={[styles.tableText, { color: colors.text }, row.header && styles.bold]}>
                               {renderInlineTokens(cell, `table-${index}-${rowIndex}-${cellIndex}`)}
                             </Text>
                           </View>
@@ -207,6 +212,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                   </View>
                 </ScrollView>
               );
+            }
 
             case 'image':
               return (
@@ -219,7 +225,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                     />
                   ) : null}
                   {block.caption ? (
-                    <Text style={[styles.caption, { color: colors.mutedText }]}>
+                    <Text selectable style={[styles.caption, { color: colors.mutedText }]}>
                       {block.caption}
                     </Text>
                   ) : null}
@@ -246,7 +252,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
   if (!Array.isArray(content) || content.length === 0) {
     return (
       <View style={styles.container}>
-        <Text style={[styles.paragraph, { color: colors.mutedText, fontStyle: 'italic' }]}>
+        <Text selectable style={[styles.paragraph, { color: colors.mutedText, fontStyle: 'italic' }]}>
           No article body provided.
         </Text>
       </View>
@@ -262,7 +268,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
             const headingStyle =
               level === 1 ? styles.h1 : level === 2 ? styles.h2 : level === 3 ? styles.h3 : styles.h4;
             return (
-              <Text key={`block-${index}`} style={[headingStyle, { color: colors.text }]}>
+              <Text key={`block-${index}`} selectable style={[headingStyle, { color: colors.text }]}>
                 {block.content}
               </Text>
             );
@@ -270,7 +276,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
 
           case 'paragraph':
             return (
-              <Text key={`block-${index}`} style={[styles.paragraph, { color: colors.text }]}>
+              <Text key={`block-${index}`} selectable style={[styles.paragraph, { color: colors.text }]}>
                 {block.content}
               </Text>
             );
@@ -282,7 +288,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                   <Image source={{ uri: block.src }} style={styles.image} resizeMode="cover" />
                 ) : null}
                 {block.caption ? (
-                  <Text style={[styles.caption, { color: colors.mutedText }]}>{block.caption}</Text>
+                  <Text selectable style={[styles.caption, { color: colors.mutedText }]}>{block.caption}</Text>
                 ) : null}
               </View>
             );
@@ -296,7 +302,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                     <Text style={[styles.bullet, { color: '#10b981' }]}>
                       {isOrdered ? `${itemIdx + 1}.` : '•'}
                     </Text>
-                    <Text style={[styles.listText, { color: colors.text }]}>
+                    <Text selectable style={[styles.listText, { color: colors.text }]}>
                       {item.title ? <Text style={{ fontWeight: '700' }}>{item.title}: </Text> : null}
                       {item.content || ''}
                     </Text>
@@ -319,9 +325,9 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                 ]}
               >
                 <Quote size={20} color="#10b981" style={{ marginBottom: 4 }} />
-                <Text style={[styles.quoteText, { color: colors.text }]}>"{block.content}"</Text>
+                <Text selectable style={[styles.quoteText, { color: colors.text }]}>"{block.content}"</Text>
                 {block.author ? (
-                  <Text style={[styles.quoteAuthor, { color: colors.mutedText }]}>
+                  <Text selectable style={[styles.quoteAuthor, { color: colors.mutedText }]}>
                     — {block.author}
                   </Text>
                 ) : null}
@@ -354,10 +360,10 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                 <View style={styles.calloutHeader}>
                   <IconComponent size={18} color={border} />
                   {block.title ? (
-                    <Text style={[styles.calloutTitle, { color: border }]}>{block.title}</Text>
+                    <Text selectable style={[styles.calloutTitle, { color: border }]}>{block.title}</Text>
                   ) : null}
                 </View>
-                <Text style={[styles.calloutText, { color: colors.text }]}>{block.content}</Text>
+                <Text selectable style={[styles.calloutText, { color: colors.text }]}>{block.content}</Text>
               </View>
             );
           }
@@ -368,8 +374,8 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
                 key={`block-${index}`}
                 style={[styles.conclusionBlock, { backgroundColor: colors.surface, borderColor: '#10b981' }]}
               >
-                <Text style={[styles.conclusionTitle, { color: colors.text }]}>Conclusion</Text>
-                <Text style={[styles.paragraph, { color: colors.text, marginBottom: 0 }]}>
+                <Text selectable style={[styles.conclusionTitle, { color: colors.text }]}>Conclusion</Text>
+                <Text selectable style={[styles.paragraph, { color: colors.text, marginBottom: 0 }]}>
                   {block.content}
                 </Text>
               </View>
@@ -377,7 +383,7 @@ export default function RichBlogContent({ content }: RichBlogContentProps) {
 
           default:
             return block.content ? (
-              <Text key={`block-${index}`} style={[styles.paragraph, { color: colors.text }]}>
+              <Text key={`block-${index}`} selectable style={[styles.paragraph, { color: colors.text }]}>
                 {block.content}
               </Text>
             ) : null;
@@ -438,7 +444,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   tableCell: {
-    width: 170,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },

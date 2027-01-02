@@ -55,12 +55,13 @@ export class ProfileService {
       }
     }
 
-    const [profileImages, friendsAsFirst, friendsAsSecond, memberships, followers, accountSettings] = await Promise.all([
+    const [profileImages, friendsAsFirst, friendsAsSecond, memberships, followers, following, accountSettings] = await Promise.all([
       this.loadProfileImages(userId),
       getDocs(query(collection(db, 'friendship'), where('userId1', '==', userId), where('friendshipStatus', '==', 'accepted'))),
       getDocs(query(collection(db, 'friendship'), where('userId2', '==', userId), where('friendshipStatus', '==', 'accepted'))),
       getDocs(query(collection(db, 'communityVariantMembership'), where('userId', '==', userId))),
       getDocs(query(collection(db, 'followers'), where('followeeId', '==', userId))),
+      getDocs(query(collection(db, 'followers'), where('followerId', '==', userId))),
       sharedDocumentReader.read(doc(db, 'users', userId, 'userSettings', 'account')).catch(() => null),
     ]);
 
@@ -78,6 +79,7 @@ export class ProfileService {
     return {
       profile: {
         ...this.toProfile(userId, user, profileImages, followers.size, friendIds.length),
+        followingCount: following.size,
         visibility: visibilityValue === 'private' || visibilityValue === 'friends' ? visibilityValue : 'public',
       },
       isBlockedByMe: false,

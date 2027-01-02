@@ -1,6 +1,7 @@
 import { AdminApiService } from './AdminApiService';
 import { AdminModerationService, type AdminModerationReport } from './AdminModerationService';
-import type { EHubAdminListingReviewDecision, EHubAdminListingReviewItem, EHubAdminListingReviewPage } from '@/lib/types/ehubSeller';
+import type { EHubSellerCategoryReviewItem, EHubSellerCategoryReviewPage, EHubSellerCategoryStatus, EHubSponsorshipChange, EHubSponsorshipRecord } from '@/lib/types/ehubDiscovery';
+import type { EHubAdminCredential, EHubAdminCredentialDecision, EHubAdminListingReviewDecision, EHubAdminListingReviewItem, EHubAdminListingReviewPage, EHubAdminTransfer, EHubAdminTransferDecision } from '@/lib/types/ehubSeller';
 import type { EHubListingReviewStatus } from '@/lib/utils/ehubRegulatedCategories';
 
 type RouteBody<TData> = { status?: string; data?: TData; message?: string };
@@ -33,6 +34,52 @@ export class AdminEHubService {
   /** A rejection needs a reason of at least 5 characters; the seller sees it. */
   public async decideListingReview(decision: EHubAdminListingReviewDecision): Promise<EHubAdminListingReviewItem> {
     return this.unwrap(await this.apiService.request<RouteBody<EHubAdminListingReviewItem>>('/api/admin/ehub/listing-reviews', { method: 'POST', body: decision }), 'The decision could not be saved.');
+  }
+
+  /** Business documents waiting for a check, and rejections the owner appealed. */
+  public async listCredentials(): Promise<EHubAdminCredential[]> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubAdminCredential[]>>('/api/admin/ehub/credentials'), 'The documents could not be loaded.');
+  }
+
+  /** A short-lived link to the private document file. */
+  public async getCredentialEvidenceUrl(credentialId: string): Promise<string> {
+    const link = this.unwrap(await this.apiService.request<RouteBody<{ url: string; expiresAt: string }>>(`/api/admin/ehub/credentials?evidence=${encodeURIComponent(credentialId)}`), 'The document could not be opened.');
+    return link.url;
+  }
+
+  public async decideCredential(decision: EHubAdminCredentialDecision): Promise<EHubAdminCredential> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubAdminCredential>>('/api/admin/ehub/credentials', { method: 'POST', body: decision }), 'The decision could not be saved.');
+  }
+
+  /** Storefront transfers both members agreed to, waiting for an administrator. */
+  public async listTransfers(): Promise<EHubAdminTransfer[]> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubAdminTransfer[]>>('/api/admin/ehub/transfers'), 'The transfers could not be loaded.');
+  }
+
+  public async decideTransfer(decision: EHubAdminTransferDecision): Promise<EHubAdminTransfer> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubAdminTransfer>>('/api/admin/ehub/transfers', { method: 'POST', body: decision }), 'The decision could not be saved.');
+  }
+
+  public async listSellerCategories(status: EHubSellerCategoryStatus, cursor?: string | null): Promise<EHubSellerCategoryReviewPage> {
+    const query = `status=${status}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    return this.unwrap(await this.apiService.request<RouteBody<EHubSellerCategoryReviewPage>>(`/api/admin/ehub-discovery/categories?${query}`), 'The categories could not be loaded.');
+  }
+
+  /** The public label may only change capitals and punctuation of the seller's words; the server checks. */
+  public async reviewSellerCategory(input: { key: string; decision: EHubSellerCategoryStatus; label?: string; note?: string }): Promise<EHubSellerCategoryReviewItem> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubSellerCategoryReviewItem>>('/api/admin/ehub-discovery/categories', { method: 'PATCH', body: input }), 'The decision could not be saved.');
+  }
+
+  public async listSponsorships(): Promise<EHubSponsorshipRecord[]> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubSponsorshipRecord[]>>('/api/admin/ehub-discovery/sponsorships'), 'The sponsorships could not be loaded.');
+  }
+
+  public async getSponsorship(storeId: string): Promise<EHubSponsorshipRecord> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubSponsorshipRecord>>(`/api/admin/ehub-discovery/sponsorships?storeId=${encodeURIComponent(storeId)}`), 'Storefront not found.');
+  }
+
+  public async setSponsorship(change: EHubSponsorshipChange): Promise<EHubSponsorshipRecord> {
+    return this.unwrap(await this.apiService.request<RouteBody<EHubSponsorshipRecord>>('/api/admin/ehub-discovery/sponsorships', { method: 'PUT', body: change }), 'The sponsorship could not be saved.');
   }
 
   /** The newest reports (the same 100 the Moderation screen loads) that are about E-Hub listings. */

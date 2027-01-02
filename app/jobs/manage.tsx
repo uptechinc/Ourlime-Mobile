@@ -8,7 +8,7 @@ import CustomModal from '@/components/ui/CustomModal';
 import FilterSheet, { readSingleFilter, type FilterGroup, type FilterValues } from '@/components/ui/FilterSheet';
 import FilterBar from '@/components/ui/FilterBar';
 import { JobManagementSkeleton } from '@/components/jobs/JobsSkeletons';
-import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS, JobStatusPill, getApplicationStatusPresentation, getListingStatusPresentation } from '@/components/jobs/JobCardParts';
+import { JOBS_ACTION_GREEN, JOBS_CARD_RADIUS, JobChip, JobStatusPill, getApplicationStatusPresentation, getListingStatusPresentation } from '@/components/jobs/JobCardParts';
 import JobDeleteModal, { type JobDeleteMode } from '@/components/jobs/manage/JobDeleteModal';
 import { JobManagementAuditSheet, JobManagementEditSheet, JobManagementInterviewSheet, JobManagementNotesSheet, JobManagementPublishSheet } from '@/components/jobs/manage/JobManagementSheets';
 import { useAppTheme, type AppThemeColors } from '@/lib/contexts/ThemeContext';
@@ -21,7 +21,7 @@ import {
 } from '@/lib/services/JobManagementService';
 import { linkPresentationService } from '@/lib/services/LinkPresentationService';
 import { toast } from 'sonner-native';
-import { getModerationNotice, resolveJobAction } from '@/lib/job/JobRules';
+import { getJobManageTab, getModerationNotice, JOB_MANAGE_TABS, resolveJobAction, selectManagedJob, type JobManageTab, type ManagedJobSelection } from '@/lib/job/JobRules';
 import CopyrightFooter from '@/components/ui/CopyrightFooter';
 
 type ApplicationFilter = 'all' | ApplicationStatus;
@@ -64,7 +64,7 @@ export default function ManageJobsScreen() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [jobs, setJobs] = useState<ManagedJob[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState('');
+  const [{ tab: activeTab, jobId: selectedJobId }, setSelection] = useState<ManagedJobSelection>({ tab: null, jobId: '' });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [workingId, setWorkingId] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export default function ManageJobsScreen() {
 
   const applyJobs = useCallback((nextJobs: ManagedJob[]) => {
     setJobs(nextJobs);
-    setSelectedJobId((currentJobId) => nextJobs.some((job) => job.id === currentJobId) ? currentJobId : nextJobs[0]?.id ?? '');
+    setSelection((current) => selectManagedJob(nextJobs, current));
   }, []);
 
   const load = useCallback(async (showRefresh = false) => {
@@ -150,6 +150,9 @@ export default function ManageJobsScreen() {
       return rightApplication.createdAtMs - leftApplication.createdAtMs;
     });
   }, [filter, searchQuery, selectedJob, sort]);
+
+  const tabJobs = jobs.filter((job) => getJobManageTab(job.status) === activeTab);
+  const handleSelectTab = (tab: JobManageTab): void => { if (tab !== activeTab) setSelection(selectManagedJob(jobs, { tab, jobId: '' })); };
 
   const handleJobAction = async (jobId: string, action: JobStateAction | 'delete'): Promise<boolean> => {
     setWorkingId(jobId);
@@ -299,8 +302,14 @@ export default function ManageJobsScreen() {
   const moderationNotice = selectedJob ? getModerationNotice(selectedJob.status, selectedJob.rejectionReason) : '';
 
   const listHeader = <>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+      {JOB_MANAGE_TABS.map((tab) => {
+        const count = jobs.filter((job) => getJobManageTab(job.status) === tab.id).length;
+        return <JobChip key={tab.id} label={`${tab.label} ${count}`} accessibilityLabel={`${tab.label} listings, ${count}`} isSelected={activeTab === tab.id} onPress={() => handleSelectTab(tab.id)} />;
+      })}
+    </ScrollView>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jobSelector}>
-      {jobs.map((job) => <Pressable android_ripple={RIPPLE}key={job.id} accessibilityRole="button" accessibilityLabel={`${job.title}, ${job.applications.length} applicants`} accessibilityState={{ selected: selectedJobId === job.id }} onPress={() => setSelectedJobId(job.id)} style={[styles.jobChip, selectedJobId === job.id && styles.jobChipActive]}><Text numberOfLines={1} style={[styles.jobChipText, selectedJobId === job.id && styles.jobChipTextActive]}>{job.title}</Text><View style={[styles.jobChipCountBox, selectedJobId === job.id && styles.jobChipCountBoxActive]}><Text style={[styles.jobChipCount, selectedJobId === job.id && styles.jobChipTextActive]}>{job.applications.length}</Text></View></Pressable>)}
+      {tabJobs.map((job) => <Pressable android_ripple={RIPPLE}key={job.id} accessibilityRole="button" accessibilityLabel={`${job.title}, ${job.applications.length} applicants`} accessibilityState={{ selected: selectedJobId === job.id }} onPress={() => setSelection({ tab: activeTab, jobId: job.id })} style={[styles.jobChip, selectedJobId === job.id && styles.jobChipActive]}><Text numberOfLines={1} style={[styles.jobChipText, selectedJobId === job.id && styles.jobChipTextActive]}>{job.title}</Text><View style={[styles.jobChipCountBox, selectedJobId === job.id && styles.jobChipCountBoxActive]}><Text style={[styles.jobChipCount, selectedJobId === job.id && styles.jobChipTextActive]}>{job.applications.length}</Text></View></Pressable>)}
     </ScrollView>
     {selectedJob ? <View style={styles.jobCard}>
       <View style={styles.jobTitleRow}>
@@ -317,9 +326,9 @@ export default function ManageJobsScreen() {
       {moderationNotice ? <Text style={styles.moderationNotice}>{moderationNotice}</Text> : selectedJob.status === 'pending_review' ? <Text style={styles.meta}>An administrator is reviewing this job. We will tell you when it is approved.</Text> : isReviewedFirst ? <Text style={styles.meta}>No administrator has approved this job yet, so one checks it before it goes back on the Jobs page.</Text> : null}
       <View style={styles.actions}><Pressable android_ripple={RIPPLE}accessibilityRole="button" onPress={() => setEditJob(selectedJob)} style={styles.editAction}><Edit3 size={16} color={colors.icon} /><Text style={styles.editActionText}>Edit</Text></Pressable>{canDo('publish') ? <Action label={selectedJob.type === 'quickTask' && selectedJob.status === 'draft' ? 'Publish' : 'Submit for review'} icon="reopen" disabled={workingId === selectedJob.id} onPress={() => setPublishJob(selectedJob)} /> : null}{canDo('reopen') ? <Action label={isReviewedFirst ? 'Send for review' : 'Reopen'} icon="reopen" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'reopen')} /> : null}{canDo('pause') ? <Action label="Pause" icon="pause" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'pause')} /> : null}{canDo('resume') ? <Action label={isReviewedFirst ? 'Send for review' : 'Resume'} icon="resume" disabled={workingId === selectedJob.id} onPress={() => void handleJobAction(selectedJob.id, 'resume')} /> : null}{canDo('close') ? <Action label="Close" icon="close" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'close' })} /> : null}{canDo('archive') ? <Action label="Archive" icon="archive" disabled={workingId === selectedJob.id} onPress={() => setPendingConfirm({ kind: 'job', job: selectedJob, action: 'archive' })} /> : null}<Action label="Delete" icon="delete" danger disabled={workingId === selectedJob.id} onPress={() => handleDeleteJob(selectedJob)} /></View>
     </View> : null}
-    <View style={styles.searchBox}><Search size={18} color={colors.mutedText} /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="Search applicants" placeholderTextColor={colors.mutedText} accessibilityLabel="Search applicants, cover letters and answers" style={styles.searchInput} /></View>
+    {selectedJob ? <><View style={styles.searchBox}><Search size={18} color={colors.mutedText} /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="Search applicants" placeholderTextColor={colors.mutedText} accessibilityLabel="Search applicants, cover letters and answers" style={styles.searchInput} /></View>
     <View style={styles.filterBar}><FilterBar groups={filterGroups} onOpen={() => setFiltersOpen(true)} onClear={handleClearFilter} /></View>
-    <Text style={[styles.sectionLabel, styles.applicantCount]}>{visibleApplications.length === (selectedJob?.applications.length ?? 0) ? `${visibleApplications.length} applicant${visibleApplications.length === 1 ? '' : 's'}` : `Showing ${visibleApplications.length} of ${selectedJob?.applications.length ?? 0} applicants`}</Text>
+    <Text style={[styles.sectionLabel, styles.applicantCount]}>{visibleApplications.length === (selectedJob?.applications.length ?? 0) ? `${visibleApplications.length} applicant${visibleApplications.length === 1 ? '' : 's'}` : `Showing ${visibleApplications.length} of ${selectedJob?.applications.length ?? 0} applicants`}</Text></> : null}
     {selectedApplicationIds.size > 0 ? <View style={styles.bulkBar}><View style={styles.bulkHeader}><Text style={styles.bulkTitle}>{selectedApplicationIds.size} selected · move to</Text><Pressable android_ripple={RIPPLE}accessibilityRole="button" onPress={() => setSelectedApplicationIds(new Set())} hitSlop={8}><Text style={styles.bulkClear}>Clear</Text></Pressable></View>{bulkStatuses.length === 0 ? <Text style={styles.bulkClear}>These applicants are at different or final stages. Select applicants at the same stage to move them together.</Text> : null}<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bulkActions}>{bulkStatuses.map((status) => <Pressable android_ripple={RIPPLE}key={status} accessibilityRole="button" accessibilityLabel={`Mark ${selectedApplicationIds.size} selected as ${formatApplicationStatus(status)}`} disabled={workingId === 'bulk'} onPress={() => setPendingConfirm({ kind: 'bulk', status, count: selectedApplicationIds.size })} style={[styles.bulkChip, workingId === 'bulk' && styles.disabled]}><Text style={styles.bulkChipText}>{formatApplicationStatus(status)}</Text></Pressable>)}</ScrollView></View> : null}
     {error ? <Text style={styles.error}>{error}</Text> : null}
   </>;
@@ -342,7 +351,7 @@ export default function ManageJobsScreen() {
       data={visibleApplications}
       keyExtractor={(application) => application.id}
       ListHeaderComponent={listHeader}
-      ListEmptyComponent={<View style={styles.emptyApplications}><Text style={styles.jobTitle}>No matching applicants</Text><Text style={styles.meta}>Try another filter or search.</Text></View>}
+      ListEmptyComponent={!selectedJob ? <View style={styles.emptyApplications}><Text style={styles.jobTitle}>{activeTab === 'drafts' ? 'No drafts' : activeTab === 'closed' ? 'No closed listings' : 'No active listings'}</Text><Text style={styles.meta}>Your other listings are in the groups above.</Text></View> : selectedJob.applications.length === 0 ? <View style={styles.emptyApplications}><Text style={styles.jobTitle}>No applicants yet</Text><Text style={styles.meta}>People who apply to this listing show up here.</Text></View> : <View style={styles.emptyApplications}><Text style={styles.jobTitle}>No matching applicants</Text><Text style={styles.meta}>Try another filter or search.</Text></View>}
       ListFooterComponent={CopyrightFooter}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />}
@@ -462,7 +471,8 @@ const createStyles = (colors: AppThemeColors) => StyleSheet.create({
   emptyButton: { overflow: 'hidden', marginTop: 8, minHeight: 48, justifyContent: 'center', borderRadius: 12, backgroundColor: JOBS_ACTION_GREEN, paddingHorizontal: 24 },
   emptyButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   flex: { flex: 1, minWidth: 0 },
-  jobSelector: { gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
+  tabs: { gap: 8, paddingHorizontal: 16, paddingTop: 16 },
+  jobSelector: { gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
   jobChip: { overflow: 'hidden', maxWidth: 220, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 999, backgroundColor: colors.surface, paddingLeft: 14, paddingRight: 8 },
   jobChipActive: { borderColor: colors.accent, backgroundColor: colors.successSurface },
   jobChipText: { flexShrink: 1, color: colors.secondaryText, fontSize: 13, fontWeight: '700' },

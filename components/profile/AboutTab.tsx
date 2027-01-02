@@ -6,6 +6,8 @@ import type { UserProfile } from '@/lib/services/AuthService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import { Skeleton } from '@/components/ui/Skeleton';
 import CustomModal from '@/components/ui/CustomModal';
+import AddressList from '@/components/profile/AddressList';
+import SocialLinksFormSheet from '@/components/profile/SocialLinksFormSheet';
 import SocialLinksRow from '@/components/profile/SocialLinksRow';
 import VerifiedCertificatesCard from '@/components/profile/VerifiedCertificatesCard';
 import AboutEntryFormSheet, { type AboutEntryFormKind, type AboutEntryFormValues } from '@/components/profile/AboutEntryFormSheet';
@@ -52,6 +54,8 @@ export default function AboutTab({ profile, isOwnProfile = false, onEditBasicInf
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [addingAddress, setAddingAddress] = useState(false);
+  const [socialLinksOpen, setSocialLinksOpen] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     setLoadError('');
@@ -159,6 +163,12 @@ export default function AboutTab({ profile, isOwnProfile = false, onEditBasicInf
         </SectionCard>
       ) : null}
 
+      {isOwnProfile ? (
+        <SectionCard icon="location-outline" title="Addresses" action={{ label: 'Add', onPress: () => setAddingAddress(true) }}>
+          <AddressList userId={profile.uid} isAdding={addingAddress} onAddingChange={setAddingAddress} />
+        </SectionCard>
+      ) : null}
+
       <SectionCard
         icon="person-outline"
         title="Basic Information"
@@ -230,11 +240,15 @@ export default function AboutTab({ profile, isOwnProfile = false, onEditBasicInf
         </SectionCard>
       ))}
 
-      <SectionCard icon="globe-outline" title="Social Links">
+      <SectionCard
+        icon="globe-outline"
+        title="Social Links"
+        action={isOwnProfile ? { label: Object.keys(about.socialLinks).length > 0 ? 'Edit' : 'Add', onPress: () => setSocialLinksOpen(true) } : undefined}
+      >
         {profileAboutService.toSocialLinkItems(about.socialLinks).length > 0 ? (
           <SocialLinksRow socialLinks={about.socialLinks} />
         ) : (
-          <EmptyLine text={isOwnProfile ? 'No social links yet. You can add them from your profile on ourlime.com.' : 'No social links shared.'} />
+          <EmptyLine text={isOwnProfile ? 'No social links added yet.' : 'No social links shared.'} />
         )}
       </SectionCard>
 
@@ -244,6 +258,15 @@ export default function AboutTab({ profile, isOwnProfile = false, onEditBasicInf
         initialValues={formState?.values ?? null}
         onClose={() => setFormState(null)}
         onSubmit={handleSubmitEntry}
+      />
+      <SocialLinksFormSheet
+        visible={socialLinksOpen}
+        socialLinks={about.socialLinks}
+        onClose={() => setSocialLinksOpen(false)}
+        onSubmit={async (values) => {
+          const socialLinks = await profileAboutService.saveSocialLinks(profile.uid, values);
+          setAbout((current) => current ? { ...current, socialLinks } : current);
+        }}
       />
       <CustomModal
         visible={deleteTarget !== null}

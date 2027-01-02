@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '@/types/userTypes';
 import { limeService } from '@/lib/services/LimeService';
+import { limeResourceService } from '@/lib/services/LimeResourceService';
 import { AuthService } from '@/lib/services/AuthService';
 import { useAppTheme } from '@/lib/contexts/ThemeContext';
 import CreateLimeModal from '@/components/limes/CreateLimeModal';
@@ -85,6 +86,10 @@ export default function LimesTab({ userId, refreshKey }: LimesTabProps) {
   useEffect(() => {
     void loadLimes();
   }, [loadLimes, refreshKey]);
+
+  useEffect(() => limeResourceService.subscribeToEdits((edit) => {
+    setLimes((current) => current.map((reel) => (reel.id === edit.id ? { ...reel, ...edit } : reel)));
+  }), []);
 
   const handleLimePress = (reel: Reel) => {
     router.push({
